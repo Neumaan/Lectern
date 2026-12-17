@@ -1,0 +1,15 @@
+---
+title: Create and share decks
+description: Create editable decks from source material and share them with guests.
+template: splash
+---
+
+import { LinkButton } from "@astrojs/starlight/components";
+import { PUBLIC_WORKSPACE_URL } from "astro:env/server";
+
+Turn source material into editable slides. Share a saved revision of your deck with guests when it’s ready.
+
+<nav aria-label="Slides navigation">
+  <LinkButton href={PUBLIC_WORKSPACE_URL ?? "/app"}>Open workspace</LinkButton>
+  <LinkButton href="/help" variant="secondary">Get help</LinkButton>
+</nav>

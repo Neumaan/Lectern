@@ -1,0 +1,21 @@
+---
+title: Slides Help
+description: Learn how Slides organizes decks and what guests can open from a share link.
+template: splash
+---
+
+import { LinkButton } from "@astrojs/starlight/components";
+import { PUBLIC_WORKSPACE_URL } from "astro:env/server";
+
+## What is a deck?
+
+A deck is an ordered collection of editable slides. Source material, such as documents and URLs, informs the deck’s content. A theme sets its visual style.
+
+## What can guests see?
+
+A guest opens a saved, published revision from a share link. The link’s permissions determine whether the guest can comment.
+
+<nav aria-label="Slides navigation">
+  <LinkButton href="/" variant="secondary">Slides home</LinkButton>
+  <LinkButton href={PUBLIC_WORKSPACE_URL ?? "/app"}>Open workspace</LinkButton>
+</nav>
