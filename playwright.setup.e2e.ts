@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import local from "./config/local-stack.json" with { type: "json" };
+import { localStack as local } from "@acme/local-stack";
 
 test("starts all applications before the browser suite navigates across them", async ({ page }) => {
   const site = `http://${local.host}:${local.ports.site}`;

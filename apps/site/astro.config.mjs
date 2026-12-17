@@ -1,7 +1,7 @@
 import starlight from "@astrojs/starlight";
 import { defineConfig, envField } from "astro/config";
 import { z } from "zod";
-import local from "../../config/local-stack.json" with { type: "json" };
+import { localStack as local } from "@acme/local-stack";
 
 const site = z
   .url({ protocol: /^https?$/u })

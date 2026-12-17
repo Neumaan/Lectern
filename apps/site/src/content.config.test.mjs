@@ -48,8 +48,8 @@ test("home serves usable HTML with links to help and the workspace", async () =>
   const response = await request("/");
   expect(response.status).toBe(200);
   const html = await response.text();
-  expect(html).toMatch(/<title>Create and share decks \| Slides<\/title>/u);
-  expect(html).toMatch(/<h1[^>]*>Create and share decks<\/h1>/u);
+  expect(html).toMatch(/<title>Slides home \| Slides<\/title>/u);
+  expect(html).toMatch(/<h1[^>]*>Slides home<\/h1>/u);
   expect(html).toContain('href="/help"');
   expect(html).toContain(`href="${workspaceUrl}"`);
 });
@@ -60,7 +60,8 @@ test("help serves documentation with links to home and the workspace", async () 
   const html = await response.text();
   expect(html).toContain("<title>Slides Help | Slides</title>");
   expect(html).toMatch(/<h1[^>]*>Slides Help<\/h1>/u);
-  expect(html).toContain("What is a deck?");
+  expect(html).toContain("Open the workspace");
+  expect(html).toContain("Find your way back");
   expect(html).toContain('href="/"');
   expect(html).toContain(`href="${workspaceUrl}"`);
 });

@@ -6,7 +6,7 @@ import { visualizer } from "rollup-plugin-visualizer";
 import { defineConfig, loadEnv } from "vite";
 import type { Connect, Plugin } from "vite";
 import { z } from "zod";
-import local from "../../config/local-stack.json" with { type: "json" };
+import { localStack as local } from "@acme/local-stack";
 
 const publicSiteOrigin = z
   .url({ protocol: /^https?$/ })

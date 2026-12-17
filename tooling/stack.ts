@@ -5,12 +5,12 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import local from "../config/local-stack.json" with { type: "json" };
+import { localStack as local } from "@acme/local-stack";
 
 type Mode = "dev" | "start";
 type AppName = keyof typeof local.ports;
 type App = { name: AppName; entry: string; args: string[]; route: string };
-type RunningApp = { child: ChildProcess; closed: Promise<void> };
+type RunningApp = { name: AppName; child: ChildProcess; closed: Promise<void> };
 
 const appsRoot = fileURLToPath(new URL("../apps/", import.meta.url));
 const startupDeadline = 40_000;
@@ -74,7 +74,7 @@ function launch(app: App, controller: AbortController): RunningApp {
       resolve();
     });
   });
-  return { child, closed };
+  return { name: app.name, child, closed };
 }
 
 function probeHttp(app: App, signal: AbortSignal) {
@@ -110,15 +110,24 @@ async function waitForApp(app: App, signal: AbortSignal) {
   throw new Error(`${app.name} did not become ready on port ${local.ports[app.name]}`);
 }
 
-async function stop({ child, closed }: RunningApp) {
+async function stop({ name, child, closed }: RunningApp) {
   if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+  const exited = closed.then(() => true);
   child.kill("SIGTERM");
-  const deadline = setTimeout(() => child.kill("SIGKILL"), shutdownDeadline);
-  try {
-    await closed;
-  } finally {
-    clearTimeout(deadline);
+  if (await Promise.race([exited, delay(shutdownDeadline, false, { ref: false })])) return;
+  child.kill("SIGKILL");
+  if (!(await Promise.race([exited, delay(1_000, false, { ref: false })]))) {
+    child.stdout?.destroy();
+    child.stderr?.destroy();
+    child.unref();
   }
+  throw new Error(`${name} exceeded the ${shutdownDeadline} ms shutdown deadline on port ${local.ports[name]}.`);
+}
+
+async function stopAll(running: RunningApp[]) {
+  const results = await Promise.allSettled(running.map(stop));
+  const errors = results.flatMap((result) => (result.status === "rejected" ? [String(result.reason)] : []));
+  if (errors.length) throw new Error(errors.join("\n"));
 }
 
 export async function runStack(mode: Mode, ready: () => void, cancellation?: AbortSignal) {
@@ -149,9 +158,12 @@ export async function runStack(mode: Mode, ready: () => void, cancellation?: Abo
       throw error;
   } finally {
     controller.abort();
-    await Promise.all(running.map(stop));
-    process.removeListener("SIGINT", interrupted);
-    process.removeListener("SIGTERM", interrupted);
+    try {
+      await stopAll(running);
+    } finally {
+      process.removeListener("SIGINT", interrupted);
+      process.removeListener("SIGTERM", interrupted);
+    }
   }
 }
 

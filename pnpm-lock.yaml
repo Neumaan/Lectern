@@ -192,6 +192,9 @@ importers:
 
   .:
     devDependencies:
+      '@acme/local-stack':
+        specifier: workspace:*
+        version: link:packages/local-stack
       '@ast-grep/cli':
         specifier: 0.51.4
         version: 0.51.4
@@ -276,6 +279,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@acme/local-stack':
+        specifier: workspace:*
+        version: link:../../packages/local-stack
       '@acme/logger':
         specifier: workspace:*
         version: link:../../packages/logger
@@ -295,6 +301,9 @@ importers:
 
   apps/site:
     dependencies:
+      '@acme/local-stack':
+        specifier: workspace:*
+        version: link:../../packages/local-stack
       '@astrojs/starlight':
         specifier: 0.43.3
         version: 0.43.3(astro@7.5.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(supports-color@7.2.0)(typescript@7.0.2)
@@ -317,6 +326,9 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@acme/local-stack':
+        specifier: workspace:*
+        version: link:../../packages/local-stack
       '@playwright/test':
         specifier: 1.66.0
         version: 1.66.0
@@ -352,6 +364,8 @@ importers:
         version: 4.6.7
 
   packages/example: {}
+
+  packages/local-stack: {}
 
   packages/logger:
     dependencies:

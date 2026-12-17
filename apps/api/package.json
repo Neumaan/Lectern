@@ -9,6 +9,7 @@
     "start": "node dist/index.mjs"
   },
   "dependencies": {
+    "@acme/local-stack": "workspace:*",
     "@acme/logger": "workspace:*",
     "fastify": "5.12.10",
     "zod": "4.6.7"

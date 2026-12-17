@@ -1,5 +1,5 @@
 import { defineConfig } from "@playwright/test";
-import local from "./config/local-stack.json" with { type: "json" };
+import { localStack as local } from "@acme/local-stack";
 
 export default defineConfig({
   testDir: ".",

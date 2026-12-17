@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import local from "./config/local-stack.json" with { type: "json" };
+import { localStack as local } from "@acme/local-stack";
 
 test("starts Chromium with consistent visual settings", async ({ browser, page }) => {
   expect(browser.browserType().name()).toBe("chromium");

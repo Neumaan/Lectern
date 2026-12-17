@@ -1,4 +1,4 @@
 {
   "extends": "./tsconfig.node.json",
-  "include": ["apps/api/src", "packages", "tooling", ".dependency-cruiser.test.ts"]
+  "include": ["apps/api/src", "config", "packages", "tooling", ".dependency-cruiser.test.ts"]
 }

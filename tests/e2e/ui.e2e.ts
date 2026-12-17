@@ -60,8 +60,8 @@ function actions(page: Page, route: Route, width: number): Locator[] {
   }
   return [
     ...common,
-    page.locator('a[href="#what-is-a-deck"]'),
-    page.locator('a[href="#what-can-guests-see"]'),
+    page.locator('a[href="#open-the-workspace"]'),
+    page.locator('a[href="#find-your-way-back"]'),
     link(navigation, "Slides home"),
     link(navigation, "Open workspace"),
     page.locator("a[rel=prev]"),
@@ -152,7 +152,7 @@ for (const route of uiRoutes) {
     } else {
       await expect(page).toHaveURL(/#_top$/u);
       const firstContentAction =
-        route.id === "home" ? link(page, "Open workspace") : page.locator('a[href="#what-is-a-deck"]');
+        route.id === "home" ? link(page, "Open workspace") : page.locator('a[href="#open-the-workspace"]');
       await tabTo(page, firstContentAction);
     }
   });
@@ -233,4 +233,12 @@ test("workspace is noindex and the missing route offers a keyboard return", asyn
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Workspace");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /\bnoindex\b/u);
   await tabTo(page, link(page, "Skip to content"));
+});
+
+test("an interrupted workspace download presents an accessible restart control", async ({ page }) => {
+  await page.route("**/assets/workspace-page-*.js", (route) => route.abort(), { times: 1 });
+  await page.goto(`${appOrigin("web")}/app`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Workspace unavailable");
+  await auditAxe(page);
+  await expect(page.getByRole("button", { name: "Reload workspace" })).toBeEnabled();
 });
