@@ -1,0 +1,28 @@
+{
+  "name": "slides",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "engines": { "node": "26.15.0" },
+  "scripts": {
+    "prepare": "husky",
+    "quality": "node tooling/complexity.ts && node tooling/test-policy.ts",
+    "quality:complexity": "node tooling/complexity.ts",
+    "test:quality": "vitest run --exclude=**/.stryker-tmp/**",
+    "test:coverage": "vitest run --exclude=**/.stryker-tmp/** --coverage --coverage.reporter=json --coverage.include=tooling/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs} --coverage.include=apps/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs} --coverage.include=packages/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+    "test:mutation": "stryker run",
+    "verify:local": "node tooling/local-evidence.ts --preflight && pnpm quality && pnpm knip && pnpm test:coverage && pnpm test:mutation && node tooling/local-evidence.ts",
+    "knip": "knip --no-progress"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
+    "@vitest/coverage-v8": "5.1.2",
+    "husky": "9.1.7",
+    "knip": "6.56.2",
+    "oxc-parser": "0.163.0",
+    "oxlint": "1.98.0",
+    "vitest": "5.1.2"
+  }
+}

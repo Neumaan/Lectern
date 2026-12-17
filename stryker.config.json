@@ -1,0 +1,14 @@
+{
+  "testRunner": "vitest",
+  "coverageAnalysis": "perTest",
+  "concurrency": 4,
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "reporters": ["clear-text", "json"],
+  "ignorePatterns": ["coverage", "reports/mutation"],
+  "mutate": [
+    "{apps,packages,tooling}/**/*.{ts,tsx,js,jsx,mts,cts}",
+    "!**/*.{test,spec}.*",
+    "!**/*.d.{ts,mts,cts}",
+    "!**/{dist,coverage,vendor,node_modules,.astro,.turbo}/**"
+  ]
+}

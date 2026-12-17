@@ -1,0 +1,15 @@
+{
+  "categories": { "correctness": "off" },
+  "rules": {
+    "eslint/complexity": ["error", { "max": 10 }],
+    "eslint/max-lines-per-function": ["error", { "max": 40, "IIFEs": true }],
+    "eslint/max-depth": ["error", { "max": 3 }],
+    "eslint/max-params": ["warn", { "max": 4 }],
+    "eslint/no-unreachable": "error",
+    "eslint/no-constant-condition": "error",
+    "eslint/no-constant-binary-expression": "error",
+    "eslint/no-console": "error",
+    "eslint/no-debugger": "error",
+    "eslint/no-restricted-globals": ["error", "print"]
+  }
+}
