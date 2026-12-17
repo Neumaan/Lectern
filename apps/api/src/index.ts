@@ -1,12 +1,15 @@
 import { createLogger } from "@acme/logger";
-import Fastify from "fastify";
+import Fastify, { LogController } from "fastify";
 import { z } from "zod";
 import local from "../../../config/local-stack.json" with { type: "json" };
 
 const portSchema = z.string().regex(/^\d+$/u).transform(Number).pipe(z.number().int().min(1).max(65535));
 
 export function createApi() {
-  const api = Fastify({ loggerInstance: createLogger(), disableRequestLogging: true });
+  const api = Fastify({
+    loggerInstance: createLogger(),
+    logController: new LogController({ disableRequestLogging: true }),
+  });
   api.get("/healthz", () => ({ status: "ok" }));
   return api;
 }

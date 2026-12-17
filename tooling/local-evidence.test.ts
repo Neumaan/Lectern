@@ -33,8 +33,7 @@ test("changed branch bodies count individually and condition changes count both 
   assert.deepEqual(branchScore(file, [{ start: 10, end: 10 }]), { passed: 0, total: 0 });
 });
 
-test("scores an actual Git diff and fails below the thresholds", () => {
-  const root = mkdtempSync(join(tmpdir(), "slides-evidence-"));
+function evidenceFixture(root: string) {
   const git = (args: string[]) => {
     const result = spawnSync(
       "git",
@@ -51,29 +50,46 @@ test("scores an actual Git diff and fails below the thresholds", () => {
     );
     assert.equal(result.status, 0, result.stderr);
   };
-  try {
-    git(["init", "--quiet"]);
-    mkdirSync(join(root, "tooling"));
-    const source = join(root, "tooling", "fixture.ts");
-    writeFileSync(join(root, ".gitignore"), "coverage/\nreports/\n");
-    writeFileSync(source, "export const fixture = 1;\n");
-    git(["add", "."]);
-    git(["commit", "-qm", "Base"]);
-    writeFileSync(source, "export const fixture = 2;\n");
-    git(["commit", "-qam", "Change fixture"]);
+  git(["init", "--quiet"]);
+  mkdirSync(join(root, "tooling"));
+  const original = join(root, "tooling", "fixture.ts");
+  const source = join(root, "tooling", "renamed.ts");
+  writeFileSync(join(root, ".gitignore"), "coverage/\nreports/\n");
+  writeFileSync(original, "export const fixture = 1;\n");
+  git(["add", "."]);
+  git(["commit", "-qm", "Base"]);
+  git(["mv", original, source]);
+  git(["commit", "-qm", "Rename fixture"]);
+  mkdirSync(join(root, "coverage"));
+  mkdirSync(join(root, "reports", "mutation"), { recursive: true });
+  const line = { start: { line: 1 }, end: { line: 1 } };
+  writeFileSync(
+    join(root, "coverage", "coverage-final.json"),
+    JSON.stringify({ [source]: { branchMap: { "0": { loc: line, locations: [line] } }, b: { "0": [0] } } }),
+  );
+  const mutation = {
+    files: { "tooling/renamed.ts": { mutants: [{ status: "Survived" }] } },
+  };
+  writeFileSync(join(root, "reports", "mutation", "mutation.json"), JSON.stringify(mutation));
+  return source;
+}
 
-    mkdirSync(join(root, "coverage"));
-    mkdirSync(join(root, "reports", "mutation"), { recursive: true });
-    writeFileSync(
-      join(root, "coverage", "coverage-final.json"),
-      JSON.stringify({ [source]: { branchMap: {}, b: {} } }),
-    );
-    const mutation = { files: { "tooling/fixture.ts": { mutants: [{ status: "Survived" }] } } };
-    writeFileSync(join(root, "reports", "mutation", "mutation.json"), JSON.stringify(mutation));
+test("scores a pure rename and refuses malformed reports and dirty revisions", () => {
+  const root = mkdtempSync(join(tmpdir(), "slides-evidence-"));
+  try {
+    const source = evidenceFixture(root);
     const command = fileURLToPath(new URL("./local-evidence.ts", import.meta.url));
+    const wrongBase = spawnSync(process.execPath, [command, "--verify", "nonexistent-base"], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    assert.equal(wrongBase.status, 1, wrongBase.stderr);
+    assert.match(wrongBase.stderr, /nonexistent-base/u);
+
     const evidence = spawnSync(process.execPath, [command, "HEAD~1"], { cwd: root, encoding: "utf8" });
     assert.equal(evidence.status, 1, evidence.stderr);
     assert.match(evidence.stdout, /F4 changed-file mutation coverage: 0\.00%/u);
+    assert.match(evidence.stdout, /F4 review tooling\/renamed\.ts: Survived/u);
     assert.match(evidence.stdout, /F5 changed branch coverage: no eligible items/u);
 
     writeFileSync(join(root, "reports", "mutation", "mutation.json"), JSON.stringify({ files: [] }));
@@ -88,4 +104,4 @@ test("scores an actual Git diff and fails below the thresholds", () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
+}, 30_000);

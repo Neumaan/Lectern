@@ -6,20 +6,18 @@ The [detailed Phase 1 tracker specification](../../.scratch/phase-1-monorepo-and
 
 ## Implementation status
 
-The repository has the root manifest and lockfile, static quality checks, Knip, local Vitest and Stryker tooling, the pre-push hook, and the pull-request workflow. GitHub runs and server-side `main` protection await a remote. [Local verification evidence](testing.md#phase-1-tooling)
+`stage` contains the pnpm workspace, the build graph, the three applications and the root development and production launchers. Phase 1 remains open until the required verification and owner review are complete. GitHub runs and server-side `main` protection await a remote. [Local verification evidence](testing.md#phase-1-tooling)
 
 From the repository root, use Node.js 26.15.1 and pnpm 12.29.0 to run the available checks. The [root toolchain record](phase-1-toolchain.md) lists the workspace pins and package review.
 
 ```powershell
 pnpm install --frozen-lockfile
-pnpm quality
-pnpm knip
-pnpm test:quality
+pnpm exec playwright install chromium
+pnpm build
+pnpm test:e2e
 ```
 
-Use `pnpm test:coverage` and `pnpm test:mutation` for separate local reports. `pnpm verify:local <base>` requires a clean commit and a Git base. It scores changed-file mutation coverage and changed branch coverage against that base.
-
-The root workspace and Turborepo build graph are in place. The app and package implementations, TypeScript configuration, Oxfmt, type-aware Oxlint, and the remaining commit hooks are pending. The repository still needs `pnpm check`, `pnpm dup`, `pnpm deps:check`, built-app startup commands, the local Playwright smoke test, and a contributor setup guide for the three apps. Verify the complete quality gate before closing Phase 1.
+Use `pnpm check`, `pnpm knip` and `pnpm dup` to check source. Use `pnpm test:coverage` and `pnpm test:mutation` for separate local reports. `pnpm verify:local <base>` validates the clean commit and Git base before collecting reports, then scores changed-file mutation coverage and changed branch coverage against that base.
 
 ## Approved baseline
 
@@ -42,7 +40,9 @@ Run `pnpm dev` from the repository root to start all three apps on the fixed loc
 | `apps/web` | 5173 | `/app` |
 | `apps/api` | 3000 | `GET /healthz` returns HTTP 200 with `{"status":"ok"}` |
 
-Run `pnpm test:e2e` locally to build and start all three apps without credentials or a database. Use Chromium to open and reload `/`, `/help`, and `/app`. Assert the API status and exact JSON response.
+Run `pnpm build` then `pnpm start` to preview the built stack. The root launcher prefixes each child process's logs with the application name. Use Ctrl+C to stop the stack. If startup reports a busy port, stop its owning process or close the other stack session before retrying.
+
+Run `pnpm test:e2e` to build and start all three apps without credentials or a database. Chromium opens and reloads `/`, `/help`, and `/app`. The suite checks the API's exact status response, workspace navigation and error recovery, and missing assets. Playwright stops the stack when the suite ends.
 
 ## Branch and merge policy
 

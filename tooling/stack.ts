@@ -121,21 +121,23 @@ async function stop({ child, closed }: RunningApp) {
   }
 }
 
-async function run(mode: Mode) {
+export async function runStack(mode: Mode, ready: () => void, cancellation?: AbortSignal) {
   const controller = new AbortController();
-  const { signal } = controller;
+  const signal = cancellation ? AbortSignal.any([controller.signal, cancellation]) : controller.signal;
   const interrupted = () => controller.abort();
   process.once("SIGINT", interrupted);
   process.once("SIGTERM", interrupted);
   const running: RunningApp[] = [];
   const apps = applications(mode);
   try {
+    signal.throwIfAborted();
     await Promise.all(apps.map(({ name }) => checkPort(name, signal)));
     signal.throwIfAborted();
     for (const app of apps) running.push(launch(app, controller));
     await Promise.all(apps.map((app) => waitForApp(app, signal)));
     signal.throwIfAborted();
-    process.stdout.write("Slides stack ready\n");
+    ready();
+    signal.throwIfAborted();
     await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
     signal.throwIfAborted();
   } catch (error) {
@@ -153,13 +155,15 @@ async function run(mode: Mode) {
   }
 }
 
-const mode = process.argv[2];
-if (mode === "dev" || mode === "start") {
-  await run(mode).catch((error: unknown) => {
-    process.stderr.write(`${error instanceof Error ? error.message : "Slides stack failed"}\n`);
+if (import.meta.main) {
+  const mode = process.argv[2];
+  if (mode === "dev" || mode === "start") {
+    await runStack(mode, () => process.stdout.write("Slides stack ready\n")).catch((error: unknown) => {
+      process.stderr.write(`${error instanceof Error ? error.message : "Slides stack failed"}\n`);
+      process.exitCode = 1;
+    });
+  } else {
+    process.stderr.write("Use node tooling/stack.ts <dev|start>.\n");
     process.exitCode = 1;
-  });
-} else {
-  process.stderr.write("Use node tooling/stack.ts <dev|start>.\n");
-  process.exitCode = 1;
+  }
 }

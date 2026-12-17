@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,26 +43,26 @@ function affectedBuild(root: string, base: string) {
   });
 }
 
+function createWorkspace(root: string) {
+  for (const file of ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "turbo.json"]) {
+    cpSync(join(checkout, file), join(root, file));
+  }
+  const scripts = { build: "node --version" };
+  addPackage(root, "apps/consumer", { name: "consumer", scripts, dependencies: { shared: "workspace:*" } });
+  addPackage(root, "apps/independent", { name: "independent", scripts });
+  addPackage(root, "packages/shared", { name: "shared", exports: "./index.ts" });
+  const source = join(root, "packages/shared/index.ts");
+  writeFileSync(source, "export const label = 'Before';\n");
+  git(root, "init", "--quiet");
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "Create workspace");
+  return source;
+}
+
 test("the affected build follows shared source and compiler policy changes and rejects a missing base", () => {
   const root = mkdtempSync(join(tmpdir(), "slides-workspace-"));
-  const build = { build: "node --version" };
   try {
-    for (const file of ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "turbo.json"]) {
-      const source = join(checkout, file);
-      if (existsSync(source)) cpSync(source, join(root, file));
-    }
-    addPackage(root, "apps/consumer", {
-      name: "consumer",
-      scripts: build,
-      dependencies: { shared: "workspace:*" },
-    });
-    addPackage(root, "apps/independent", { name: "independent", scripts: build });
-    addPackage(root, "packages/shared", { name: "shared", exports: "./index.ts" });
-    const shared = join(root, "packages/shared/index.ts");
-    writeFileSync(shared, "export const label = 'Before';\n");
-    git(root, "init", "--quiet");
-    git(root, "add", ".");
-    git(root, "commit", "-qm", "Create workspace");
+    const shared = createWorkspace(root);
     writeFileSync(shared, "export const label = 'After';\n");
     git(root, "commit", "-qam", "Edit buildless package");
 

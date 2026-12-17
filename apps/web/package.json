@@ -7,7 +7,7 @@
     "dev": "vite --strictPort",
     "build": "vite build",
     "start": "vite preview --strictPort",
-    "test:e2e": "playwright test"
+    "test:e2e": "pnpm --dir ../.. build && playwright test --config ../../playwright.config.ts apps/web"
   },
   "dependencies": {
     "@tanstack/react-router": "1.171.0",

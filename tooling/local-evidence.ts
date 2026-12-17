@@ -96,16 +96,20 @@ function git(args: string[]) {
   return result.stdout;
 }
 
-function sourceChanges(base: string) {
-  const mergeBase = git(["merge-base", base, "HEAD"]).trim();
-  const diff = ["diff", "--no-ext-diff", "--no-renames", "--diff-filter=AM", mergeBase, "HEAD"];
-  const files = git([...diff, "--name-only", "-z"]).split("\0");
-  return files
-    .filter((file) => changedSource.test(file) && !excluded.test(file))
-    .map((file) => ({
-      file,
-      lines: changedLines(git([...diff, "--unified=0", "--", file])),
-    }));
+function sourceChanges(mergeBase: string, head: string) {
+  const diff = ["diff", "--no-ext-diff", "--find-renames", "--diff-filter=AMR", mergeBase, head];
+  const entries = git([...diff, "--name-status", "-z"]).split("\0");
+  const changes: SourceChange[] = [];
+  for (let index = 0; index < entries.length - 1;) {
+    const status = entries[index++];
+    const previous = entries[index++];
+    const file = status?.startsWith("R") ? entries[index++] : previous;
+    if (!previous || !file) throw new Error("Git returned an incomplete source diff entry.");
+    if (!changedSource.test(file) || excluded.test(file)) continue;
+    const pathspecs = previous === file ? [file] : [previous, file];
+    changes.push({ file, lines: changedLines(git([...diff, "--unified=0", "--", ...pathspecs])) });
+  }
+  return changes;
 }
 
 function combinedCoverage(report: Record<string, BranchReport>, changes: SourceChange[]) {
@@ -114,6 +118,7 @@ function combinedCoverage(report: Record<string, BranchReport>, changes: SourceC
   );
   const score: Score = { passed: 0, total: 0 };
   for (const { file, lines } of changes) {
+    if (lines.length === 0) continue;
     const entry = files.get(file);
     if (!entry) throw new Error(`F5 coverage report is missing ${file}.`);
     const branch = branchScore(entry, lines);
@@ -147,22 +152,45 @@ function readReport<T>(file: string, schema: z.ZodType<T>, name: string) {
   return parsed.data;
 }
 
-function main(base: string | undefined) {
-  if (base === "--preflight") {
-    testedRevision();
-    return;
-  }
+function comparisonBase(base: string | undefined, head: string) {
   if (!base || base.startsWith("-"))
     throw new Error("Provide a Git base, for example: pnpm verify:local origin/stage");
+  try {
+    return git(["merge-base", base, head]).trim();
+  } catch (cause) {
+    throw new Error(`Cannot find a common ancestor for Git base ${base} and ${head}.`, { cause });
+  }
+}
+
+function collectReports() {
+  const pnpm = process.env["npm_execpath"];
+  if (!pnpm) throw new Error("Run evidence collection through pnpm verify:local.");
+  const nodeScript = /\.[cm]?js$/iu.test(pnpm);
+  const executable = nodeScript ? process.execPath : pnpm;
+  const args = nodeScript ? [pnpm, "run"] : ["run"];
+  for (const script of ["quality", "knip", "test:coverage", "test:mutation"]) {
+    const run = spawnSync(executable, [...args, script], { stdio: "inherit" });
+    if (run.error) throw run.error;
+    if (run.status !== 0) throw new Error(`pnpm ${script} failed (${run.signal ?? run.status}).`);
+  }
+}
+
+function main(args: string[]) {
+  const verify = args[0] === "--verify";
   const head = testedRevision();
-  const changes = sourceChanges(base);
+  const base = comparisonBase(args[verify ? 1 : 0], head);
+  if (verify) {
+    collectReports();
+    if (testedRevision() !== head) throw new Error("The tested revision changed while collecting reports.");
+  }
+  const changes = sourceChanges(base, head);
   const mutation = readReport("reports/mutation/mutation.json", mutationReport, "mutation");
   const coverage = readReport("coverage/coverage-final.json", coverageReport, "coverage");
   const scored = mutationScore(mutation, changes);
-  process.stdout.write(`Revision ${head}\n`);
+  process.stdout.write(`Revision ${head}\nComparison base ${base}\n`);
   printScore("F4", "changed-file mutation coverage", scored);
   for (const survivor of scored.survivors) process.stdout.write(`F4 review ${survivor}\n`);
   printScore("F5", "changed branch coverage", combinedCoverage(coverage, changes));
 }
 
-if (import.meta.main) main(process.argv[2]);
+if (import.meta.main) main(process.argv.slice(2));
