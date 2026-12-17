@@ -17,8 +17,17 @@ const coverageReport = z.record(
     b: z.record(z.string(), z.array(z.number().nonnegative())),
   }),
 );
+const mutationStatus = z.enum([
+  "Killed",
+  "Timeout",
+  "Survived",
+  "NoCoverage",
+  "CompileError",
+  "RuntimeError",
+  "Ignored",
+]);
 const mutationReport = z.object({
-  files: z.record(z.string(), z.object({ mutants: z.array(z.object({ status: z.string() })) })),
+  files: z.record(z.string(), z.object({ mutants: z.array(z.object({ status: mutationStatus })) })),
 });
 type Positions = z.infer<typeof positions>;
 type Branch = z.infer<typeof branch>;
@@ -29,8 +38,6 @@ const minimum = 90;
 const changedSource = /^(?:(?:apps|packages|tooling|config)\/.*\.[cm]?[jt]sx?|playwright\.(?:config|setup)\.ts)$/u;
 const excluded =
   /(?:^|\/)(?:node_modules|dist|coverage|vendor|\.astro|\.turbo)\/|\.(?:d|test|spec|e2e)\.[cm]?[jt]sx?$/u;
-const countedMutants = new Set(["Killed", "Timeout", "Survived", "NoCoverage"]);
-const detectedMutants = new Set(["Killed", "Timeout"]);
 
 export function changedLines(patch: string) {
   const ranges: Lines[] = [];
@@ -43,18 +50,26 @@ export function changedLines(patch: string) {
 }
 
 export function mutationScore(report: MutationReport, changes: SourceChange[]) {
-  const score = { passed: 0, total: 0, survivors: [] as string[] };
+  const counts = {
+    Killed: 0,
+    Timeout: 0,
+    Survived: 0,
+    NoCoverage: 0,
+    CompileError: 0,
+    RuntimeError: 0,
+    Ignored: 0,
+  };
+  const survivors: string[] = [];
   for (const { file } of changes) {
     const mutants = report.files[file]?.mutants;
     if (!mutants) throw new Error(`F4 mutation report is missing ${file}.`);
     for (const { status } of mutants) {
-      if (!countedMutants.has(status)) continue;
-      score.total += 1;
-      if (detectedMutants.has(status)) score.passed += 1;
-      else score.survivors.push(`${file}: ${status}`);
+      counts[status] += 1;
+      if (status === "Survived" || status === "NoCoverage") survivors.push(`${file}: ${status}`);
     }
   }
-  return score;
+  const passed = counts.Killed + counts.Timeout;
+  return { passed, total: passed + counts.Survived + counts.NoCoverage, survivors, counts };
 }
 
 function intersects(changes: Lines[], start: number | undefined, end: number | undefined) {
@@ -189,6 +204,8 @@ function main(args: string[]) {
   const scored = mutationScore(mutation, changes);
   process.stdout.write(`Revision ${head}\nComparison base ${base}\n`);
   printScore("F4", "changed-file mutation coverage", scored);
+  const statuses = Object.entries(scored.counts).map(([status, count]) => `${status}=${count}`);
+  process.stdout.write(`F4 mutant outcomes ${statuses.join(", ")}\n`);
   for (const survivor of scored.survivors) process.stdout.write(`F4 review ${survivor}\n`);
   printScore("F5", "changed branch coverage", combinedCoverage(coverage, changes));
 }

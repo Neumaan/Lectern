@@ -17,9 +17,16 @@ test("uses the added ranges from a zero-context Git diff", () => {
 
 test("computes the mutation floor from changed files and lists survivors", () => {
   const changed = [{ file: "src/a.ts", lines: [{ start: 4, end: 4 }] }];
-  const mutants = ["Killed", "Timeout", "Survived", "NoCoverage", "CompileError"].map((status) => ({ status }));
+  const mutants = (["Killed", "Timeout", "Survived", "NoCoverage", "CompileError", "Ignored"] as const).map(
+    (status) => ({ status }),
+  );
   const score = mutationScore({ files: { "src/a.ts": { mutants }, "src/b.ts": { mutants: [] } } }, changed);
-  assert.deepEqual(score, { passed: 2, total: 4, survivors: ["src/a.ts: Survived", "src/a.ts: NoCoverage"] });
+  assert.deepEqual(score, {
+    passed: 2,
+    total: 4,
+    survivors: ["src/a.ts: Survived", "src/a.ts: NoCoverage"],
+    counts: { Killed: 1, Timeout: 1, Survived: 1, NoCoverage: 1, CompileError: 1, RuntimeError: 0, Ignored: 1 },
+  });
 });
 
 test("changed branch bodies count individually and condition changes count both arms", () => {
