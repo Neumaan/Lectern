@@ -15,6 +15,10 @@ The root manifest pins Node.js 26.15.1 LTS, pnpm 12.29.0, TypeScript 7.0.2, and 
 
 The npm registry advisory check reported no advisory for the selected direct Turbo and TypeScript versions. The frozen install ran the repository's existing Husky `prepare` script and required no new dependency lifecycle approvals.
 
+The workspace build uses the native React Compiler path in `@vitejs/plugin-react` 6.3.1. Its published peer range accepts `oxc-transform-react` 0.156.0 (Oxc, MIT, published 2026-10-27). The package and its Windows x64 and Linux x64 GNU bindings declare no install lifecycle scripts. Vite loads the binding through its React plugin. [Vite React plugin documentation](https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#react-compiler) · [Oxc registry metadata](https://registry.npmjs.org/oxc-transform-react/0.156.0)
+
+`pnpm bundle:analyze` uses `rollup-plugin-visualizer` 7.3.0 (btd, MIT, published 2026-11-24, no install lifecycle scripts) to build the workspace and write `reports/bundle/workspace.html`. The report stays outside the deployed `dist` tree. The Windows build emitted React Compiler memoization in the lazy workspace chunk, which measured 0.47 kB gzip. The main JavaScript chunk measured 96.61 kB gzip in the same build. [Visualizer registry metadata](https://registry.npmjs.org/rollup-plugin-visualizer/7.3.0)
+
 The full `pnpm audit` reported six moderate advisories in the existing Stryker dependency tree. The same advisory IDs reproduced against the baseline lockfile. [qs advisory 1](https://github.com/advisories/GHSA-q8mj-m7cp-5q26) · [qs advisory 2](https://github.com/advisories/GHSA-x5fp-wj9c-mxmx) · [qs advisory 3](https://github.com/advisories/GHSA-4mjr-xmp4-gh2g) · [qs advisory 4](https://github.com/advisories/GHSA-6pq8-jhm2-2vcw) · [minimatch advisory 1](https://github.com/advisories/GHSA-g3hv-75wg-m249) · [minimatch advisory 2](https://github.com/advisories/GHSA-c859-jr93-m5j4)
 
 The existing quality tools use the following root pins. Their package manifests declare Windows and Linux support through JavaScript or shipped platform binaries.

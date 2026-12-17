@@ -1,6 +1,7 @@
 node_modules/
 coverage/
 reports/mutation/
+reports/bundle/
 .stryker-tmp/
 dist/
 .astro/
