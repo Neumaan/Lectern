@@ -26,9 +26,9 @@ type BranchReport = z.infer<typeof coverageReport>[string];
 type MutationReport = z.infer<typeof mutationReport>;
 
 const minimum = 90;
-const changedSource = /^(?:apps|packages|tooling)\/.*\.[cm]?[jt]sx?$/u;
+const changedSource = /^(?:(?:apps|packages|tooling|config)\/.*\.[cm]?[jt]sx?|playwright\.(?:config|setup)\.ts)$/u;
 const excluded =
-  /(?:^|\/)(?:node_modules|dist|coverage|vendor|\.astro|\.turbo)\/|\.(?:d|test|spec)\.[cm]?[jt]sx?$/u;
+  /(?:^|\/)(?:node_modules|dist|coverage|vendor|\.astro|\.turbo)\/|\.(?:d|test|spec|e2e)\.[cm]?[jt]sx?$/u;
 const countedMutants = new Set(["Killed", "Timeout", "Survived", "NoCoverage"]);
 const detectedMutants = new Set(["Killed", "Timeout"]);
 

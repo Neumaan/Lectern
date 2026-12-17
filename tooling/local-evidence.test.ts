@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "vitest";
 import { branchScore, changedLines, mutationScore } from "./local-evidence.ts";
@@ -33,7 +33,7 @@ test("changed branch bodies count individually and condition changes count both 
   assert.deepEqual(branchScore(file, [{ start: 10, end: 10 }]), { passed: 0, total: 0 });
 });
 
-function evidenceFixture(root: string) {
+function evidenceFixture(root: string, rename: boolean) {
   const git = (args: string[]) => {
     const result = spawnSync(
       "git",
@@ -53,32 +53,40 @@ function evidenceFixture(root: string) {
   git(["init", "--quiet"]);
   mkdirSync(join(root, "tooling"));
   const original = join(root, "tooling", "fixture.ts");
-  const source = join(root, "tooling", "renamed.ts");
+  const source = rename ? join(root, "tooling", "renamed.ts") : original;
   writeFileSync(join(root, ".gitignore"), "coverage/\nreports/\n");
   writeFileSync(original, "export const fixture = 1;\n");
   git(["add", "."]);
   git(["commit", "-qm", "Base"]);
-  git(["mv", original, source]);
-  git(["commit", "-qm", "Rename fixture"]);
+  if (rename) git(["mv", original, source]);
+  else writeFileSync(source, "export const fixture = 2;\n");
+  git(["commit", "-qam", "Change fixture"]);
   mkdirSync(join(root, "coverage"));
   mkdirSync(join(root, "reports", "mutation"), { recursive: true });
+  return source;
+}
+
+function writeEvidence(root: string, source: string, hits: number[], mutants: string[]) {
+  const file = relative(root, source).replaceAll("\\", "/");
   const line = { start: { line: 1 }, end: { line: 1 } };
   writeFileSync(
     join(root, "coverage", "coverage-final.json"),
-    JSON.stringify({ [source]: { branchMap: { "0": { loc: line, locations: [line] } }, b: { "0": [0] } } }),
+    JSON.stringify({
+      [source]: { branchMap: { "0": { loc: line, locations: hits.map(() => line) } }, b: { "0": hits } },
+    }),
   );
   const mutation = {
-    files: { "tooling/renamed.ts": { mutants: [{ status: "Survived" }] } },
+    files: { [file]: { mutants: mutants.map((status) => ({ status })) } },
   };
   writeFileSync(join(root, "reports", "mutation", "mutation.json"), JSON.stringify(mutation));
-  return source;
 }
+
+const command = fileURLToPath(new URL("./local-evidence.ts", import.meta.url));
 
 test("scores a pure rename and refuses malformed reports and dirty revisions", () => {
   const root = mkdtempSync(join(tmpdir(), "slides-evidence-"));
   try {
-    const source = evidenceFixture(root);
-    const command = fileURLToPath(new URL("./local-evidence.ts", import.meta.url));
+    const source = evidenceFixture(root, true);
     const wrongBase = spawnSync(process.execPath, [command, "--verify", "nonexistent-base"], {
       cwd: root,
       encoding: "utf8",
@@ -86,6 +94,11 @@ test("scores a pure rename and refuses malformed reports and dirty revisions", (
     assert.equal(wrongBase.status, 1, wrongBase.stderr);
     assert.match(wrongBase.stderr, /nonexistent-base/u);
 
+    const missing = spawnSync(process.execPath, [command, "HEAD~1"], { cwd: root, encoding: "utf8" });
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /ENOENT:.*mutation\.json/u);
+
+    writeEvidence(root, source, [0], ["Survived"]);
     const evidence = spawnSync(process.execPath, [command, "HEAD~1"], { cwd: root, encoding: "utf8" });
     assert.equal(evidence.status, 1, evidence.stderr);
     assert.match(evidence.stdout, /F4 changed-file mutation coverage: 0\.00%/u);
@@ -101,6 +114,28 @@ test("scores a pure rename and refuses malformed reports and dirty revisions", (
     const dirty = spawnSync(process.execPath, [command, "HEAD~1"], { cwd: root, encoding: "utf8" });
     assert.equal(dirty.status, 1, dirty.stderr);
     assert.match(dirty.stderr, /Commit or stash changes/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 30_000);
+
+test("accepts exactly 90 percent and rejects the next lower branch and mutant counts", () => {
+  const root = mkdtempSync(join(tmpdir(), "slides-evidence-"));
+  try {
+    const source = evidenceFixture(root, false);
+    const cases = [
+      { status: 0, score: "90.00%", covered: 9 },
+      { status: 1, score: "80.00%", covered: 8 },
+    ];
+    for (const { status, score, covered } of cases) {
+      const hits = Array.from({ length: 10 }, (_, index) => Number(index < covered));
+      const mutants = hits.map((hit) => (hit ? "Killed" : "NoCoverage"));
+      writeEvidence(root, source, hits, mutants);
+      const result = spawnSync(process.execPath, [command, "HEAD~1"], { cwd: root, encoding: "utf8" });
+      assert.equal(result.status, status, result.stderr);
+      assert.ok(result.stdout.includes(`F4 changed-file mutation coverage: ${score} (${covered}/10)`));
+      assert.ok(result.stdout.includes(`F5 changed branch coverage: ${score} (${covered}/10)`));
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

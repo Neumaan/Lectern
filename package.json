@@ -25,7 +25,7 @@
     "quality": "node tooling/complexity.ts && node tooling/test-policy.ts && ast-grep scan apps packages tooling",
     "quality:complexity": "node tooling/complexity.ts",
     "test:quality": "vitest run --exclude=**/.stryker-tmp/** && ast-grep test --skip-snapshot-tests",
-    "test:coverage": "vitest run --exclude=**/.stryker-tmp/** --coverage --coverage.reporter=json --coverage.include=tooling/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs} --coverage.include=apps/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs} --coverage.include=packages/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+    "test:coverage": "vitest run --exclude=**/.stryker-tmp/** --coverage --coverage.reporter=json --coverage.include={tooling,apps,packages,config}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs} --coverage.include=playwright.{config,setup}.ts --coverage.exclude=**/*.{test,spec,e2e}.* --coverage.exclude=**/{node_modules,dist,coverage,vendor,.astro,.turbo}/** --coverage.exclude=**/*.d.{ts,mts,cts}",
     "test:mutation": "stryker run",
     "verify:local": "node tooling/local-evidence.ts --verify",
     "knip": "knip --no-progress"

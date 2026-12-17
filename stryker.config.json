@@ -6,8 +6,9 @@
   "reporters": ["clear-text", "json"],
   "ignorePatterns": ["coverage", "reports/mutation"],
   "mutate": [
-    "{apps,packages,tooling}/**/*.{ts,tsx,js,jsx,mts,cts}",
-    "!**/*.{test,spec}.*",
+    "{apps,packages,tooling,config}/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
+    "playwright.{config,setup}.ts",
+    "!**/*.{test,spec,e2e}.*",
     "!**/*.d.{ts,mts,cts}",
     "!**/{dist,coverage,vendor,node_modules,.astro,.turbo}/**"
   ]
