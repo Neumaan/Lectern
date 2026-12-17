@@ -1,0 +1,7 @@
+gitleaks git --staged --redact=100 --verbose --timeout=120 . || exit $?
+lint-staged --hide-unstaged --relative || exit $?
+
+scan_dir=$(mktemp -d) || exit $?
+trap 'rm -f "$scan_dir/pnpm-lock.yaml"; rmdir "$scan_dir"' EXIT
+git show :pnpm-lock.yaml > "$scan_dir/pnpm-lock.yaml" || exit $?
+osv-scanner scan source --lockfile "$scan_dir/pnpm-lock.yaml"

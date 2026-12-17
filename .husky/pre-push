@@ -1,2 +1,2 @@
 node tooling/push-policy.ts || exit $?
-pnpm quality && pnpm knip && pnpm test:quality
+pnpm check && pnpm knip && pnpm dup && pnpm deps:check
