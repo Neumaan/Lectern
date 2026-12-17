@@ -1,0 +1,16 @@
+{
+  "versionGroups": [
+    {
+      "label": "Use workspace links for Slides packages",
+      "dependencies": ["$LOCAL"],
+      "dependencyTypes": ["prod", "dev", "peer"],
+      "pinVersion": "workspace:*"
+    },
+    {
+      "label": "Use exact versions for external dependencies",
+      "dependencyTypes": ["prod", "dev", "peer"],
+      "specifierTypes": ["!exact"],
+      "isBanned": true
+    }
+  ]
+}

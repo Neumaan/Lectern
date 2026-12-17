@@ -1,0 +1,19 @@
+id: raw-database-client
+message: Use the tenant-aware database package for database dependencies.
+severity: error
+language: TypeScript
+files: ["apps/**", "packages/**"]
+ignores: ["packages/db/**"]
+rule:
+  any:
+    - pattern: import($LIBRARY)
+    - pattern: require($LIBRARY)
+    - kind: string
+      regex: ^['"](?:pg|drizzle-orm|@neondatabase/serverless)(?:/[^'"]*)?['"]$
+      inside:
+        any:
+          - kind: import_statement
+          - kind: export_statement
+constraints:
+  LIBRARY:
+    regex: ^['"](?:pg|drizzle-orm|@neondatabase/serverless)(?:/[^'"]*)?['"]$

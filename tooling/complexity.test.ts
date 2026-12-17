@@ -20,7 +20,7 @@ function checkSource(name: string, contents: string) {
       encoding: "utf8",
       env: {
         ...process.env,
-        __STRYKER_ACTIVE_MUTANT__: inject("activeMutant") ?? process.env.__STRYKER_ACTIVE_MUTANT__,
+        __STRYKER_ACTIVE_MUTANT__: inject("activeMutant") ?? process.env["__STRYKER_ACTIVE_MUTANT__"],
       },
     });
     return { status: check.status, output: check.stdout + check.stderr };

@@ -1,5 +1,13 @@
 import { readFileSync } from "node:fs";
-import { parseSync, Visitor, type CallExpression, type Node, type Statement } from "oxc-parser";
+import {
+  parseSync,
+  Visitor,
+  type ArrowFunctionExpression,
+  type CallExpression,
+  type Function as ParsedFunction,
+  type Node,
+  type Statement,
+} from "oxc-parser";
 import { repoFiles, scriptFile } from "./complexity.ts";
 
 const testSuffix = /\.(?:test|spec|e2e)\.[cm]?[jt]sx?$/u;
@@ -54,9 +62,11 @@ function commentContainsCode(value: string, file: string) {
 function testBody(node: CallExpression, name: string): Range | undefined {
   if (!testCall.test(name)) return undefined;
   const callback = node.arguments.find(
-    (arg) => arg.type === "ArrowFunctionExpression" || arg.type === "FunctionExpression",
+    (arg): arg is ArrowFunctionExpression | ParsedFunction =>
+      arg.type === "ArrowFunctionExpression" || arg.type === "FunctionExpression",
   );
-  return callback ? { start: callback.body.start, end: callback.body.end } : undefined;
+  const body = callback?.body;
+  return body ? { start: body.start, end: body.end } : undefined;
 }
 
 function testRanges(

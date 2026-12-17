@@ -6,7 +6,9 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 const host = "127.0.0.1";
 const workspaceUrl = "http://127.0.0.1:5555/app";
+/** @type {string | undefined} */
 let output;
+/** @type {Awaited<ReturnType<typeof preview>> | undefined} */
 let server;
 
 beforeAll(async () => {
@@ -34,7 +36,9 @@ afterAll(async () => {
   }
 });
 
+/** @param {string} path */
 function request(path) {
+  if (!server) throw new Error("Astro preview did not start.");
   return fetch(`http://${host}:${server.port}${path}`, {
     signal: AbortSignal.timeout(5_000),
   });

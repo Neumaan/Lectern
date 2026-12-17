@@ -28,12 +28,21 @@ The existing quality tools use the following root pins. Their package manifests 
 | `@biomejs/biome` | 2.6.11 | `>=14.21.3` | None | MIT OR Apache-2.0 |
 | `@stryker-mutator/core` | 10.1.1 | `>=22.0.0` | None | Apache-2.0 |
 | `@stryker-mutator/vitest-runner` | 10.1.1 | `>=22.0.0` | Stryker core `10.1.1`, Vitest `>=2.0.0` | Apache-2.0 |
+| `@swc/core` | 1.16.2 | `>=10` | Optional `@swc/helpers >=0.5.17` | Apache-2.0 |
 | `@vitest/coverage-v8` | 5.1.2 | Unspecified | Vitest `5.1.2`, optional `@vitest/browser` `5.1.2` | MIT |
 | `husky` | 9.1.7 | `>=18` | None | MIT |
 | `knip` | 6.56.2 | `^20.19.0` or `>=22.12.0` | None | ISC |
 | `oxc-parser` | 0.163.0 | `^20.19.0` or `>=22.12.0` | None | MIT |
 | `oxlint` | 1.98.0 | `^20.19.0` or `>=22.12.0` | Optional `oxlint-tsgolint` `>=7.0.2008`, `vite-plus` `*` | MIT |
 | `vitest` | 5.1.2 | `^22.12.0`, `^24.0.0`, or `>=26.0.0` | Vite `^6.4.0`, `^7.0.0`, or `^8.0.0`. Optional coverage, browser, UI and runtime peers are in the package manifest. | MIT |
+
+## Source checks
+
+`pnpm deps:check` runs Syncpack for exact external dependency versions and `workspace:*` links, then dependency-cruiser for import rules. Dependency-cruiser 18.9.1 cannot read the TypeScript 7.0 compiler API. It uses SWC for dependency extraction from TypeScript, while `pnpm typecheck` uses TypeScript 7.0.2 for all compiler diagnostics. The dependency fixtures exercise `.ts`, `.tsx` and `.mts`, including dynamic and type-only imports. [Dependency-cruiser TypeScript support](https://github.com/sverweij/dependency-cruiser/blob/main/doc/faq.md#q-does-dependency-cruiser-work-with-typescript-7-the-native-compiler)
+
+SWC 1.16.2 was published on 2026-09-04 and is maintained by `kdy1`. Its pinned platform packages include native Windows and Linux builds. Its postinstall can download a WASM fallback, so pnpm disables it and the boundary check verifies parser loading. The latest release at review, 1.16.31, and the recovered 1.16.22 both failed to load on this Windows machine with `ERR_SWC_NATIVE_CACHE` because they rejected the volume root's ACL. The 1.16.2 native binding loaded and the registry audit reported zero advisories. [Registry metadata](https://registry.npmjs.org/@swc/core/1.16.2) · [Upstream Windows cache issue](https://github.com/swc-project/swc/issues/12442)
+
+`pnpm typecheck` checks the Node source, Playwright, browser source, Vite configuration and Astro projects, with `skipLibCheck: false` in each. On a frozen install, `pnpm exec tsc -p apps/site/tsconfig.json` reproduces upstream declaration errors. Astro 7.5.2 imports `CompilerOptions` and `TypeAcquisition` from the TypeScript package, producing TS2305 with TypeScript 7.0.2. Starlight 0.43.3 reports TS2305 for `RenderResult` from `astro:content` and TS2411 for the `root` locale property. The site check stays in `pnpm check` and continues to fail on these declarations. Astro templates and MDX are exercised by Astro builds and browser tests. [Astro TypeScript 7 tracking](https://github.com/withastro/roadmap/discussions/1321)
 
 ## Workspace verification
 
