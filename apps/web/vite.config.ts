@@ -5,13 +5,12 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 import type { Connect, Plugin } from "vite";
 import { z } from "zod";
+import local from "../../config/local-stack.json" with { type: "json" };
 
 const publicSiteOrigin = z
   .url({ protocol: /^https?$/ })
   .transform((value) => new URL(value))
-  .refine(
-    (url) => url.pathname === "/" && !url.username && !url.password && !url.search && !url.hash,
-  )
+  .refine((url) => url.pathname === "/" && !url.username && !url.password && !url.search && !url.hash)
   .transform((url) => url.origin)
   .optional();
 
@@ -48,7 +47,9 @@ const workspaceHistoryPlugin: Plugin = {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "VITE_PUBLIC_SITE_ORIGIN");
-  const origin = publicSiteOrigin.safeParse(env["VITE_PUBLIC_SITE_ORIGIN"]);
+  const origin = publicSiteOrigin.safeParse(
+    env["VITE_PUBLIC_SITE_ORIGIN"] ?? `http://${local.host}:${local.ports.site}`,
+  );
   if (!origin.success) {
     throw new Error("VITE_PUBLIC_SITE_ORIGIN must be an HTTP or HTTPS origin.");
   }

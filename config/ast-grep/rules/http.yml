@@ -1,0 +1,20 @@
+id: raw-outbound-http
+message: Use the shared HTTP boundary for outbound requests.
+severity: error
+language: TypeScript
+files: ["apps/**", "packages/**"]
+ignores: ["packages/http/**"]
+rule:
+  any:
+    - pattern: fetch($$$ARGS)
+    - pattern: globalThis.fetch($$$ARGS)
+    - pattern: globalThis["fetch"]($$$ARGS)
+    - pattern: import($LIBRARY)
+    - pattern: require($LIBRARY)
+    - kind: string
+      regex: ^['"](axios|got)(/[^'"]*)?['"]$
+      inside:
+        kind: import_statement
+constraints:
+  LIBRARY:
+    regex: ^['"](axios|got)(/[^'"]*)?['"]$

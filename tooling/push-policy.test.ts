@@ -18,14 +18,19 @@ function checkPush(input: string) {
   return spawnSync(process.execPath, [command], {
     input,
     encoding: "utf8",
-    env: { ...process.env, __STRYKER_ACTIVE_MUTANT__: inject("activeMutant") ?? process.env.__STRYKER_ACTIVE_MUTANT__ },
+    env: {
+      ...process.env,
+      __STRYKER_ACTIVE_MUTANT__: inject("activeMutant") ?? process.env.__STRYKER_ACTIVE_MUTANT__,
+    },
   });
 }
 
 test("accepts stage and work branches", () => {
   assert.equal(targetsMain(`refs/heads/stage ${revision} refs/heads/stage ${zero}\n`), false);
   assert.equal(rejectMain("", assert.fail), 0);
-  const result = checkPush(`refs/heads/stage ${revision} refs/heads/stage ${zero}\nrefs/heads/topic ${revision} refs/heads/topic ${zero}\n`);
+  const result = checkPush(
+    `refs/heads/stage ${revision} refs/heads/stage ${zero}\nrefs/heads/topic ${revision} refs/heads/topic ${zero}\n`,
+  );
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stderr, "");
 });
@@ -39,7 +44,10 @@ test("blocks any push that targets main, including an aliased push or deletion",
   ];
   for (const input of pushes) {
     assert.equal(targetsMain(input), true);
-    assert.equal(rejectMain(input, (message) => assert.match(message, /Open a pull request from stage to main/)), 1);
+    assert.equal(
+      rejectMain(input, (message) => assert.match(message, /Open a pull request from stage to main/)),
+      1,
+    );
     const result = checkPush(input);
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /Open a pull request from stage to main/);

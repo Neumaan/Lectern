@@ -33,6 +33,8 @@ If you could not finish part of the task, say so. Do not return a partial implem
 
 ## Architecture rules
 
+See [Package layout](packages/README.md) before adding or importing a workspace package.
+
 - Apps import from `packages/*` only. An app never imports another app.
 - Packages never import from `apps/*`.
 - Every cross-cutting concern has one package. Use it.

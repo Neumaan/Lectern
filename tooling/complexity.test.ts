@@ -18,7 +18,10 @@ function checkSource(name: string, contents: string) {
     const check = spawnSync(process.execPath, [command], {
       cwd: root,
       encoding: "utf8",
-      env: { ...process.env, __STRYKER_ACTIVE_MUTANT__: inject("activeMutant") ?? process.env.__STRYKER_ACTIVE_MUTANT__ },
+      env: {
+        ...process.env,
+        __STRYKER_ACTIVE_MUTANT__: inject("activeMutant") ?? process.env.__STRYKER_ACTIVE_MUTANT__,
+      },
     });
     return { status: check.status, output: check.stdout + check.stderr };
   } finally {

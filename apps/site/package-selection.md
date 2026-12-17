@@ -2,10 +2,10 @@
 
 Registry metadata checked on 2026-12-17. Both packages are MIT-licensed and maintained on npm by Fred K. Schott and Matthew Phillips. Neither direct package declares a `preinstall`, `install` or `postinstall` script or an OS/CPU restriction.
 
-| Package | Purpose | Stable release | Runtime and peers |
-|---|---|---|---|
-| [Astro 7.5.2](https://www.npmjs.com/package/astro/v/7.5.2) | Static HTML build and local HTTP preview | 2026-12-15 | Node ≥22.23.4, pnpm ≥7.1.0, optional `@astrojs/markdown-remark ^7.3.0` |
-| [Starlight 0.43.3](https://www.npmjs.com/package/@astrojs/starlight/v/0.43.3) | Documentation content and accessible Astro page layout | 2026-12-11 | Peer Astro `^7.2.10` and optional `@astrojs/markdown-remark ^7.3.0`. Astro supplies the Node floor. |
+| Package                                                                       | Purpose                                                | Stable release | Runtime and peers                                                                                   |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------ | -------------- | --------------------------------------------------------------------------------------------------- |
+| [Astro 7.5.2](https://www.npmjs.com/package/astro/v/7.5.2)                    | Static HTML build and local HTTP preview               | 2026-12-15     | Node ≥22.23.4, pnpm ≥7.1.0, optional `@astrojs/markdown-remark ^7.3.0`                              |
+| [Starlight 0.43.3](https://www.npmjs.com/package/@astrojs/starlight/v/0.43.3) | Documentation content and accessible Astro page layout | 2026-12-11     | Peer Astro `^7.2.10` and optional `@astrojs/markdown-remark ^7.3.0`. Astro supplies the Node floor. |
 
 The Windows x64 frozen install, build and HTTP tests used Node 26.15.1 and pnpm 12.29.0. Linux verification belongs with the integrated workspace. The Windows install succeeded with dependency lifecycle scripts disabled.
 

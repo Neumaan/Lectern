@@ -54,32 +54,24 @@ test("finds a way back from an unknown workspace route", async ({ page }) => {
 
   await page.getByRole("link", { name: "Back to workspace" }).click();
   await expect(page).toHaveURL(new URL("/app", origin).href);
-  await expect(
-    page.getByRole("heading", { name: "Workspace", level: 1, exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Workspace", level: 1, exact: true })).toBeVisible();
 });
 
 test("recovers after an interrupted workspace route download", async ({ page }) => {
   await page.route("**/assets/workspace-page-*.js", (route) => route.abort(), { times: 1 });
   await page.goto(new URL("/app", origin).href);
-  await expect(
-    page.getByRole("heading", { name: "Workspace unavailable", level: 1 }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Workspace unavailable", level: 1 })).toBeVisible();
   await expect(page).toHaveTitle("Workspace unavailable | Slides");
 
   await page.getByRole("button", { name: "Reload workspace" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Workspace", level: 1, exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Workspace", level: 1, exact: true })).toBeVisible();
   await expect(page).toHaveTitle("Workspace | Slides");
 });
 
 test("fits a phone viewport and exposes its links to keyboard users", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(new URL("/app", origin).href);
-  await expect(
-    page.getByRole("heading", { name: "Workspace", level: 1, exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Workspace", level: 1, exact: true })).toBeVisible();
 
   const overflows = await page.evaluate(
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth,

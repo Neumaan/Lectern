@@ -1,18 +1,34 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { relative } from "node:path";
+import { z } from "zod";
 
 type Lines = { start: number; end: number };
 type SourceChange = { file: string; lines: Lines[] };
-type Positions = { start: { line?: number }; end: { line?: number } };
-type Branch = { loc: Positions; locations: Positions[]; type?: string };
-type BranchReport = { branchMap: Record<string, Branch>; b: Record<string, number[]> };
-type MutationReport = { files: Record<string, { mutants: { status: string }[] }> };
 type Score = { passed: number; total: number };
+
+const position = z.object({ line: z.number().optional() });
+const positions = z.object({ start: position, end: position });
+const branch = z.object({ loc: positions, locations: z.array(positions), type: z.string().optional() });
+const coverageReport = z.record(
+  z.string(),
+  z.object({
+    branchMap: z.record(z.string(), branch),
+    b: z.record(z.string(), z.array(z.number().nonnegative())),
+  }),
+);
+const mutationReport = z.object({
+  files: z.record(z.string(), z.object({ mutants: z.array(z.object({ status: z.string() })) })),
+});
+type Positions = z.infer<typeof positions>;
+type Branch = z.infer<typeof branch>;
+type BranchReport = z.infer<typeof coverageReport>[string];
+type MutationReport = z.infer<typeof mutationReport>;
 
 const minimum = 90;
 const changedSource = /^(?:apps|packages|tooling)\/.*\.[cm]?[jt]sx?$/u;
-const excluded = /(?:^|\/)(?:node_modules|dist|coverage|vendor|\.astro|\.turbo)\/|\.(?:d|test|spec)\.[cm]?[jt]sx?$/u;
+const excluded =
+  /(?:^|\/)(?:node_modules|dist|coverage|vendor|\.astro|\.turbo)\/|\.(?:d|test|spec)\.[cm]?[jt]sx?$/u;
 const countedMutants = new Set(["Killed", "Timeout", "Survived", "NoCoverage"]);
 const detectedMutants = new Set(["Killed", "Timeout"]);
 
@@ -62,7 +78,8 @@ export function branchScore(file: BranchReport, changes: Lines[]) {
   const score: Score = { passed: 0, total: 0 };
   for (const [id, branch] of Object.entries(file.branchMap)) {
     const hits = file.b[id];
-    if (!hits || hits.length !== branch.locations.length) throw new Error(`F5 coverage data is incomplete for branch ${id}.`);
+    if (!hits || hits.length !== branch.locations.length)
+      throw new Error(`F5 coverage data is incomplete for branch ${id}.`);
     branch.locations.forEach((location, index) => {
       if (!changedArm(branch, location, changes)) return;
       score.total += 1;
@@ -83,14 +100,18 @@ function sourceChanges(base: string) {
   const mergeBase = git(["merge-base", base, "HEAD"]).trim();
   const diff = ["diff", "--no-ext-diff", "--no-renames", "--diff-filter=AM", mergeBase, "HEAD"];
   const files = git([...diff, "--name-only", "-z"]).split("\0");
-  return files.filter((file) => changedSource.test(file) && !excluded.test(file)).map((file) => ({
-    file,
-    lines: changedLines(git([...diff, "--unified=0", "--", file])),
-  }));
+  return files
+    .filter((file) => changedSource.test(file) && !excluded.test(file))
+    .map((file) => ({
+      file,
+      lines: changedLines(git([...diff, "--unified=0", "--", file])),
+    }));
 }
 
 function combinedCoverage(report: Record<string, BranchReport>, changes: SourceChange[]) {
-  const files = new Map(Object.entries(report).map(([file, entry]) => [relative(process.cwd(), file).replaceAll("\\", "/"), entry]));
+  const files = new Map(
+    Object.entries(report).map(([file, entry]) => [relative(process.cwd(), file).replaceAll("\\", "/"), entry]),
+  );
   const score: Score = { passed: 0, total: 0 };
   for (const { file, lines } of changes) {
     const entry = files.get(file);
@@ -107,15 +128,23 @@ function printScore(rule: string, name: string, { passed, total }: Score) {
     process.stdout.write(`${rule} ${name}: no eligible items in the diff.\n`);
     return;
   }
-  const percent = 100 * passed / total;
+  const percent = (100 * passed) / total;
   process.stdout.write(`${rule} ${name}: ${percent.toFixed(2)}% (${passed}/${total}), minimum ${minimum}%.\n`);
   if (percent < minimum) process.exitCode = 1;
 }
 
 function testedRevision() {
   const head = git(["rev-parse", "--verify", "HEAD"]).trim();
-  if (git(["status", "--porcelain"]).trim()) throw new Error("Commit or stash changes before scoring this revision.");
+  if (git(["status", "--porcelain"]).trim())
+    throw new Error("Commit or stash changes before scoring this revision.");
   return head;
+}
+
+function readReport<T>(file: string, schema: z.ZodType<T>, name: string) {
+  const contents: unknown = JSON.parse(readFileSync(file, "utf8"));
+  const parsed = schema.safeParse(contents);
+  if (!parsed.success) throw new Error(`Invalid ${name} report at ${file}.`);
+  return parsed.data;
 }
 
 function main(base: string | undefined) {
@@ -123,11 +152,12 @@ function main(base: string | undefined) {
     testedRevision();
     return;
   }
-  if (!base || base.startsWith("-")) throw new Error("Provide a Git base, for example: pnpm verify:local origin/stage");
+  if (!base || base.startsWith("-"))
+    throw new Error("Provide a Git base, for example: pnpm verify:local origin/stage");
   const head = testedRevision();
   const changes = sourceChanges(base);
-  const mutation: MutationReport = JSON.parse(readFileSync("reports/mutation/mutation.json", "utf8"));
-  const coverage: Record<string, BranchReport> = JSON.parse(readFileSync("coverage/coverage-final.json", "utf8"));
+  const mutation = readReport("reports/mutation/mutation.json", mutationReport, "mutation");
+  const coverage = readReport("coverage/coverage-final.json", coverageReport, "coverage");
   const scored = mutationScore(mutation, changes);
   process.stdout.write(`Revision ${head}\n`);
   printScore("F4", "changed-file mutation coverage", scored);

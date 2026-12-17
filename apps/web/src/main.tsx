@@ -1,10 +1,4 @@
-import {
-  createRootRoute,
-  createRoute,
-  createRouter,
-  Link,
-  RouterProvider,
-} from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, Link, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { WorkspaceScreen } from "./workspace-screen.tsx";
@@ -44,10 +38,7 @@ function PageNotFound() {
   return (
     <WorkspaceScreen heading="Page not found">
       <p>This address does not match a workspace page.</p>
-      <Link
-        className="mt-4 inline-block rounded-sm font-medium text-workspace-accent underline"
-        to="/app"
-      >
+      <Link className="mt-4 inline-block rounded-sm font-medium text-workspace-accent underline" to="/app">
         Back to workspace
       </Link>
     </WorkspaceScreen>

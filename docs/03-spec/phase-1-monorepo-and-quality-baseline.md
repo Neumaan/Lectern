@@ -6,9 +6,9 @@ The [detailed Phase 1 tracker specification](../../.scratch/phase-1-monorepo-and
 
 ## Implementation status
 
-The root manifest and lockfile, static quality checks, Knip, local Vitest and Stryker tooling, the pre-push hook, and the pull-request workflow are in the working tree. The local checkout is on `stage` and awaits its first commit. GitHub runs and server-side `main` protection await a remote. [Local verification evidence](testing.md#phase-1-tooling)
+The repository has the root manifest and lockfile, static quality checks, Knip, local Vitest and Stryker tooling, the pre-push hook, and the pull-request workflow. GitHub runs and server-side `main` protection await a remote. [Local verification evidence](testing.md#phase-1-tooling)
 
-From the repository root, use Node.js 26.15.0 and pnpm 12.29.0 to run the available checks.
+From the repository root, use Node.js 26.15.1 and pnpm 12.29.0 to run the available checks. The [root toolchain record](phase-1-toolchain.md) lists the workspace pins and package review.
 
 ```powershell
 pnpm install --frozen-lockfile
@@ -19,12 +19,12 @@ pnpm test:quality
 
 Use `pnpm test:coverage` and `pnpm test:mutation` for separate local reports. `pnpm verify:local <base>` requires a clean commit and a Git base. It scores changed-file mutation coverage and changed branch coverage against that base.
 
-The app and package workspace, Turborepo task graph, TypeScript configuration, Oxfmt, type-aware Oxlint, and the remaining commit hooks are pending. The repository still needs `pnpm check`, `pnpm dup`, `pnpm deps:check`, built-app startup commands, the local Playwright smoke test, and a contributor setup guide for the three apps. Verify Linux setup and the complete quality gate before closing Phase 1.
+The root workspace and Turborepo build graph are in place. The app and package implementations, TypeScript configuration, Oxfmt, type-aware Oxlint, and the remaining commit hooks are pending. The repository still needs `pnpm check`, `pnpm dup`, `pnpm deps:check`, built-app startup commands, the local Playwright smoke test, and a contributor setup guide for the three apps. Verify the complete quality gate before closing Phase 1.
 
 ## Approved baseline
 
 - Use one pnpm workspace, one lockfile, and a Turborepo task graph. The entry points are `apps/site` (Astro and Starlight), `apps/web` (Vite and React), and `apps/api` (Fastify). Shared packages expose their TypeScript source through public root exports. [Workspace decision](../01-decisions/D-019-monorepo-and-package-manager.md)
-- Target exact pins of Node.js 26.15.0 LTS, pnpm 12.29.0, and TypeScript 7.0.2 for development and CI. Verify the combination with a clean build and frozen install. [Node.js release](https://nodejs.org/en/blog/release/v26.15.0) · [pnpm release](https://registry.npmjs.org/pnpm/12.29.0) · [TypeScript release](https://registry.npmjs.org/typescript/7.0.2)
+- Use exact pins of Node.js 26.15.1 LTS, pnpm 12.29.0, and TypeScript 7.0.2 for development and CI. Verify the combination with a clean build and frozen install. [Node.js release](https://nodejs.org/en/blog/release/v26.15.1) · [pnpm release](https://registry.npmjs.org/pnpm/12.29.0) · [TypeScript release](https://registry.npmjs.org/typescript/7.0.2)
 - Verify clean setup in native Windows PowerShell and on Linux. Use Linux for GitHub Actions. Verify local Windows setup and hooks before marking Phase 1 complete.
 - Use TypeScript 7 as the sole typechecker. Keep Astro templates thin and put logic in `.ts` or `.tsx` files checked by TypeScript. Verify the templates through the build and real-browser smoke test. Revisit template typechecking when stable Astro support for TypeScript 7 is available. [Astro compatibility tracking](https://github.com/withastro/roadmap/discussions/1321)
 - Run Vitest, Playwright smoke, full repo-wide Stryker, and diff coverage on the developer's machine. GitHub Actions verifies the promotion branch and runs fast source checks on pull requests. [Quality decision](../01-decisions/D-032-quality-gates.md)

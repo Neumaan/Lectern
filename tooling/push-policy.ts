@@ -10,4 +10,5 @@ export function rejectMain(updates: string, write: (message: string) => void) {
   return 1;
 }
 
-if (import.meta.main) process.exitCode = rejectMain(readFileSync(0).toString(), (message) => process.stderr.write(message));
+if (import.meta.main)
+  process.exitCode = rejectMain(readFileSync(0).toString(), (message) => process.stderr.write(message));

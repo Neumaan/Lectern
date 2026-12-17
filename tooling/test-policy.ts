@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { parseSync, Visitor, type CallExpression, type Node, type Statement } from "oxc-parser";
 import { repoFiles, scriptFile } from "./complexity.ts";
 
-const testSuffix = /\.(?:test|spec)\.[cm]?[jt]sx?$/u;
+const testSuffix = /\.(?:test|spec|e2e)\.[cm]?[jt]sx?$/u;
 const declaration = /\.d\.[cm]?ts$/u;
 const testCall = /^(?:it|test)(?:\.(?:each|for|concurrent|sequential))*$/u;
 const mockCall = /^(?:vi|jest)\.(?:mock|doMock)$|^mock\.module$/u;
@@ -13,7 +13,11 @@ type Violation = { rule: string; line: number; message: string };
 type Range = { start: number; end: number };
 
 export function missingTests(files: string[]) {
-  const tested = new Set(files.filter((file) => testSuffix.test(file)).map((file) => file.replace(testSuffix, "")));
+  const tested = new Set(
+    files
+      .filter((file) => testSuffix.test(file))
+      .map((file) => file.replace(testSuffix, "").replace(/^(packages\/[^/]+)\/tests\//u, "$1/")),
+  );
   return files.filter((file) => isExecutable(file) && !tested.has(file.replace(scriptFile, "")));
 }
 
@@ -22,13 +26,11 @@ function isExecutable(file: string) {
 }
 
 function nameOf(node: Node): string {
-  switch (node.type) {
-    case "Identifier": return node.name;
-    case "MemberExpression": return `${nameOf(node.object)}.${nameOf(node.property)}`;
-    case "CallExpression": return nameOf(node.callee);
-    case "Literal": return typeof node.value === "string" ? node.value : "";
-    default: return "";
-  }
+  if (node.type === "Identifier") return node.name;
+  if (node.type === "MemberExpression") return `${nameOf(node.object)}.${nameOf(node.property)}`;
+  if (node.type === "CallExpression") return nameOf(node.callee);
+  if (node.type === "Literal" && typeof node.value === "string") return node.value;
+  return "";
 }
 
 function hasCode(statement: Statement) {
@@ -49,32 +51,42 @@ function commentContainsCode(value: string, file: string) {
   return topLevel.errors.length === 0 && topLevel.program.body.some(hasCode);
 }
 
-function testBody(node: CallExpression, name: string) {
+function testBody(node: CallExpression, name: string): Range | undefined {
   if (!testCall.test(name)) return undefined;
-  const callback = node.arguments.find((arg) => arg.type === "ArrowFunctionExpression" || arg.type === "FunctionExpression");
-  return callback?.body;
+  const callback = node.arguments.find(
+    (arg) => arg.type === "ArrowFunctionExpression" || arg.type === "FunctionExpression",
+  );
+  return callback ? { start: callback.body.start, end: callback.body.end } : undefined;
 }
 
-function testRanges(program: ReturnType<typeof parseSync>["program"], report: (rule: string, offset: number, message: string) => void) {
+function testRanges(
+  program: ReturnType<typeof parseSync>["program"],
+  report: (rule: string, offset: number, message: string) => void,
+) {
   const tests: Range[] = [];
   const assertions: { offset: number; snapshot: boolean }[] = [];
-  new Visitor({ CallExpression(node) {
-    const name = nameOf(node.callee);
-    const [firstArgument] = node.arguments;
-    const body = testBody(node, name);
-    if (body) tests.push(body);
-    if (assertionCall.test(name)) assertions.push({ offset: node.start, snapshot: snapshotCall.test(name) });
-    if (name === "expect" && firstArgument?.type === "Literal" && firstArgument.value === true) {
-      report("F2", node.start, "Assert a value produced by the behavior under test.");
-    }
-    if (mockCall.test(name) && firstArgument && /^(?:\.{1,2}\/|@acme\/)/u.test(nameOf(firstArgument))) {
-      report("F3", node.start, "Use the real first-party module in the test.");
-    }
-  } }).visit(program);
+  new Visitor({
+    CallExpression(node) {
+      const name = nameOf(node.callee);
+      const [firstArgument] = node.arguments;
+      const body = testBody(node, name);
+      if (body) tests.push(body);
+      if (assertionCall.test(name)) assertions.push({ offset: node.start, snapshot: snapshotCall.test(name) });
+      if (name === "expect" && firstArgument?.type === "Literal" && firstArgument.value === true) {
+        report("F2", node.start, "Assert a value produced by the behavior under test.");
+      }
+      if (mockCall.test(name) && firstArgument && /^(?:\.{1,2}\/|@acme\/)/u.test(nameOf(firstArgument))) {
+        report("F3", node.start, "Use the real first-party module in the test.");
+      }
+    },
+  }).visit(program);
   return { tests, assertions };
 }
 
-function checkAssertions(program: ReturnType<typeof parseSync>["program"], report: (rule: string, offset: number, message: string) => void) {
+function checkAssertions(
+  program: ReturnType<typeof parseSync>["program"],
+  report: (rule: string, offset: number, message: string) => void,
+) {
   const { tests, assertions } = testRanges(program, report);
   for (const { start, end } of tests) {
     const found = assertions.filter(({ offset }) => offset >= start && offset < end);
@@ -91,7 +103,8 @@ export function analyze(file: string, source: string) {
   };
   const parsed = parseSync(file, source);
   for (const comment of parsed.comments) {
-    if (commentContainsCode(comment.value, file)) report("C2", comment.start, "Remove disabled code from this comment.");
+    if (commentContainsCode(comment.value, file))
+      report("C2", comment.start, "Remove disabled code from this comment.");
   }
   if (testSuffix.test(file)) checkAssertions(parsed.program, report);
   return violations;

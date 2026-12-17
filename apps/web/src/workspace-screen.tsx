@@ -33,11 +33,7 @@ export function WorkspaceScreen({ heading, children }: { heading: string; childr
           </nav>
         </div>
       </header>
-      <main
-        className="mx-auto max-w-5xl px-5 py-12 sm:px-8 sm:py-20"
-        id="workspace-content"
-        tabIndex={-1}
-      >
+      <main className="mx-auto max-w-5xl px-5 py-12 sm:px-8 sm:py-20" id="workspace-content" tabIndex={-1}>
         <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">{heading}</h1>
         <div className="mt-4 max-w-prose leading-relaxed text-workspace-muted">{children}</div>
       </main>

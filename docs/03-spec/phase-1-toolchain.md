@@ -1,0 +1,39 @@
+# Phase 1 root toolchain
+
+The root manifest pins Node.js 26.15.1 LTS, pnpm 12.29.0, TypeScript 7.0.2, and Turborepo 2.11.16. `pnpm-workspace.yaml` discovers `apps/*` and `packages/*`, enforces engine compatibility, and fails when a script would need stale dependencies reinstalled. `pnpm install --frozen-lockfile` uses the root lockfile.
+
+`pnpm build` runs Turbo's workspace build graph. Buildless workspace packages participate through manifest dependencies, so edits to their source affect consuming builds. Turbo caches `dist/` outputs locally. The root TypeScript configuration and `NODE_ENV` participate in build hashing. Development and production server tasks are persistent and uncached.
+
+## Package review
+
+| Tool | Selected version and role | Upstream metadata checked on 2026-12-17 |
+|---|---|---|
+| Node.js | 26.15.1 LTS, project runtime | Node.js release team, MIT with bundled third-party licenses. Official Windows and Linux x64 artifacts and SHA-256 sums. Minimal Ubuntu requires `libatomic1` for the official Linux executable. [Release](https://nodejs.org/en/blog/release/v26.15.1) · [Checksums](https://nodejs.org/dist/v26.15.1/SHASUMS256.txt) |
+| pnpm | 12.29.0, dependency installer and workspace runner | Latest 12.29.0, pnpm maintainers including `zkochan` and `pnpmuser`, MIT, Node `>=18`. Registry package declares `install.js` for preinstall and postinstall to set up pnpm itself. The project lock pins the platform executables for Windows and Linux. [Registry metadata](https://registry.npmjs.org/pnpm/12.29.0) |
+| TypeScript | 7.0.2, independent compiler and typechecker | Latest 7.0.2, Microsoft TypeScript maintainers, Apache-2.0, Node `>=16.20.0`. Windows and Linux native compiler packages, no peers or install lifecycle scripts. [Registry metadata](https://registry.npmjs.org/typescript/7.0.2) |
+| Turborepo | 2.11.16, task ordering and build cache | Vercel release maintainers, MIT, Windows and Linux x64 and arm64 binaries, no Node engine declaration, peers or install lifecycle scripts. Latest 2.11.17 was published on 2026-12-17 and fell within pnpm's 24-hour release-age window. 2.11.16 was published on 2026-12-16 and passed that policy. [Registry metadata](https://registry.npmjs.org/turbo) |
+
+The npm registry advisory check reported no advisory for the selected direct Turbo and TypeScript versions. The frozen install ran the repository's existing Husky `prepare` script and required no new dependency lifecycle approvals.
+
+The full `pnpm audit` reported six moderate advisories in the existing Stryker dependency tree. The same advisory IDs reproduced against the baseline lockfile. [qs advisory 1](https://github.com/advisories/GHSA-q8mj-m7cp-5q26) · [qs advisory 2](https://github.com/advisories/GHSA-x5fp-wj9c-mxmx) · [qs advisory 3](https://github.com/advisories/GHSA-4mjr-xmp4-gh2g) · [qs advisory 4](https://github.com/advisories/GHSA-6pq8-jhm2-2vcw) · [minimatch advisory 1](https://github.com/advisories/GHSA-g3hv-75wg-m249) · [minimatch advisory 2](https://github.com/advisories/GHSA-c859-jr93-m5j4)
+
+The existing quality tools use the following root pins. Their package manifests declare Windows and Linux support through JavaScript or shipped platform binaries.
+
+| Tool | Pin | Node engine | Declared peer ranges relevant to this workspace | License |
+|---|---|---|---|---|
+| `@biomejs/biome` | 2.6.11 | `>=14.21.3` | None | MIT OR Apache-2.0 |
+| `@stryker-mutator/core` | 10.1.1 | `>=22.0.0` | None | Apache-2.0 |
+| `@stryker-mutator/vitest-runner` | 10.1.1 | `>=22.0.0` | Stryker core `10.1.1`, Vitest `>=2.0.0` | Apache-2.0 |
+| `@vitest/coverage-v8` | 5.1.2 | Unspecified | Vitest `5.1.2`, optional `@vitest/browser` `5.1.2` | MIT |
+| `husky` | 9.1.7 | `>=18` | None | MIT |
+| `knip` | 6.56.2 | `^20.19.0` or `>=22.12.0` | None | ISC |
+| `oxc-parser` | 0.163.0 | `^20.19.0` or `>=22.12.0` | None | MIT |
+| `oxlint` | 1.98.0 | `^20.19.0` or `>=22.12.0` | Optional `oxlint-tsgolint` `>=7.0.2008`, `vite-plus` `*` | MIT |
+| `vitest` | 5.1.2 | `^22.12.0`, `^24.0.0`, or `>=26.0.0` | Vite `^6.4.0`, `^7.0.0`, or `^8.0.0`. Optional coverage, browser, UI and runtime peers are in the package manifest. | MIT |
+
+## Workspace verification
+
+- Native Windows PowerShell and Ubuntu 24.04 x64 under WSL2 used the official Node binaries, verified against the release checksums. Both reported the four selected tool versions and completed a fresh frozen install with byte-identical manifests and lockfile. Changing the TypeScript pin in a disposable copy produced `ERR_PNPM_OUTDATED_LOCKFILE` and preserved the lockfile on both platforms.
+- `pnpm quality` and all 21 Vitest tests passed on both platforms. The affected-build regression first failed because the root build script was missing. It now checks shared source, root TypeScript configuration, and an invalid Git base through `pnpm build --affected --dry`.
+- An actual Windows Turbo build in a disposable workspace produced the consumer's `dist/` output. A cached run restored the deleted output. Editing the buildless dependency caused a cache miss and changed the rebuilt output.
+- `pnpm knip` passed on Windows. In the Ubuntu WSL2 environment, Knip 6.56.2 hit an Oxc raw-transfer buffer allocation error in both the baseline and this change. `KNIP_DISABLE_RAW_TRANSFER=1 pnpm knip` passed using the parser's alternate transfer mode. The repository keeps its existing Knip command.

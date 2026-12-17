@@ -1,0 +1,6 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 115,
+  "endOfLine": "lf",
+  "sortPackageJson": false
+}

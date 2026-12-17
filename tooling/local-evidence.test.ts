@@ -9,7 +9,10 @@ import { branchScore, changedLines, mutationScore } from "./local-evidence.ts";
 
 test("uses the added ranges from a zero-context Git diff", () => {
   const patch = "@@ -2,4 +2,0 @@\n@@ -10,0 +7,2 @@\n@@ -18 +14 @@\n";
-  assert.deepEqual(changedLines(patch), [{ start: 7, end: 8 }, { start: 14, end: 14 }]);
+  assert.deepEqual(changedLines(patch), [
+    { start: 7, end: 8 },
+    { start: 14, end: 14 },
+  ]);
 });
 
 test("computes the mutation floor from changed files and lists survivors", () => {
@@ -33,7 +36,19 @@ test("changed branch bodies count individually and condition changes count both 
 test("scores an actual Git diff and fails below the thresholds", () => {
   const root = mkdtempSync(join(tmpdir(), "slides-evidence-"));
   const git = (args: string[]) => {
-    const result = spawnSync("git", ["-c", "user.name=Slides Test", "-c", "user.email=slides@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
+    const result = spawnSync(
+      "git",
+      [
+        "-c",
+        "user.name=Slides Test",
+        "-c",
+        "user.email=slides@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        ...args,
+      ],
+      { cwd: root, encoding: "utf8" },
+    );
     assert.equal(result.status, 0, result.stderr);
   };
   try {
@@ -49,7 +64,10 @@ test("scores an actual Git diff and fails below the thresholds", () => {
 
     mkdirSync(join(root, "coverage"));
     mkdirSync(join(root, "reports", "mutation"), { recursive: true });
-    writeFileSync(join(root, "coverage", "coverage-final.json"), JSON.stringify({ [source]: { branchMap: {}, b: {} } }));
+    writeFileSync(
+      join(root, "coverage", "coverage-final.json"),
+      JSON.stringify({ [source]: { branchMap: {}, b: {} } }),
+    );
     const mutation = { files: { "tooling/fixture.ts": { mutants: [{ status: "Survived" }] } } };
     writeFileSync(join(root, "reports", "mutation", "mutation.json"), JSON.stringify(mutation));
     const command = fileURLToPath(new URL("./local-evidence.ts", import.meta.url));
@@ -57,6 +75,11 @@ test("scores an actual Git diff and fails below the thresholds", () => {
     assert.equal(evidence.status, 1, evidence.stderr);
     assert.match(evidence.stdout, /F4 changed-file mutation coverage: 0\.00%/u);
     assert.match(evidence.stdout, /F5 changed branch coverage: no eligible items/u);
+
+    writeFileSync(join(root, "reports", "mutation", "mutation.json"), JSON.stringify({ files: [] }));
+    const malformed = spawnSync(process.execPath, [command, "HEAD~1"], { cwd: root, encoding: "utf8" });
+    assert.equal(malformed.status, 1, malformed.stderr);
+    assert.match(malformed.stderr, /Invalid mutation report/u);
 
     writeFileSync(source, "export const fixture = 3;\n");
     const dirty = spawnSync(process.execPath, [command, "HEAD~1"], { cwd: root, encoding: "utf8" });
