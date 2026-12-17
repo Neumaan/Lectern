@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import config from "./lighthouserc.cjs";
 
-const required = {
-  "categories:performance": ["error", { minScore: 0.95, aggregationMethod: "median" }],
-  "categories:accessibility": ["error", { minScore: 1, aggregationMethod: "pessimistic" }],
-  "categories:best-practices": ["error", { minScore: 0.95, aggregationMethod: "pessimistic" }],
-  "largest-contentful-paint": ["error", { maxNumericValue: 2500, aggregationMethod: "median" }],
-  "cumulative-layout-shift": ["error", { maxNumericValue: 0.1, aggregationMethod: "median" }],
-  "total-blocking-time": ["error", { maxNumericValue: 200, aggregationMethod: "median" }],
-};
+const budgets = /** @type {const} */ ([
+  ["categories:performance", "minScore", 0.95, "median"],
+  ["categories:accessibility", "minScore", 1, "pessimistic"],
+  ["categories:best-practices", "minScore", 0.95, "pessimistic"],
+  ["largest-contentful-paint", "maxNumericValue", 2500, "median"],
+  ["cumulative-layout-shift", "maxNumericValue", 0.1, "median"],
+  ["total-blocking-time", "maxNumericValue", 200, "median"],
+]);
+const seoBudget = /** @type {const} */ (["categories:seo", "minScore", 0.95, "pessimistic"]);
 
 test("every baseline route has a three-sample Lighthouse gate", () => {
   const { collect, assert: gate, upload } = config.ci;
@@ -27,12 +28,13 @@ test("every baseline route has a three-sample Lighthouse gate", () => {
       new RegExp(matchingUrlPattern, "u").test(url),
     );
     assert.equal(matches.length, 1, url);
-    const assertions = {
-      ...required,
-      ...(url.endsWith("/app")
-        ? {}
-        : { "categories:seo": ["error", { minScore: 0.95, aggregationMethod: "pessimistic" }] }),
-    };
+    const routeBudgets = url.endsWith("/app") ? budgets : [...budgets, seoBudget];
+    const assertions = Object.fromEntries(
+      routeBudgets.map(([audit, limit, value, aggregationMethod]) => [
+        audit,
+        ["error", { [limit]: value, aggregationMethod }],
+      ]),
+    );
     assert.deepEqual(matches[0]?.assertions, assertions, url);
   }
 });
