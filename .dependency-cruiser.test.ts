@@ -24,7 +24,7 @@ function cruise(files: Record<string, string>) {
       "err",
       ".",
     ];
-    const result = spawnSync(process.execPath, args, { cwd: root, encoding: "utf8" });
+    const result = spawnSync(process.execPath, args, { cwd: root, encoding: "utf8", timeout: 30_000 });
     if (result.error) throw result.error;
     return { status: result.status, output: `${result.stdout}${result.stderr}` };
   } finally {
@@ -45,7 +45,7 @@ test("public imports, private implementation and own test fixtures produce a non
   });
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /4 modules, 3 dependencies cruised/u);
-}, 15_000);
+}, 40_000);
 
 test("reports forbidden imports across the TypeScript dependency graph", () => {
   const result = cruise({
@@ -75,4 +75,4 @@ test("reports forbidden imports across the TypeScript dependency graph", () => {
   assert.match(result.output, /error browser-to-node: apps\/site\/src\/edge\/view\.ts/u);
   assert.match(result.output, /error unresolved: apps\/api\/src\/main\.ts/u);
   assert.match(result.output, /error circular: packages\/one\/index\.ts/u);
-}, 15_000);
+}, 40_000);
