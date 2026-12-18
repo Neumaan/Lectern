@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, vi } from "vitest";
-import { runStack } from "./stack.ts";
+import { runStack, runStackCli } from "./stack.ts";
 
 const stackCli = fileURLToPath(new URL("./stack.ts", import.meta.url));
 const httpReady = (route = "/", extra = "") => `import { createServer } from "node:http";
@@ -182,7 +182,7 @@ createServer(() => {}).listen(port, "127.0.0.1");`;
   }
 }, 30_000);
 
-test("handles pre-aborted cancellation, missing app directory, and signal listener cleanup", async () => {
+test("handles pre-aborted cancellation, missing app directory, and signal listeners", async () => {
   const beforeSigint = process.listenerCount("SIGINT");
   const beforeSigterm = process.listenerCount("SIGTERM");
   const preAborted = new AbortController();
@@ -193,16 +193,80 @@ test("handles pre-aborted cancellation, missing app directory, and signal listen
   expect(process.listenerCount("SIGINT")).toBe(beforeSigint);
   expect(process.listenerCount("SIGTERM")).toBe(beforeSigterm);
 
+  const dir = makeWorkspace({ site: httpReady("/"), web: httpReady("/app"), api: httpReady("/healthz") });
+  const ports = await allocateThreePorts();
+  const cancel = new AbortController();
+  const ready = Promise.withResolvers<void>();
+  let duringSigint = 0;
+  let duringSigterm = 0;
+  try {
+    const running = runStack(
+      "start",
+      () => {
+        duringSigint = process.listenerCount("SIGINT");
+        duringSigterm = process.listenerCount("SIGTERM");
+        ready.resolve();
+        cancel.abort(new DOMException("custom", "NotAbortError"));
+      },
+      cancel.signal,
+      { appsRoot: join(dir, "apps"), host: "127.0.0.1", ports, startupDeadline: 10_000, shutdownDeadline: 2_000 },
+    );
+    await expect(running).rejects.toThrow("custom");
+    expect(duringSigint).toBe(beforeSigint + 1);
+    expect(duringSigterm).toBe(beforeSigterm + 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  expect(process.listenerCount("SIGINT")).toBe(beforeSigint);
+  expect(process.listenerCount("SIGTERM")).toBe(beforeSigterm);
+});
+
+test("rejects when app directory is missing and CLI validates mode usage", async () => {
   const missingDir = join(tmpdir(), `slides-missing-${Date.now()}`);
   const ports = await allocateThreePorts();
   await expect(runStack("start", () => {}, undefined, { appsRoot: missingDir, ports })).rejects.toThrow(
     "could not start",
   );
-  expect(process.listenerCount("SIGINT")).toBe(beforeSigint);
-});
 
-test("CLI validates the mode argument and exits nonzero", () => {
   const usage = spawnSync(process.execPath, [stackCli, "unknown"], { encoding: "utf8", timeout: 10_000 });
   expect(usage.status).toBe(1);
   expect(usage.stderr).toBe("Use node tooling/stack.ts <dev|start>.\n");
+});
+
+test("runStackCli handles dev readiness, error messages, and unknown modes", async () => {
+  const out: string[] = [];
+  const err: string[] = [];
+  const prevExit = process.exitCode;
+  process.exitCode = undefined;
+  try {
+    await runStackCli(
+      ["dev"],
+      async (_m, ready) => ready(),
+      (t) => out.push(t),
+      (t) => err.push(t),
+    );
+    await runStackCli(
+      ["start"],
+      async () => Promise.reject(new Error("boom")),
+      (t) => out.push(t),
+      (t) => err.push(t),
+    );
+    await runStackCli(
+      ["start"],
+      async () => Promise.reject("raw"),
+      (t) => out.push(t),
+      (t) => err.push(t),
+    );
+    await runStackCli(
+      ["bad"],
+      undefined,
+      (t) => out.push(t),
+      (t) => err.push(t),
+    );
+    expect(out).toEqual(["Slides stack ready\n"]);
+    expect(err).toEqual(["boom\n", "Slides stack failed\n", "Use node tooling/stack.ts <dev|start>.\n"]);
+    expect(process.exitCode).toBe(1);
+  } finally {
+    process.exitCode = prevExit;
+  }
 });

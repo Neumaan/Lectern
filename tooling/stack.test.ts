@@ -140,7 +140,7 @@ test("stops siblings and fails when a running application exits", async () => {
   try {
     const stack = runStack("start", ready.resolve, undefined, options(root, ports));
     await Promise.race([ready.promise, stack]);
-    await expect(stack).rejects.toThrow(`site stopped on port ${ports.site}`);
+    await expect(stack).rejects.toThrow(`site stopped on port ${ports.site} (2)`);
     await expectPortsFree(ports);
   } finally {
     rmSync(root, { recursive: true, force: true });

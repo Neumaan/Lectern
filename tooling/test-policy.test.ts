@@ -34,7 +34,7 @@ test("F1 matches private package source to tests that mirror its path", () => {
 test("F2 requires a real assertion in each test", () => {
   const source = [
     'test("empty", () => {});',
-    'test("constant", () => { expect(true).toBe(true); });',
+    'test("constant", () => { expect(true).toBe(1); });',
     'test("behavior", () => { expect(value()).toBe(5); });',
     'test("Node assertion", () => { assert.equal(value(), 5); });',
   ].join("\n");

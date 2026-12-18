@@ -13,8 +13,11 @@ test("F1 recognizes extensions, anchors, and package paths accurately", () => {
     "src/d.d.ts",
     "src/e.d.mts",
     "src/f.d.cts",
-    "src/g.d.ts.bak",
-    "src/h.test.ts.bak",
+    "src/g.d.ts.mts",
+    "src/h.test.js/bar.ts",
+    "src/untested",
+    "src/untested.ts",
+    "apps/packages/core/x.ts",
     "apps/packages/core/tests/x.test.ts",
     "packages/core/entry.ts",
     "packages/core/tests/entry.test.ts",
@@ -22,7 +25,13 @@ test("F1 recognizes extensions, anchors, and package paths accurately", () => {
     "packages/core/tests/lib/helper.test.ts",
     "packages/core/lib/orphan.ts",
   ];
-  assert.deepEqual(missingTests(files), ["packages/core/lib/orphan.ts"]);
+  assert.deepEqual(missingTests(files), [
+    "src/g.d.ts.mts",
+    "src/h.test.js/bar.ts",
+    "src/untested.ts",
+    "apps/packages/core/x.ts",
+    "packages/core/lib/orphan.ts",
+  ]);
 });
 
 test("C2 ignores empty, labeled, non-calling expressions and @example comments", () => {
@@ -33,15 +42,16 @@ test("C2 ignores empty, labeled, non-calling expressions and @example comments",
     "// ; label: ;",
     "// plainIdentifier;",
     "// 1 + 2;",
-    "/* @example\n * const lead = start();\n */",
-    "/* Intro docs\n * @example\n * const demo = runDemo();\n */",
+    "/* @example\nclass A { static x = go(); }\n */",
+    "/* Intro docs\n * @example\n * class B { static y = go(); }\n */",
     "export const clean = 1;",
   ].join("\n");
   assert.deepEqual(analyze("clean.ts", text), []);
   assert.deepEqual(
-    analyze("bad.ts", "/* 'note @example'; midLine(); */\n/* 'a\\n';\n * @example\n * ignored();\n */").map(
-      ({ rule, line }) => [rule, line],
-    ),
+    analyze(
+      "bad.ts",
+      "/* 'note @example'; midLine(); */\n/* 'a\\n';\n * @example\n * class C { static z = go(); }\n */",
+    ).map(({ rule, line }) => [rule, line]),
     [["C2", 1]],
   );
 });
@@ -53,13 +63,14 @@ test("C2 flags disabled statements in function-body and module-top-level comment
     "// count++;",
     "// await loadData();",
     "// const hidden: number = 1;",
-    "// ; const afterEmpty = 1;",
+    "// return 1;",
+    "// ; return 1;",
     '// ; import { x } from "./other.ts";',
-    "/* * blocked();\n */",
+    "/*\n *fn(a() * b());\n */",
   ].join("\n");
   assert.deepEqual(
     analyze("disabled.ts", tsText).map(({ rule, line, message }) => [rule, line, message]),
-    [1, 2, 3, 4, 5, 6, 7, 8].map((line) => ["C2", line, "Remove disabled code from this comment."]),
+    [1, 2, 3, 4, 5, 6, 7, 8, 9].map((line) => ["C2", line, "Remove disabled code from this comment."]),
   );
   assert.deepEqual(
     analyze("panel.tsx", "// <Panel />;").map(({ rule, line }) => [rule, line]),
