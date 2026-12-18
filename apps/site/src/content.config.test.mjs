@@ -7,15 +7,17 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 const host = "127.0.0.1";
 const workspaceUrl = "http://127.0.0.1:5555/app";
 /** @type {string | undefined} */
-let output;
+let fixture;
 /** @type {Awaited<ReturnType<typeof preview>> | undefined} */
 let server;
 
 beforeAll(async () => {
-  output = await mkdtemp(join(tmpdir(), "slides-site-"));
+  fixture = await mkdtemp(join(tmpdir(), "slides-site-"));
   const config = {
     root: join(import.meta.dirname, ".."),
-    outDir: output,
+    outDir: join(fixture, "dist"),
+    cacheDir: join(fixture, "astro-cache"),
+    vite: { cacheDir: join(fixture, "vite-cache") },
     server: { host, port: 0 },
   };
   vi.stubEnv("PUBLIC_WORKSPACE_URL", workspaceUrl);
@@ -31,8 +33,8 @@ afterAll(async () => {
   if (server) {
     await Promise.all([server.closed(), server.stop()]);
   }
-  if (output) {
-    await rm(output, { recursive: true, force: true });
+  if (fixture) {
+    await rm(fixture, { recursive: true, force: true });
   }
 });
 
