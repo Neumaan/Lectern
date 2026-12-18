@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { inject, test } from "vitest";
+import fc from "fast-check";
+import { expect, inject, test } from "vitest";
 import { rejectMain, targetsMain } from "./push-policy.ts";
 import { fileURLToPath } from "node:url";
 
@@ -52,4 +53,16 @@ test("blocks any push that targets main, including an aliased push or deletion",
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /Open a pull request from stage to main/);
   }
+});
+
+test("only the destination main ref blocks generated batches of Git ref updates", () => {
+  const ref = fc.constantFrom("refs/heads/main", "refs/heads/stage", "refs/heads/main-notes", "refs/tags/main");
+  const update = fc.record({ source: fc.oneof(ref, fc.constant("(delete)")), destination: ref });
+  const property = fc.property(fc.array(update, { maxLength: 12 }), (updates) => {
+    const input = updates
+      .map(({ source, destination }) => `${source} ${revision} ${destination} ${zero}\n`)
+      .join("");
+    return targetsMain(input) === updates.some(({ destination }) => destination === "refs/heads/main");
+  });
+  expect(() => fc.assert(property, { seed: 20261218 })).not.toThrow();
 });
