@@ -88,6 +88,7 @@ test("F2 and F3 enforce anchors and exact mock prefixes", () => {
     'mock.module.extra("./rel.ts");',
     'jest.doMock("../local.ts", () => ({}));',
     'mock.module("@acme/logger", () => ({}));',
+    'vi.mock("@slides/web", () => ({}));',
     'vi["mock"]("./rel.ts", () => ({}));',
     'test.sequential("inline", () => { expect(1).toMatchInlineSnapshot("1"); });',
     'test("file snap", () => { expect(1).toMatchFileSnapshot("a.snap"); });',
@@ -99,8 +100,9 @@ test("F2 and F3 enforce anchors and exact mock prefixes", () => {
       ["F3", 7, "Use the real first-party module in the test."],
       ["F3", 8, "Use the real first-party module in the test."],
       ["F3", 9, "Use the real first-party module in the test."],
-      ["F3", 10, "Add an assertion beyond the snapshot."],
+      ["F3", 10, "Use the real first-party module in the test."],
       ["F3", 11, "Add an assertion beyond the snapshot."],
+      ["F3", 12, "Add an assertion beyond the snapshot."],
     ],
   );
 });
@@ -143,5 +145,21 @@ test("F2 scopes assertions strictly to each test body range", () => {
   assert.deepEqual(
     analyze("scoped.test.ts", source).map(({ rule, line }) => [rule, line]),
     [["F2", 4]],
+  );
+});
+
+test("P1-TYPE-02 rejects suppressions without a linked issue and accepts linked ones", () => {
+  const source = [
+    "// @ts-ignore",
+    "// @ts-expect-error missing reason",
+    "// eslint-disable-next-line",
+    "// biome-ignore lint/suspicious/noExplicitAny: temporary",
+    "// @ts-expect-error #42 upstream declaration",
+    "// eslint-disable https://github.com/org/repo/issues/7",
+    "// @ts-ignoreWord only",
+  ].join("\n");
+  assert.deepEqual(
+    analyze("suppressions.ts", source).map(({ rule, line, message }) => [rule, line, message]),
+    [1, 2, 3, 4].map((line) => ["P1-TYPE-02", line, "Include a linked issue on suppression comments."]),
   );
 });

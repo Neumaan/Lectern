@@ -222,11 +222,15 @@ test("handles pre-aborted cancellation, missing app directory, and signal listen
 });
 
 test("rejects when app directory is missing and CLI validates mode usage", async () => {
-  const missingDir = join(tmpdir(), `slides-missing-${Date.now()}`);
+  const parent = mkdtempSync(join(tmpdir(), "slides-missing-"));
   const ports = await allocateThreePorts();
-  await expect(runStack("start", () => {}, undefined, { appsRoot: missingDir, ports })).rejects.toThrow(
-    "could not start",
-  );
+  try {
+    await expect(
+      runStack("start", () => {}, undefined, { appsRoot: join(parent, "absent"), ports }),
+    ).rejects.toThrow("could not start");
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
 
   const usage = spawnSync(process.execPath, [stackCli, "unknown"], { encoding: "utf8", timeout: 10_000 });
   expect(usage.status).toBe(1);

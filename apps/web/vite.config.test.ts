@@ -70,8 +70,7 @@ test("builds the MPA configuration with the workspace history middleware and com
   const second = config.plugins?.[1];
   expect(Array.isArray(first) && first.some((plugin) => plugin.name === "vite:react-compiler")).toBe(true);
   expect(Array.isArray(second) && second.some((plugin) => plugin.name === "@tailwindcss/vite:scan")).toBe(true);
-  expect(config.plugins?.[2]).toBeDefined();
-  expect(config.plugins?.[3]).toBeFalsy();
+  expect(config.plugins?.[3]).toBe(false);
   const plugin = config.plugins?.[2];
   expect(plugin).toBe(workspaceHistoryPlugin);
   expect(workspaceHistoryPlugin.name).toBe("slides-workspace-history");
@@ -82,7 +81,7 @@ test("normalizes a configured public site origin and adds the analyzer for analy
   const standard = await loadConfig();
   expect(standard.define).toEqual({ __PUBLIC_SITE_ORIGIN__: '"https://slides.example"' });
   expect(standard.plugins).toHaveLength(4);
-  expect(standard.plugins?.[3]).toBeFalsy();
+  expect(standard.plugins?.[3]).toBe(false);
 
   vi.stubEnv("VITE_PUBLIC_SITE_ORIGIN", "http://localhost:8080");
   const analyze = await loadConfig("analyze");

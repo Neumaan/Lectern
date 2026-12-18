@@ -16,6 +16,8 @@ const testCall = /^(?:it|test)(?:\.(?:each|for|concurrent|sequential))*$/u;
 const mockCall = /^(?:vi|jest)\.(?:mock|doMock)$|^mock\.module$/u;
 const snapshotCall = /\.toMatch(?:Inline|File)?Snapshot$/u;
 const assertionCall = /^(?:assert(?:\.|$)|expect\.(?:not\.|resolves\.|rejects\.)?to)/u;
+const suppression = /(?:@ts-ignore|@ts-expect-error|eslint-disable(?:-next-line|-line)?|biome-ignore)\b/u;
+const linkedIssue = /(?:#\d+|https?:\/\/)/u;
 
 type Violation = { rule: string; line: number; message: string };
 type Range = { start: number; end: number };
@@ -85,7 +87,11 @@ function testRanges(
       if (name === "expect" && firstArgument?.type === "Literal" && firstArgument.value === true) {
         report("F2", node.start, "Assert a value produced by the behavior under test.");
       }
-      if (mockCall.test(name) && firstArgument && /^(?:\.{1,2}\/|@acme\/)/u.test(nameOf(firstArgument))) {
+      if (
+        mockCall.test(name) &&
+        firstArgument &&
+        /^(?:\.{1,2}\/|@(?:acme|slides)\/)/u.test(nameOf(firstArgument))
+      ) {
         report("F3", node.start, "Use the real first-party module in the test.");
       }
     },
@@ -113,6 +119,9 @@ export function analyze(file: string, source: string) {
   };
   const parsed = parseSync(file, source);
   for (const comment of parsed.comments) {
+    if (suppression.test(comment.value) && !linkedIssue.test(comment.value)) {
+      report("P1-TYPE-02", comment.start, "Include a linked issue on suppression comments.");
+    }
     if (commentContainsCode(comment.value, file))
       report("C2", comment.start, "Remove disabled code from this comment.");
   }

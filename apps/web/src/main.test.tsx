@@ -24,12 +24,12 @@ test("renders the not-found page, opens the lazy workspace page, and offers a re
   document.body.append(container);
   const { router, WorkspaceUnavailable } = await import("./main.tsx");
   await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Page not found"));
-  expect(screen.getByText("This address does not match a workspace page.")).toBeTruthy();
+  expect(screen.getByText("This address does not match a workspace page.").tagName).toBe("P");
   const link = screen.getByRole("link", { name: "Back to workspace" });
   expect(link.getAttribute("href")).toBe("/app");
   fireEvent.click(link);
   await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Workspace"));
-  expect(screen.getByText("Visit the Help center for Slides documentation.")).toBeTruthy();
+  expect(screen.getByText("Visit the Help center for Slides documentation.").tagName).toBe("P");
   expect(router.state.location.pathname).toBe("/app");
   expect(document.title).toBe("Workspace | Slides");
   const { workspacePage } = await import("./workspace-page.tsx");
@@ -40,7 +40,7 @@ test("renders the not-found page, opens the lazy workspace page, and offers a re
   const reload = vi.fn();
   render(<WorkspaceUnavailable reload={reload} />);
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Workspace unavailable");
-  expect(screen.getByText("Reload the workspace to try again.")).toBeTruthy();
+  expect(screen.getByText("Reload the workspace to try again.").tagName).toBe("P");
   expect(document.title).toBe("Workspace unavailable | Slides");
   fireEvent.click(screen.getByRole("button", { name: "Reload workspace" }));
   expect(reload).toHaveBeenCalledTimes(1);
@@ -55,7 +55,7 @@ test("reloads the page through the browser location by default", async () => {
   await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Page not found"));
   cleanup();
   render(<WorkspaceUnavailable />);
-  expect(screen.getByRole("button", { name: "Reload workspace" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Reload workspace" }).getAttribute("type")).toBe("button");
   const reload = vi.fn();
   vi.stubGlobal("window", { location: { reload } });
   try {
