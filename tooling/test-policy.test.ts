@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, vi } from "vitest";
 import { analyze, missingTests, run } from "./test-policy.ts";
@@ -74,7 +77,7 @@ test("run reports F1 and analysis errors without reading Astro files", () => {
   ]);
 });
 
-test("run returns 0 on clean input, writes to stderr by default, and passes via CLI", () => {
+test("run returns 0 on clean input and writes to stderr by default", () => {
   const messages: string[] = [];
   const status = run({
     files: () => ["a.ts", "a.test.ts"],
@@ -93,9 +96,21 @@ test("run returns 0 on clean input, writes to stderr by default, and passes via 
   } finally {
     spy.mockRestore();
   }
+});
 
-  const cli = spawnSync(process.execPath, [fileURLToPath(new URL("./test-policy.ts", import.meta.url))], {
-    encoding: "utf8",
-  });
-  assert.equal(cli.status, 0, cli.stderr);
+test("CLI checks an isolated repository via import.meta.main", () => {
+  const root = mkdtempSync(join(tmpdir(), "slides-policy-cli-"));
+  const runGit = (args: string[]) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
+  try {
+    assert.equal(runGit(["init", "--quiet"]).status, 0);
+    writeFileSync(join(root, "ok.ts"), "export const ok = 1;\n");
+    writeFileSync(join(root, "ok.test.ts"), 'test("ok", () => { expect(1).toBe(1); });\n');
+    const cli = spawnSync(process.execPath, [fileURLToPath(new URL("./test-policy.ts", import.meta.url))], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    assert.equal(cli.status, 0, cli.stderr);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
