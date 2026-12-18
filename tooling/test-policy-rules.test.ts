@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { analyze, missingTests } from "./test-policy.ts";
 
-test("F1 recognizes all script, test and declaration extensions across nested packages", () => {
+test("F1 recognizes extensions, anchors, and package paths accurately", () => {
   const files = [
     "src/a.mts",
     "src/a.test.mts",
@@ -13,6 +13,9 @@ test("F1 recognizes all script, test and declaration extensions across nested pa
     "src/d.d.ts",
     "src/e.d.mts",
     "src/f.d.cts",
+    "src/g.d.ts.bak",
+    "src/h.test.ts.bak",
+    "apps/packages/core/tests/x.test.ts",
     "packages/core/entry.ts",
     "packages/core/tests/entry.test.ts",
     "packages/core/lib/helper.ts",
@@ -27,67 +30,91 @@ test("C2 ignores empty, labeled, non-calling expressions and @example comments",
     "/*   */",
     "// ;",
     "// label: ;",
+    "// ; label: ;",
     "// plainIdentifier;",
     "// 1 + 2;",
+    "/* @example\n * const lead = start();\n */",
     "/* Intro docs\n * @example\n * const demo = runDemo();\n */",
     "export const clean = 1;",
   ].join("\n");
   assert.deepEqual(analyze("clean.ts", text), []);
+  assert.deepEqual(
+    analyze("bad.ts", "/* 'note @example'; midLine(); */\n/* 'a\\n';\n * @example\n * ignored();\n */").map(
+      ({ rule, line }) => [rule, line],
+    ),
+    [["C2", 1]],
+  );
 });
 
 test("C2 flags disabled statements in function-body and module-top-level comments", () => {
-  const text = [
+  const tsText = [
     "// new Runner();",
     "// count = 2;",
     "// count++;",
     "// await loadData();",
-    "// <Panel />;",
-    "// const hidden = 1;",
-    '// import { x } from "./other.ts";',
+    "// const hidden: number = 1;",
+    "// ; const afterEmpty = 1;",
+    '// ; import { x } from "./other.ts";',
     "/* * blocked();\n */",
   ].join("\n");
   assert.deepEqual(
-    analyze("disabled.tsx", text).map(({ rule, line }) => [rule, line]),
+    analyze("disabled.ts", tsText).map(({ rule, line, message }) => [rule, line, message]),
+    [1, 2, 3, 4, 5, 6, 7, 8].map((line) => ["C2", line, "Remove disabled code from this comment."]),
+  );
+  assert.deepEqual(
+    analyze("panel.tsx", "// <Panel />;").map(({ rule, line }) => [rule, line]),
+    [["C2", 1]],
+  );
+});
+
+test("F2 and F3 enforce anchors and exact mock prefixes", () => {
+  const source = [
+    'vi.mock("astro:content", () => ({}));',
+    'vi.mock("pkg/../rel", () => ({}));',
+    'myvi.mock("./rel.ts", () => ({}));',
+    'vi.mocked("./rel.ts");',
+    'my.mock.module("./rel.ts");',
+    'mock.module.extra("./rel.ts");',
+    'jest.doMock("../local.ts", () => ({}));',
+    'mock.module("@acme/logger", () => ({}));',
+    'vi["mock"]("./rel.ts", () => ({}));',
+    'test.sequential("inline", () => { expect(1).toMatchInlineSnapshot("1"); });',
+    'test("file snap", () => { expect(1).toMatchFileSnapshot("a.snap"); });',
+    'test("non snap", () => { expect(1).toMatchSnapshotNow(); });',
+  ].join("\n");
+  assert.deepEqual(
+    analyze("mocks.test.ts", source).map(({ rule, line, message }) => [rule, line, message]),
     [
-      ["C2", 1],
-      ["C2", 2],
-      ["C2", 3],
-      ["C2", 4],
-      ["C2", 5],
-      ["C2", 6],
-      ["C2", 7],
-      ["C2", 8],
+      ["F3", 7, "Use the real first-party module in the test."],
+      ["F3", 8, "Use the real first-party module in the test."],
+      ["F3", 9, "Use the real first-party module in the test."],
+      ["F3", 10, "Add an assertion beyond the snapshot."],
+      ["F3", 11, "Add an assertion beyond the snapshot."],
     ],
   );
 });
 
-test("F2 and F3 inspect variant test runners, assertion chains and mock calls", () => {
+test("F2 inspects variant test runners, assertion chains and body shapes", () => {
   const source = [
-    'vi.mock("astro:content", () => ({}));',
-    'jest.doMock("../local.ts", () => ({}));',
-    'mock.module("@acme/logger", () => ({}));',
-    'vi["mock"]("./rel.ts", () => ({}));',
     'it("function body", function () { assert(value); });',
     'test.each([1])("not", () => { expect(1).not.toBe(2); });',
     'test.for([1])("resolves", async () => { await expect(Promise.resolve(1)).resolves.toBe(1); });',
     'test.concurrent("rejects", async () => { await expect(Promise.reject(1)).rejects.toBe(1); });',
-    'test.sequential("inline", () => { expect(1).toMatchInlineSnapshot("1"); });',
-    'test("file snap", () => { expect(1).toMatchFileSnapshot("a.snap"); });',
-    'test("false ok", () => { expect(false).toBe(false); });',
+    'test("false and string", () => { expect(false).toBe(false); expect("true").toBe("true"); expect(); });',
+    'test("arrow expr", () => expect(1).toBe(1));',
+    'my.test("not a test", () => {});',
+    'test.only("anchored", () => {});',
     'test("missing body");',
+    'test("fake assert", () => { myassert.equal(1, 1); assertEqual(1, 1); my.expect(1).toBe(1); });',
     'test("this call", () => { this.run(); });',
     'test("call callee", () => { makeExpect()(1); });',
   ].join("\n");
   assert.deepEqual(
-    analyze("variants.test.ts", source).map(({ rule, line }) => [rule, line]),
+    analyze("variants.test.ts", source).map(({ rule, line, message }) => [rule, line, message]),
     [
-      ["F3", 2],
-      ["F3", 3],
-      ["F3", 4],
-      ["F3", 9],
-      ["F3", 10],
-      ["F2", 13],
-      ["F2", 14],
+      ["F2", 10, "Test has no behavior assertions."],
+      ["F2", 11, "Test has no behavior assertions."],
+      ["F2", 12, "Test has no behavior assertions."],
     ],
   );
 });

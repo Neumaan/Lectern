@@ -39,7 +39,10 @@ test("F2 requires a real assertion in each test", () => {
     'test("Node assertion", () => { assert.equal(value(), 5); });',
   ].join("\n");
   const violations = analyze("value.test.ts", source);
-  assert.deepEqual(new Set(violations.map(({ rule, line }) => `${rule}:${line}`)), new Set(["F2:1", "F2:2"]));
+  assert.deepEqual(
+    violations.map(({ rule, line, message }) => `${rule}:${line}:${message}`),
+    ["F2:2:Assert a value produced by the behavior under test.", "F2:1:Test has no behavior assertions."],
+  );
 });
 
 test("F3 rejects snapshots on their own and first-party module mocks", () => {
