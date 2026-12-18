@@ -12,12 +12,23 @@ export function appOrigin(app: keyof typeof local.ports) {
   return `http://${local.host}:${local.ports[app]}`;
 }
 
-export function validateUiRoutes(routes: readonly (typeof uiRoutes)[number][]) {
-  const contentRoot = new URL("../apps/site/src/content/docs/", import.meta.url);
-  const published = readdirSync(contentRoot, { recursive: true, encoding: "utf8" })
+export function publishedRoutes(contentRoot = new URL("../apps/site/src/content/docs/", import.meta.url)) {
+  return readdirSync(contentRoot, { encoding: "utf8", recursive: true })
     .filter((file) => /\.mdx?$/u.test(file))
     .map((file) => `/${file.replaceAll("\\", "/").replace(/(?:^|\/)index\.mdx?$|\.mdx?$/u, "")}`)
     .sort();
+}
+
+export type UiRoute = {
+  id: string;
+  app: keyof typeof local.ports;
+  path: string;
+  heading: string;
+  javascriptKiB: number;
+};
+
+export function validateUiRoutes(routes: readonly UiRoute[]) {
+  const published = publishedRoutes();
   const audited = routes
     .filter(({ app }) => app === "site")
     .map(({ path }) => path)

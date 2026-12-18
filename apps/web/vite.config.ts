@@ -12,28 +12,41 @@ const publicSiteOrigin = z
   .url({ protocol: /^https?$/ })
   .transform((value) => new URL(value))
   .refine((url) => url.pathname === "/" && !url.username && !url.password && !url.search && !url.hash)
-  .transform((url) => url.origin)
-  .optional();
+  .transform((url) => url.origin);
 
-function isWorkspaceDocumentPath(path: string): boolean {
-  return path.startsWith("/app/") && !/\.|%2e/i.test(path);
+function isWorkspaceDocumentPath(path: string | undefined): boolean {
+  if (path === undefined || !path.startsWith("/app/")) return false;
+  return !/\.|%2e/i.test(path);
+}
+
+const siteOriginPrefix = "VITE_PUBLIC_SITE_ORIGIN";
+
+export const visualizerOptions = {
+  filename: "../../reports/bundle/workspace.html",
+  gzipSize: true,
+};
+
+function workspaceDocumentPath(requestUrl: string | undefined): string | undefined {
+  if (requestUrl === undefined) return undefined;
+  const parsed = URL.parse(requestUrl, "http://localhost");
+  return parsed === null ? undefined : parsed.pathname;
 }
 
 const workspaceHistory: Connect.NextHandleFunction = (request, _response, next) => {
-  const path = URL.parse(request.url ?? "", "http://localhost")?.pathname;
+  const path = workspaceDocumentPath(request.url);
   const method = request.method;
   const acceptsHtml = request.headers.accept?.includes("text/html");
 
   if (
     (method === "GET" || method === "HEAD") &&
-    (path === "/app" || (acceptsHtml && isWorkspaceDocumentPath(path ?? "")))
+    (path === "/app" || (acceptsHtml && isWorkspaceDocumentPath(path)))
   ) {
     request.url = "/index.html";
   }
   next();
 };
 
-const workspaceHistoryPlugin: Plugin = {
+export const workspaceHistoryPlugin: Plugin = {
   name: "slides-workspace-history",
   configureServer(server) {
     server.middlewares.use(workspaceHistory);
@@ -47,10 +60,8 @@ const workspaceHistoryPlugin: Plugin = {
 };
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), "VITE_PUBLIC_SITE_ORIGIN");
-  const origin = publicSiteOrigin.safeParse(
-    env["VITE_PUBLIC_SITE_ORIGIN"] ?? `http://${local.host}:${local.ports.site}`,
-  );
+  const env = loadEnv(mode, process.cwd(), siteOriginPrefix);
+  const origin = publicSiteOrigin.safeParse(env[siteOriginPrefix] ?? `http://${local.host}:${local.ports.site}`);
   if (!origin.success) {
     throw new Error("VITE_PUBLIC_SITE_ORIGIN must be an HTTP or HTTPS origin.");
   }
@@ -58,12 +69,12 @@ export default defineConfig(({ mode }) => {
   return {
     appType: "mpa",
     envPrefix: [],
-    define: { __PUBLIC_SITE_ORIGIN__: JSON.stringify(origin.data ?? "") },
+    define: { __PUBLIC_SITE_ORIGIN__: JSON.stringify(origin.data) },
     plugins: [
       react({ compiler: true }),
       tailwindcss(),
       workspaceHistoryPlugin,
-      mode === "analyze" && visualizer({ filename: "../../reports/bundle/workspace.html", gzipSize: true }),
+      mode === "analyze" && visualizer(visualizerOptions),
     ],
   };
 });

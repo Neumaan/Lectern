@@ -2,7 +2,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "astro";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.resetModules();
+});
 
 test("the build rejects an invalid workspace link", async () => {
   const fixture = await mkdtemp(join(tmpdir(), "slides-site-invalid-"));
@@ -20,3 +25,53 @@ test("the build rejects an invalid workspace link", async () => {
     await rm(fixture, { recursive: true, force: true });
   }
 }, 60_000);
+
+test("pins the Starlight shell, workspace link default, and strict preview ports", async () => {
+  const loaded = await import("./astro.config.mjs");
+  const config = loaded.default;
+  expect(config.site).toBe("http://127.0.0.1:4321");
+  expect(config.prefetch).toBe(false);
+  expect(config.vite).toEqual({ server: { strictPort: true }, preview: { strictPort: true } });
+  const integrations = config.integrations ?? [];
+  expect(integrations).toHaveLength(1);
+  const integration = integrations[0];
+  expect(integration && !Array.isArray(integration) ? integration.name : undefined).toBe("@astrojs/starlight");
+  expect(loaded.starlightOptions).toEqual({
+    title: "Slides",
+    expressiveCode: false,
+    favicon: "/favicon.png",
+    pagefind: false,
+  });
+});
+
+test("declares the optional PUBLIC_WORKSPACE_URL server env contract", async () => {
+  const config = (await import("./astro.config.mjs")).default;
+  const schema = config.env?.schema;
+  const workspace = schema && "PUBLIC_WORKSPACE_URL" in schema ? schema["PUBLIC_WORKSPACE_URL"] : undefined;
+  expect(workspace).toEqual({
+    type: "string",
+    context: "server",
+    access: "public",
+    optional: true,
+    default: "http://127.0.0.1:5173/app",
+    url: true,
+    startsWith: "http",
+  });
+});
+
+test("uses PUBLIC_SITE_ORIGIN for the canonical URL and rejects other protocols", async () => {
+  vi.stubEnv("PUBLIC_SITE_ORIGIN", "https://slides.example/");
+  const loaded = await import("./astro.config.mjs");
+  expect(loaded.default.site).toBe("https://slides.example/");
+  vi.resetModules();
+  vi.stubEnv("PUBLIC_SITE_ORIGIN", "ftp://slides.example");
+  await expect(import("./astro.config.mjs")).rejects.toThrow();
+  vi.resetModules();
+  vi.stubEnv("PUBLIC_SITE_ORIGIN", "https://slides.example/docs");
+  expect((await import("./astro.config.mjs")).default.site).toBe("https://slides.example/docs");
+  for (const origin of ["xhttp://slides.example", "httpsfoo://slides.example"]) {
+    vi.resetModules();
+    vi.stubEnv("PUBLIC_SITE_ORIGIN", origin);
+    await expect(import("./astro.config.mjs")).rejects.toThrow();
+  }
+});

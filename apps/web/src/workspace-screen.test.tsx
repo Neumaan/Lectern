@@ -6,6 +6,7 @@ import { afterEach, expect, test, vi } from "vitest";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.resetModules();
 });
 
 test("renders workspace navigation and reflects the current screen in the title", async () => {
@@ -18,8 +19,17 @@ test("renders workspace navigation and reflects the current screen in the title"
   expect(screen.getByRole("link", { name: "Public site" }).getAttribute("href")).toBe("http://127.0.0.1:4321/");
   expect(screen.getByRole("link", { name: "Help" }).getAttribute("href")).toBe("http://127.0.0.1:4321/help");
   expect(document.title).toBe("Workspace | Slides");
+  expect(screen.getByRole("main").getAttribute("tabindex")).toBe("-1");
 
   rerender(<WorkspaceScreen heading="Workspace unavailable">Reload to retry.</WorkspaceScreen>);
   expect(screen.getByRole("main").textContent).toContain("Reload to retry.");
   expect(document.title).toBe("Workspace unavailable | Slides");
+});
+
+test("uses relative links when the workspace is served from the public site origin", async () => {
+  vi.stubGlobal("__PUBLIC_SITE_ORIGIN__", window.location.origin);
+  const { WorkspaceScreen } = await import("./workspace-screen.tsx");
+  render(<WorkspaceScreen heading="Workspace">Same origin.</WorkspaceScreen>);
+  expect(screen.getByRole("link", { name: "Public site" }).getAttribute("href")).toBe("/");
+  expect(screen.getByRole("link", { name: "Help" }).getAttribute("href")).toBe("/help");
 });

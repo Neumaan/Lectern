@@ -89,6 +89,11 @@ test.each(Object.entries(localStack.ports))(
       await expect(run(process.execPath, ["tooling/stack.ts", "start"], { timeout: 5000 })).rejects.toThrow(
         `${app} cannot listen on port ${port}: already in use`,
       );
+      if (app === "site") {
+        await expect(run(process.execPath, ["tooling/stack.ts", "dev"], { timeout: 5000 })).rejects.toThrow(
+          `${app} cannot listen on port ${port}: already in use`,
+        );
+      }
       expect(listener.listening).toBe(true);
     } finally {
       listener.close();

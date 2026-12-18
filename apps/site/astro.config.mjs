@@ -7,6 +7,13 @@ const site = z
   .url({ protocol: /^https?$/u })
   .parse(process.env["PUBLIC_SITE_ORIGIN"] ?? `http://${local.host}:${local.ports.site}`);
 
+export const starlightOptions = {
+  title: "Slides",
+  expressiveCode: false,
+  favicon: "/favicon.png",
+  pagefind: false,
+};
+
 export default defineConfig({
   site,
   prefetch: false,
@@ -22,14 +29,7 @@ export default defineConfig({
       }),
     },
   },
-  integrations: [
-    starlight({
-      title: "Slides",
-      expressiveCode: false,
-      favicon: "/favicon.png",
-      pagefind: false,
-    }),
-  ],
+  integrations: [starlight(starlightOptions)],
   vite: {
     server: { strictPort: true },
     preview: { strictPort: true },

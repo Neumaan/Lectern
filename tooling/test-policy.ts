@@ -120,19 +120,29 @@ export function analyze(file: string, source: string) {
   return violations;
 }
 
-function run() {
-  const files = repoFiles();
+export type PolicyDeps = {
+  files?: () => string[];
+  read?: (file: string) => string;
+  write?: (message: string) => void;
+};
+
+export function run(deps: PolicyDeps = {}) {
+  const files = (deps.files ?? repoFiles)();
+  const read = deps.read ?? ((file: string) => readFileSync(file, "utf8"));
+  const write = deps.write ?? ((message: string) => process.stderr.write(message));
+  let exitCode = 0;
   for (const file of missingTests(files)) {
-    process.stderr.write(`${file}:1: F1 error: Add the matching test file.\n`);
-    process.exitCode = 1;
+    write(`${file}:1: F1 error: Add the matching test file.\n`);
+    exitCode = 1;
   }
   for (const file of files.filter((path) => scriptFile.test(path) && !path.endsWith(".astro"))) {
-    const violations = analyze(file, readFileSync(file, "utf8"));
+    const violations = analyze(file, read(file));
     for (const { rule, line, message } of violations) {
-      process.stderr.write(`${file}:${line}: ${rule} error: ${message}\n`);
-      process.exitCode = 1;
+      write(`${file}:${line}: ${rule} error: ${message}\n`);
+      exitCode = 1;
     }
   }
+  return exitCode;
 }
 
-if (import.meta.main) run();
+if (import.meta.main) process.exitCode = run();

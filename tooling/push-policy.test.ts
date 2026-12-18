@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fc from "fast-check";
-import { expect, inject, test } from "vitest";
-import { rejectMain, targetsMain } from "./push-policy.ts";
+import { expect, inject, test, vi } from "vitest";
+import { rejectMain, reportMain, targetsMain } from "./push-policy.ts";
 import { fileURLToPath } from "node:url";
 
 const command = fileURLToPath(new URL("./push-policy.ts", import.meta.url));
@@ -52,6 +52,19 @@ test("blocks any push that targets main, including an aliased push or deletion",
     const result = checkPush(input);
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /Open a pull request from stage to main/);
+  }
+});
+
+test("the executable report writes the main-branch refusal to stderr", () => {
+  const write = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+  try {
+    assert.equal(reportMain(`refs/heads/stage ${revision} refs/heads/stage ${zero}\n`), 0);
+    assert.equal(write.mock.calls.length, 0);
+    assert.equal(reportMain(`refs/heads/main ${revision} refs/heads/main ${zero}\n`), 1);
+    assert.equal(write.mock.calls.length, 1);
+    assert.match(String(write.mock.calls[0]?.[0]), /Direct pushes to main are blocked/u);
+  } finally {
+    write.mockRestore();
   }
 });
 

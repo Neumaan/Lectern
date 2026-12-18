@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { test } from "vitest";
-import { analyze, missingTests } from "./test-policy.ts";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { test, vi } from "vitest";
+import { analyze, missingTests, run } from "./test-policy.ts";
 
 test("C2 distinguishes disabled statements from prose and marked examples", () => {
   const text = "// Preserve the original order.\n// refreshCache();\n/** @example\n * refreshCache();\n */";
@@ -50,4 +52,50 @@ test("F3 rejects snapshots on their own and first-party module mocks", () => {
       ["F3", 2],
     ],
   );
+});
+
+test("run reports F1 and analysis errors without reading Astro files", () => {
+  const messages: string[] = [];
+  const readPaths: string[] = [];
+  const status = run({
+    files: () => ["a.ts", "a.test.ts", "b.ts", "page.astro"],
+    read: (file) => {
+      readPaths.push(file);
+      return file === "a.ts" ? "// badCall();\n" : "export const ok = 1;\n";
+    },
+    write: (message) => messages.push(message),
+  });
+  assert.equal(status, 1);
+  assert.deepEqual(readPaths, ["a.ts", "a.test.ts", "b.ts"]);
+  assert.deepEqual(messages, [
+    "b.ts:1: F1 error: Add the matching test file.\n",
+    "page.astro:1: F1 error: Add the matching test file.\n",
+    "a.ts:1: C2 error: Remove disabled code from this comment.\n",
+  ]);
+});
+
+test("run returns 0 on clean input, writes to stderr by default, and passes via CLI", () => {
+  const messages: string[] = [];
+  const status = run({
+    files: () => ["a.ts", "a.test.ts"],
+    read: (file) =>
+      file === "a.test.ts" ? 'test("ok", () => { assert.equal(1, 1); });\n' : "export const a = 1;\n",
+    write: (message) => messages.push(message),
+  });
+  assert.equal(status, 0);
+  assert.deepEqual(messages, []);
+
+  const spy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+  try {
+    const failed = run({ files: () => ["missing.ts"], read: () => "" });
+    assert.equal(failed, 1);
+    assert.equal(spy.mock.calls[0]?.[0], "missing.ts:1: F1 error: Add the matching test file.\n");
+  } finally {
+    spy.mockRestore();
+  }
+
+  const cli = spawnSync(process.execPath, [fileURLToPath(new URL("./test-policy.ts", import.meta.url))], {
+    encoding: "utf8",
+  });
+  assert.equal(cli.status, 0, cli.stderr);
 });

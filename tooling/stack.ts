@@ -165,6 +165,20 @@ async function startApps(
   signal.throwIfAborted();
 }
 
+function bindSignals(controller: AbortController, cancellation?: AbortSignal) {
+  const interrupted = () => controller.abort();
+  const cancelled = () => controller.abort(cancellation?.reason);
+  process.once("SIGINT", interrupted);
+  process.once("SIGTERM", interrupted);
+  if (cancellation?.aborted) cancelled();
+  else cancellation?.addEventListener("abort", cancelled, { once: true });
+  return () => {
+    cancellation?.removeEventListener("abort", cancelled);
+    process.removeListener("SIGINT", interrupted);
+    process.removeListener("SIGTERM", interrupted);
+  };
+}
+
 export async function runStack(
   mode: Mode,
   ready: () => void,
@@ -173,10 +187,8 @@ export async function runStack(
 ) {
   const settings: StackSettings = { ...defaults, ...options };
   const controller = new AbortController();
-  const signal = cancellation ? AbortSignal.any([controller.signal, cancellation]) : controller.signal;
-  const interrupted = () => controller.abort();
-  process.once("SIGINT", interrupted);
-  process.once("SIGTERM", interrupted);
+  const { signal } = controller;
+  const unbind = bindSignals(controller, cancellation);
   const running: RunningApp[] = [];
   try {
     await startApps(applications(mode), running, controller, settings);
@@ -191,8 +203,7 @@ export async function runStack(
     try {
       await stopAll(running, settings);
     } finally {
-      process.removeListener("SIGINT", interrupted);
-      process.removeListener("SIGTERM", interrupted);
+      unbind();
     }
   }
 }

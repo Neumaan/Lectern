@@ -12,17 +12,39 @@ const budgets = /** @type {const} */ ([
 ]);
 const seoBudget = /** @type {const} */ (["categories:seo", "minScore", 0.95, "pessimistic"]);
 
-test("every baseline route has a three-sample Lighthouse gate", () => {
-  const { collect, assert: gate, upload } = config.ci;
+test("configures deterministic three-sample mobile collection for all routes", () => {
+  const { collect, upload } = config.ci;
   assert.equal(collect.numberOfRuns, 3);
   assert.equal(upload.target, "filesystem");
+  assert.equal(upload.outputDir, "reports/ui/lighthouse");
+  assert.equal(collect.settings.formFactor, "mobile");
+  assert.deepEqual(collect.settings.screenEmulation, {
+    mobile: true,
+    width: 360,
+    height: 800,
+    deviceScaleFactor: 2,
+    disabled: false,
+  });
   assert.equal(collect.settings.throttlingMethod, "simulate");
   assert.deepEqual(collect.settings.throttling, { rttMs: 150, throughputKbps: 1638.4, cpuSlowdownMultiplier: 4 });
+  assert.equal(collect.settings.chromeFlags, "--headless --lang=en-US");
+  assert.equal(collect.settings.locale, "en-US");
   assert.deepEqual(
     collect.url.map((value) => new URL(value).pathname),
     ["/", "/help", "/app"],
   );
+});
 
+test("enforces route-specific performance, accessibility and SEO budgets", () => {
+  const { collect, assert: gate } = config.ci;
+  assert.deepEqual(
+    gate.assertMatrix.map(({ matchingUrlPattern }) => matchingUrlPattern),
+    [
+      "^http://127\\.0\\.0\\.1:4321/$",
+      "^http://127\\.0\\.0\\.1:4321/help/?$",
+      "^http://127\\.0\\.0\\.1:5173/app/?$",
+    ],
+  );
   for (const url of collect.url) {
     const matches = gate.assertMatrix.filter(({ matchingUrlPattern }) =>
       new RegExp(matchingUrlPattern, "u").test(url),
