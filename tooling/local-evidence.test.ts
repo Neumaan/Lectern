@@ -25,8 +25,20 @@ test("computes the mutation floor from changed files and lists survivors", () =>
     passed: 2,
     total: 4,
     survivors: ["src/a.ts: Survived", "src/a.ts: NoCoverage"],
+    noMutants: [],
     counts: { Killed: 1, Timeout: 1, Survived: 1, NoCoverage: 1, CompileError: 1, RuntimeError: 0, Ignored: 1 },
   });
+});
+
+test("reports changed files without mutants as explicit applicability without counting them as passed", () => {
+  const changed = [
+    { file: "packages/constants/index.ts", lines: [{ start: 1, end: 1 }] },
+    { file: "src/a.ts", lines: [{ start: 4, end: 4 }] },
+  ];
+  const score = mutationScore({ files: { "src/a.ts": { mutants: [{ status: "Killed" }] } } }, changed);
+  assert.equal(score.passed, 1);
+  assert.equal(score.total, 1);
+  assert.deepEqual(score.noMutants, ["packages/constants/index.ts"]);
 });
 
 test("changed branch bodies count individually and condition changes count both arms", () => {
@@ -62,6 +74,13 @@ function evidenceFixture(root: string, rename: boolean) {
   const original = join(root, "tooling", "fixture.ts");
   const source = rename ? join(root, "tooling", "renamed.ts") : original;
   writeFileSync(join(root, ".gitignore"), "coverage/\nreports/\n");
+  writeFileSync(
+    join(root, "package.json"),
+    JSON.stringify({
+      engines: { node: "26.15.1", pnpm: "12.29.0" },
+      devDependencies: { typescript: "7.0.2", vitest: "5.1.2", "@stryker-mutator/core": "10.1.1" },
+    }),
+  );
   writeFileSync(original, "export const fixture = 1;\n");
   git(["add", "."]);
   git(["commit", "-qm", "Base"]);
@@ -84,13 +103,14 @@ function writeEvidence(root: string, source: string, hits: number[], mutants: st
   );
   const mutation = {
     files: { [file]: { mutants: mutants.map((status) => ({ status })) } },
+    testFiles: { "tooling/fixture.test.ts": { tests: [{}, {}] } },
   };
   writeFileSync(join(root, "reports", "mutation", "mutation.json"), JSON.stringify(mutation));
 }
 
 const command = fileURLToPath(new URL("./local-evidence.ts", import.meta.url));
 
-test("scores a pure rename and refuses malformed reports and dirty revisions", () => {
+test("scores a pure rename and reports revision evidence metadata", () => {
   const root = mkdtempSync(join(tmpdir(), "slides-evidence-"));
   try {
     const source = evidenceFixture(root, true);
@@ -108,10 +128,29 @@ test("scores a pure rename and refuses malformed reports and dirty revisions", (
     writeEvidence(root, source, [0], ["Survived"]);
     const evidence = spawnSync(process.execPath, [command, "HEAD~1"], { cwd: root, encoding: "utf8" });
     assert.equal(evidence.status, 1, evidence.stderr);
+    assert.match(evidence.stdout, /Revision [0-9a-f]{40}/u);
+    assert.match(evidence.stdout, /Comparison base [0-9a-f]{40}/u);
+    assert.match(evidence.stdout, /Environment (?:win32|linux)/u);
+    assert.match(
+      evidence.stdout,
+      /Tool versions Node 26\.15\.1 .*TypeScript 7\.0\.2.*Vitest 5\.1\.2.*Stryker 10\.1\.1/u,
+    );
+    assert.match(evidence.stdout, /Source scope tooling\/renamed\.ts/u);
+    assert.match(evidence.stdout, /Reports coverage\/coverage-final\.json, reports\/mutation\/mutation\.json/u);
+    assert.match(evidence.stdout, /Tests 2/u);
     assert.match(evidence.stdout, /F4 changed-file mutation coverage: 0\.00%/u);
     assert.match(evidence.stdout, /F4 review tooling\/renamed\.ts: Survived/u);
     assert.match(evidence.stdout, /F5 changed branch coverage: no eligible items/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 30_000);
 
+test("refuses malformed reports and dirty revisions", () => {
+  const root = mkdtempSync(join(tmpdir(), "slides-evidence-"));
+  try {
+    const source = evidenceFixture(root, false);
+    writeEvidence(root, source, [0], ["Survived"]);
     writeFileSync(join(root, "reports", "mutation", "mutation.json"), JSON.stringify({ files: [] }));
     const malformed = spawnSync(process.execPath, [command, "HEAD~1"], { cwd: root, encoding: "utf8" });
     assert.equal(malformed.status, 1, malformed.stderr);
@@ -126,22 +165,23 @@ test("scores a pure rename and refuses malformed reports and dirty revisions", (
   }
 }, 30_000);
 
-test("accepts exactly 90 percent and rejects the next lower branch and mutant counts", () => {
+test("accepts exactly 90 percent and rejects 89 percent branch and mutant counts", () => {
   const root = mkdtempSync(join(tmpdir(), "slides-evidence-"));
   try {
     const source = evidenceFixture(root, false);
     const cases = [
-      { status: 0, score: "90.00%", covered: 9 },
-      { status: 1, score: "80.00%", covered: 8 },
+      { status: 0, score: "90.00%", covered: 90 },
+      { status: 1, score: "89.00%", covered: 89 },
     ];
     for (const { status, score, covered } of cases) {
-      const hits = Array.from({ length: 10 }, (_, index) => Number(index < covered));
+      const hits = Array.from({ length: 100 }, (_, index) => Number(index < covered));
       const mutants = hits.map((hit) => (hit ? "Killed" : "NoCoverage"));
       writeEvidence(root, source, hits, mutants);
       const result = spawnSync(process.execPath, [command, "HEAD~1"], { cwd: root, encoding: "utf8" });
       assert.equal(result.status, status, result.stderr);
-      assert.ok(result.stdout.includes(`F4 changed-file mutation coverage: ${score} (${covered}/10)`));
-      assert.ok(result.stdout.includes(`F5 changed branch coverage: ${score} (${covered}/10)`));
+      assert.ok(result.stdout.includes(`F4 changed-file mutation coverage: ${score} (${covered}/100)`));
+      assert.ok(result.stdout.includes(`F5 changed branch coverage: ${score} (${covered}/100)`));
+      assert.ok(result.stdout.includes("NoCoverage="));
     }
   } finally {
     rmSync(root, { recursive: true, force: true });

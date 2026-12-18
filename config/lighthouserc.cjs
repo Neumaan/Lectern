@@ -1,6 +1,11 @@
 const { chromium } = require("@playwright/test");
 const { appOrigin, uiRoutes } = require("./ui-routes.ts");
 
+/** @param {string} value */
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
 const assertions = {
   "categories:performance": ["error", { minScore: 0.95, aggregationMethod: "median" }],
   "categories:accessibility": ["error", { minScore: 1, aggregationMethod: "pessimistic" }],
@@ -27,7 +32,7 @@ module.exports = {
     },
     assert: {
       assertMatrix: uiRoutes.map(({ app, path }) => ({
-        matchingUrlPattern: `^${RegExp.escape(appOrigin(app) + path)}${path === "/" ? "" : "/?"}$`,
+        matchingUrlPattern: `^${escapeRegExp(appOrigin(app) + path)}${path === "/" ? "" : "/?"}$`,
         assertions:
           app === "web"
             ? assertions

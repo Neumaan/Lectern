@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { release } from "node:os";
 import { relative } from "node:path";
 import { z } from "zod";
 
@@ -28,6 +29,11 @@ const mutationStatus = z.enum([
 ]);
 const mutationReport = z.object({
   files: z.record(z.string(), z.object({ mutants: z.array(z.object({ status: mutationStatus })) })),
+  testFiles: z.record(z.string(), z.object({ tests: z.array(z.unknown()) })).optional(),
+});
+const manifest = z.object({
+  engines: z.object({ node: z.string(), pnpm: z.string() }),
+  devDependencies: z.record(z.string(), z.string()),
 });
 type Positions = z.infer<typeof positions>;
 type Branch = z.infer<typeof branch>;
@@ -60,16 +66,20 @@ export function mutationScore(report: MutationReport, changes: SourceChange[]) {
     Ignored: 0,
   };
   const survivors: string[] = [];
+  const noMutants: string[] = [];
   for (const { file } of changes) {
     const mutants = report.files[file]?.mutants;
-    if (!mutants) throw new Error(`F4 mutation report is missing ${file}.`);
+    if (!mutants) {
+      noMutants.push(file);
+      continue;
+    }
     for (const { status } of mutants) {
       counts[status] += 1;
       if (status === "Survived" || status === "NoCoverage") survivors.push(`${file}: ${status}`);
     }
   }
   const passed = counts.Killed + counts.Timeout;
-  return { passed, total: passed + counts.Survived + counts.NoCoverage, survivors, counts };
+  return { passed, total: passed + counts.Survived + counts.NoCoverage, survivors, noMutants, counts };
 }
 
 function intersects(changes: Lines[], start: number | undefined, end: number | undefined) {
@@ -160,11 +170,24 @@ function testedRevision() {
   return head;
 }
 
-function readReport<T>(file: string, schema: z.ZodType<T>, name: string) {
+function report<T>(file: string, schema: z.ZodType<T>, name: string) {
   const contents: unknown = JSON.parse(readFileSync(file, "utf8"));
   const parsed = schema.safeParse(contents);
   if (!parsed.success) throw new Error(`Invalid ${name} report at ${file}.`);
   return parsed.data;
+}
+
+function toolVersions() {
+  const parsed = manifest.safeParse(JSON.parse(readFileSync("package.json", "utf8")));
+  if (!parsed.success) throw new Error("Invalid package manifest for tool versions.");
+  const { engines, devDependencies } = parsed.data;
+  const version = (name: string) => devDependencies[name] ?? "unknown";
+  return `Node ${engines.node} (running ${process.version}), pnpm ${engines.pnpm}, TypeScript ${version("typescript")}, Vitest ${version("vitest")}, Stryker ${version("@stryker-mutator/core")}`;
+}
+
+function testCount(mutation: MutationReport) {
+  if (!mutation.testFiles) return "unavailable";
+  return Object.values(mutation.testFiles).reduce((count, file) => count + file.tests.length, 0);
 }
 
 function comparisonBase(base: string | undefined, head: string) {
@@ -183,7 +206,7 @@ function collectReports() {
   const nodeScript = /\.[cm]?js$/iu.test(pnpm);
   const executable = nodeScript ? process.execPath : pnpm;
   const args = nodeScript ? [pnpm, "run"] : ["run"];
-  for (const script of ["quality", "knip", "test:coverage", "test:mutation"]) {
+  for (const script of ["quality", "knip", "test:coverage", "test:mutation", "test:e2e", "test:ui"]) {
     const run = spawnSync(executable, [...args, script], { stdio: "inherit" });
     if (run.error) throw run.error;
     if (run.status !== 0) throw new Error(`pnpm ${script} failed (${run.signal ?? run.status}).`);
@@ -199,13 +222,23 @@ function main(args: string[]) {
     if (testedRevision() !== head) throw new Error("The tested revision changed while collecting reports.");
   }
   const changes = sourceChanges(base, head);
-  const mutation = readReport("reports/mutation/mutation.json", mutationReport, "mutation");
-  const coverage = readReport("coverage/coverage-final.json", coverageReport, "coverage");
+  const mutation = report("reports/mutation/mutation.json", mutationReport, "mutation");
+  const coverage = report("coverage/coverage-final.json", coverageReport, "coverage");
   const scored = mutationScore(mutation, changes);
   process.stdout.write(`Revision ${head}\nComparison base ${base}\n`);
+  process.stdout.write(`Environment ${process.platform} ${process.arch} ${release()}\n`);
+  process.stdout.write(`Tool versions ${toolVersions()}\n`);
+  process.stdout.write(`Source scope ${changes.map(({ file }) => file).join(", ") || "none"}\n`);
+  process.stdout.write("Reports coverage/coverage-final.json, reports/mutation/mutation.json\n");
+  process.stdout.write(`Tests ${testCount(mutation)}\n`);
   printScore("F4", "changed-file mutation coverage", scored);
   const statuses = Object.entries(scored.counts).map(([status, count]) => `${status}=${count}`);
   process.stdout.write(`F4 mutant outcomes ${statuses.join(", ")}\n`);
+  if (scored.noMutants.length) {
+    process.stdout.write(
+      `F4 no mutants ${scored.noMutants.join(", ")} (applicability only; not proof of effectiveness)\n`,
+    );
+  }
   for (const survivor of scored.survivors) process.stdout.write(`F4 review ${survivor}\n`);
   printScore("F5", "changed branch coverage", combinedCoverage(coverage, changes));
 }

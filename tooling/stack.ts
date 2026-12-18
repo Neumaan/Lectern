@@ -11,10 +11,22 @@ type Mode = "dev" | "start";
 type AppName = keyof typeof local.ports;
 type App = { name: AppName; entry: string; args: string[]; route: string };
 type RunningApp = { name: AppName; child: ChildProcess; closed: Promise<void> };
+type StackSettings = {
+  appsRoot: string;
+  host: string;
+  ports: Readonly<Record<AppName, number>>;
+  startupDeadline: number;
+  shutdownDeadline: number;
+};
+export type StackOptions = Partial<StackSettings>;
 
-const appsRoot = fileURLToPath(new URL("../apps/", import.meta.url));
-const startupDeadline = 40_000;
-const shutdownDeadline = 5_000;
+const defaults: StackSettings = {
+  appsRoot: fileURLToPath(new URL("../apps/", import.meta.url)),
+  host: local.host,
+  ports: local.ports,
+  startupDeadline: 40_000,
+  shutdownDeadline: 5_000,
+};
 
 function applications(mode: Mode): App[] {
   return [
@@ -34,8 +46,8 @@ function applications(mode: Mode): App[] {
   ];
 }
 
-function checkPort(name: AppName, signal: AbortSignal) {
-  const port = local.ports[name];
+function checkPort(name: AppName, signal: AbortSignal, settings: StackSettings) {
+  const port = settings.ports[name];
   return new Promise<void>((resolve, reject) => {
     const probe = createServer();
     probe.once("error", (error: NodeJS.ErrnoException) => {
@@ -43,21 +55,21 @@ function checkPort(name: AppName, signal: AbortSignal) {
       reject(new Error(`${name} cannot listen on port ${port}: ${reason}`, { cause: error }));
     });
     probe.once("close", resolve);
-    probe.listen({ host: local.host, port, exclusive: true, signal }, () => probe.close());
+    probe.listen({ host: settings.host, port, exclusive: true, signal }, () => probe.close());
   });
 }
 
-function childArgs(app: App) {
+function childArgs(app: App, settings: StackSettings) {
   if (app.name === "api") return [app.entry];
-  const args = [app.entry, ...app.args, "--host", local.host, "--port", String(local.ports[app.name])];
+  const args = [app.entry, ...app.args, "--host", settings.host, "--port", String(settings.ports[app.name])];
   if (app.name === "web") args.push("--strictPort");
   return args;
 }
 
-function launch(app: App, controller: AbortController): RunningApp {
-  const child = spawn(process.execPath, childArgs(app), {
-    cwd: join(appsRoot, app.name),
-    env: app.name === "api" ? { ...process.env, PORT: String(local.ports.api) } : process.env,
+function launch(app: App, controller: AbortController, settings: StackSettings): RunningApp {
+  const child = spawn(process.execPath, childArgs(app, settings), {
+    cwd: join(settings.appsRoot, app.name),
+    env: app.name === "api" ? { ...process.env, PORT: String(settings.ports.api) } : process.env,
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });
@@ -70,19 +82,19 @@ function launch(app: App, controller: AbortController): RunningApp {
   child.once("error", (error) => controller.abort(new Error(`${app.name} could not start: ${error.message}`)));
   const closed = new Promise<void>((resolve) => {
     child.once("close", (code, signal) => {
-      controller.abort(new Error(`${app.name} stopped on port ${local.ports[app.name]} (${signal ?? code})`));
+      controller.abort(new Error(`${app.name} stopped on port ${settings.ports[app.name]} (${signal ?? code})`));
       resolve();
     });
   });
   return { name: app.name, child, closed };
 }
 
-function probeHttp(app: App, signal: AbortSignal) {
+function probeHttp(app: App, signal: AbortSignal, settings: StackSettings) {
   return new Promise<boolean>((resolve) => {
     const request = get(
       {
-        hostname: local.host,
-        port: local.ports[app.name],
+        hostname: settings.host,
+        port: settings.ports[app.name],
         path: app.route,
         signal,
       },
@@ -96,70 +108,88 @@ function probeHttp(app: App, signal: AbortSignal) {
   });
 }
 
-async function waitForApp(app: App, signal: AbortSignal) {
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(startupDeadline)]);
+async function waitForApp(app: App, signal: AbortSignal, settings: StackSettings) {
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(settings.startupDeadline)]);
   try {
     while (!deadline.aborted) {
-      if (await probeHttp(app, deadline)) return;
+      if (await probeHttp(app, deadline, settings)) return;
       await delay(150, undefined, { signal: deadline });
     }
   } catch (error) {
     if (!deadline.aborted) throw error;
   }
   if (signal.aborted) signal.throwIfAborted();
-  throw new Error(`${app.name} did not become ready on port ${local.ports[app.name]}`);
+  throw new Error(`${app.name} did not become ready on port ${settings.ports[app.name]}`);
 }
 
-async function stop({ name, child, closed }: RunningApp) {
+async function stop({ name, child, closed }: RunningApp, settings: StackSettings) {
   if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
   const exited = closed.then(() => true);
   child.kill("SIGTERM");
-  if (await Promise.race([exited, delay(shutdownDeadline, false, { ref: false })])) return;
+  if (await Promise.race([exited, delay(settings.shutdownDeadline, false, { ref: false })])) return;
   child.kill("SIGKILL");
   if (!(await Promise.race([exited, delay(1_000, false, { ref: false })]))) {
     child.stdout?.destroy();
     child.stderr?.destroy();
     child.unref();
   }
-  throw new Error(`${name} exceeded the ${shutdownDeadline} ms shutdown deadline on port ${local.ports[name]}.`);
+  throw new Error(
+    `${name} exceeded the ${settings.shutdownDeadline} ms shutdown deadline on port ${settings.ports[name]}.`,
+  );
 }
 
-async function stopAll(running: RunningApp[]) {
-  const results = await Promise.allSettled(running.map(stop));
+async function stopAll(running: RunningApp[], settings: StackSettings) {
+  const results = await Promise.allSettled(running.map((app) => stop(app, settings)));
   const errors = results.flatMap((result) => (result.status === "rejected" ? [String(result.reason)] : []));
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
-export async function runStack(mode: Mode, ready: () => void, cancellation?: AbortSignal) {
+function shouldPropagate(error: unknown, signal: AbortSignal) {
+  return (
+    !signal.aborted || error !== signal.reason || !(error instanceof DOMException && error.name === "AbortError")
+  );
+}
+
+async function startApps(
+  apps: App[],
+  running: RunningApp[],
+  controller: AbortController,
+  settings: StackSettings,
+) {
+  const { signal } = controller;
+  signal.throwIfAborted();
+  await Promise.all(apps.map(({ name }) => checkPort(name, signal, settings)));
+  signal.throwIfAborted();
+  for (const app of apps) running.push(launch(app, controller, settings));
+  await Promise.all(apps.map((app) => waitForApp(app, signal, settings)));
+  signal.throwIfAborted();
+}
+
+export async function runStack(
+  mode: Mode,
+  ready: () => void,
+  cancellation?: AbortSignal,
+  options: StackOptions = {},
+) {
+  const settings: StackSettings = { ...defaults, ...options };
   const controller = new AbortController();
   const signal = cancellation ? AbortSignal.any([controller.signal, cancellation]) : controller.signal;
   const interrupted = () => controller.abort();
   process.once("SIGINT", interrupted);
   process.once("SIGTERM", interrupted);
   const running: RunningApp[] = [];
-  const apps = applications(mode);
   try {
-    signal.throwIfAborted();
-    await Promise.all(apps.map(({ name }) => checkPort(name, signal)));
-    signal.throwIfAborted();
-    for (const app of apps) running.push(launch(app, controller));
-    await Promise.all(apps.map((app) => waitForApp(app, signal)));
-    signal.throwIfAborted();
+    await startApps(applications(mode), running, controller, settings);
     ready();
     signal.throwIfAborted();
     await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
     signal.throwIfAborted();
   } catch (error) {
-    if (
-      !signal.aborted ||
-      error !== signal.reason ||
-      !(error instanceof DOMException && error.name === "AbortError")
-    )
-      throw error;
+    if (shouldPropagate(error, signal)) throw error;
   } finally {
     controller.abort();
     try {
-      await stopAll(running);
+      await stopAll(running, settings);
     } finally {
       process.removeListener("SIGINT", interrupted);
       process.removeListener("SIGTERM", interrupted);
