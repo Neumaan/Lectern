@@ -35,7 +35,7 @@ export function repoFiles() {
   return [...new Set(git.stdout.split("\0"))].filter(isSourceFile);
 }
 
-function isSourceFile(file: string) {
+export function isSourceFile(file: string) {
   return (
     (scriptFile.test(file) || otherSourceFile.test(file) || file === ".husky/pre-push") &&
     !generatedDirectory.test(file) &&
@@ -44,7 +44,7 @@ function isSourceFile(file: string) {
   );
 }
 
-function checkFileLength(file: string) {
+export function checkFileLength(file: string) {
   const source = readFileSync(file, "utf8");
   const lines = source === "" ? 0 : source.replace(/(?:\r\n|\r|\n)$/u, "").split(/\r\n|\r|\n/u).length;
   if (lines <= maxFileLines) return true;
@@ -52,7 +52,7 @@ function checkFileLength(file: string) {
   return false;
 }
 
-function* batches(files: string[]) {
+export function* batches(files: string[]) {
   let batch: string[] = [];
   let size = 0;
   for (const file of files) {
@@ -68,11 +68,11 @@ function* batches(files: string[]) {
   if (batch.length > 0) yield batch;
 }
 
-function labelOxlint(output: string) {
+export function labelOxlint(output: string) {
   return output.replace(/eslint\(([^)]+)\)/gu, (label, rule: string) => ruleIds.get(rule) ?? label);
 }
 
-function labelBiome(output: string) {
+export function labelBiome(output: string) {
   return output.replace(/lint\/\w+\/(\w+)/gu, (label, rule: string) => {
     const ruleId = biomeRuleIds.get(rule);
     return ruleId ? `${ruleId} (${rule})` : label;

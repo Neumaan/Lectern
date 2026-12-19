@@ -1,11 +1,20 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { inject, test } from "vitest";
 import { fileURLToPath } from "node:url";
-import { scriptFile } from "./complexity.ts";
+import { vi } from "vitest";
+import {
+  batches,
+  checkFileLength,
+  isSourceFile,
+  labelBiome,
+  labelOxlint,
+  repoFiles,
+  scriptFile,
+} from "./complexity.ts";
 
 const command = fileURLToPath(new URL("./complexity.ts", import.meta.url));
 const fixtureDeadline = 45_000;
@@ -146,3 +155,79 @@ for (const { id, file, allowed, rejected, otherViolation } of cases) {
     fixtureDeadline,
   );
 }
+
+test("isSourceFile filters scripts, configs, pre-push, generated dirs, lockfiles, and non-files", () => {
+  const root = mkdtempSync(join(tmpdir(), "slides-source-"));
+  const cwd = process.cwd();
+  const paths = [
+    "a.ts",
+    "b.astro",
+    "c.yaml",
+    "d.css",
+    ".husky/pre-push",
+    "dist/x.js",
+    "node_modules/p/x.js",
+    "coverage/x.js",
+    "vendor/x.js",
+    ".astro/x.js",
+    ".turbo/x.js",
+    "pnpm-lock.yaml",
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "README.md",
+  ];
+  try {
+    process.chdir(root);
+    for (const rel of paths) {
+      const full = join(root, rel);
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, "x");
+    }
+    mkdirSync(join(root, "dir.ts"));
+    assert.deepEqual(paths.filter(isSourceFile), ["a.ts", "b.astro", "c.yaml", "d.css", ".husky/pre-push"]);
+    assert.equal(isSourceFile("missing.ts"), false);
+    assert.equal(isSourceFile("dir.ts"), false);
+    assert.equal(spawnSync("git", ["init", "--quiet"], { cwd: root }).status, 0);
+    assert.deepEqual(repoFiles().sort(), [".husky/pre-push", "a.ts", "b.astro", "c.yaml", "d.css"]);
+  } finally {
+    process.chdir(cwd);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("checkFileLength counts lines across LF, CRLF, CR, empty files, and rejects 301 lines", () => {
+  const root = mkdtempSync(join(tmpdir(), "slides-len-"));
+  const spy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+  try {
+    const empty = join(root, "empty.ts");
+    const exact = join(root, "exact.ts");
+    const over = join(root, "over.ts");
+    writeFileSync(empty, "");
+    writeFileSync(exact, `${"a\r\n".repeat(299)}a\r`);
+    writeFileSync(over, "a\n".repeat(301));
+    assert.equal(checkFileLength(empty), true);
+    assert.equal(checkFileLength(exact), true);
+    assert.equal(spy.mock.calls.length, 0);
+    assert.equal(checkFileLength(over), false);
+    assert.equal(spy.mock.calls[0]?.[0], `${over}:301:1: A4 error: 301 lines, maximum 300\n`);
+  } finally {
+    spy.mockRestore();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("batches splits at the 8000-byte boundary and labels oxlint and biome rules", () => {
+  assert.deepEqual([...batches([])], []);
+  const a = "a".repeat(4000);
+  const b = "b".repeat(4000);
+  const c = "c".repeat(10);
+  assert.deepEqual([...batches([a, b, c])], [[`./${a}`], [`./${b}`, `./${c}`]]);
+  assert.equal(labelOxlint("eslint(complexity) eslint(unknown)"), "A1 error eslint(unknown)");
+  assert.equal(labelOxlint("eslint(max-lines-per-function) eslint(max-depth)"), "A3 error A5 error");
+  assert.equal(labelOxlint("eslint(max-params) eslint(no-console)"), "A6 warning C5 error");
+  assert.equal(
+    labelBiome("lint/complexity/noExcessiveCognitiveComplexity lint/style/other"),
+    "A2 error (noExcessiveCognitiveComplexity) lint/style/other",
+  );
+  assert.equal(labelBiome("lint/suspicious/noFocusedTests"), "F8 error (noFocusedTests)");
+});

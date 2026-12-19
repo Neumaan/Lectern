@@ -24,6 +24,10 @@ test("F1 recognizes extensions, anchors, and package paths accurately", () => {
     "packages/core/lib/helper.ts",
     "packages/core/tests/lib/helper.test.ts",
     "packages/core/lib/orphan.ts",
+    "playwright.config.ts",
+    "tests/playwright/playwright.config.test.ts",
+    "xtests/playwright/playwright.config.test.ts",
+    "tests/playwright/playwright.config.ts",
   ];
   assert.deepEqual(missingTests(files), [
     "src/g.d.ts.mts",
@@ -31,6 +35,7 @@ test("F1 recognizes extensions, anchors, and package paths accurately", () => {
     "src/untested.ts",
     "apps/packages/core/x.ts",
     "packages/core/lib/orphan.ts",
+    "tests/playwright/playwright.config.ts",
   ]);
 });
 
