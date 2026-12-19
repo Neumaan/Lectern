@@ -158,7 +158,6 @@ for (const { id, file, allowed, rejected, otherViolation } of cases) {
 
 test("isSourceFile filters scripts, configs, pre-push, generated dirs, lockfiles, and non-files", () => {
   const root = mkdtempSync(join(tmpdir(), "slides-source-"));
-  const cwd = process.cwd();
   const paths = [
     "a.ts",
     "b.astro",
@@ -177,20 +176,21 @@ test("isSourceFile filters scripts, configs, pre-push, generated dirs, lockfiles
     "README.md",
   ];
   try {
-    process.chdir(root);
     for (const rel of paths) {
       const full = join(root, rel);
       mkdirSync(dirname(full), { recursive: true });
       writeFileSync(full, "x");
     }
     mkdirSync(join(root, "dir.ts"));
-    assert.deepEqual(paths.filter(isSourceFile), ["a.ts", "b.astro", "c.yaml", "d.css", ".husky/pre-push"]);
-    assert.equal(isSourceFile("missing.ts"), false);
-    assert.equal(isSourceFile("dir.ts"), false);
+    assert.deepEqual(
+      paths.filter((file) => isSourceFile(file, root)),
+      ["a.ts", "b.astro", "c.yaml", "d.css", ".husky/pre-push"],
+    );
+    assert.equal(isSourceFile("missing.ts", root), false);
+    assert.equal(isSourceFile("dir.ts", root), false);
     assert.equal(spawnSync("git", ["init", "--quiet"], { cwd: root }).status, 0);
-    assert.deepEqual(repoFiles().sort(), [".husky/pre-push", "a.ts", "b.astro", "c.yaml", "d.css"]);
+    assert.deepEqual(repoFiles(root).sort(), [".husky/pre-push", "a.ts", "b.astro", "c.yaml", "d.css"]);
   } finally {
-    process.chdir(cwd);
     rmSync(root, { recursive: true, force: true });
   }
 });

@@ -25,22 +25,23 @@ const biomeRuleIds = new Map([
   ["noSkippedTests", "F8 error"],
 ]);
 
-export function repoFiles() {
+export function repoFiles(cwd = process.cwd()) {
   const git = spawnSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], {
+    cwd,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
   });
   if (git.error) throw git.error;
   if (git.status !== 0) throw new Error(git.stderr.trim());
-  return [...new Set(git.stdout.split("\0"))].filter(isSourceFile);
+  return [...new Set(git.stdout.split("\0"))].filter((file) => isSourceFile(file, cwd));
 }
 
-export function isSourceFile(file: string) {
+export function isSourceFile(file: string, cwd = process.cwd()) {
   return (
     (scriptFile.test(file) || otherSourceFile.test(file) || file === ".husky/pre-push") &&
     !generatedDirectory.test(file) &&
     !lockfile.test(file) &&
-    lstatSync(file, { throwIfNoEntry: false })?.isFile() === true
+    lstatSync(`${cwd}/${file}`, { throwIfNoEntry: false })?.isFile() === true
   );
 }
 
