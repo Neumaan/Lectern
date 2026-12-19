@@ -31,7 +31,7 @@
     "quality:complexity": "node tooling/policy/complexity.ts",
     "test:quality": "vitest run --maxWorkers=4 --exclude=**/.stryker-tmp/** && ast-grep test --skip-snapshot-tests",
     "test:coverage": "vitest run --maxWorkers=4 --exclude=**/.stryker-tmp/** --coverage --coverage.reporter=json --coverage.include={tooling,apps,packages,config}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs} --coverage.include=playwright.config.ts --coverage.include=tests/playwright/setup.ts --coverage.exclude=**/*.{test,spec,e2e}.* --coverage.exclude=**/{node_modules,dist,coverage,vendor,.astro,.turbo}/** --coverage.exclude=**/*.d.{ts,mts,cts}",
-    "test:mutation": "stryker run --inPlace --tempDirName ../.slides-mutation-tmp",
+    "test:mutation": "stryker run",
     "verify:local": "node tooling/evidence/local-evidence.ts --verify",
     "knip": "knip --no-progress"
   },

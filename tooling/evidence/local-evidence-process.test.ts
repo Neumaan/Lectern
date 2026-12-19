@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "vitest";
+import { afterAll, beforeAll, test, vi } from "vitest";
 import { z } from "zod";
 import {
   comparisonBase,
@@ -20,6 +21,23 @@ type GitRun = NonNullable<Parameters<typeof git>[1]>;
 type ReadText = NonNullable<Parameters<typeof loadMutation>[0]>;
 
 const diffArgs = ["--no-ext-diff", "--find-renames", "--diff-filter=AMR"];
+let repo = "";
+
+beforeAll(() => {
+  repo = mkdtempSync(join(tmpdir(), "slides-ev-git-"));
+  const cfg = ["-c", "user.name=T", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
+  assert.equal(spawnSync("git", ["init", "--quiet"], { cwd: repo }).status, 0);
+  writeFileSync(join(repo, "a.txt"), "ok\n");
+  assert.equal(spawnSync("git", ["add", "a.txt"], { cwd: repo }).status, 0);
+  assert.equal(spawnSync("git", [...cfg, "commit", "-qm", "init"], { cwd: repo }).status, 0);
+  vi.stubEnv("GIT_DIR", join(repo, ".git"));
+  vi.stubEnv("GIT_WORK_TREE", repo);
+});
+
+afterAll(() => {
+  vi.unstubAllEnvs();
+  if (repo) rmSync(repo, { recursive: true, force: true });
+});
 
 test("reads git output with utf8 and bounded buffering and surfaces failures", () => {
   const calls: { command: string; args: string[]; options: { encoding: string; maxBuffer: number } }[] = [];
