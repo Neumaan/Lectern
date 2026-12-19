@@ -234,7 +234,7 @@ test("batches splits at the 8000-byte boundary and labels oxlint and biome rules
   assert.equal(labelBiome("lint/suspicious/noFocusedTests"), "F8 error (noFocusedTests)");
 });
 
-test("runAnalyzer labels stdio, reports status, and checkCode runs both analyzers per batch", () => {
+test("runAnalyzer labels stdio and reports exit status", () => {
   const out: string[] = [];
   const err: string[] = [];
   const outSpy = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => Boolean(out.push(String(chunk))));
@@ -254,6 +254,9 @@ test("runAnalyzer labels stdio, reports status, and checkCode runs both analyzer
     errSpy.mockRestore();
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("checkCode runs both analyzers per batch and propagates failures", () => {
   const calls: string[] = [];
   const fakeRun = (entry: string, args: string[], label: (output: string) => string) => {
     calls.push(`${entry}|${args.join(" ")}|${label === labelOxlint ? "ox" : "bio"}`);
