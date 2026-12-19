@@ -5,7 +5,7 @@ parseSync("", { syntax: "typescript" });
 
 const tests = "(?:^tests/|^playwright|(?:^|/)tests/|\\.(?:test|spec|e2e)\\.[cm]?[jt]sx?$)";
 const browserOrEdge = "^(?:apps/web/src/|apps/site/src/(?:client|edge)/|packages/ui/)";
-const nodeOnly = "^packages/(?:logger|db|auth|billing)(?:/|$)|(?:^|/)node_modules/(?:pg|pino|stripe)(?:/|$)";
+const nodeOnly = "^packages/(?:logger|db|auth|billing)(?:/|$)|(?:^|/)node_modules/(?:pg|pino|dodopayments)(?:/|$)";
 const builtins = `^(?:node:|(?:${builtinModules.join("|")})$)`;
 const siteCollections = "^apps/site/src/content\\.config\\.ts$";
 

@@ -79,3 +79,30 @@ test("only the destination main ref blocks generated batches of Git ref updates"
   });
   expect(() => fc.assert(property, { seed: 20261218 })).not.toThrow();
 });
+
+test("handles CRLF line endings and stray whitespace identically to LF input", () => {
+  const allowed = [
+    "\r\n",
+    `refs/heads/stage ${revision} refs/heads/stage ${zero}\r\nrefs/heads/topic ${revision} refs/heads/topic ${zero}\r\n`,
+    `  refs/heads/stage\t${revision}\trefs/heads/stage\t${zero}  \r\n`,
+  ];
+  for (const input of allowed) {
+    assert.equal(targetsMain(input), false);
+    const result = checkPush(input);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, "");
+  }
+
+  const blocked = [
+    `refs/heads/main ${revision} refs/heads/main ${zero}\r\n`,
+    `refs/heads/stage ${revision} refs/heads/main\r\n`,
+    `  refs/heads/stage\t${revision}\trefs/heads/main\t${zero}  \r\n`,
+    `refs/heads/stage ${revision} refs/heads/stage ${zero}\r\nrefs/heads/topic ${revision} refs/heads/main ${revision}\r\n`,
+  ];
+  for (const input of blocked) {
+    assert.equal(targetsMain(input), true);
+    const result = checkPush(input);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /Open a pull request from stage to main/);
+  }
+});

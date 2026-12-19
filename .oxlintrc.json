@@ -19,8 +19,59 @@
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
     "jsx-a11y/alt-text": "error",
+    "jsx-a11y/anchor-ambiguous-text": "error",
     "jsx-a11y/anchor-has-content": "error",
-    "jsx-a11y/click-events-have-key-events": "error"
+    "jsx-a11y/click-events-have-key-events": "error",
+    "promise/always-return": "error",
+    "promise/catch-or-return": "error",
+    "promise/no-multiple-resolved": "error",
+    "promise/no-promise-in-callback": "error",
+    "promise/no-return-wrap": "error",
+    "promise/param-names": "error",
+    "promise/prefer-await-to-then": "error",
+    "promise/prefer-catch": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/consistent-type-imports": "error",
+    "typescript/no-confusing-non-null-assertion": "error",
+    "typescript/no-deprecated": "error",
+    "typescript/no-dynamic-delete": "error",
+    "typescript/no-empty-object-type": "error",
+    "typescript/no-import-type-side-effects": "error",
+    "typescript/no-invalid-void-type": "error",
+    "typescript/no-namespace": "error",
+    "typescript/no-non-null-asserted-nullish-coalescing": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/no-unnecessary-boolean-literal-compare": "error",
+    "typescript/no-unnecessary-template-expression": "error",
+    "typescript/no-unnecessary-type-arguments": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/no-unnecessary-type-constraint": "error",
+    "typescript/no-unsafe-function-type": "error",
+    "typescript/no-unsafe-type-assertion": "error",
+    "typescript/only-throw-error": "error",
+    "typescript/prefer-nullish-coalescing": "error",
+    "typescript/require-await": "error",
+    "typescript/return-await": "error",
+    "typescript/use-unknown-in-catch-callback-variable": "error"
   },
+  "overrides": [
+    {
+      "files": ["**/*.{ts,tsx,mts,cts,js,jsx,mjs}"],
+      "rules": {
+        "typescript/no-require-imports": "error"
+      }
+    },
+    {
+      "files": [
+        "apps/**/*.{ts,tsx,mts,cts,js,jsx,mjs}",
+        "packages/**/*.{ts,tsx,mts,cts,js,jsx,mjs}",
+        "tooling/**/*.{ts,tsx,mts,cts,js,jsx,mjs}"
+      ],
+      "excludeFiles": ["**/*.{test,spec,e2e}.*"],
+      "rules": {
+        "typescript/prefer-promise-reject-errors": "error"
+      }
+    }
+  ],
   "ignorePatterns": ["**/dist/**", "**/.astro/**", "**/.turbo/**"]
 }

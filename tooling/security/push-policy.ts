@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 export function targetsMain(updates: string) {
-  return updates.split("\n").some((line) => line.split(" ")[2] === "refs/heads/main");
+  return updates.split(/\r?\n/u).some((line) => line.trim().split(/\s+/u)[2] === "refs/heads/main");
 }
 
 export function rejectMain(updates: string, write: (message: string) => void) {

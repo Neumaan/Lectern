@@ -114,7 +114,7 @@ test("F2 inspects variant test runners, assertion chains and body shapes", () =>
     'test.for([1])("resolves", async () => { await expect(Promise.resolve(1)).resolves.toBe(1); });',
     'test.concurrent("rejects", async () => { await expect(Promise.reject(1)).rejects.toBe(1); });',
     'test("false and string", () => { expect(false).toBe(false); expect("true").toBe("true"); expect(); });',
-    'test("arrow expr", () => expect(1).toBe(1));',
+    'test("arrow expr", () => expect(result()).toBe(1));',
     'my.test("not a test", () => {});',
     'test.only("anchored", () => {});',
     'test("missing body");',
@@ -125,6 +125,8 @@ test("F2 inspects variant test runners, assertion chains and body shapes", () =>
   assert.deepEqual(
     analyze("variants.test.ts", source).map(({ rule, line, message }) => [rule, line, message]),
     [
+      ["F2", 5, "Assert a value produced by the behavior under test."],
+      ["F2", 5, "Assert a value produced by the behavior under test."],
       ["F2", 10, "Test has no behavior assertions."],
       ["F2", 11, "Test has no behavior assertions."],
       ["F2", 12, "Test has no behavior assertions."],
@@ -132,14 +134,39 @@ test("F2 inspects variant test runners, assertion chains and body shapes", () =>
   );
 });
 
+test("F2 rejects identical literal expectations without double-reporting true", () => {
+  const source = [
+    'test("false", () => { expect(false).toBe(false); });',
+    'test("number", () => { expect(1).toBe(1); });',
+    'test("equal", () => { expect("a").toEqual("a"); });',
+    'test("strict", () => { expect(null).toStrictEqual(null); });',
+    'test("undef", () => { expect(undefined).toBe(undefined); });',
+    'test("true", () => { expect(true).toBe(true); });',
+    'test("diff", () => { expect(1).toBe(2); });',
+    'test("mixed", () => { expect(1).toBe("1"); });',
+    'test("call", () => { expect(value()).toBe(1); });',
+  ].join("\n");
+  assert.deepEqual(
+    analyze("tautology.test.ts", source).map(({ rule, line }) => [rule, line]),
+    [
+      ["F2", 1],
+      ["F2", 2],
+      ["F2", 3],
+      ["F2", 4],
+      ["F2", 5],
+      ["F2", 6],
+    ],
+  );
+});
+
 test("F2 scopes assertions strictly to each test body range", () => {
   const source = [
     'test("first", () => {',
-    "  expect(1).toBe(1);",
+    "  expect(first()).toBe(1);",
     "});",
     'test("second", () => {});',
     'test("third", () => {',
-    "  expect(2).toBe(2);",
+    "  expect(third()).toBe(2);",
     "});",
   ].join("\n");
   assert.deepEqual(
@@ -148,18 +175,30 @@ test("F2 scopes assertions strictly to each test body range", () => {
   );
 });
 
-test("P1-TYPE-02 rejects suppressions without a linked issue and accepts linked ones", () => {
+test("P1-TYPE-02 requires a real linked issue and written reason on suppressions", () => {
   const source = [
     "// @ts-ignore",
     "// @ts-expect-error missing reason",
     "// eslint-disable-next-line",
+    "// oxlint-disable-next-line no-console",
     "// biome-ignore lint/suspicious/noExplicitAny: temporary",
-    "// @ts-expect-error #42 upstream declaration",
+    "// @ts-expect-error #42",
     "// eslint-disable https://github.com/org/repo/issues/7",
+    "// oxlint-disable https:// upstream type",
+    "// @ts-ignore https://x upstream type",
+    "// @ts-expect-error #42 ok",
+    "// biome-ignore lint/suspicious/noExplicitAny: #42",
+    "// @ts-expect-error #42 upstream declaration",
+    "// eslint-disable https://github.com/org/repo/issues/7 upstream bug",
+    "// oxlint-disable-next-line no-console #12 CLI output",
     "// @ts-ignoreWord only",
   ].join("\n");
   assert.deepEqual(
     analyze("suppressions.ts", source).map(({ rule, line, message }) => [rule, line, message]),
-    [1, 2, 3, 4].map((line) => ["P1-TYPE-02", line, "Include a linked issue on suppression comments."]),
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((line) => [
+      "P1-TYPE-02",
+      line,
+      "Include a linked issue and written reason on suppression comments.",
+    ]),
   );
 });

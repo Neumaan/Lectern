@@ -20,7 +20,25 @@ import {
 
 type SpawnRun = NonNullable<Parameters<typeof collectReports>[1]>;
 
-test("requires pnpm to launch evidence collection and runs all six gates", () => {
+const expectedScripts = [
+  "format:check",
+  "lint",
+  "deps:check",
+  "quality",
+  "dup",
+  "knip",
+  "test:quality",
+  "security:check",
+  "workflows:check",
+  "test:security",
+  "typecheck",
+  "test:coverage",
+  "test:mutation",
+  "test:e2e",
+  "test:ui",
+];
+
+test("requires pnpm to launch evidence collection and runs the full verification suite", () => {
   let called = false;
   const noopRun: SpawnRun = () => {
     called = true;
@@ -37,13 +55,17 @@ test("requires pnpm to launch evidence collection and runs all six gates", () =>
     return { status: 0, signal: null };
   };
   collectReports({ npm_execpath: "/tools/pnpm.mjs" }, run, "/custom/node");
-  assert.deepEqual(calls[0], ["/custom/node", ["/tools/pnpm.mjs", "run", "quality"], { stdio: "inherit" }]);
+  assert.deepEqual(calls[0], ["/custom/node", ["/tools/pnpm.mjs", "run", "format:check"], { stdio: "inherit" }]);
   assert.deepEqual(
     calls.map(([, args]) => args.at(-1)),
-    ["quality", "knip", "test:coverage", "test:mutation", "test:e2e", "test:ui"],
+    expectedScripts,
   );
   collectReports({ npm_execpath: "/tools/pnpm.cjs" }, run, "/custom/node");
-  assert.deepEqual(calls[6], ["/custom/node", ["/tools/pnpm.cjs", "run", "quality"], { stdio: "inherit" }]);
+  assert.deepEqual(calls[expectedScripts.length], [
+    "/custom/node",
+    ["/tools/pnpm.cjs", "run", "format:check"],
+    { stdio: "inherit" },
+  ]);
 });
 
 test("runs direct pnpm executables and surfaces spawn errors, exit codes and signals", () => {
@@ -56,7 +78,7 @@ test("runs direct pnpm executables and surfaces spawn errors, exit codes and sig
     },
     "/custom/node",
   );
-  assert.deepEqual(directCalls[0], ["/usr/bin/pnpm", ["run", "quality"]]);
+  assert.deepEqual(directCalls[0], ["/usr/bin/pnpm", ["run", "format:check"]]);
 
   const spawnError = new Error("missing binary");
   assert.throws(
@@ -65,11 +87,11 @@ test("runs direct pnpm executables and surfaces spawn errors, exit codes and sig
     spawnError,
   );
   assert.throws(() => collectReports({ npm_execpath: "/usr/bin/pnpm" }, () => ({ status: 2, signal: null })), {
-    message: "pnpm quality failed (2).",
+    message: "pnpm format:check failed (2).",
   });
   assert.throws(
     () => collectReports({ npm_execpath: "/usr/bin/pnpm" }, () => ({ status: null, signal: "SIGTERM" })),
-    { message: "pnpm quality failed (SIGTERM)." },
+    { message: "pnpm format:check failed (SIGTERM)." },
   );
 });
 
@@ -79,8 +101,8 @@ test("collectReports uses the current node executable by default", () => {
     calls.push([command, args, options]);
     return { status: 0, signal: null };
   });
-  assert.deepEqual(calls[0], [process.execPath, ["/tools/pnpm.mjs", "run", "quality"], { stdio: "inherit" }]);
-  assert.equal(calls.length, 6);
+  assert.deepEqual(calls[0], [process.execPath, ["/tools/pnpm.mjs", "run", "format:check"], { stdio: "inherit" }]);
+  assert.equal(calls.length, expectedScripts.length);
 });
 
 test("spawns processes with inherited stdio", () => {

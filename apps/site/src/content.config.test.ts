@@ -1,8 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-vi.mock("astro:content", () => ({
-  defineCollection: <T>(definition: T) => definition,
-}));
+vi.mock("astro:content", () => import("../../../tests/fakes/astro-content.ts"));
 
 test("registers the Starlight docs and i18n collections with real loaders and schemas", async () => {
   const { collections } = await import("./content.config.ts");

@@ -34,17 +34,25 @@ export async function start(
     if (!port.success) throw new Error("Invalid PORT. Supply a decimal port from 1 to 65535.");
     await api.listen({ host: local.host, port: port.data });
     const close = () => {
-      void api.close().catch(() => {
-        api.log.error("API shutdown failed");
-        process.exitCode = 1;
-      });
+      void (async () => {
+        try {
+          await api.close();
+        } catch {
+          api.log.error("API shutdown failed");
+          process.exitCode = 1;
+        }
+      })();
     };
     signals.once("SIGINT", close);
     signals.once("SIGTERM", close);
   } catch (error) {
     api.log.error(error instanceof Error ? error.message : "API startup failed");
     process.exitCode = 1;
-    await api.close();
+    try {
+      await api.close();
+    } catch {
+      api.log.error("API shutdown failed");
+    }
   }
 }
 

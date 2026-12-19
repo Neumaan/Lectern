@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const checkout = fileURLToPath(new URL("../", import.meta.url));
+const checkout = fileURLToPath(new URL("../../", import.meta.url));
 
 function runTool(entry: string, args: string[], cwd: string) {
   const result = spawnSync(process.execPath, [join(checkout, entry), ...args], {

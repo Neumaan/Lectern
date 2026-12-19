@@ -8,13 +8,19 @@ rule:
   any:
     - pattern: fetch($$$ARGS)
     - pattern: globalThis.fetch($$$ARGS)
-    - pattern: globalThis["fetch"]($$$ARGS)
+    - pattern: globalThis[$FETCH]($$$ARGS)
+    - pattern: window.fetch($$$ARGS)
+    - pattern: window[$FETCH]($$$ARGS)
     - pattern: import($LIBRARY)
     - pattern: require($LIBRARY)
     - kind: string
-      regex: ^['"](axios|got)(/[^'"]*)?['"]$
+      regex: ^['"](?:axios|got)(?:/[^'"]*)?['"]$
       inside:
-        kind: import_statement
+        any:
+          - kind: import_statement
+          - kind: export_statement
 constraints:
+  FETCH:
+    regex: ^['"`]fetch['"`]$
   LIBRARY:
-    regex: ^['"](axios|got)(/[^'"]*)?['"]$
+    regex: ^['"](?:axios|got)(?:/[^'"]*)?['"]$

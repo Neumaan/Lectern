@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { createBrowserStack } from "./playwright.setup.ts";
+import { createBrowserStack } from "./setup.ts";
 
 test("waits for the ready signal, then cancels the real stack on teardown", async () => {
   const events: string[] = [];
@@ -35,8 +35,36 @@ test("rejects when the stack stops before it becomes ready", async () => {
 });
 
 test("propagates a startup failure from the stack", async () => {
-  const setup = createBrowserStack(async () => {
-    throw new Error("startup exploded");
-  });
+  const setup = createBrowserStack(() => Promise.reject(new Error("startup exploded")));
   await expect(setup()).rejects.toThrow("startup exploded");
+});
+
+test("observes a mid-suite crash without unhandledRejection and rethrows on teardown", async () => {
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => {
+    unhandled.push(reason);
+  };
+  process.on("unhandledRejection", onUnhandled);
+  try {
+    const crash = new Error("mid-suite crash");
+    let failStack: ((reason?: unknown) => void) | undefined;
+    let signalSeen: AbortSignal | undefined;
+    const setup = createBrowserStack((_mode, ready, signal) => {
+      signalSeen = signal;
+      ready();
+      return new Promise<void>((_resolve, reject) => {
+        failStack = reject;
+      });
+    });
+    const teardown = await setup();
+    failStack?.(crash);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(unhandled).toEqual([]);
+    await expect(teardown()).rejects.toBe(crash);
+    expect(signalSeen?.aborted).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(unhandled).toEqual([]);
+  } finally {
+    process.removeListener("unhandledRejection", onUnhandled);
+  }
 });

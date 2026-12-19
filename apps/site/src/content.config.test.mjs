@@ -1,3 +1,4 @@
+import { get } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -38,53 +39,65 @@ afterAll(async () => {
   }
 });
 
-/** @param {string} path */
+/**
+ * @param {string} path
+ * @returns {Promise<{ status: number; contentType: string; text: string }>}
+ */
 function request(path) {
   if (!server) throw new Error("Astro preview did not start.");
-  return fetch(`http://${host}:${server.port}${path}`, {
-    signal: AbortSignal.timeout(5_000),
+  const url = `http://${host}:${server.port}${path}`;
+  return new Promise((resolve, reject) => {
+    const req = get(url, { signal: AbortSignal.timeout(5_000) }, (response) => {
+      /** @type {Buffer[]} */
+      const chunks = [];
+      response.on("data", (/** @type {Buffer | string} */ chunk) => chunks.push(Buffer.from(chunk)));
+      response.once("end", () => {
+        resolve({
+          status: response.statusCode ?? 0,
+          contentType: response.headers["content-type"] ?? "",
+          text: Buffer.concat(chunks).toString("utf8"),
+        });
+      });
+      response.once("error", reject);
+    });
+    req.once("error", reject);
   });
 }
 
 test("home serves usable HTML with links to help and the workspace", async () => {
   const response = await request("/");
   expect(response.status).toBe(200);
-  const html = await response.text();
-  expect(html).toMatch(/<title>Slides home \| Slides<\/title>/u);
-  expect(html).toMatch(/<h1[^>]*>Slides home<\/h1>/u);
-  expect(html).toContain('href="/help"');
-  expect(html).toContain(`href="${workspaceUrl}"`);
+  expect(response.text).toMatch(/<title>Slides home \| Slides<\/title>/u);
+  expect(response.text).toMatch(/<h1[^>]*>Slides home<\/h1>/u);
+  expect(response.text).toContain('href="/help"');
+  expect(response.text).toContain(`href="${workspaceUrl}"`);
 });
 
 test("help serves documentation with links to home and the workspace", async () => {
   const response = await request("/help");
   expect(response.status).toBe(200);
-  const html = await response.text();
-  expect(html).toContain("<title>Slides Help | Slides</title>");
-  expect(html).toMatch(/<h1[^>]*>Slides Help<\/h1>/u);
-  expect(html).toContain("Open the workspace");
-  expect(html).toContain("Find your way back");
-  expect(html).toContain('href="/"');
-  expect(html).toContain(`href="${workspaceUrl}"`);
+  expect(response.text).toContain("<title>Slides Help | Slides</title>");
+  expect(response.text).toMatch(/<h1[^>]*>Slides Help<\/h1>/u);
+  expect(response.text).toContain("Open the workspace");
+  expect(response.text).toContain("Find your way back");
+  expect(response.text).toContain('href="/"');
+  expect(response.text).toContain(`href="${workspaceUrl}"`);
 });
 
 test("unknown pages explain the error and offer a way home", async () => {
   const response = await request("/missing-page");
   expect(response.status).toBe(404);
-  const html = await response.text();
-  expect(html).toContain("Page not found. Check the URL or return to the Slides homepage.");
-  expect(html).toContain('href="/"');
+  expect(response.text).toContain("Page not found. Check the URL or return to the Slides homepage.");
+  expect(response.text).toContain('href="/"');
 });
 
 test("missing assets return an HTTP error", async () => {
   const response = await request("/_astro/missing.js");
   expect(response.status).toBe(404);
-  await response.body?.cancel();
 });
 
 test("the favicon is available in the static output", async () => {
   const response = await request("/favicon.png");
   expect(response.status).toBe(200);
-  expect(response.headers.get("content-type")).toBe("image/png");
-  await response.body?.cancel();
+  expect(response.contentType).toBe("image/png");
 });

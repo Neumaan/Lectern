@@ -76,3 +76,40 @@ test("reports forbidden imports across the TypeScript dependency graph", () => {
   assert.match(result.output, /error unresolved: apps\/api\/src\/main\.ts/u);
   assert.match(result.output, /error circular: packages\/one\/index\.ts/u);
 }, 40_000);
+
+test("reports api-to-browser, workspace-package-name-across-packages, dev deps, and dodopayments", () => {
+  const result = cruise({
+    ...publicPackage,
+    "apps/api/package.json": JSON.stringify({ devDependencies: { "fake-dev": "1.0.0" } }),
+    "apps/api/node_modules/fake-dev/package.json": JSON.stringify({ name: "fake-dev", main: "index.js" }),
+    "apps/api/node_modules/fake-dev/index.js": "module.exports = {};",
+    "apps/api/src/dev-use.ts": 'import "fake-dev";',
+    "apps/api/src/ui.ts": 'import "../../../packages/ui/index.ts";',
+    "apps/web/src/billing.ts": 'import "dodopayments";',
+    "node_modules/dodopayments/package.json": JSON.stringify({ name: "dodopayments", main: "index.js" }),
+    "node_modules/dodopayments/index.js": "module.exports = {};",
+    "packages/ui/index.ts": "export {};",
+    "packages/two/reexport.ts": 'export { value } from "../one/index.ts";',
+  });
+  assert.equal(result.status, 5, result.output);
+  assert.match(result.output, /error api-to-browser: apps\/api\/src\/ui\.ts/u);
+  assert.match(result.output, /error workspace-package-name: apps\/api\/src\/ui\.ts/u);
+  assert.match(result.output, /error production-to-dev-dependency: apps\/api\/src\/dev-use\.ts/u);
+  assert.match(result.output, /error workspace-package-name-across-packages: packages\/two\/reexport\.ts/u);
+  assert.match(result.output, /error browser-to-node: apps\/web\/src\/billing\.ts/u);
+}, 40_000);
+
+test("allows astro:content only in site content config and reports other unresolved imports there", () => {
+  const allowed = cruise({
+    "apps/site/src/content.config.ts": 'import "astro:content";',
+  });
+  assert.equal(allowed.status, 0, allowed.output);
+
+  const rejected = cruise({
+    "apps/site/src/content.config.ts": 'import "./missing-collection.ts";',
+    "apps/site/src/other.ts": 'import "astro:content";',
+  });
+  assert.equal(rejected.status, 2, rejected.output);
+  assert.match(rejected.output, /error unresolved-site-content: apps\/site\/src\/content\.config\.ts/u);
+  assert.match(rejected.output, /error unresolved: apps\/site\/src\/other\.ts/u);
+}, 40_000);

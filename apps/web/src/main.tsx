@@ -9,7 +9,7 @@ const workspaceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app",
   errorComponent: WorkspaceUnavailable,
-}).lazy(() => import("./workspace-page.tsx").then((route) => route.workspacePage));
+}).lazy(async () => (await import("./workspace-page.tsx")).workspacePage);
 
 export const router = createRouter({ routeTree: rootRoute.addChildren([workspaceRoute]) });
 

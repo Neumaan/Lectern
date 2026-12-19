@@ -23,7 +23,11 @@ function fakeApi(options: { failListen?: unknown; failClose?: boolean } = {}) {
   const api: Api = {
     listen(input) {
       calls.listen.push(input);
-      if (options.failListen !== undefined) return Promise.reject(options.failListen);
+      if (options.failListen !== undefined) {
+        return new Promise((_resolve, reject) => {
+          reject(options.failListen);
+        });
+      }
       return Promise.resolve();
     },
     close() {
@@ -156,6 +160,17 @@ test("falls back to a generic startup failure for non-Error rejections", async (
   await start(api, {}, fakeSignals().host);
   expect(calls.close).toBe(1);
   expect(calls.errors).toEqual(["API startup failed"]);
+  expect(process.exitCode).toBe(1);
+});
+
+test("logs shutdown failure without rejecting when close fails during startup cleanup", async () => {
+  const { api, calls } = fakeApi({
+    failListen: new Error("address already in use"),
+    failClose: true,
+  });
+  await start(api, {}, fakeSignals().host);
+  expect(calls.close).toBe(1);
+  expect(calls.errors).toEqual(["address already in use", "API shutdown failed"]);
   expect(process.exitCode).toBe(1);
 });
 

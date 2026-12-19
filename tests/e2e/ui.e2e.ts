@@ -116,7 +116,7 @@ async function transfer(request: Request) {
   return {
     url: request.url(),
     isFirstParty,
-    bytes: responseBodySize + responseHeadersSize,
+    bytes: Math.max(0, responseBodySize) + Math.max(0, responseHeadersSize),
     compressedJavaScriptBytes,
   };
 }
@@ -240,5 +240,13 @@ test("an interrupted workspace download presents an accessible restart control",
   await page.goto(`${appOrigin("web")}/app`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Workspace unavailable");
   await auditAxe(page);
-  await expect(page.getByRole("button", { name: "Reload workspace" })).toBeEnabled();
+  for (const name of ["Skip to content", "Slides", "Public site", "Help"]) {
+    await tabTo(page, link(page, name));
+  }
+  const reload = page.getByRole("button", { name: "Reload workspace" });
+  await expect(reload).toBeEnabled();
+  await tabTo(page, reload);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Workspace");
+  await expect(page).toHaveTitle("Workspace | Slides");
 });

@@ -98,8 +98,8 @@ function checkCode(files: string[]) {
   for (const batch of batches(files)) {
     const oxlintArgs = ["--config", oxlintConfig, "--deny-warnings", "--format", "unix", ...batch];
     const biomeArgs = ["lint", "--config-path", biomeConfig, "--max-diagnostics=none", ...batch];
-    if (!runAnalyzer("../node_modules/oxlint/bin/oxlint", oxlintArgs, labelOxlint)) passed = false;
-    if (!runAnalyzer("../node_modules/@biomejs/biome/bin/biome", biomeArgs, labelBiome)) passed = false;
+    if (!runAnalyzer("../../node_modules/oxlint/bin/oxlint", oxlintArgs, labelOxlint)) passed = false;
+    if (!runAnalyzer("../../node_modules/@biomejs/biome/bin/biome", biomeArgs, labelBiome)) passed = false;
   }
   return passed;
 }

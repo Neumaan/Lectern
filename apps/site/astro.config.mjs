@@ -3,9 +3,14 @@ import { defineConfig, envField } from "astro/config";
 import { z } from "zod";
 import { localStack as local } from "@acme/local-stack";
 
-const site = z
-  .url({ protocol: /^https?$/u })
-  .parse(process.env["PUBLIC_SITE_ORIGIN"] ?? `http://${local.host}:${local.ports.site}`);
+const httpUrl = z.url({ protocol: /^https?$/u });
+
+const site = httpUrl.parse(process.env["PUBLIC_SITE_ORIGIN"] ?? `http://${local.host}:${local.ports.site}`);
+const workspaceDefault = `http://${local.host}:${local.ports.web}/app`;
+
+z.object({ PUBLIC_WORKSPACE_URL: httpUrl }).parse({
+  PUBLIC_WORKSPACE_URL: process.env["PUBLIC_WORKSPACE_URL"] ?? workspaceDefault,
+});
 
 export const starlightOptions = {
   title: "Slides",
@@ -23,7 +28,7 @@ export default defineConfig({
         context: "server",
         access: "public",
         optional: true,
-        default: `http://${local.host}:${local.ports.web}/app`,
+        default: workspaceDefault,
         url: true,
         startsWith: "http",
       }),

@@ -1,12 +1,12 @@
 import { expect, test } from "vitest";
-import config from "./playwright.config.ts";
+import config from "../../playwright.config.ts";
 import { localStack } from "@acme/local-stack";
 
 test("configures one deterministic Chromium worker against the local stack", () => {
   expect(config).toMatchObject({
     testDir: ".",
-    testMatch: ["tests/e2e/*.e2e.ts", "playwright.*.e2e.ts", "apps/web/**/*.e2e.ts"],
-    globalSetup: "./playwright.setup.ts",
+    testMatch: ["tests/e2e/*.e2e.ts", "apps/web/**/*.e2e.ts"],
+    globalSetup: "./tests/playwright/setup.ts",
     forbidOnly: true,
     workers: 1,
     use: {

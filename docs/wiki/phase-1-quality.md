@@ -4,4 +4,10 @@ On 2026-12-17, the owner directed the Phase 1 implementation to retain strict th
 
 On 2026-12-17, the owner authorized preparation of protected configuration changes on `stage` for human review. Promotion and the closing review still require the evidence listed in the Phase 1 specification. [Completion and evidence](../../.scratch/phase-1-monorepo-and-quality-baseline/spec.md#13-completion-and-evidence-contracts)
 
+On 2026-12-19, the owner approved the following Phase 1 workspace and configuration decisions:
+
+- Stay on **Node.js `26.15.1` LTS** (latest stable LTS; `v27.x` is alpha) instead of the `26.15.0` target recorded in `spec.md` (`P1-WORK-02`). [Root toolchain](../03-spec/phase-1-toolchain.md)
+- Keep `packages/example` as the contributor template per Ticket 02 and [Package layout](../../packages/README.md), noting the tension with `spec.md` `P1-SCOPE-04` and Catalog §17. [Ticket 02](../../.scratch/phase-1-monorepo-and-quality-baseline/issues/02-api-and-deep-module.md)
+- Tighten protected configurations on `stage` for human review while retaining `skipLibCheck: false` across all TypeScript projects.
+
 [Phase 1 local verification](phase-1-local-verification.md)

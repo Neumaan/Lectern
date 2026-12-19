@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "vitest";
 
-const checkout = fileURLToPath(new URL("../", import.meta.url));
+const checkout = fileURLToPath(new URL("../../", import.meta.url));
 
 function git(root: string, ...args: string[]) {
   const config = [
@@ -82,6 +82,50 @@ test("the affected build follows shared source and compiler policy changes and r
     const withoutBase = affectedBuild(root, "missing-workspace-test-base");
     assert.equal(withoutBase.status, 1, withoutBase.stderr);
     assert.match(withoutBase.stderr, /Unable to query SCM/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 30_000);
+
+test("the affected build invalidates all apps when pnpm-workspace.yaml changes", () => {
+  const root = mkdtempSync(join(tmpdir(), "slides-workspace-yaml-"));
+  try {
+    createWorkspace(root);
+    appendFileSync(join(root, "pnpm-workspace.yaml"), "\n# workspace policy change\n");
+    git(root, "add", "pnpm-workspace.yaml");
+    git(root, "commit", "-qm", "Change pnpm workspace config");
+
+    const workspace = affectedBuild(root, "HEAD~1");
+    assert.equal(workspace.status, 0, workspace.error?.message ?? workspace.stderr);
+    assert.match(workspace.stdout, /consumer#build/u);
+    assert.match(workspace.stdout, /independent#build/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 30_000);
+
+test("syncpack enforces exact versions in pnpm-workspace.yaml overrides", () => {
+  const root = mkdtempSync(join(tmpdir(), "slides-syncpack-overrides-"));
+  const syncpack = join(checkout, "node_modules/syncpack/index.cjs");
+  const config = join(checkout, ".syncpackrc.json");
+  try {
+    addPackage(root, ".", { name: "root", version: "0.0.0" });
+    writeFileSync(join(root, "pnpm-workspace.yaml"), 'packages:\n  - "apps/*"\noverrides:\n  foo: "^1.2.3"\n');
+    const rejected = spawnSync(process.execPath, [syncpack, "lint", "--config", config, "--no-ansi"], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+    assert.equal(rejected.status, 1, `${rejected.stdout}${rejected.stderr}`);
+    assert.match(`${rejected.stdout}${rejected.stderr}`, /IsBanned/u);
+
+    writeFileSync(join(root, "pnpm-workspace.yaml"), 'packages:\n  - "apps/*"\noverrides:\n  foo: "1.2.3"\n');
+    const accepted = spawnSync(process.execPath, [syncpack, "lint", "--config", config, "--no-ansi"], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+    assert.equal(accepted.status, 0, `${accepted.stdout}${accepted.stderr}`);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

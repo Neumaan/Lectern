@@ -2,13 +2,15 @@ id: branch-on-test-environment
 message: Exercise production behavior through the same path in tests.
 severity: error
 language: TypeScript
-files: ["apps/**", "packages/**"]
+files: ["apps/**", "packages/**", "tooling/**", "config/**"]
 rule:
   any:
     - pattern: process.env.VITEST
     - pattern: process.env.JEST_WORKER_ID
     - pattern: process.env["VITEST"]
     - pattern: process.env["JEST_WORKER_ID"]
+    - pattern: globalThis.process.env.VITEST
+    - pattern: globalThis.process.env.JEST_WORKER_ID
     - kind: binary_expression
       regex: >-
         (NODE_ENV\b[\]'"]*\s*[!=]=+\s*['"]test['"]|['"]test['"]\s*[!=]=+\s*process(?:\.env|\[['"]env['"]\])(?:\.NODE_ENV|\[['"]NODE_ENV['"]\]))

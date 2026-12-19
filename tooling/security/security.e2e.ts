@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const preCommit = new URL("../.husky/pre-commit", import.meta.url);
-const workflow = fileURLToPath(new URL("../.github/workflows/complexity.yml", import.meta.url));
+const preCommit = new URL("../../.husky/pre-commit", import.meta.url);
+const workflow = fileURLToPath(new URL("../../.github/workflows/complexity.yml", import.meta.url));
 
 function run(command: string, args: string[], cwd?: string) {
   const result = spawnSync(command, args, { cwd, encoding: "utf8", timeout: 15_000 });
@@ -46,11 +46,9 @@ await test("pre-commit rejects a staged synthetic token even after it is removed
   withFixture((directory) => {
     assert.equal(run("git", ["init", "--quiet"], directory).status, 0);
     mkdirSync(join(directory, ".githooks"));
-    if (existsSync(preCommit)) {
-      writeFileSync(join(directory, ".githooks", "pre-commit"), `#!/bin/sh\n${readFileSync(preCommit, "utf8")}`, {
-        mode: 0o755,
-      });
-    }
+    writeFileSync(join(directory, ".githooks", "pre-commit"), `#!/bin/sh\n${readFileSync(preCommit, "utf8")}`, {
+      mode: 0o755,
+    });
     const secret = ["ghp", "_", "bJ9dQw0Lrs28MCzm6th2crFaqVvbEXUgoPN7"].join("");
     const file = "fixture.env";
     writeFileSync(join(directory, file), `TOKEN=${secret}\n`);
@@ -67,7 +65,7 @@ await test("pre-commit rejects a staged synthetic token even after it is removed
 
 await test("actionlint and zizmor accept source CI and catch invalid or insecure workflows", () => {
   assert.deepEqual(run("actionlint", [workflow]), { status: 0, output: "" });
-  const valid = run("zizmor", ["--offline", workflow]);
+  const valid = run("zizmor", ["--offline", "--strict-collection", "--collect=workflows", "--", workflow]);
   assert.equal(valid.status, 0, valid.output);
   withFixture((directory) => {
     const fixture = join(directory, "fixture.yml");
@@ -80,7 +78,7 @@ jobs:
       - uses: actions/checkout@v7
 `;
     writeFileSync(fixture, source);
-    const insecure = run("zizmor", ["--offline", fixture]);
+    const insecure = run("zizmor", ["--offline", "--strict-collection", "--collect=workflows", "--", fixture]);
     assert.notEqual(insecure.status, 0);
     assert.match(insecure.output, /unpinned-uses/u);
     writeFileSync(fixture, source.replace("runs-on", "run-on"));

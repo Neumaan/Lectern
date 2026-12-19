@@ -9,9 +9,9 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-type Request = { url?: string; method?: string; headers: { accept?: string } };
+type Request = { url?: string | undefined; method?: string | undefined; headers: { accept?: string } };
 
-async function loadConfig(mode = "test") {
+function loadConfig(mode = "test") {
   return configFunction({
     command: mode === "analyze" ? "build" : "serve",
     mode,
@@ -20,14 +20,21 @@ async function loadConfig(mode = "test") {
   });
 }
 
-function workspacePlugin(config: Awaited<ReturnType<typeof loadConfig>>) {
-  const plugin = config.plugins?.find(
-    (candidate) =>
-      typeof candidate === "object" &&
-      candidate !== null &&
-      Object.getOwnPropertyDescriptor(candidate, "name")?.value === "slides-workspace-history",
+function isPlugin(candidate: unknown): candidate is Plugin {
+  return (
+    typeof candidate === "object" &&
+    candidate !== null &&
+    !Array.isArray(candidate) &&
+    !(candidate instanceof Promise) &&
+    typeof Object.getOwnPropertyDescriptor(candidate, "name")?.value === "string"
   );
-  if (!plugin || typeof plugin !== "object" || plugin === null) throw new Error("Workspace plugin missing.");
+}
+
+function workspacePlugin(config: ReturnType<typeof loadConfig>): Plugin {
+  const plugin = config.plugins?.find(
+    (candidate) => isPlugin(candidate) && candidate.name === "slides-workspace-history",
+  );
+  if (!isPlugin(plugin)) throw new Error("Workspace plugin missing.");
   return plugin;
 }
 
@@ -37,8 +44,8 @@ function installHook(plugin: Plugin, hook: "configureServer" | "configurePreview
   Reflect.apply(handler, plugin, [server]);
 }
 
-async function installWorkspaceMiddleware() {
-  const config = await loadConfig();
+function installWorkspaceMiddleware() {
+  const config = loadConfig();
   const plugin = workspacePlugin(config);
   const installed: unknown[] = [];
   installHook(plugin, "configureServer", {
@@ -59,32 +66,36 @@ async function installWorkspaceMiddleware() {
   };
 }
 
-test("builds the MPA configuration with the workspace history middleware and compiler plugins", async () => {
+test("builds the MPA configuration with the workspace history middleware and compiler plugins", () => {
   vi.stubEnv("VITE_PUBLIC_SITE_ORIGIN", undefined);
-  const config = await loadConfig();
+  const config = loadConfig();
   expect(config.appType).toBe("mpa");
   expect(config.envPrefix).toEqual([]);
   expect(config.define).toEqual({ __PUBLIC_SITE_ORIGIN__: '"http://127.0.0.1:4321"' });
   expect(config.plugins).toHaveLength(4);
   const first = config.plugins?.[0];
   const second = config.plugins?.[1];
-  expect(Array.isArray(first) && first.some((plugin) => plugin.name === "vite:react-compiler")).toBe(true);
-  expect(Array.isArray(second) && second.some((plugin) => plugin.name === "@tailwindcss/vite:scan")).toBe(true);
+  expect(
+    Array.isArray(first) && first.some((plugin) => isPlugin(plugin) && plugin.name === "vite:react-compiler"),
+  ).toBe(true);
+  expect(
+    Array.isArray(second) && second.some((plugin) => isPlugin(plugin) && plugin.name === "@tailwindcss/vite:scan"),
+  ).toBe(true);
   expect(config.plugins?.[3]).toBe(false);
   const plugin = config.plugins?.[2];
   expect(plugin).toBe(workspaceHistoryPlugin);
   expect(workspaceHistoryPlugin.name).toBe("slides-workspace-history");
 });
 
-test("normalizes a configured public site origin and adds the analyzer for analyze builds", async () => {
+test("normalizes a configured public site origin and adds the analyzer for analyze builds", () => {
   vi.stubEnv("VITE_PUBLIC_SITE_ORIGIN", "https://slides.example/");
-  const standard = await loadConfig();
+  const standard = loadConfig();
   expect(standard.define).toEqual({ __PUBLIC_SITE_ORIGIN__: '"https://slides.example"' });
   expect(standard.plugins).toHaveLength(4);
   expect(standard.plugins?.[3]).toBe(false);
 
   vi.stubEnv("VITE_PUBLIC_SITE_ORIGIN", "http://localhost:8080");
-  const analyze = await loadConfig("analyze");
+  const analyze = loadConfig("analyze");
   expect(analyze.define).toEqual({ __PUBLIC_SITE_ORIGIN__: '"http://localhost:8080"' });
   expect(analyze.plugins).toHaveLength(4);
   expect(Object.getOwnPropertyDescriptor(analyze.plugins?.[3], "name")?.value).toBe("visualizer");
@@ -95,6 +106,7 @@ test("normalizes a configured public site origin and adds the analyzer for analy
 });
 
 test.each([
+  "",
   "https://slides.example/path",
   "https://user@slides.example",
   "https://user:pass@slides.example",
@@ -104,13 +116,13 @@ test.each([
   "xhttp://slides.example",
   "httpsfoo://slides.example",
   "not a url",
-])("rejects an invalid public site origin: %s", async (origin) => {
+])("rejects an invalid public site origin: %s", (origin) => {
   vi.stubEnv("VITE_PUBLIC_SITE_ORIGIN", origin);
-  await expect(loadConfig()).rejects.toThrow("VITE_PUBLIC_SITE_ORIGIN must be an HTTP or HTTPS origin.");
+  expect(() => loadConfig()).toThrow("VITE_PUBLIC_SITE_ORIGIN must be an HTTP or HTTPS origin.");
 });
 
-test("workspace history rewrites /app and HTML document subpaths for GET and HEAD", async () => {
-  const run = await installWorkspaceMiddleware();
+test("workspace history rewrites /app and HTML document subpaths for GET and HEAD", () => {
+  const run = installWorkspaceMiddleware();
   expect(run({ url: "/app", method: "GET", headers: {} })).toBe("/index.html");
   expect(run({ url: "/app", method: "HEAD", headers: {} })).toBe("/index.html");
   expect(run({ url: "/app/child?tab=1", method: "GET", headers: { accept: "text/html" } })).toBe("/index.html");
@@ -120,8 +132,8 @@ test("workspace history rewrites /app and HTML document subpaths for GET and HEA
   expect(run({ url: "/app/child#hash", method: "HEAD", headers: { accept: "text/html" } })).toBe("/index.html");
 });
 
-test("workspace history leaves non-GET/HEAD, asset, and non-workspace requests untouched", async () => {
-  const run = await installWorkspaceMiddleware();
+test("workspace history leaves non-GET/HEAD, asset, and non-workspace requests untouched", () => {
+  const run = installWorkspaceMiddleware();
   expect(run({ url: "/app", method: "POST", headers: { accept: "text/html" } })).toBe("/app");
   expect(run({ url: "/app", method: undefined, headers: { accept: "text/html" } })).toBe("/app");
   expect(run({ url: "/app/child", method: "GET", headers: {} })).toBe("/app/child");
@@ -136,8 +148,8 @@ test("workspace history leaves non-GET/HEAD, asset, and non-workspace requests u
   expect(run({ url: "http://%", method: "GET", headers: {} })).toBe("http://%");
 });
 
-test("preview refuses to start without the workspace build and installs middleware when present", async () => {
-  const config = await loadConfig();
+test("preview refuses to start without the workspace build and installs middleware when present", () => {
+  const config = loadConfig();
   const plugin = workspacePlugin(config);
   const root = mkdtempSync(join(tmpdir(), "slides-web-preview-"));
   try {

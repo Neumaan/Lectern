@@ -16,8 +16,10 @@ const testCall = /^(?:it|test)(?:\.(?:each|for|concurrent|sequential))*$/u;
 const mockCall = /^(?:vi|jest)\.(?:mock|doMock)$|^mock\.module$/u;
 const snapshotCall = /\.toMatch(?:Inline|File)?Snapshot$/u;
 const assertionCall = /^(?:assert(?:\.|$)|expect\.(?:not\.|resolves\.|rejects\.)?to)/u;
-const suppression = /(?:@ts-ignore|@ts-expect-error|eslint-disable(?:-next-line|-line)?|biome-ignore)\b/u;
-const linkedIssue = /(?:#\d+|https?:\/\/)/u;
+const suppression =
+  /(?:@ts-ignore|@ts-expect-error|eslint-disable(?:-next-line|-line)?|oxlint-disable(?:-next-line|-line)?|biome-ignore)\b/u;
+const linkedIssue = /#\d+\b|https?:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[:/?#]\S*)?/iu;
+const tautologicalMatcher = /^(?:toBe|toEqual|toStrictEqual)$/u;
 
 type Violation = { rule: string; line: number; message: string };
 type Range = { start: number; end: number };
@@ -26,7 +28,12 @@ export function missingTests(files: string[]) {
   const tested = new Set(
     files
       .filter((file) => testSuffix.test(file))
-      .map((file) => file.replace(testSuffix, "").replace(/^(packages\/[^/]+)\/tests\//u, "$1/")),
+      .map((file) =>
+        file
+          .replace(testSuffix, "")
+          .replace(/^(packages\/[^/]+)\/tests\//u, "$1/")
+          .replace(/^tests\/playwright\/playwright\.config$/u, "playwright.config"),
+      ),
   );
   return files.filter((file) => isExecutable(file) && !tested.has(file.replace(scriptFile, "")));
 }
@@ -71,6 +78,42 @@ function testBody(node: CallExpression, name: string): Range | undefined {
   return body ? { start: body.start, end: body.end } : undefined;
 }
 
+function literalKey(node: Node | undefined) {
+  if (!node) return undefined;
+  if (node.type === "Literal") return `${typeof node.value}:${String(node.value)}`;
+  if (node.type === "Identifier" && node.name === "undefined") return "undefined:undefined";
+  return undefined;
+}
+
+function isTautologicalExpect(node: CallExpression) {
+  if (node.callee.type !== "MemberExpression" || node.callee.object.type !== "CallExpression") return false;
+  if (nameOf(node.callee.object.callee) !== "expect") return false;
+  if (!tautologicalMatcher.test(nameOf(node.callee.property))) return false;
+  const actual = literalKey(node.callee.object.arguments[0]);
+  const expected = literalKey(node.arguments[0]);
+  return actual !== undefined && actual !== "boolean:true" && actual === expected;
+}
+
+function validSuppression(comment: string) {
+  if (!linkedIssue.test(comment)) return false;
+  const remaining = comment
+    .replace(new RegExp(suppression.source, "gu"), " ")
+    .replace(new RegExp(linkedIssue.source, "giu"), " ")
+    .replace(/\blint\/\S+/gu, " ");
+  const words = remaining
+    .split(/\s+/u)
+    .map((token) => token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
+    .filter((token) => /\p{L}{2,}/u.test(token));
+  return words.length >= 2;
+}
+
+function isConstantExpect(node: CallExpression, name: string, firstArgument: Node | undefined) {
+  return (
+    (name === "expect" && firstArgument?.type === "Literal" && firstArgument.value === true) ||
+    isTautologicalExpect(node)
+  );
+}
+
 function testRanges(
   program: ReturnType<typeof parseSync>["program"],
   report: (rule: string, offset: number, message: string) => void,
@@ -84,7 +127,7 @@ function testRanges(
       const body = testBody(node, name);
       if (body) tests.push(body);
       if (assertionCall.test(name)) assertions.push({ offset: node.start, snapshot: snapshotCall.test(name) });
-      if (name === "expect" && firstArgument?.type === "Literal" && firstArgument.value === true) {
+      if (isConstantExpect(node, name, firstArgument)) {
         report("F2", node.start, "Assert a value produced by the behavior under test.");
       }
       if (
@@ -119,8 +162,8 @@ export function analyze(file: string, source: string) {
   };
   const parsed = parseSync(file, source);
   for (const comment of parsed.comments) {
-    if (suppression.test(comment.value) && !linkedIssue.test(comment.value)) {
-      report("P1-TYPE-02", comment.start, "Include a linked issue on suppression comments.");
+    if (suppression.test(comment.value) && !validSuppression(comment.value)) {
+      report("P1-TYPE-02", comment.start, "Include a linked issue and written reason on suppression comments.");
     }
     if (commentContainsCode(comment.value, file))
       report("C2", comment.start, "Remove disabled code from this comment.");

@@ -63,7 +63,7 @@ See [Package layout](packages/README.md) before adding or importing a workspace 
 - Code that checks `NODE_ENV === "test"`, `VITEST` or `JEST_WORKER_ID`.
 - Returning hardcoded or constant data from a function that should compute it.
 - Catching an error and returning a default value (`catch { return [] }`) without logging and a typed error.
-- Mocking a module from this repo. Mock only third-party boundaries, and only with the approved fakes in `test/fakes/`.
+- Mocking a module from this repo. Mock only third-party boundaries, and only with the approved fakes in `tests/fakes/`.
 - Adding a dependency without asking. Name the package, why it is needed, and what you checked (maintainers, last release, install scripts).
 
 ## Files you must not edit without a human reviewer

@@ -5,7 +5,7 @@ import { changedArm, changedLines, isChangedSource, isExcludedSource, mutationSc
 const positiveSources = [
   "apps/web/src/main.tsx",
   "packages/example/src/index.ts",
-  "tooling/local-evidence.ts",
+  "tooling/evidence/local-evidence.ts",
   "config/ui-routes.ts",
   "apps/api/src/index.mts",
   "apps/api/src/index.cts",
@@ -14,7 +14,7 @@ const positiveSources = [
   "apps/web/src/main.mjs",
   "apps/web/src/main.cjs",
   "playwright.config.ts",
-  "playwright.setup.ts",
+  "tests/playwright/setup.ts",
   "apps/web/nested/deep/file.test.ts",
 ];
 
@@ -116,12 +116,14 @@ test("tallies mutation outcomes including runtime errors in insertion order", ()
     Ignored: 1,
   });
   assert.deepEqual(score.survivors, []);
+  assert.deepEqual(score.reviewFlags, ["a.ts: RuntimeError", "b.ts: Ignored"]);
   assert.equal(score.passed, 1);
   assert.equal(score.total, 1);
   assert.deepEqual(mutationScore({ files: {} }, []), {
     passed: 0,
     total: 0,
     survivors: [],
+    reviewFlags: [],
     noMutants: [],
     counts: { Killed: 0, Timeout: 0, Survived: 0, NoCoverage: 0, CompileError: 0, RuntimeError: 0, Ignored: 0 },
   });

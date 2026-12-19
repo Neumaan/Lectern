@@ -14,8 +14,9 @@ export function appOrigin(app: keyof typeof local.ports) {
 
 export function publishedRoutes(contentRoot = new URL("../apps/site/src/content/docs/", import.meta.url)) {
   return readdirSync(contentRoot, { encoding: "utf8", recursive: true })
-    .filter((file) => /\.mdx?$/u.test(file))
-    .map((file) => `/${file.replaceAll("\\", "/").replace(/(?:^|\/)index\.mdx?$|\.mdx?$/u, "")}`)
+    .map((file) => file.replaceAll("\\", "/"))
+    .filter((file) => /\.mdx?$/u.test(file) && !file.split("/").some((segment) => segment.startsWith("_")))
+    .map((file) => `/${file.replace(/(?:^|\/)index\.mdx?$|\.mdx?$/u, "")}`)
     .sort();
 }
 

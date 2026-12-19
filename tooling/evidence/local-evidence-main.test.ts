@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { MutationReport } from "./evidence-schema.ts";
-import { defaultSteps, main } from "./local-evidence.ts";
+import { type defaultSteps, main } from "./local-evidence.ts";
 
 type Steps = typeof defaultSteps;
 type Call = { name: string; args: unknown[] };
@@ -68,6 +68,7 @@ test("reports scores and mutation outcomes for the requested base", () => {
     "Tests 2\n",
     "F4 mutant outcomes Killed=1, Timeout=0, Survived=1, NoCoverage=0, CompileError=0, RuntimeError=0, Ignored=0\n",
     "F4 review tooling/a.ts: Survived\n",
+    "Manual review required: F6 red/green, F7 chronology, and survivor disposition (PR notes).\n",
   ]);
   assert.deepEqual(
     calls.map(({ name }) => name),
@@ -103,6 +104,7 @@ test("passes parsed reports and scores between injected steps", () => {
           passed: 1,
           total: 2,
           survivors: ["tooling/a.ts: Survived"],
+          reviewFlags: [],
           noMutants: [],
           counts: { ...zeroCounts, Killed: 1, Survived: 1 },
         },
@@ -165,6 +167,7 @@ test("handles changed files without mutants and unavailable test counts", () => 
     passed: 0,
     total: 0,
     survivors: [],
+    reviewFlags: [],
     noMutants: ["packages/missing/index.ts"],
     counts: zeroCounts,
   });
@@ -191,4 +194,28 @@ test("joins multiple changed source files in the scope line", () => {
   });
   main(["base"], steps);
   assert.ok(writes.includes("Source scope tooling/a.ts, apps/web/src/b.tsx\n"));
+});
+
+test("prints Timeout and RuntimeError mutants as F4 review lines without altering scoring", () => {
+  const { steps, writes, calls } = harness({
+    mutationReport: () => ({
+      files: {
+        "tooling/a.ts": {
+          mutants: [{ status: "Killed" }, { status: "Timeout" }, { status: "RuntimeError" }],
+        },
+      },
+    }),
+  });
+  main(["base"], steps);
+  assert.ok(writes.includes("F4 review tooling/a.ts: Timeout\n"));
+  assert.ok(writes.includes("F4 review tooling/a.ts: RuntimeError\n"));
+  const scored = calls.find(({ name }) => name === "printScore")?.args[2];
+  assert.deepEqual(scored, {
+    passed: 2,
+    total: 2,
+    survivors: [],
+    reviewFlags: ["tooling/a.ts: Timeout", "tooling/a.ts: RuntimeError"],
+    noMutants: [],
+    counts: { ...zeroCounts, Killed: 1, Timeout: 1, RuntimeError: 1 },
+  });
 });

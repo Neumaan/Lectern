@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
 import { get } from "node:http";
 import { createServer } from "node:net";
 import { join } from "node:path";
@@ -7,10 +7,19 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { localStack as local } from "@acme/local-stack";
 
+type StoppableChild = {
+  pid?: number | undefined;
+  exitCode: number | null;
+  signalCode: NodeJS.Signals | null;
+  stdout?: { destroy: () => unknown } | null;
+  stderr?: { destroy: () => unknown } | null;
+  kill: (signal?: NodeJS.Signals | number) => boolean;
+  unref: () => unknown;
+};
 type Mode = "dev" | "start";
 type AppName = keyof typeof local.ports;
 type App = { name: AppName; entry: string; args: string[]; route: string };
-type RunningApp = { name: AppName; child: ChildProcess; closed: Promise<void> };
+export type RunningApp = { name: AppName; child: StoppableChild; closed: Promise<void> };
 type StackSettings = {
   appsRoot: string;
   host: string;
@@ -21,7 +30,7 @@ type StackSettings = {
 export type StackOptions = Partial<StackSettings>;
 
 const defaults: StackSettings = {
-  appsRoot: fileURLToPath(new URL("../apps/", import.meta.url)),
+  appsRoot: fileURLToPath(new URL("../../apps/", import.meta.url)),
   host: local.host,
   ports: local.ports,
   startupDeadline: 40_000,
@@ -122,9 +131,15 @@ async function waitForApp(app: App, signal: AbortSignal, settings: StackSettings
   throw new Error(`${app.name} did not become ready on port ${settings.ports[app.name]}`);
 }
 
-async function stop({ name, child, closed }: RunningApp, settings: StackSettings) {
+async function waitClosed(closed: Promise<void>) {
+  await closed;
+  return true;
+}
+
+export async function stop({ name, child, closed }: RunningApp, options: StackOptions = {}) {
+  const settings: StackSettings = { ...defaults, ...options };
   if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
-  const exited = closed.then(() => true);
+  const exited = waitClosed(closed);
   child.kill("SIGTERM");
   if (await Promise.race([exited, delay(settings.shutdownDeadline, false, { ref: false })])) return;
   child.kill("SIGKILL");
@@ -138,13 +153,13 @@ async function stop({ name, child, closed }: RunningApp, settings: StackSettings
   );
 }
 
-async function stopAll(running: RunningApp[], settings: StackSettings) {
-  const results = await Promise.allSettled(running.map((app) => stop(app, settings)));
+export async function stopAll(running: RunningApp[], options: StackOptions = {}) {
+  const results = await Promise.allSettled(running.map((app) => stop(app, options)));
   const errors = results.flatMap((result) => (result.status === "rejected" ? [String(result.reason)] : []));
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
-function shouldPropagate(error: unknown, signal: AbortSignal) {
+export function shouldPropagate(error: unknown, signal: AbortSignal) {
   return (
     !signal.aborted || error !== signal.reason || !(error instanceof DOMException && error.name === "AbortError")
   );
@@ -221,7 +236,7 @@ export async function runStackCli(
       process.exitCode = 1;
     });
   } else {
-    writeErr("Use node tooling/stack.ts <dev|start>.\n");
+    writeErr("Use node tooling/stack/stack.ts <dev|start>.\n");
     process.exitCode = 1;
   }
 }

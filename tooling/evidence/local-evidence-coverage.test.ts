@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test, vi } from "vitest";
-import { type BranchReport, type MutationReport } from "./evidence-schema.ts";
+import type { BranchReport, MutationReport } from "./evidence-schema.ts";
 import { branchScore, combinedCoverage, mutationScore, printScore } from "./local-evidence.ts";
 
 const range = { start: { line: 1 }, end: { line: 1 } };
@@ -18,11 +18,7 @@ test("tallies all mutation statuses and reports survivors and missing mutants", 
   ] as const;
   const mutants = statuses.map((status) => ({ status }));
   const report: MutationReport = {
-    files: {
-      "src/a.ts": { mutants },
-      "src/b.ts": { mutants: [] },
-      "src/c.ts": { mutants: [] },
-    },
+    files: { "src/a.ts": { mutants }, "src/b.ts": { mutants: [] }, "src/c.ts": { mutants: [] } },
   };
   const changed = [
     { file: "src/a.ts", lines: [{ start: 1, end: 1 }] },
@@ -33,7 +29,13 @@ test("tallies all mutation statuses and reports survivors and missing mutants", 
   assert.equal(score.passed, 2);
   assert.equal(score.total, 4);
   assert.deepEqual(score.survivors, ["src/a.ts: Survived", "src/a.ts: NoCoverage"]);
-  assert.deepEqual(score.noMutants, ["src/missing.ts"]);
+  assert.deepEqual(score.reviewFlags, [
+    "src/a.ts: Timeout",
+    "src/a.ts: CompileError",
+    "src/a.ts: RuntimeError",
+    "src/a.ts: Ignored",
+  ]);
+  assert.deepEqual(score.noMutants, ["src/b.ts", "src/missing.ts"]);
   assert.deepEqual(score.counts, {
     Killed: 1,
     Timeout: 1,

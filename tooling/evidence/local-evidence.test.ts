@@ -25,6 +25,7 @@ test("computes the mutation floor from changed files and lists survivors", () =>
     passed: 2,
     total: 4,
     survivors: ["src/a.ts: Survived", "src/a.ts: NoCoverage"],
+    reviewFlags: ["src/a.ts: Timeout", "src/a.ts: CompileError", "src/a.ts: Ignored"],
     noMutants: [],
     counts: { Killed: 1, Timeout: 1, Survived: 1, NoCoverage: 1, CompileError: 1, RuntimeError: 0, Ignored: 1 },
   });
@@ -33,12 +34,21 @@ test("computes the mutation floor from changed files and lists survivors", () =>
 test("reports changed files without mutants as explicit applicability without counting them as passed", () => {
   const changed = [
     { file: "packages/constants/index.ts", lines: [{ start: 1, end: 1 }] },
+    { file: "packages/empty/index.ts", lines: [{ start: 1, end: 1 }] },
     { file: "src/a.ts", lines: [{ start: 4, end: 4 }] },
   ];
-  const score = mutationScore({ files: { "src/a.ts": { mutants: [{ status: "Killed" }] } } }, changed);
+  const score = mutationScore(
+    {
+      files: {
+        "packages/empty/index.ts": { mutants: [] },
+        "src/a.ts": { mutants: [{ status: "Killed" }] },
+      },
+    },
+    changed,
+  );
   assert.equal(score.passed, 1);
   assert.equal(score.total, 1);
-  assert.deepEqual(score.noMutants, ["packages/constants/index.ts"]);
+  assert.deepEqual(score.noMutants, ["packages/constants/index.ts", "packages/empty/index.ts"]);
 });
 
 test("changed branch bodies count individually and condition changes count both arms", () => {
@@ -141,6 +151,10 @@ test("scores a pure rename and reports revision evidence metadata", () => {
     assert.match(evidence.stdout, /F4 changed-file mutation coverage: 0\.00%/u);
     assert.match(evidence.stdout, /F4 review tooling\/renamed\.ts: Survived/u);
     assert.match(evidence.stdout, /F5 changed branch coverage: no eligible items/u);
+    assert.match(
+      evidence.stdout,
+      /Manual review required: F6 red\/green, F7 chronology, and survivor disposition \(PR notes\)\./u,
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -1,0 +1,7 @@
+id: unsafe-type-assertion-tsx
+valid:
+  - const options = { method } satisfies Options;
+  - const literal = "safe" as const;
+invalid:
+  - value as any
+  - value as unknown as Configuration

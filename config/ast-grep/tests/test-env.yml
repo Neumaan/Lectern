@@ -7,3 +7,5 @@ invalid:
     'test' === process.env["NODE_ENV"]
   - process.env.VITEST
   - process.env["JEST_WORKER_ID"]
+  - globalThis.process.env.VITEST
+  - globalThis.process.env.JEST_WORKER_ID

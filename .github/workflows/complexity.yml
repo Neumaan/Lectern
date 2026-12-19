@@ -14,6 +14,7 @@ jobs:
   promotion:
     name: Promotion branch
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Verify promotion origin
         if: github.base_ref == 'main'
@@ -68,10 +69,22 @@ jobs:
           chmod +x osv-scanner
           printf '%s\n' "$PWD" >> "$GITHUB_PATH"
       - name: Scan pull request history
+        shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: gitleaks git --redact=100 --verbose --timeout=120 --log-opts="$BASE_SHA..$HEAD_SHA" .
+        run: |
+          zero=0000000000000000000000000000000000000000
+          if [ -z "$HEAD_SHA" ] || [ "$HEAD_SHA" = "$zero" ]; then
+            echo "Missing pull request HEAD SHA." >&2
+            exit 1
+          fi
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "$zero" ]; then
+            log_opts="$HEAD_SHA"
+          else
+            log_opts="$BASE_SHA..$HEAD_SHA"
+          fi
+          gitleaks git --redact=100 --verbose --timeout=120 --log-opts="$log_opts" .
       - run: pnpm install --frozen-lockfile
       - run: pnpm security:check
       - run: pnpm workflows:check

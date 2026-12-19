@@ -60,9 +60,9 @@ async function captureModeRun(mode: "dev" | "start") {
     .spyOn(process.stderr, "write")
     .mockImplementation((chunk) => Boolean(stderr.push(String(chunk))));
   const cancel = new AbortController();
-  const ready = Promise.withResolvers<void>();
+  const ready = Promise.withResolvers<undefined>();
   try {
-    const running = runStack(mode, ready.resolve, cancel.signal, {
+    const running = runStack(mode, () => ready.resolve(undefined), cancel.signal, {
       appsRoot: join(dir, "apps"),
       host: "127.0.0.1",
       ports,
@@ -106,20 +106,22 @@ createServer((_req, res) => { count += 1; res.writeHead(count === 1 ? 503 : 200)
   const dir = makeWorkspace({ site: retrySite, web: httpReady("/app"), api: httpReady("/healthz") });
   const ports = await allocateThreePorts();
   const cancel = new AbortController();
-  const ready = Promise.withResolvers<void>();
+  const ready = Promise.withResolvers<undefined>();
   let becameReady = false;
-  void ready.promise.then(() => {
+  const abortWhenReady = (async () => {
+    await ready.promise;
     becameReady = true;
     cancel.abort();
-  });
+  })();
   try {
-    await runStack("start", ready.resolve, cancel.signal, {
+    await runStack("start", () => ready.resolve(undefined), cancel.signal, {
       appsRoot: join(dir, "apps"),
       host: "127.0.0.1",
       ports,
       startupDeadline: 10_000,
       shutdownDeadline: 2_000,
     });
+    await abortWhenReady;
     expect(becameReady).toBe(true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -134,11 +136,14 @@ createServer((_req, res) => { count += 1; if (count > 1) { res.writeHead(200); r
   const dir = makeWorkspace({ site: httpReady("/"), web: httpReady("/app"), api: slowFirst });
   const ports = await allocateThreePorts();
   const cancel = new AbortController();
-  const ready = Promise.withResolvers<void>();
-  void ready.promise.then(() => cancel.abort(new Error("custom stop")));
+  const ready = Promise.withResolvers<undefined>();
+  const abortWhenReady = (async () => {
+    await ready.promise;
+    cancel.abort(new Error("custom stop"));
+  })();
   try {
     await expect(
-      runStack("start", ready.resolve, cancel.signal, {
+      runStack("start", () => ready.resolve(undefined), cancel.signal, {
         appsRoot: join(dir, "apps"),
         host: "127.0.0.1",
         ports,
@@ -146,6 +151,7 @@ createServer((_req, res) => { count += 1; if (count > 1) { res.writeHead(200); r
         shutdownDeadline: 2_000,
       }),
     ).rejects.toThrow("custom stop");
+    await abortWhenReady;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -196,7 +202,7 @@ test("handles pre-aborted cancellation, missing app directory, and signal listen
   const dir = makeWorkspace({ site: httpReady("/"), web: httpReady("/app"), api: httpReady("/healthz") });
   const ports = await allocateThreePorts();
   const cancel = new AbortController();
-  const ready = Promise.withResolvers<void>();
+  const ready = Promise.withResolvers<undefined>();
   let duringSigint = 0;
   let duringSigterm = 0;
   try {
@@ -205,7 +211,7 @@ test("handles pre-aborted cancellation, missing app directory, and signal listen
       () => {
         duringSigint = process.listenerCount("SIGINT");
         duringSigterm = process.listenerCount("SIGTERM");
-        ready.resolve();
+        ready.resolve(undefined);
         cancel.abort(new DOMException("custom", "NotAbortError"));
       },
       cancel.signal,
@@ -234,41 +240,35 @@ test("rejects when app directory is missing and CLI validates mode usage", async
 
   const usage = spawnSync(process.execPath, [stackCli, "unknown"], { encoding: "utf8", timeout: 10_000 });
   expect(usage.status).toBe(1);
-  expect(usage.stderr).toBe("Use node tooling/stack.ts <dev|start>.\n");
+  expect(usage.stderr).toBe("Use node tooling/stack/stack.ts <dev|start>.\n");
 });
 
 test("runStackCli handles dev readiness, error messages, and unknown modes", async () => {
   const out: string[] = [];
   const err: string[] = [];
+  const writeOut = (text: string) => out.push(text);
+  const writeErr = (text: string) => err.push(text);
+  const rejectRaw = () =>
+    new Promise<undefined>((_resolve, reject) => {
+      reject("raw");
+    });
   const prevExit = process.exitCode;
   process.exitCode = undefined;
   try {
     await runStackCli(
       ["dev"],
-      async (_m, ready) => ready(),
-      (t) => out.push(t),
-      (t) => err.push(t),
+      (_m, ready) => {
+        ready();
+        return Promise.resolve();
+      },
+      writeOut,
+      writeErr,
     );
-    await runStackCli(
-      ["start"],
-      async () => Promise.reject(new Error("boom")),
-      (t) => out.push(t),
-      (t) => err.push(t),
-    );
-    await runStackCli(
-      ["start"],
-      async () => Promise.reject("raw"),
-      (t) => out.push(t),
-      (t) => err.push(t),
-    );
-    await runStackCli(
-      ["bad"],
-      undefined,
-      (t) => out.push(t),
-      (t) => err.push(t),
-    );
+    await runStackCli(["start"], () => Promise.reject(new Error("boom")), writeOut, writeErr);
+    await runStackCli(["start"], rejectRaw, writeOut, writeErr);
+    await runStackCli(["bad"], undefined, writeOut, writeErr);
     expect(out).toEqual(["Slides stack ready\n"]);
-    expect(err).toEqual(["boom\n", "Slides stack failed\n", "Use node tooling/stack.ts <dev|start>.\n"]);
+    expect(err).toEqual(["boom\n", "Slides stack failed\n", "Use node tooling/stack/stack.ts <dev|start>.\n"]);
     expect(process.exitCode).toBe(1);
   } finally {
     process.exitCode = prevExit;

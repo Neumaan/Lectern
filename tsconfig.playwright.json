@@ -3,5 +3,5 @@
   "compilerOptions": {
     "lib": ["ESNext", "DOM", "DOM.Iterable"]
   },
-  "include": ["playwright*.ts", "tests", "apps/**/*.e2e.ts"]
+  "include": ["playwright.config.ts", "tests", "apps/**/*.e2e.ts"]
 }

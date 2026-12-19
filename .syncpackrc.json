@@ -1,4 +1,5 @@
 {
+  "strict": true,
   "versionGroups": [
     {
       "label": "Use workspace links for Slides packages",
@@ -8,7 +9,7 @@
     },
     {
       "label": "Use exact versions for external dependencies",
-      "dependencyTypes": ["prod", "dev", "peer"],
+      "dependencyTypes": ["prod", "dev", "peer", "overrides", "pnpmOverrides", "resolutions"],
       "specifierTypes": ["!exact"],
       "isBanned": true
     }

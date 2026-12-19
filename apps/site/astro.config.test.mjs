@@ -75,3 +75,19 @@ test("uses PUBLIC_SITE_ORIGIN for the canonical URL and rejects other protocols"
     await expect(import("./astro.config.mjs")).rejects.toThrow();
   }
 });
+
+test("validates PUBLIC_WORKSPACE_URL strictly as an HTTP(S) URL", async () => {
+  vi.stubEnv("PUBLIC_WORKSPACE_URL", "https://slides.example/app");
+  const loaded = await import("./astro.config.mjs");
+  expect(loaded.default.site).toBe("http://127.0.0.1:4321");
+  for (const workspaceUrl of [
+    "xhttp://slides.example",
+    "httpsfoo://slides.example",
+    "ftp://slides.example",
+    "javascript:alert(1)",
+  ]) {
+    vi.resetModules();
+    vi.stubEnv("PUBLIC_WORKSPACE_URL", workspaceUrl);
+    await expect(import("./astro.config.mjs")).rejects.toThrow("PUBLIC_WORKSPACE_URL");
+  }
+});

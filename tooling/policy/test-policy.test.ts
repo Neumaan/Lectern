@@ -107,7 +107,7 @@ test("CLI checks an isolated repository via import.meta.main", () => {
   try {
     assert.equal(runGit(["init", "--quiet"]).status, 0);
     writeFileSync(join(root, "ok.ts"), "export const ok = 1;\n");
-    writeFileSync(join(root, "ok.test.ts"), 'test("ok", () => { expect(1).toBe(1); });\n');
+    writeFileSync(join(root, "ok.test.ts"), 'test("ok", () => { expect(result()).toBe(1); });\n');
     const cli = spawnSync(process.execPath, [fileURLToPath(new URL("./test-policy.ts", import.meta.url))], {
       cwd: root,
       encoding: "utf8",

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "vitest";
 
 test("the promotion job accepts only this repository's stage branch for main", () => {
-  const workflow = readFileSync(new URL("../.github/workflows/complexity.yml", import.meta.url), "utf8");
+  const workflow = readFileSync(new URL("../../.github/workflows/complexity.yml", import.meta.url), "utf8");
   const step = /^      - name: Verify promotion origin\n((?:        .*\n)+)/mu.exec(workflow)?.[1] ?? "";
   assert.match(step, /if: github\.base_ref == 'main'/u);
   assert.match(step, /HEAD_REF: \$\{\{ github\.head_ref \}\}/u);

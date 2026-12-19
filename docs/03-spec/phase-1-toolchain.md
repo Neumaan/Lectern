@@ -2,7 +2,7 @@
 
 The root manifest pins Node.js 26.15.1 LTS, pnpm 12.29.0, TypeScript 7.0.2, and Turborepo 2.11.16. `pnpm-workspace.yaml` discovers `apps/*` and `packages/*`, enforces engine compatibility, and fails when a script would need stale dependencies reinstalled. `pnpm install --frozen-lockfile` uses the root lockfile.
 
-`pnpm build` runs Turbo's workspace build graph. Buildless workspace packages participate through manifest dependencies, so edits to their source affect consuming builds. Turbo caches `dist/` outputs locally. The root TypeScript configuration and `NODE_ENV` participate in build hashing. Development and production server tasks are persistent and uncached.
+`pnpm build` runs Turbo's workspace build graph. Buildless workspace packages participate through manifest dependencies, so edits to their source affect consuming builds. Turbo caches `dist/` outputs locally. The root TypeScript configurations, `packages/local-stack/index.ts`, `pnpm-workspace.yaml`, and the declared build environment variables participate in build hashing. Development and production server tasks are persistent and uncached.
 
 ## Package review
 
@@ -42,7 +42,7 @@ The existing quality tools use the following root pins. Their package manifests 
 
 ## Source checks
 
-`pnpm deps:check` runs Syncpack for exact external dependency versions and `workspace:*` links, then dependency-cruiser for import rules. Dependency-cruiser 18.9.1 cannot read the TypeScript 7.0 compiler API. It uses SWC for dependency extraction from TypeScript, while `pnpm typecheck` uses TypeScript 7.0.2 for all compiler diagnostics. The dependency fixtures exercise `.ts`, `.tsx` and `.mts`, including dynamic and type-only imports. [Dependency-cruiser TypeScript support](https://github.com/sverweij/dependency-cruiser/blob/main/doc/faq.md#q-does-dependency-cruiser-work-with-typescript-7-the-native-compiler)
+`pnpm deps:check` runs Syncpack in strict mode for exact external dependency versions (across `prod`, `dev`, `peer`, `overrides`, `pnpmOverrides`, and `resolutions`) and `workspace:*` links, then dependency-cruiser for import rules. Dependency-cruiser 18.9.1 cannot read the TypeScript 7.0 compiler API. It uses SWC for dependency extraction from TypeScript, while `pnpm typecheck` uses TypeScript 7.0.2 for all compiler diagnostics. The dependency fixtures exercise `.ts`, `.tsx` and `.mts`, including dynamic and type-only imports. [Dependency-cruiser TypeScript support](https://github.com/sverweij/dependency-cruiser/blob/main/doc/faq.md#q-does-dependency-cruiser-work-with-typescript-7-the-native-compiler)
 
 SWC 1.16.2 was published on 2026-09-04 and is maintained by `kdy1`. Its pinned platform packages include native Windows and Linux builds. Its postinstall can download a WASM fallback, so pnpm disables it and the boundary check verifies parser loading. The latest release at review, 1.16.31, and the recovered 1.16.22 both failed to load on this Windows machine with `ERR_SWC_NATIVE_CACHE` because they rejected the volume root's ACL. The 1.16.2 native binding loaded and the registry audit reported zero advisories. [Registry metadata](https://registry.npmjs.org/@swc/core/1.16.2) · [Upstream Windows cache issue](https://github.com/swc-project/swc/issues/12442)
 

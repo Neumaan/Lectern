@@ -29,7 +29,8 @@ type SpawnRunner = (
 ) => { error?: Error; status: number | null; signal: NodeJS.Signals | null };
 
 const minimum = 90;
-const changedSource = /^(?:(?:apps|packages|tooling|config)\/.*\.[cm]?[jt]sx?|playwright\.(?:config|setup)\.ts)$/u;
+const changedSource =
+  /^(?:(?:apps|packages|tooling|config)\/.*\.[cm]?[jt]sx?|playwright\.config\.ts|tests\/playwright\/setup\.ts)$/u;
 const excluded =
   /(?:^|\/)(?:node_modules|dist|coverage|vendor|\.astro|\.turbo)\/|\.(?:d|test|spec|e2e)\.[cm]?[jt]sx?$/u;
 
@@ -50,31 +51,34 @@ export function changedLines(patch: string) {
   return ranges;
 }
 
+const fastScripts = ["format:check", "lint", "deps:check", "quality", "dup", "knip", "test:quality"];
+const securityScripts = ["security:check", "workflows:check", "test:security", "typecheck"];
+const reportScripts = ["test:coverage", "test:mutation", "test:e2e", "test:ui"];
+
+function zeroCounts() {
+  return { Killed: 0, Timeout: 0, Survived: 0, NoCoverage: 0, CompileError: 0, RuntimeError: 0, Ignored: 0 };
+}
+
 export function mutationScore(report: MutationReport, changes: SourceChange[]) {
-  const counts = {
-    Killed: 0,
-    Timeout: 0,
-    Survived: 0,
-    NoCoverage: 0,
-    CompileError: 0,
-    RuntimeError: 0,
-    Ignored: 0,
-  };
+  const counts = zeroCounts();
   const survivors: string[] = [];
+  const reviewFlags: string[] = [];
   const noMutants: string[] = [];
   for (const { file } of changes) {
     const mutants = report.files[file]?.mutants;
-    if (!mutants) {
+    if (!mutants || mutants.length === 0) {
       noMutants.push(file);
       continue;
     }
     for (const { status } of mutants) {
       counts[status] += 1;
       if (status === "Survived" || status === "NoCoverage") survivors.push(`${file}: ${status}`);
+      else if (status !== "Killed") reviewFlags.push(`${file}: ${status}`);
     }
   }
   const passed = counts.Killed + counts.Timeout;
-  return { passed, total: passed + counts.Survived + counts.NoCoverage, survivors, noMutants, counts };
+  const total = passed + counts.Survived + counts.NoCoverage;
+  return { passed, total, survivors, reviewFlags, noMutants, counts };
 }
 
 function intersects(changes: Lines[], start: number, end: number) {
@@ -232,7 +236,7 @@ export function collectReports(
   const nodeScript = /\.[cm]?js$/iu.test(pnpm);
   const executable = nodeScript ? execPath : pnpm;
   const args = nodeScript ? [pnpm, "run"] : ["run"];
-  for (const script of ["quality", "knip", "test:coverage", "test:mutation", "test:e2e", "test:ui"])
+  for (const script of [...fastScripts, ...securityScripts, ...reportScripts])
     runScript(executable, args, script, run);
 }
 
@@ -288,8 +292,9 @@ export function main(args: string[], steps: typeof defaultSteps) {
   if (scored.noMutants.length) {
     steps.write(`F4 no mutants ${scored.noMutants.join(", ")} (applicability only; not proof of effectiveness)\n`);
   }
-  for (const survivor of scored.survivors) steps.write(`F4 review ${survivor}\n`);
+  for (const flag of [...scored.survivors, ...scored.reviewFlags]) steps.write(`F4 review ${flag}\n`);
   steps.printScore("F5", "changed branch coverage", steps.combinedCoverage(coverage, changes));
+  steps.write("Manual review required: F6 red/green, F7 chronology, and survivor disposition (PR notes).\n");
 }
 
 if (import.meta.main) main(process.argv.slice(2), defaultSteps);

@@ -36,10 +36,23 @@ test("validates regardless of site route ordering and ignores unrelated app rout
   expect(() => validateUiRoutes(reversed)).not.toThrow();
 });
 
-test("derives published routes from Markdown and MDX files, flattening index pages", () => {
+function routesForFiles(files: readonly string[]) {
   const root = mkdtempSync(join(tmpdir(), "slides-routes-"));
   try {
-    const files = [
+    for (const file of files) {
+      const path = join(root, file);
+      mkdirSync(join(path, ".."), { recursive: true });
+      writeFileSync(path, "# Page");
+    }
+    return publishedRoutes(pathToFileURL(root));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("derives published routes from Markdown and MDX files, flattening index pages", () => {
+  expect(
+    routesForFiles([
       "index.mdx",
       "help.mdx",
       "notes.md",
@@ -51,24 +64,28 @@ test("derives published routes from Markdown and MDX files, flattening index pag
       "draft.mdx.bak",
       "index.mdx-notes.mdx",
       "myindex.mdx",
-    ];
-    for (const file of files) {
-      const path = join(root, file);
-      mkdirSync(join(path, ".."), { recursive: true });
-      writeFileSync(path, "# Page");
-    }
-    expect(publishedRoutes(pathToFileURL(root))).toEqual([
-      "/",
-      "/Other/Index",
-      "/guide",
-      "/guide/deep/page",
-      "/help",
-      "/index.mdx-notes",
-      "/myindex",
-      "/notes",
-      "/release.mdx",
-    ]);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+    ]),
+  ).toEqual([
+    "/",
+    "/Other/Index",
+    "/guide",
+    "/guide/deep/page",
+    "/help",
+    "/index.mdx-notes",
+    "/myindex",
+    "/notes",
+    "/release.mdx",
+  ]);
+});
+
+test("ignores underscore-prefixed private files and directories", () => {
+  expect(
+    routesForFiles([
+      "index.mdx",
+      "_private.mdx",
+      "_partials/snippet.md",
+      "guide/_draft/page.mdx",
+      "guide_notes.md",
+    ]),
+  ).toEqual(["/", "/guide_notes"]);
 });
