@@ -80,7 +80,7 @@ export function labelBiome(output: string) {
   });
 }
 
-function runAnalyzer(entry: string, args: string[], label: (output: string) => string) {
+export function runAnalyzer(entry: string, args: string[], label: (output: string) => string) {
   const bin = fileURLToPath(new URL(entry, import.meta.url));
   const result = spawnSync(process.execPath, [bin, ...args], {
     encoding: "utf8",
@@ -92,15 +92,15 @@ function runAnalyzer(entry: string, args: string[], label: (output: string) => s
   return result.status === 0;
 }
 
-function checkCode(files: string[]) {
+export function checkCode(files: string[], run: typeof runAnalyzer = runAnalyzer) {
   const oxlintConfig = fileURLToPath(new URL("./complexity.oxlint.json", import.meta.url));
   const biomeConfig = fileURLToPath(new URL("./complexity.biome.json", import.meta.url));
   let passed = true;
   for (const batch of batches(files)) {
     const oxlintArgs = ["--config", oxlintConfig, "--deny-warnings", "--format", "unix", ...batch];
     const biomeArgs = ["lint", "--config-path", biomeConfig, "--max-diagnostics=none", ...batch];
-    if (!runAnalyzer("../../node_modules/oxlint/bin/oxlint", oxlintArgs, labelOxlint)) passed = false;
-    if (!runAnalyzer("../../node_modules/@biomejs/biome/bin/biome", biomeArgs, labelBiome)) passed = false;
+    if (!run("../../node_modules/oxlint/bin/oxlint", oxlintArgs, labelOxlint)) passed = false;
+    if (!run("../../node_modules/@biomejs/biome/bin/biome", biomeArgs, labelBiome)) passed = false;
   }
   return passed;
 }

@@ -4,15 +4,17 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { inject, test } from "vitest";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { vi } from "vitest";
 import {
   batches,
+  checkCode,
   checkFileLength,
   isSourceFile,
   labelBiome,
   labelOxlint,
   repoFiles,
+  runAnalyzer,
   scriptFile,
 } from "./complexity.ts";
 
@@ -230,4 +232,49 @@ test("batches splits at the 8000-byte boundary and labels oxlint and biome rules
     "A2 error (noExcessiveCognitiveComplexity) lint/style/other",
   );
   assert.equal(labelBiome("lint/suspicious/noFocusedTests"), "F8 error (noFocusedTests)");
+});
+
+test("runAnalyzer labels stdio, reports status, and checkCode runs both analyzers per batch", () => {
+  const out: string[] = [];
+  const err: string[] = [];
+  const outSpy = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => Boolean(out.push(String(chunk))));
+  const errSpy = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => Boolean(err.push(String(chunk))));
+  const root = mkdtempSync(join(tmpdir(), "slides-run-"));
+  try {
+    const ok = join(root, "ok.mjs");
+    const bad = join(root, "bad.mjs");
+    writeFileSync(ok, "process.stdout.write('eslint(complexity)'); process.stderr.write('note');\n");
+    writeFileSync(bad, "process.exit(2);\n");
+    assert.equal(runAnalyzer(pathToFileURL(ok).href, [], labelOxlint), true);
+    assert.equal(runAnalyzer(pathToFileURL(bad).href, [], labelOxlint), false);
+    assert.ok(out.includes("A1 error"));
+    assert.ok(err.includes("note"));
+  } finally {
+    outSpy.mockRestore();
+    errSpy.mockRestore();
+    rmSync(root, { recursive: true, force: true });
+  }
+  const calls: string[] = [];
+  const fakeRun = (entry: string, args: string[], label: (output: string) => string) => {
+    calls.push(`${entry}|${args.join(" ")}|${label === labelOxlint ? "ox" : "bio"}`);
+    return true;
+  };
+  assert.equal(checkCode(["a.ts"], fakeRun), true);
+  assert.equal(calls.length, 2);
+  assert.match(
+    calls[0] ?? "",
+    /oxlint\/bin\/oxlint\|--config .*complexity\.oxlint\.json --deny-warnings --format unix \.\/a\.ts\|ox$/u,
+  );
+  assert.match(
+    calls[1] ?? "",
+    /biome\/bin\/biome\|lint --config-path .*complexity\.biome\.json --max-diagnostics=none \.\/a\.ts\|bio$/u,
+  );
+  assert.equal(
+    checkCode(["a.ts"], (entry) => !entry.includes("oxlint")),
+    false,
+  );
+  assert.equal(
+    checkCode(["a.ts"], (entry) => !entry.includes("biome")),
+    false,
+  );
 });
