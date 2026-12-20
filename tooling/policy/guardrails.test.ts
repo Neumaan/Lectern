@@ -8,11 +8,12 @@ import { fileURLToPath } from "node:url";
 
 const checkout = fileURLToPath(new URL("../../", import.meta.url));
 
-function runTool(entry: string, args: string[], cwd: string) {
+function runTool(entry: string, args: string[], cwd: string, env?: NodeJS.ProcessEnv) {
   const result = spawnSync(process.execPath, [join(checkout, entry), ...args], {
     cwd,
     encoding: "utf8",
     timeout: 30_000,
+    env: env ? { ...process.env, ...env } : process.env,
   });
   if (result.error) throw result.error;
   return { status: result.status, output: `${result.stdout}${result.stderr}` };
@@ -29,7 +30,11 @@ function fixtureRoot(name: string, files: Record<string, string>) {
 }
 
 function checkKnip(root: string) {
-  return runTool("node_modules/knip/bin/knip.js", ["--directory", root, "--no-progress"], checkout);
+  // Oxc raw transfer reserves a 6 GiB buffer and fails on constrained hosts; the
+  // alternate parser mode runs the same knip checks (see phase-1-toolchain.md).
+  return runTool("node_modules/knip/bin/knip.js", ["--directory", root, "--no-progress"], checkout, {
+    KNIP_DISABLE_RAW_TRANSFER: "1",
+  });
 }
 
 function checkJscpd(root: string) {
