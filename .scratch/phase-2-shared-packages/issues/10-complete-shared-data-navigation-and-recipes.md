@@ -1,0 +1,17 @@
+# 10: Complete shared data, navigation and recipes
+
+Status: ready-for-agent
+
+**What to build:** Let consumers reuse the remaining shared catalog patterns for navigating, presenting and selecting information.
+
+**Blocked by:** [07. Apply Authorship to both app shells](07-apply-authorship-to-both-app-shells.md)
+
+## Acceptance criteria
+
+- [ ] Start with a failing Storybook interaction test through a public recipe. Demonstrate keyboard interaction where applicable and verify concrete visible outcomes.
+- [ ] Cover Accordion, Aspect Ratio, Attachment, Avatar, Badge, Breadcrumb, Bubble, Calendar, Card, Carousel, Chart, Code Block, Collapsible, Data Table, Date Picker, Direction, Item, Kbd, Marker, Menubar, Message, Message Scroller, Navigation Menu, Pagination, Questionnaire, Resizable, Scroll Area, Separator, Sidebar, Table, Tabs, Trace and Typography.
+- [ ] Use official recipe compositions for Data Table, Date Picker and other recipe entries. Check the combined scope of tickets 07–10 against the selected registry version.
+
+[Phase 2 spec](../spec.md)
+
+## Comments

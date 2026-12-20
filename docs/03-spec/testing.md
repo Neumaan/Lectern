@@ -6,6 +6,10 @@ A behavior is complete only when it works in the real stack, has a test that fai
 
 Tests assert specific values and side effects, not merely that something exists. They do not depend on order, wall-clock time, random values or the network. The data layer is tested against real Postgres. Third-party boundaries are mocked with the approved fakes; modules from this repository are not mocked.
 
+## Phase 2 verification
+
+Run the built workspace and Fastify with Postgres absent. Verify liveness, typed bootstrap, safe error recovery, request correlation and the generated internal OpenAPI. Use a local HTTP server for outbound transport tests and public module interfaces for Artifact and authorization contracts ahead of their product workflows. Use Storybook for shared control behavior and the real app shells for Authorship integration. [Phase 2 testing decisions](../../.scratch/phase-2-shared-packages/spec.md#testing-decisions)
+
 ## Test environments and provider boundaries
 
 Run compatible data-layer checks on pull requests with PGlite. Run a container using the production Postgres version on nightly runs and pull requests that need compatibility checks. Keep routine CI and local database checks off hosted Neon compute. Run Neon-specific checks in isolated staging with test data. [Neon compute budget](../01-decisions/D-023-persistence-and-storage.md#neon-free-compute-budget)
@@ -62,7 +66,7 @@ Verify the full editing workflow, including publishing and downloads, on iPhone 
 - After the first subscription payment is confirmed, verify checkout opens creation with first-run guidance. Verify pending and unsuccessful payments stay on checkout return.
 - Create two artifacts in the same chat. Open each from the library and verify it returns to that chat. Approve a deck outline, open a pending slide and verify its page ID stays stable after generation and a retry.
 - Select a template and brand kit with conflicting locks. Verify the A2UI prompt shows the conflict before generation charges begin and starts writing only after the owner resolves it and approves generation.
-- Publish a deck and verify the guest viewer shows every slide from the saved revision. Save a draft edit and verify guests still see the published revision until the owner publishes the update on the same link.
+- Publish a deck and verify the guest viewer shows every slide from the saved revision. With Live updates off, save an edit and verify it stays private until the owner publishes. With Live updates on, verify a successful save publishes the new revision after a short delay. Keep a guest viewer open and verify it refreshes without a reload in both modes. Turn Live updates off and verify subsequent saves stay private until publication.
 - Report a shared artifact as a guest. Verify support receives the report and an authorized staff member's action disables guest access and records an audit entry. Verify the owner cannot restore staff-disabled access and authorized staff can.
 - Open creation and leave before sending a message. Verify no chat appears. Submit a first brief and verify the chat can be reopened before generation. Archive a chat containing a deck, reopen the deck from the library and verify permanent chat deletion requires deleting its artifacts first.
 - Duplicate a deck. Verify the duplicate opens in a new chat with the same saved editable content, new artifact and page IDs, and private sharing. Verify its revision history, comments and analytics are independent of the source.

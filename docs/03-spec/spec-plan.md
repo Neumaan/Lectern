@@ -39,7 +39,7 @@ Run phases 0–15 in order. Record the revision, environment and result for each
 
 Use the [Phase 0 readiness record](phase-0-readiness.md) to track sign-off, the draft test catalog and provider access.
 
-1. Confirm the launch audience, brief-to-deck workflow, success measures and deferred scope. Use the glossary definitions of Artifact, Deck and Slide.
+1. Confirm the launch audience, brief-to-deck workflow, public site scope and release boundaries. Use the glossary definitions of Artifact, Deck and Slide.
 2. Draft the three-tier test catalog with monthly and annual billing, monthly grants and candidate markets and currencies. Record which commercial values are provisional.
 3. Assign owners and readiness dates for Clerk, Dodo, Neon, Render, Cloudflare, R2, Upstash, Brevo, monitoring and analytics, and the input, converter, search, model and image integrations. Record access status without storing credentials in the plan.
 4. Assign finance, policy and support owners. Start policy review and provider applications so they can progress while the scaffold is built.
@@ -69,27 +69,29 @@ See the [Phase 1 specification](phase-1-monorepo-and-quality-baseline.md) for th
 
 **Goal.** Establish shared configuration, request and UI boundaries before feature code uses them.
 
-1. Set up Zod-validated environment and runtime settings, typed errors and structured logging with redaction. Keep secrets on the server.
-2. Add the shared ID types, permission and HTTP boundaries, and deterministic fixtures and approved third-party fakes. Use the existing package contracts, including `@acme/logger`, `@acme/http`, `@acme/authz` and `@acme/ids`.
-3. Add `@acme/api-contract` with a typed status operation, generated client types and internal OpenAPI. Connect the workspace to Fastify through that contract.
-4. Give the public and workspace shells shared tokens and base components for buttons, inputs, dialogs, notifications, focus, reduced motion and empty or error states.
+1. Use `@acme/config` for shared Zod validation and the explicit browser-safe settings projection. Each app supplies its own environment inputs. Set up typed errors and structured logging with redaction. Keep secrets on the server.
+2. Add the shared ID types, the common artifact contract, permission and HTTP boundaries, and deterministic fixtures and approved third-party fakes. Use the existing package contracts, including `@acme/logger`, `@acme/http`, `@acme/authz` and `@acme/ids`. Define the artifact's stable identity and fixed type key independently of its type-specific content. [Artifact model](data-model.md)
+3. Add `@acme/api-contract` with a typed workspace bootstrap, generated client types and internal OpenAPI. Connect the workspace to Fastify through that contract. Read bootstrap settings from validated deployment configuration so both workspace bootstrap and process liveness leave Neon idle.
+4. Give the public and workspace shells one shared Authorship stylesheet with Light and Dark modes. Include the full shadcn/ui Base UI catalog and recipes, with Storybook coverage and real shell integration. [Design spec](../design.md) · [Shared UI scope](../../.scratch/phase-2-shared-packages/spec.md#ui-reuse)
 
 **Specs.** 1, 15, 18, 20, 22.
 
-**Gate.** The workspace sends a typed request to Fastify and receives the expected result. Malformed input returns the shared error shape, and missing required environment settings block startup without revealing secret values.
+**Packages.** Add `@acme/config`, `@acme/errors`, `@acme/http`, `@acme/api-contract`, `@acme/ids`, `@acme/authz`, `@acme/artifacts` and `@acme/ui`. Reuse `@acme/logger`. Implement the contracts and behavior needed by their first consumers or meaningful contract tests. The owning feature specs extend those packages as their workflows arrive. [Phase 2 package inventory](../../.scratch/phase-2-shared-packages/spec.md#phase-2-package-inventory)
+
+**Gate.** The workspace receives validated public settings from Fastify through the typed contract. Workspace bootstrap and `/healthz` work with the database absent. Malformed input returns the shared error shape, and missing required environment settings block startup without revealing secret values. Demonstrate safe English error messages, request correlation, and bounded retries. [Error handling and recovery](error-handling.md)
 
 ### Phase 3. Database and storage
 
 **Goal.** Establish tenant isolation, migrations and the storage lifecycle.
 
-1. Start local Postgres on the adopted major version and document the setup and test-data reset. Create separate migration and limited application roles.
+1. Start Postgres 18 in Docker with validated local settings and document the setup and test-data reset. Create separate migration and limited application roles.
 2. Build `@acme/db` and the additive migration workflow. Use database-generated IDs, ownership constraints and version checks where needed. Set both `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` and add a policy in the same migration for every tenant table.
 3. Test authorized reads and writes and cross-tenant denial under the application role. Establish idempotency and the outbox design for writes that publish events, adding tables with their first real use.
 4. Define tenant-scoped object paths and signed access. Keep referenced originals private and define 24-hour expiry for temporary processing copies. Map future records to the data ownership table below.
 
 **Specs.** 1, 19, 22, 23.
 
-**Gate.** An empty database migrates cleanly. Application-role tests prove both reads and writes stay within the tenant. Concurrent updates to versioned records reject stale writes.
+**Gate.** An empty local database migrates cleanly. The first real insert returns a database-generated UUIDv7. Application-role tests prove both reads and writes stay within the tenant. Concurrent updates to versioned records reject stale writes.
 
 ### Phase 4. API foundation and runtime configuration
 
@@ -136,7 +138,7 @@ See the [Phase 1 specification](phase-1-monorepo-and-quality-baseline.md) for th
 1. Publish the three-tier test catalog through runtime configuration. For each tier, annual billing costs less than twelve monthly payments and still grants credits monthly. Verify USD default checkout and a configured country-specific currency against Dodo test mode. [Draft test catalog](phase-0-readiness.md#draft-test-catalog)
 2. Integrate Dodo test checkout and verified webhooks. Handle duplicate and out-of-order events, cancellation, expiry and full payment reversals. Preserve the agreed subscription terms for each paid term when publishing catalog updates. [Billing decision](../01-decisions/D-025-billing.md#consequences)
 3. Build the wallet, pack expiry, append-only ledger and approval and reservation flow. Charge confirmed billable usage when available. Use the approved estimate for completed work with missing usage and failed generation with known provider cost but missing usage. Release the full hold after failed work with no cost. Late reports leave finalized customer charges unchanged.
-4. Define which sender owns receipts and payment notices, then add the Brevo boundary and approved transactional notices. Record payout and reporting handoff.
+4. Define which sender owns receipts and payment notices, then add the Brevo boundary in `@acme/email` and implement the approved transactional notices. Record payout and reporting handoff.
 5. Record the two undecided settlement branches for resolution before Phase 11. Confirm final commercial values and pack lifetime before the launch configuration is published.
 
 **Specs.** 5, 6, 20, 25, 26.
@@ -200,7 +202,7 @@ See the [Phase 1 specification](phase-1-monorepo-and-quality-baseline.md) for th
 
 **Goal.** Customers can edit, save, restore and present valid slides across supported devices.
 
-1. Build canvas selection, direct manipulation, text, media, shapes, tables, editable charts, notes and contextual controls. Complete supported editable PPTX layout import against the Phase 11 contract.
+1. Build canvas selection, direct manipulation, text, media, shapes, tables, editable charts, notes and contextual controls. Evaluate UI SDK's canvas behaviors in the real Slides editor. Check zoomed coordinates, selection, transforms and one undo per committed gesture before choosing the canvas integration. Complete supported editable PPTX layout import against the Phase 11 contract. [Editor UI decision](../01-decisions/D-027-editor-and-ui-libraries.md)
 2. Implement slide ordering, versioned autosave, stale-write handling, undo and version restore. Add Ask Deck, AI insertion and scoped edits, with one undo per AI revision.
 3. Add presenter keyboard controls and verify editing, reload, undo and presentation on phone, tablet and desktop.
 4. Build spec 12b. Catch clipping, missing assets and overlap, repair layout where possible, ask before dropping facts and surface remaining issues. Verify fixtures across the initial deck languages and supported browsers.
@@ -214,7 +216,7 @@ See the [Phase 1 specification](phase-1-monorepo-and-quality-baseline.md) for th
 **Goal.** Prove the first complete paid Slides workflow in staging.
 
 1. Export the selected saved revision as editable PPTX, whole-deck PDF, per-slide PNG and offline HTML. Preserve supported editable objects and disclose whole-slide image fallbacks.
-2. Publish the whole saved revision with one active share grant and explicit updates. Test view and comment access, password, expiry, revocation and same-link reactivation.
+2. Publish the whole saved revision with one active share grant. Support manual updates by default and opt-in Live updates for saved edits. Test guest refresh, view and comment access, password, expiry, revocation and same-link reactivation.
 3. Open the published revision through the Astro guest route. Show written citations, preserve supported comment anchors, and support display names, guest downloads, and SSE with polling fallback for comments.
 4. Verify guest cache and revocation behavior and that notes, chats, originals and structured citations stay private. Exercise removed-slide fallback.
 5. Run one staging journey from signup and a provider-approved test payment through A2UI, live generation, editing, all exports and a guest viewing and commenting on the published deck.
@@ -254,19 +256,19 @@ See the [Phase 1 specification](phase-1-monorepo-and-quality-baseline.md) for th
 | No. | Specification | Phases | Coverage |
 |---:|---|---|---|
 | 1 | [Application scaffold and shared foundations](#spec-1-application-scaffold-and-shared-foundations) | 1, 2, 3, 4, 5 | Workspace and local startup, web and API entry points, shared UI and service packages, configuration, tenant data and storage, CI, and staging deployment. |
-| 2 | [V1 scope and positioning](#spec-2-v1-scope-and-positioning) | 0 | The launch audience, Slides capabilities, success criteria, and release boundaries. |
+| 2 | [V1 scope and positioning](#spec-2-v1-scope-and-positioning) | 0 | Lectern's product direction, launch audience, paid access, public site scope and release boundaries. |
 | 3 | [Public website and first-run onboarding](#spec-3-public-website-and-first-run-onboarding) | 8 | Public pages, pricing and sign-up entry points, navigation, and the route from confirmed checkout to the first deck. |
 | 4 | [Accounts, settings, and access](#spec-4-accounts-settings-and-access) | 6 | Email and Google sign-in, recovery, sessions, profile, preferences, and access for owners, guests, and staff. |
 | 5 | [Plans, subscriptions, and checkout](#spec-5-plans-subscriptions-and-checkout) | 7 | Three paid tiers, annual pricing, monthly credit grants, checkout, receipts, renewals, cancellation, and paid access expiry. |
 | 6 | [Credit wallet and settlement](#spec-6-credit-wallet-and-settlement) | 7, 11 | Estimates and approval, credit holds, purchased packs and expiry, ledger entries, and charges for completed, failed, or cancelled AI work. |
-| 7 | [Chat, artifacts, and deck library](#spec-7-chat-artifacts-and-deck-library) | 9 | Chat persistence and archival, library search and reopening, duplication with fresh IDs, deletion, and `/:chatId/:artifactId/:artifactTypeId`. |
+| 7 | [Chat, artifacts, and deck library](#spec-7-chat-artifacts-and-deck-library) | 9 | Chat persistence and archival, library search and reopening, duplication with fresh IDs, deletion, and `/:chatId/:artifactId/:contentId`. |
 | 8 | [Source intake, research, and citations](#spec-8-source-intake-research-and-citations) | 10, 12 | Uploads, URLs, web research, input limits, Xberg PDF ingestion, DocConv screenshot OCR, PowerPoint extraction, and citations. |
 | 9 | [Themes, templates, and brand kits](#spec-9-themes-templates-and-brand-kits) | 10, 11, 12 | Creative and Template flows, starter designs, reusable brand rules, PowerPoint theme import, and A2UI conflict resolution. |
 | 10 | [AI workflow and job recovery](#spec-10-ai-workflow-and-job-recovery) | 11 | A2UI clarification, outline approval, model and image providers, live progress, cancellation, retries, and recovery after reconnect or restart. |
 | 11 | [Slides editor, AI revisions, and presenter](#spec-11-slides-editor-ai-revisions-and-presenter) | 12 | Canvas controls, text, media, tables and charts, Ask Deck, AI slide insertion, autosave, undo, version restore, and presentation. |
 | 12 | [Slide rendering and fidelity](#spec-12-slide-rendering-and-fidelity) | 11, 12 | Restricted HTML and CSS, fonts, assets, chart accuracy, clipping and overlap checks, layout repair, and fidelity fixtures. |
 | 13 | [Exports and downloads](#spec-13-exports-and-downloads) | 13 | Editable PowerPoint, deck PDF, per-slide PNG and offline HTML, including revision selection, access rules, and fallback disclosures. |
-| 14 | [Publishing, sharing, and guest comments](#spec-14-publishing-sharing-and-guest-comments) | 13 | `/:artifactId/:artifactTypeId`, whole-deck publication, one active share grant, comments, expiry, revocation, and guest downloads. |
+| 14 | [Publishing, sharing, and guest comments](#spec-14-publishing-sharing-and-guest-comments) | 13 | `/:artifactId/:contentId`, whole-deck publication, one active share grant, comments, expiry, revocation, and guest downloads. |
 | 15 | [Design system and accessibility](#spec-15-design-system-and-accessibility) | 2, 6, 8, 12, 13 | Components, design tokens, screen states, responsive layouts, keyboard and screen-reader behavior, localization, and interface copy. |
 | 16 | [Developer setup and engineering workflow](#spec-16-developer-setup-and-engineering-workflow) | 1 | Tooling, local startup, fixtures and resets, workspace commands, debugging, hooks, code review, and release handoff. |
 | 17 | [Test harness and CI](#spec-17-test-harness-and-ci) | 1, 5, 15 | Unit, integration and browser tests, PGlite and Postgres, approved provider fakes, fixtures, and locally recorded mutation evidence. |
@@ -302,17 +304,17 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Depends on.** None.
 
-**Covers.** Define who Slides V1 serves, the brief-to-deck outcome, the paid access model, success measures, and the distinction between Artifact, Deck and Slide. Record the launch boundaries and deferred capabilities. [V1 feature inventory](../feature.md) · [Glossary](../../GLOSSARY.md)
+**Covers.** Lectern is a general-purpose AI artifact workspace. Presentations are the first product priority, and Docs follows the PPTX work. The broader direction includes PDF, Sheets and UI design artifacts. Define the brief-to-deck outcome, paid-only owner access, global audience, public site scope and the distinction between Artifact, Deck and Slide. [Product direction](../00-grilling-decision-log.md#31-lectern-product-direction-and-v1-scope) · [Public page map](page-map.md#public-website-and-help) · [V1 feature inventory](../feature.md) · [Glossary](../../GLOSSARY.md)
 
-**Done when.** The landing, workspace and launch checklist describe the same paid Slides product and the same supported launch outputs.
+**Done when.** The public site, workspace and launch checklist agree on which artifact types, capabilities and outputs customers can use at launch.
 
-**Open or to verify.** The public display name is open. The launch audience and claims may need product evidence. [Product identity](../01-decisions/D-001-product-name.md)
+**Open or to verify.** Confirm the Docs release milestone, the role of PDF and UI Design in the artifact roadmap, and how the public site should describe upcoming capabilities. [Product direction](../00-grilling-decision-log.md#31-lectern-product-direction-and-v1-scope)
 
 ### Spec 3. Public website and first-run onboarding
 
 **Depends on.** Specs 2, 4, 5 and the shared UI from spec 15. Phase 9 connects the creation route to spec 7's durable chat workflow.
 
-**Covers.** Map Home, pricing, help, signup, sign-in, checkout return and first creation. Keep guidance inside creation after confirmed payment. Give pending or failed payments their own recovery state. [Public website](page-map.md#public-website-and-help) · [Checkout routes](page-map.md#access-and-checkout)
+**Covers.** Implement the V1 public site and connect signup, sign-in, checkout return and first creation. Use the policy and service-status requirements from their owning specs. Keep guidance inside creation after confirmed payment. Give pending or failed payments their own recovery state. [Public website](page-map.md#public-website-and-help) · [Checkout routes](page-map.md#access-and-checkout)
 
 **Done when.** A first-time owner can follow the pricing and checkout path. Confirmed payment opens creation with guidance. Pending and failed payments remain on checkout return.
 
@@ -352,7 +354,7 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Depends on.** Specs 4, 19, 20.
 
-**Covers.** Persist a chat on the first submitted message. Define library search, reopen, archive and delete rules. Reopen an artifact in its originating chat, preserve planned page IDs on retries and duplicate saved editable content into a new chat with fresh artifact and page IDs. [Data rules](data-model.md#graded-rules) · [Artifact routes](page-map.md#artifact-routes)
+**Covers.** Persist a chat on the first submitted message. Define library search, reopen, archive and delete rules. Set an artifact's type at creation and use it to select its editor every time the artifact reopens. Preserve planned page IDs on retries and duplicate saved editable content into a new chat with fresh artifact and page IDs. [Data rules](data-model.md#graded-rules) · [Artifact routes](page-map.md#artifact-routes)
 
 **Done when.** A chat reopens before generation. Two artifacts reopen in the correct chat. Duplicating a deck creates private, independent history and identity. Archival preserves library access, and deletion enforces the agreed lifecycle.
 
@@ -422,9 +424,9 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Depends on.** Specs 7, 12, 13, 19, 20, 22.
 
-**Covers.** Publish the whole saved deck revision with one active share grant and explicit updates. Cover same-link reactivation, view and comment access, passwords, expiry, guest downloads, display names, comment anchors and live SSE with polling fallback. [Sharing rules](sharing-comments.md) · [Guest routes](page-map.md#guest-sharing)
+**Covers.** Publish the whole saved deck revision with one active share grant, manual updates by default, and opt-in Live updates for saved edits. Cover same-link reactivation, view and comment access, passwords, expiry, guest downloads, display names, comment anchors and live SSE with polling fallback. [Sharing rules](sharing-comments.md) · [Guest routes](page-map.md#guest-sharing)
 
-**Done when.** Draft changes remain private until republished. Guests see the published deck and written citations. Revocation, expiry, comment permissions and removed-slide fallback behave as agreed. Private notes, chat and sources stay private.
+**Done when.** With Live updates off, saved edits stay private until the owner publishes. With it on, successfully saved edits publish after a short delay. Open guest viewers update without a manual reload. Guests see the published deck and written citations. Revocation, expiry, comment permissions and removed-slide fallback behave as agreed. Private notes, chat and sources stay private.
 
 **Open or to verify.** Verify publication, revocation and caching together with spec 21. Define remaining viewer states and aggregate analytics behavior under spec 30.
 
@@ -482,7 +484,7 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Depends on.** Specs 1, 19.
 
-**Covers.** Own the shared Fastify/oRPC/Zod contract, generated client and OpenAPI, error shapes, request context, SSE and replay, signed webhooks, idempotency and provider adapter contracts. [API contract](../01-decisions/D-022-api-contract.md) · [Jobs and progress](../01-decisions/D-026-jobs-and-progress.md)
+**Covers.** Own the shared Fastify/oRPC/Zod contract, generated client and OpenAPI, error shapes, request context, SSE and replay, signed webhooks, idempotency and provider adapter contracts. [API contract](../01-decisions/D-022-api-contract.md) · [Error handling and recovery](error-handling.md) · [Jobs and progress](../01-decisions/D-026-jobs-and-progress.md)
 
 **Done when.** Schema validation rejects malformed inputs, the client and API agree on the contract, duplicate events do not repeat side effects, and reconnect returns the correct current state.
 
@@ -502,7 +504,7 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Depends on.** Specs 1, 19, 20.
 
-**Covers.** Specify tenant isolation, least privilege, credential handling, safe upload and URL boundaries, moderation of prompts and outputs, operational access review, abuse rate limits and incident response. [Security](security.md) · [Repository rules](../../AGENTS.md#architecture-rules)
+**Covers.** Specify tenant isolation, least privilege, credential handling, safe upload and URL boundaries, moderation of prompts and outputs, operational access review, abuse rate limits and incident response. Introduce reusable controls in `@acme/security` with their first real workflow. Spec 8 owns the source-ingestion workflow and its specialized URL handling. [Security](security.md) · [Repository rules](../../AGENTS.md#architecture-rules)
 
 **Done when.** Account, guest and staff access checks enforce their boundaries. Representative malformed or disallowed uploads and URLs fail safely. Production roles and incident response steps are reviewable.
 
@@ -532,7 +534,7 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Depends on.** Specs 4, 5 and 20 for the Brevo boundary and initial notices in Phase 7. Job notices in Phase 11 use spec 10.
 
-**Covers.** Define applicable account, payment, job and security notices, delivery failures, and maintenance or service-status communications. Use Brevo for transactional email and maintain delivery and privacy boundaries. [Email decision](../01-decisions/D-031-observability-and-email.md)
+**Covers.** Define applicable account, payment, job and security notices, delivery failures, and maintenance or service-status communications. Use Brevo through `@acme/email` for transactional email and maintain delivery and privacy boundaries. [Email decision](../01-decisions/D-031-observability-and-email.md)
 
 **Done when.** Approved test flows exercise required sends and failure states, and logs and mail content contain only the intended data.
 
@@ -653,7 +655,6 @@ Spec 30 owns definitions and reporting. These are required metrics and their sou
 
 | Decision or evidence gap | Owning specs | Needed by | Source |
 |---|---|---|---|
-| Public display name | 2, 3 | Phase 8 for public copy | [Product identity](../01-decisions/D-001-product-name.md) |
 | Test catalog and final prices, limits, markets, currencies and pack lifetime | 5, 6, 26 | Phase 0 draft approved, Phase 7 validates test values and country currency, Phase 14 finalizes the launch catalog | [Billing](../01-decisions/D-025-billing.md#consequences) |
 | Settlement when failed-job cost is unknown or when a cancelled job has missing usage | 6, 10 | Phase 11 before enabling affected jobs | [Q43 follow-up](../00-grilling-decision-log.md#index-round-6-decisions) |
 | Source handlers, remaining input limits, web search, and optional screenshot comparison | 8 | Phase 10 for the supported intake scope | [Open V1 details](../feature.md#v1-details-still-open) · [Q24](../00-grilling-decision-log.md#index-round-4-decisions) |

@@ -1,7 +1,5 @@
 # Final SaaS technology stack
 
-For this Slides project, follow the adopted stack and graded decisions, including in-process jobs and local full repo-wide Stryker runs. [Slides tech stack](03-spec/tech-stack.md#a-adopted) · [Decision register](01-decisions/README.md)
-
 ## 1. Use only what the project needs
 
 **This stack covers the tools available across my SaaS projects. Do not install or use every tool in every project. Use the fixed core stack and activate feature-specific tooling only when the project needs that capability.**
@@ -103,17 +101,28 @@ This contract is the typed access surface; runtime-editable values come from the
 | Tool | Responsibility | Use when |
 |---|---|---|
 | Tailwind CSS | Styling and design tokens | Styling the web UI; use the selected version's CSS configuration. |
-| shadcn/ui + Radix UI | Components and accessible primitives | Building relevant UI components. |
-| Phosphor Icons / `@phosphor-icons/react` | Icons | The UI needs iconography. |
+| [shadcn/ui](https://ui.shadcn.com/docs/components) + Base UI (`@base-ui/react`) | Components and accessible primitives | Building relevant UI components. |
+| [UI SDK](https://ui-sdk.dev/) (`@ui-sdk/core`, `@ui-sdk/react`) | Optional experimental headless behavior/agent-drivable UI layer | Experimenting alongside `shadcn/ui + Base UI` (Apache 2.0). |
+| [shadcn/ui AI Elements](https://ui.shadcn.com/docs/ai-elements) | Agentic chat UI patterns (tool calls, reasoning, checkpoints, citations) | AI-enabled apps using Mastra + Vercel AI SDK (Apache 2.0). |
+| `streamdown` | Streaming Markdown rendering for AI responses | AI apps rendering streamed Markdown/code blocks (Apache 2.0). |
+| Lucide React / `lucide-react` | Icons | The UI needs iconography (single standard icon library across components). |
+| `@fontsource` / `@fontsource-variable` | Self-hosted fonts | Consistent browser, HTML, and export rendering without external font requests (verify each font license). |
+| Motion (`motion` / `motion/react`) | UI animations, layout/exit transitions, and gestures | App UI motion beyond simple CSS; honor `prefers-reduced-motion` (MIT core; Motion+ optional/paid). |
 | React Router, data-router mode | Application routing and route error boundaries | The application has client routes. |
 | TanStack Query | Client-side server state | Queries, caching, mutations, and invalidation are needed. |
 | oRPC React Query utilities | Typed query integration | Connecting the selected API contract to TanStack Query. |
+| Zustand + `zundo` | Lightweight client UI/editor state and snapshot undo/redo | Client-only state between TanStack Query and XState, or single-step AI revision undo (MIT). |
 | React Compiler | React compilation optimization | Supported by the selected React/Vite toolchain. |
 | `@rolldown/plugin-babel` | Compiler/build integration | Required by the selected compatible compiler integration. |
 | XState / `xstate` / `@xstate/react` | Explicit state machines | A real branching or multi-step workflow needs one. |
 | React Hook Form | Form state | Forms warrant dedicated state/validation handling. |
 | TanStack Table | Tables | Sorting, filtering, selection, or other table behavior is needed. |
+| TanStack Virtual (`@tanstack/react-virtual`) | List/table/feed virtualization | Large lists, logs, feeds, or strips need virtualized rendering (MIT). |
 | Recharts | Charts | The product needs charts. |
+| `react-moveable` | Drag, resize, rotate, group, and snap handles on HTML/CSS DOM | Modular HTML/CSS visual or slide editing (MIT). |
+| `react-easy-crop` | Image cropping and focal-point repositioning | Interactive image crop/reposition UI is needed (MIT). |
+| `@tanstack/hotkeys` *(or `react-hotkeys-hook`)* | Keyboard shortcuts and presenter controls | Editor shortcuts or keyboard navigation are needed; pick one per project (MIT). |
+| `react-dropzone` | Drag-and-drop file upload UI | File uploads to Cloudflare R2 need a dropzone UI (MIT). |
 | dnd-kit | Drag and drop | Reordering or editor interactions require it. |
 | Tiptap | Rich-text editing | Users author structured rich content. |
 | `react-day-picker` | Calendar date selection | A calendar date-picker UI is needed. |
@@ -121,6 +130,10 @@ This contract is the typed access surface; runtime-editable values come from the
 | `@astrojs/sitemap` | Sitemap generation | Public indexable routes need a sitemap. |
 | Satori + resvg | Generated share images | Programmatic image layout and SVG-to-PNG rendering are needed. |
 | `node-qrcode` | QR generation | QR codes are a product feature. |
+
+Define project-specific colors, fonts, light/dark mode mappings, WCAG contrast sign-offs, spacing, elevation, motion, cell/surface tokens, and RTL rules using the [`design.md`](design.md) template, with runtime-editable values flowing through `packages/config/lib/ui.ts`.
+
+Standardize on `lucide-react` across copied `shadcn/ui` components rather than mixing icon libraries. Use CSS logical properties / Tailwind logical utilities (`ms-*`, `me-*`, `ps-*`, `pe-*`, `start-*`, `end-*`, `text-start`, `text-end`) so layouts remain RTL-ready. Use dynamic viewport units (`dvh`) and safe-area insets (`env(safe-area-inset-*)`) for mobile-safe application shells.
 
 Keep public pages HTML-first and add interactive islands where needed. Apply the intended indexing policy to private application routes. Astro's filesystem router owns route files; shared URL helpers and content-generated paths must agree with it. Invalidate affected server-state queries after mutations.
 
@@ -267,6 +280,7 @@ Choose bounded inputs, appropriate processing resources, failure handling, and s
 | Mastra | Main AI framework | The project has AI agents, tools, memory, or workflows. |
 | Vercel AI SDK | Companion AI application/UI integration | The AI feature needs applicable providers, transports, chat UI state, or streaming. |
 | `@mastra/ai-sdk`, `ai`, `@ai-sdk/react` | Mastra/AI SDK bridge and UI integration | Required by the selected compatible integration. |
+| `shadcn/ui AI Elements` + `streamdown` | AI UI patterns and streaming Markdown | Chat, tool calls, reasoning, checkpoints, citations, and streamed Markdown (see Section 5). |
 | Project-owned `AiService` boundary | Application AI operations | A stable application boundary is useful. |
 | Mastra datasets, experiments, and scorers | AI behavior evaluations | AI quality/regression checks are required. |
 | Langfuse + compatible Mastra exporter | Primary shared AI tracing and review | Production AI features, from their first release; Mastra provides runtime instrumentation. |
@@ -330,7 +344,7 @@ Resolve supported languages, locales, currencies, and time-zone policy from proj
 
 ## 14. Testing and code guardrails
 
-Apply checks to the relevant code and capabilities. Run fast source checks in CI and capture local test, coverage and mutation results for review in the pull request.
+Apply checks to the relevant code and capabilities. Required checks must run in CI; local hooks provide earlier feedback. Select meaningful assertions and configure expensive checks on an appropriate cadence.
 
 | Tool / mechanism | Responsibility |
 |---|---|
@@ -352,7 +366,7 @@ Apply checks to the relevant code and capabilities. Run fast source checks in CI
 | fast-check | Property/invariant testing with generated inputs. |
 | Playwright | Browser journeys, sessions, interaction, visual, and responsive checks. |
 | Schemathesis | Generated schema-driven API testing against the actual HTTP contract. |
-| Stryker | Run full repo-wide mutation testing locally and record the results in the pull request. [Slides quality gates](01-decisions/D-032-quality-gates.md#consequences) |
+| Stryker | Targeted mutation testing. |
 | Docker + PostgreSQL | Real database constraints, queries, migrations, transactions, and concurrency. |
 | Provider sandboxes/test modes | Applicable integration/payment behavior. |
 | `@cloudflare/vitest-plugin` | Relevant Workers runtime/binding integration tests. |
@@ -390,7 +404,7 @@ Relevant tests cover owner/tenant authorization, webhook replay/idempotency, tim
 
 Lighthouse lab reports and real-user performance data are complementary. Automated accessibility checks cover part of the requirement; assess keyboard, focus, screen-reader behavior, and relevant user needs as applicable. References: [Lighthouse](https://developer.chrome.com/docs/lighthouse/overview/), [Lighthouse CI](https://github.com/GoogleChrome/lighthouse-ci/blob/main/docs/configuration.md), [Web Vitals](https://web.dev/articles/vitals), [Playwright accessibility](https://playwright.dev/docs/accessibility-testing).
 
-Cover applicable loading/error/empty/success states, dialogs, validation, overflow, theme, locale/text length, feature configuration, responsive layouts, and supported user preferences. Keep screenshots deterministic and intentional changes reviewable. Define budgets and tolerances in versioned configuration rather than imposing one score on every route/project.
+Cover applicable loading/error/empty/success states, dialogs, validation, overflow, light/dark themes, WCAG contrast targets from [`design.md`](design.md), locale/text length, RTL direction where enabled, `prefers-reduced-motion`, feature configuration, responsive layouts, and supported user preferences. Keep screenshots deterministic and intentional changes reviewable. Define budgets and tolerances in versioned configuration rather than imposing one score on every route/project.
 
 Storybook complements page/API integration tests. Reference: [Storybook React/Vite](https://storybook.js.org/docs/get-started/frameworks/react-vite).
 

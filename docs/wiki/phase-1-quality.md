@@ -10,4 +10,6 @@ On 2026-12-19, the owner approved the following Phase 1 workspace and configurat
 - Keep `packages/example` as the contributor template per Ticket 02 and [Package layout](../../packages/README.md), noting the tension with `spec.md` `P1-SCOPE-04` and Catalog §17. [Ticket 02](../../.scratch/phase-1-monorepo-and-quality-baseline/issues/02-api-and-deep-module.md)
 - Tighten protected configurations on `stage` for human review while retaining `skipLibCheck: false` across all TypeScript projects.
 
+On 2026-12-20, the owner approved setting `skipLibCheck: true` in `apps/site/tsconfig.json` only, so `pnpm typecheck` exits `0` while every other TypeScript project keeps `skipLibCheck: false`. The `76` upstream Astro and Starlight declaration errors stay recorded as the G05 baseline. [Phase 2 ticket 01](../../.scratch/phase-2-shared-packages/issues/01-restore-quality-baseline.md)
+
 [Phase 1 local verification](phase-1-local-verification.md)

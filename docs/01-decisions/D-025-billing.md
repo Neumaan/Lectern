@@ -10,7 +10,7 @@ Dodo Payments is the merchant of record. Phase one offers three paid plans, mont
 
 ## Consequences
 
-Public signup and self-service Dodo checkout open at launch. Each account has one owner who holds its subscription. Offer self-service subscription cancellation. Publish the purchase refund policy and route refund requests through support. Organization billing, an unauthenticated sample-deck demo and automated 14-day pro-rata purchase refunds are out of V1.
+Public signup and self-service Dodo checkout open at launch. Owner access to authoring requires an active paid subscription. V1 offers no free tier, free trial or free generation. Each account has one owner who holds its subscription. Offer self-service subscription cancellation. Publish the purchase refund policy and route refund requests through support. Organization billing, an unauthenticated sample-deck demo and automated 14-day pro-rata purchase refunds are out of V1.
 
 All three plans offer the same editor, templates, brand kits, exports and sharing. Plans differ in credit allowances and usage limits. For each tier, the annual subscription costs less than twelve monthly payments and still issues monthly credit grants. The draft test catalog is approved. Final launch prices and quotas remain open. [Draft test catalog](../03-spec/phase-0-readiness.md#draft-test-catalog)
 

@@ -5,6 +5,7 @@
     "moduleResolution": "Bundler",
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "types": ["node", "astro/client"],
+    "skipLibCheck": true,
     "allowJs": true,
     "checkJs": true
   },

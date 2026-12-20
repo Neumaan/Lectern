@@ -4,7 +4,11 @@ An artifact has its own [share URL](page-map.md#guest-sharing). A share grant gi
 
 ## Publishing
 
-Publishing a deck includes every slide in the saved revision. Guests continue to see that revision until the owner explicitly publishes an update to the same link.
+Publishing a deck includes every slide in the saved revision. By default, the owner explicitly publishes updates to the same link.
+
+The owner can enable **Live updates** on the share link. It is off by default. When enabled, publish the newest successfully saved revision after a short delay. Explain to the owner that saved edits become guest-visible. When the owner turns it off, keep the last published revision and return to manual publishing. Recheck current link and publishing permissions before committing an automatic update.
+
+Open guest viewers with a valid grant pick up newly published revisions promptly without a manual reload in both modes. Spec 14 owns delivery, fallback timing and verification.
 
 Speaker notes, chat history and original uploaded files stay private in the guest viewer and guest downloads. Owner exports follow the [export catalog](import-export.md#export).
 

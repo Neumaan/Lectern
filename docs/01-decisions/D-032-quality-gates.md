@@ -1,14 +1,14 @@
 # D-032 — Quality gates, guardrails and strictness
 
 - **Grade:** C — confirmed in the techstack grilling round
-- **Evidence:** Decision log §§13, 22, 27 and [§30](../00-grilling-decision-log.md#30-phase-1-monorepo-and-quality-baseline), plus the techstack research set
+- **Evidence:** Decision log §§13, 22, 27, [§30](../00-grilling-decision-log.md#30-phase-1-monorepo-and-quality-baseline) and [§32](../00-grilling-decision-log.md#32-phase-2-shared-packages), plus the techstack research set
 - **Status:** accepted
 
 ## Decision
 
 Required checks are `pnpm check`, `pnpm knip`, `pnpm dup` and `pnpm deps:check`. Use `dependency-cruiser` for boundaries, `knip` for dead code and dependencies, `ast-grep` for banned patterns such as direct `fetch` and application-generated UUIDs, `jscpd` for duplication and `syncpack` for one version per dependency. Husky, lint-staged and commitlint guard commits. Run gitleaks and OSV-Scanner in pre-commit and CI. Infisical syncs secrets and `@t3-oss/env-core` with Zod validates environment variables.
 
-Tests use Vitest, Testing Library, fast-check property tests, real Postgres integration tests, and Playwright against the real stack. Stryker uses Vitest to test mutations across all first-party apps and packages and follows existing threshold governance. Run the Phase 1 test suites locally. Export fidelity is checked with pdf.js and pixelmatch in CI only. TypeScript enables strict flags including `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax` and `erasableSyntaxOnly`. Errors use typed `Result` unions with `safeTry`, and every external boundary is parsed with Zod.
+Tests use Vitest, Testing Library, fast-check property tests, real Postgres integration tests, and Playwright against the real stack. Stryker uses Vitest to test mutations across all first-party apps and packages and follows existing threshold governance. Run the Phase 1 test suites locally. Export fidelity is checked with pdf.js and pixelmatch in CI only. TypeScript enables strict flags including `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax` and `erasableSyntaxOnly`. Expected failures use typed `Result` values through better-result. Every external boundary is parsed with Zod.
 
 ## Consequences
 

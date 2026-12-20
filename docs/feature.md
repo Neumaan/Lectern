@@ -53,7 +53,7 @@ The raw-source catalog also targets HTML, Markdown, EPUB, ODT, ODS and ODP. Read
 
 ## Sharing and downloads
 
-- **Guest links and comments.** Publish every slide in a saved deck revision. The artifact has one active share grant, and the owner explicitly publishes guest-visible updates. Guests with comment access provide a display name. Comments update live, with polling as a fallback. [Sharing spec](03-spec/sharing-comments.md) · [Artifact share route](03-spec/page-map.md#guest-sharing)
+- **Guest links and comments.** Publish every slide in a saved deck revision. The artifact has one active share grant with manual publishing by default and opt-in Live updates for saved edits. Open guest viewers pick up published revisions without a reload. Guests with comment access provide a display name. Comments update live, with polling as a fallback. [Sharing spec](03-spec/sharing-comments.md) · [Artifact share route](03-spec/page-map.md#guest-sharing)
 - **Per-link settings.** Set a password or expiry, choose whether guests can download, toggle aggregate view analytics and disable links. [Link controls](03-spec/sharing-comments.md#link-controls)
 
 | Output | V1 behavior |
@@ -76,7 +76,7 @@ Owner exports use the selected saved revision. The guest viewer and enabled gues
 ## V1 details still open
 
 - **Sources and output fidelity.** Prove the source handlers, editable PPTX import, PPTX and offline HTML exports, and the initial deck languages across editing and export. Native chart and SmartArt import, animation retention and `.potx` need separate validation before they can be offered. Choose the web-search and generated-image providers, remaining input limits and retention after the last deck stops referencing an original file. The proposed screenshot comparison still needs a decision. [Import and export spec](03-spec/import-export.md) · [Testing](03-spec/testing.md) · [Decision log](00-grilling-decision-log.md#26-competitive-feature-matrix-and-gap-analysis-follow-up)
-- **Billing and production readiness.** Set the public display name, plan prices and limits, credit prices per action and purchased-credit lifetime. Decide how to settle failed jobs with unknown provider costs and cancelled jobs with missing usage. Verify streaming progress, job recovery, credit settlement, device performance and the full staging workflow. [Product identity](01-decisions/D-001-product-name.md) · [Billing](01-decisions/D-025-billing.md) · [Launch verification](03-spec/testing.md)
+- **Billing and production readiness.** Set plan prices and limits, credit prices per action and purchased-credit lifetime. Decide how to settle failed jobs with unknown provider costs and cancelled jobs with missing usage. Verify streaming progress, job recovery, credit settlement, device performance and the full staging workflow. [Billing](01-decisions/D-025-billing.md) · [Launch verification](03-spec/testing.md)
 
 ## Outside V1
 

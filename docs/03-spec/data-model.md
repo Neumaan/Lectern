@@ -1,11 +1,12 @@
 # Data model principles
 
-One canonical model per artifact type is the source of truth. Editors and the AI write to that model; exporters read from it.
+Each artifact has one shared record for its identity, owner, originating chat, title and revision references. Each artifact type defines the canonical content of those revisions. Editors and the AI write to that model. Exporters read from it.
 
 ## Graded rules
 
 - Save a new chat when the owner submits its first message. The owner can reopen that chat before it contains an artifact.
 - Each artifact has one originating chat. A chat can contain multiple artifacts. The library reopens a saved artifact in its originating chat.
+- Set the artifact's type when it is created and keep it fixed for its lifetime. An owner who wants to work in a different type creates a new artifact in that type. The new artifact has its own identity and revision history.
 - Archive a chat with saved artifacts to hide it from recent history while keeping the library routes available. Permanent chat deletion is available after its artifacts have been deleted.
 - A deck is a JSON index plus one restricted-HTML file per slide, with shared theme CSS.
 - Each planned slide receives its page ID when the owner approves the outline. The ID is retained on retries of the same slide. [Artifact routes](page-map.md#artifact-routes)
