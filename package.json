@@ -58,6 +58,7 @@
     ]
   },
   "devDependencies": {
+    "@acme/api-contract": "workspace:*",
     "@acme/local-stack": "workspace:*",
     "@ast-grep/cli": "0.51.4",
     "@astrojs/compiler-rs": "0.6.0",

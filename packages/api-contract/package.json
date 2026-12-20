@@ -1,0 +1,24 @@
+{
+  "name": "@acme/api-contract",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "build": "node ../../tooling/openapi/generate-openapi.ts"
+  },
+  "dependencies": {
+    "@acme/artifacts": "workspace:*",
+    "@acme/authz": "workspace:*",
+    "@acme/config": "workspace:*",
+    "@acme/errors": "workspace:*",
+    "@acme/ids": "workspace:*",
+    "@orpc/client": "1.17.4",
+    "@orpc/contract": "1.17.4",
+    "@orpc/openapi": "1.17.4",
+    "@orpc/zod": "1.17.4",
+    "zod": "4.6.7"
+  }
+}
