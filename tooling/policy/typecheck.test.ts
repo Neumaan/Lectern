@@ -36,13 +36,13 @@ test("Node checks reject unsafe indexing, inexact optionals, implicit any and DO
       "export const title = document.title;",
     ].join("\n"),
   );
-  assert.equal(result.status, 1, result.stdout);
+  assert.equal(result.status, 2, result.stdout);
   for (const code of ["TS2322", "TS2375", "TS7006", "TS2584"]) assert.match(result.stdout, new RegExp(code, "u"));
 }, 15_000);
 
 test("the workspace compiler accepts DOM code and rejects Node globals", () => {
   const result = compile("apps/web/tsconfig.json", "export const title = document.title;\nprocess.cwd();");
-  assert.equal(result.status, 1, result.stdout);
+  assert.equal(result.status, 2, result.stdout);
   assert.match(result.stdout, /fixture\.ts\(2,1\): error TS2591/u);
   assert.doesNotMatch(result.stdout, /TS5083|fixture\.ts\(1,/u);
 }, 15_000);

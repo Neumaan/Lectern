@@ -6,7 +6,7 @@ const web = `http://${local.host}:${local.ports.web}`;
 const api = `http://${local.host}:${local.ports.api}`;
 
 for (const [url, title] of [
-  [site + "/", /Slides/i],
+  [site + "/", /Lectern|Slides/i],
   [site + "/help", /Help/i],
   [web + "/app", /Workspace|Slides/i],
 ] as const) {

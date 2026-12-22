@@ -5,11 +5,11 @@ test("opens the workspace directly and after reload", async ({ page }) => {
   expect(response?.status()).toBe(200);
   const heading = page.getByRole("heading", { level: 1, name: "Workspace", exact: true });
   await expect(heading).toBeVisible();
-  await expect(page).toHaveTitle("Workspace | Slides");
-  await expect(page.getByText("Visit the Help center for Slides documentation.")).toBeVisible();
+  await expect(page).toHaveTitle("Workspace | Lectern");
+  await expect(page.getByText("Visit the Help center for documentation.")).toBeVisible();
 
   await page.reload();
   await expect(page).toHaveURL("/app");
   await expect(heading).toBeVisible();
-  await expect(page).toHaveTitle("Workspace | Slides");
+  await expect(page).toHaveTitle("Workspace | Lectern");
 });

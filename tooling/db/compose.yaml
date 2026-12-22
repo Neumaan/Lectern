@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:18
+    container_name: slides-postgres-18
+    environment:
+      POSTGRES_DB: slides_local
+      POSTGRES_USER: slides_admin
+      POSTGRES_PASSWORD: local-dev-password
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - slides_pg18_data:/var/lib/postgresql
+      - ./init-db.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U slides_admin -d slides_local"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  slides_pg18_data:

@@ -76,6 +76,14 @@ The route segment that identifies the content to open within an **Artifact**'s a
 
 The individual who holds a launch account's subscription and owns its **Decks**.
 
+**Tenant**
+
+The private data boundary for one Lectern account. At launch, each account has one personal **Tenant** owned by its **Account owner**.
+
+**Organization (`OrgId`)**
+
+A reserved future grouping identifier above **Tenant** defined in `@acme/ids` for post-launch multi-user teams. Launch accounts use personal **Tenants** only.
+
 **Subscription terms**
 
 The agreed price, billing currency and monthly credit allowance for an **Account owner's** paid subscription term.

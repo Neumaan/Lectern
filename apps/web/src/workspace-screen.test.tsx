@@ -18,12 +18,12 @@ test("renders workspace navigation and reflects the current screen in the title"
   expect(screen.getByRole("link", { name: "Skip to content" }).getAttribute("href")).toBe("#workspace-content");
   expect(screen.getByRole("link", { name: "Public site" }).getAttribute("href")).toBe("http://127.0.0.1:4321/");
   expect(screen.getByRole("link", { name: "Help" }).getAttribute("href")).toBe("http://127.0.0.1:4321/help");
-  expect(document.title).toBe("Workspace | Slides");
+  expect(document.title).toBe("Workspace | Lectern");
   expect(screen.getByRole("main").getAttribute("tabindex")).toBe("-1");
 
   rerender(<WorkspaceScreen heading="Workspace unavailable">Reload to retry.</WorkspaceScreen>);
   expect(screen.getByRole("main").textContent).toContain("Reload to retry.");
-  expect(document.title).toBe("Workspace unavailable | Slides");
+  expect(document.title).toBe("Workspace unavailable | Lectern");
 });
 
 test("uses relative links when the workspace is served from the public site origin", async () => {

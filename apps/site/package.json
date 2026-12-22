@@ -13,7 +13,6 @@
     "@acme/local-stack": "workspace:*",
     "@acme/ui": "workspace:*",
     "@astrojs/starlight": "0.43.3",
-    "astro": "7.5.2",
-    "zod": "4.6.7"
+    "astro": "7.5.2"
   }
 }

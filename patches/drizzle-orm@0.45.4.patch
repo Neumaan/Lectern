@@ -1,0 +1,80 @@
+diff --git a/column-builder.d.ts b/column-builder.d.ts
+index 52e82caf79491f21e2251c0b0419e1fa1003e76332635af185c9947dd9553a36..0c193b7c2287ab591149bff2a918fd045362f5dab9c474efee1a85c736858d70 100644
+--- a/column-builder.d.ts
++++ b/column-builder.d.ts
+@@ -1,11 +1,7 @@
+ import { entityKind } from "./entity.js";
+ import type { Column } from "./column.js";
+-import type { GelColumn, GelExtraConfigColumn } from "./gel-core/index.js";
+-import type { MySqlColumn } from "./mysql-core/index.js";
+ import type { ExtraConfigColumn, PgColumn, PgSequenceOptions } from "./pg-core/index.js";
+-import type { SingleStoreColumn } from "./singlestore-core/index.js";
+ import type { SQL } from "./sql/sql.js";
+-import type { SQLiteColumn } from "./sqlite-core/index.js";
+ import type { Assume, Simplify } from "./utils.js";
+ export type ColumnDataType = 'string' | 'number' | 'boolean' | 'array' | 'json' | 'date' | 'bigint' | 'custom' | 'buffer' | 'dateDuration' | 'duration' | 'relDuration' | 'localTime' | 'localDate' | 'localDateTime';
+ export type Dialect = 'pg' | 'mysql' | 'sqlite' | 'singlestore' | 'common' | 'gel';
+@@ -227,8 +223,8 @@ export declare abstract class ColumnBuilder<T extends ColumnBuilderBaseConfig<Co
+         type: 'always';
+     }>;
+ }
+-export type BuildColumn<TTableName extends string, TBuilder extends ColumnBuilderBase, TDialect extends Dialect> = TDialect extends 'pg' ? PgColumn<MakeColumnConfig<TBuilder['_'], TTableName>, {}, Simplify<Omit<TBuilder['_'], keyof MakeColumnConfig<TBuilder['_'], TTableName> | 'brand' | 'dialect'>>> : TDialect extends 'mysql' ? MySqlColumn<MakeColumnConfig<TBuilder['_'], TTableName>, {}, Simplify<Omit<TBuilder['_'], keyof MakeColumnConfig<TBuilder['_'], TTableName> | 'brand' | 'dialect' | 'primaryKeyHasDefault' | 'mysqlColumnBuilderBrand'>>> : TDialect extends 'sqlite' ? SQLiteColumn<MakeColumnConfig<TBuilder['_'], TTableName>, {}, Simplify<Omit<TBuilder['_'], keyof MakeColumnConfig<TBuilder['_'], TTableName> | 'brand' | 'dialect'>>> : TDialect extends 'common' ? Column<MakeColumnConfig<TBuilder['_'], TTableName>, {}, Simplify<Omit<TBuilder['_'], keyof MakeColumnConfig<TBuilder['_'], TTableName> | 'brand' | 'dialect'>>> : TDialect extends 'singlestore' ? SingleStoreColumn<MakeColumnConfig<TBuilder['_'], TTableName>, {}, Simplify<Omit<TBuilder['_'], keyof MakeColumnConfig<TBuilder['_'], TTableName> | 'brand' | 'dialect' | 'primaryKeyHasDefault' | 'singlestoreColumnBuilderBrand'>>> : TDialect extends 'gel' ? GelColumn<MakeColumnConfig<TBuilder['_'], TTableName>, {}, Simplify<Omit<TBuilder['_'], keyof MakeColumnConfig<TBuilder['_'], TTableName> | 'brand' | 'dialect'>>> : never;
+-export type BuildIndexColumn<TDialect extends Dialect> = TDialect extends 'pg' ? ExtraConfigColumn : TDialect extends 'gel' ? GelExtraConfigColumn : never;
++export type BuildColumn<TTableName extends string, TBuilder extends ColumnBuilderBase, TDialect extends Dialect> = TDialect extends 'pg' ? PgColumn<MakeColumnConfig<TBuilder['_'], TTableName>, {}, Simplify<Omit<TBuilder['_'], keyof MakeColumnConfig<TBuilder['_'], TTableName> | 'brand' | 'dialect'>>> : TDialect extends 'common' ? Column<MakeColumnConfig<TBuilder['_'], TTableName>, {}, Simplify<Omit<TBuilder['_'], keyof MakeColumnConfig<TBuilder['_'], TTableName> | 'brand' | 'dialect'>>> : never;
++export type BuildIndexColumn<TDialect extends Dialect> = TDialect extends 'pg' ? ExtraConfigColumn : never;
+ export type BuildColumns<TTableName extends string, TConfigMap extends Record<string, ColumnBuilderBase>, TDialect extends Dialect> = {
+     [Key in keyof TConfigMap]: BuildColumn<TTableName, {
+         _: Omit<TConfigMap[Key]['_'], 'name'> & {
+@@ -239,4 +235,4 @@ export type BuildColumns<TTableName extends string, TConfigMap extends Record<st
+ export type BuildExtraConfigColumns<_TTableName extends string, TConfigMap extends Record<string, ColumnBuilderBase>, TDialect extends Dialect> = {
+     [Key in keyof TConfigMap]: BuildIndexColumn<TDialect>;
+ } & {};
+-export type ChangeColumnTableName<TColumn extends Column, TAlias extends string, TDialect extends Dialect> = TDialect extends 'pg' ? PgColumn<MakeColumnConfig<TColumn['_'], TAlias>> : TDialect extends 'mysql' ? MySqlColumn<MakeColumnConfig<TColumn['_'], TAlias>> : TDialect extends 'singlestore' ? SingleStoreColumn<MakeColumnConfig<TColumn['_'], TAlias>> : TDialect extends 'sqlite' ? SQLiteColumn<MakeColumnConfig<TColumn['_'], TAlias>> : TDialect extends 'gel' ? GelColumn<MakeColumnConfig<TColumn['_'], TAlias>> : never;
++export type ChangeColumnTableName<TColumn extends Column, TAlias extends string, TDialect extends Dialect> = TDialect extends 'pg' ? PgColumn<MakeColumnConfig<TColumn['_'], TAlias>> : never;
+diff --git a/pg-core/policies.d.ts b/pg-core/policies.d.ts
+index d37407ded402c4f2fd6ee9e8de43ba81282a633557cadf2cd83ca9bcc91e4698..3a295bdfe33e09958c95110090f9a3d681810bf61ffb33b2f26b94ca13bf84d0 100644
+--- a/pg-core/policies.d.ts
++++ b/pg-core/policies.d.ts
+@@ -10,7 +10,7 @@ export interface PgPolicyConfig {
+     using?: SQL;
+     withCheck?: SQL;
+ }
+-export declare class PgPolicy implements PgPolicyConfig {
++export declare class PgPolicy {
+     readonly name: string;
+     static readonly [entityKind]: string;
+     readonly as: PgPolicyConfig['as'];
+diff --git a/pg-core/query-builders/query.d.ts b/pg-core/query-builders/query.d.ts
+index 1ab4893585ee2defd53dc0b50aa8cbd2cd6e07bf950258dedf8f1f0a3ab9005d..6d2b50fcf25165c55fa1ecaf0d0d585f73c7939008678ed2f6ce6ffb4a702ec4 100644
+--- a/pg-core/query-builders/query.d.ts
++++ b/pg-core/query-builders/query.d.ts
+@@ -2,7 +2,7 @@ import { entityKind } from "../../entity.js";
+ import { QueryPromise } from "../../query-promise.js";
+ import { type BuildQueryResult, type DBQueryConfig, type TableRelationalConfig, type TablesRelationalConfig } from "../../relations.js";
+ import type { RunnableQuery } from "../../runnable-query.js";
+-import type { Query, SQLWrapper } from "../../sql/sql.js";
++import type { Query, SQL, SQLWrapper } from "../../sql/sql.js";
+ import type { KnownKeysOnly } from "../../utils.js";
+ import type { PgDialect } from "../dialect.js";
+ import type { PgPreparedQuery, PgSession, PreparedQueryConfig } from "../session.js";
+@@ -41,6 +41,7 @@ export declare class PgRelationalQuery<TResult> extends QueryPromise<TResult> im
+     }>;
+     private _getQuery;
+     private _toSQL;
++    getSQL(): SQL;
+     toSQL(): Query;
+     private authToken?;
+     execute(): Promise<TResult>;
+diff --git a/pg-core/roles.d.ts b/pg-core/roles.d.ts
+index 274ae32766c1b1fac0240fcff35e9da58a853f09f74c1d92a069be77fa67b2e8..0af40ab35bd46d10cfbecb2495b409fb44a1edc9d5cfed72ad4166dc13514b7c 100644
+--- a/pg-core/roles.d.ts
++++ b/pg-core/roles.d.ts
+@@ -4,7 +4,7 @@ export interface PgRoleConfig {
+     createRole?: boolean;
+     inherit?: boolean;
+ }
+-export declare class PgRole implements PgRoleConfig {
++export declare class PgRole {
+     readonly name: string;
+     static readonly [entityKind]: string;
+     constructor(name: string, config?: PgRoleConfig);

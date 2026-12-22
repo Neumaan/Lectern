@@ -17,6 +17,7 @@ test("the build rejects an invalid workspace link", async () => {
     cacheDir: join(fixture, "astro-cache"),
     vite: { cacheDir: join(fixture, "vite-cache") },
   };
+  vi.stubEnv("APP_PROFILE", "local");
   vi.stubEnv("PUBLIC_WORKSPACE_URL", "invalid-workspace-url");
   try {
     await expect(build({ ...config, logLevel: "silent" })).rejects.toThrow("PUBLIC_WORKSPACE_URL");
@@ -27,6 +28,7 @@ test("the build rejects an invalid workspace link", async () => {
 }, 60_000);
 
 test("pins the Starlight shell, workspace link default, and strict preview ports", async () => {
+  vi.stubEnv("APP_PROFILE", "local");
   const loaded = await import("./astro.config.mjs");
   const config = loaded.default;
   expect(config.site).toBe("http://127.0.0.1:4321");
@@ -37,7 +39,8 @@ test("pins the Starlight shell, workspace link default, and strict preview ports
   const integration = integrations[0];
   expect(integration && !Array.isArray(integration) ? integration.name : undefined).toBe("@astrojs/starlight");
   expect(loaded.starlightOptions).toEqual({
-    title: "Slides",
+    title: "Lectern",
+    customCss: ["@acme/ui/tokens.css"],
     expressiveCode: false,
     favicon: "/favicon.png",
     pagefind: false,
@@ -45,6 +48,7 @@ test("pins the Starlight shell, workspace link default, and strict preview ports
 });
 
 test("declares the optional PUBLIC_WORKSPACE_URL server env contract", async () => {
+  vi.stubEnv("APP_PROFILE", "local");
   const config = (await import("./astro.config.mjs")).default;
   const schema = config.env?.schema;
   const workspace = schema && "PUBLIC_WORKSPACE_URL" in schema ? schema["PUBLIC_WORKSPACE_URL"] : undefined;
@@ -60,6 +64,7 @@ test("declares the optional PUBLIC_WORKSPACE_URL server env contract", async () 
 });
 
 test("uses PUBLIC_SITE_ORIGIN for the canonical URL and rejects other protocols", async () => {
+  vi.stubEnv("APP_PROFILE", "local");
   vi.stubEnv("PUBLIC_SITE_ORIGIN", "https://slides.example/");
   const loaded = await import("./astro.config.mjs");
   expect(loaded.default.site).toBe("https://slides.example/");
@@ -77,6 +82,7 @@ test("uses PUBLIC_SITE_ORIGIN for the canonical URL and rejects other protocols"
 });
 
 test("validates PUBLIC_WORKSPACE_URL strictly as an HTTP(S) URL", async () => {
+  vi.stubEnv("APP_PROFILE", "local");
   vi.stubEnv("PUBLIC_WORKSPACE_URL", "https://slides.example/app");
   const loaded = await import("./astro.config.mjs");
   expect(loaded.default.site).toBe("http://127.0.0.1:4321");

@@ -84,6 +84,8 @@ See the [Phase 1 specification](phase-1-monorepo-and-quality-baseline.md) for th
 
 **Goal.** Establish tenant isolation, migrations and the storage lifecycle.
 
+See the [approved Phase 3 specification](../../.scratch/phase-3-database-and-storage/spec.md) for package boundaries, acceptance evidence and the feature handoffs.
+
 1. Start Postgres 18 in Docker with validated local settings and document the setup and test-data reset. Create separate migration and limited application roles.
 2. Build `@acme/db` and the additive migration workflow. Use database-generated IDs, ownership constraints and version checks where needed. Set both `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` and add a policy in the same migration for every tenant table.
 3. Test authorized reads and writes and cross-tenant denial under the application role. Establish idempotency and the outbox design for writes that publish events, adding tables with their first real use.

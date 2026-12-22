@@ -1,7 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { Writable } from "node:stream";
+import { INTERNAL_ERROR_MESSAGE, VALIDATION_ERROR_MESSAGE } from "@acme/api-contract";
 import { createLogger } from "@acme/logger";
+import { os } from "@orpc/server";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { z } from "zod";
 import { createApi, portSchema, start, type Api } from "./index.ts";
 
 const previousExitCode = process.exitCode;
@@ -78,7 +81,7 @@ test("serves process liveness without external services", async () => {
   }
 });
 
-test("uses the injected logger and suppresses request logging", async () => {
+function captureLogs() {
   const chunks: string[] = [];
   const destination = new Writable({
     write(chunk, _encoding, callback) {
@@ -86,6 +89,11 @@ test("uses the injected logger and suppresses request logging", async () => {
       callback();
     },
   });
+  return { chunks, destination };
+}
+
+test("uses the injected logger and suppresses request logging", async () => {
+  const { chunks, destination } = captureLogs();
   const logger = createLogger(destination);
   const api = createApi(logger);
   try {
@@ -106,7 +114,7 @@ test("uses the injected logger and suppresses request logging", async () => {
 test("listens on the default loopback stack port and registers shutdown signals", async () => {
   const { api, calls } = fakeApi();
   const signals = fakeSignals();
-  await start(api, {}, signals.host);
+  await start(api, { APP_PROFILE: "local" }, signals.host);
   expect(calls.listen).toEqual([{ host: "127.0.0.1", port: 3000 }]);
   expect(calls.errors).toEqual([]);
   expect(calls.close).toBe(0);
@@ -125,9 +133,9 @@ test("listens on the default loopback stack port and registers shutdown signals"
 });
 
 test.each([
-  ["custom port", { PORT: "4567" }, 4567],
-  ["lower bound", { PORT: "1" }, 1],
-  ["upper bound", { PORT: "65535" }, 65535],
+  ["custom port", { APP_PROFILE: "local", PORT: "4567" }, 4567],
+  ["lower bound", { APP_PROFILE: "local", PORT: "1" }, 1],
+  ["upper bound", { APP_PROFILE: "local", PORT: "65535" }, 65535],
 ] as const)("uses a valid %s from the environment", async (_label, env, port) => {
   const { api, calls } = fakeApi();
   await start(api, env, fakeSignals().host);
@@ -139,7 +147,7 @@ test.each(["", " 80", "0", "65536", "1.5", "1e3", "abc", "0x10"])(
   "rejects invalid PORT value %j before listening",
   async (value) => {
     const { api, calls } = fakeApi();
-    await start(api, { PORT: value }, fakeSignals().host);
+    await start(api, { APP_PROFILE: "local", PORT: value }, fakeSignals().host);
     expect(calls.listen).toEqual([]);
     expect(calls.close).toBe(1);
     expect(calls.errors).toEqual(["Invalid PORT. Supply a decimal port from 1 to 65535."]);
@@ -149,7 +157,7 @@ test.each(["", " 80", "0", "65536", "1.5", "1e3", "abc", "0x10"])(
 
 test("reports a startup Error message, closes the API, and fails the process", async () => {
   const { api, calls } = fakeApi({ failListen: new Error("address already in use") });
-  await start(api, {}, fakeSignals().host);
+  await start(api, { APP_PROFILE: "local" }, fakeSignals().host);
   expect(calls.close).toBe(1);
   expect(calls.errors).toEqual(["address already in use"]);
   expect(process.exitCode).toBe(1);
@@ -157,7 +165,7 @@ test("reports a startup Error message, closes the API, and fails the process", a
 
 test("falls back to a generic startup failure for non-Error rejections", async () => {
   const { api, calls } = fakeApi({ failListen: "socket failed" });
-  await start(api, {}, fakeSignals().host);
+  await start(api, { APP_PROFILE: "local" }, fakeSignals().host);
   expect(calls.close).toBe(1);
   expect(calls.errors).toEqual(["API startup failed"]);
   expect(process.exitCode).toBe(1);
@@ -168,7 +176,7 @@ test("logs shutdown failure without rejecting when close fails during startup cl
     failListen: new Error("address already in use"),
     failClose: true,
   });
-  await start(api, {}, fakeSignals().host);
+  await start(api, { APP_PROFILE: "local" }, fakeSignals().host);
   expect(calls.close).toBe(1);
   expect(calls.errors).toEqual(["address already in use", "API shutdown failed"]);
   expect(process.exitCode).toBe(1);
@@ -177,7 +185,7 @@ test("logs shutdown failure without rejecting when close fails during startup cl
 test("reports a shutdown close failure", async () => {
   const { api, calls } = fakeApi({ failClose: true });
   const signals = fakeSignals();
-  await start(api, {}, signals.host);
+  await start(api, { APP_PROFILE: "local" }, signals.host);
   signals.listeners.get("SIGINT")?.();
   await new Promise<void>((resolve) => {
     setTimeout(resolve, 0);
@@ -196,4 +204,74 @@ test("the executable fails fast on an invalid PORT", () => {
   if (result.error) throw result.error;
   expect(result.status).toBe(1);
   expect(result.stdout).toContain("Invalid PORT. Supply a decimal port from 1 to 65535.");
+});
+
+function createProbeRouter() {
+  return {
+    probe: {
+      validate: os.input(z.object({ profile: z.object({ email: z.email() }) })).handler(({ input }) => input),
+      explode: os.handler(() => {
+        throw new Error("internal-secret-db-password");
+      }),
+    },
+  };
+}
+
+test("correlates request IDs and strips sensitive details on validation errors", async () => {
+  const { chunks, destination } = captureLogs();
+  const api = createApi(createLogger(destination), { extraRouter: createProbeRouter() });
+  try {
+    const invalid = await api.inject({
+      method: "POST",
+      url: "/rpc/probe/validate",
+      headers: { "content-type": "application/json", "x-request-id": "req-val-1" },
+      payload: JSON.stringify({ json: { profile: { email: "secret-bad-email" } } }),
+    });
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.payload).not.toContain("secret-bad-email");
+    expect(JSON.parse(invalid.payload)).toMatchObject({
+      json: {
+        code: "BAD_REQUEST",
+        status: 400,
+        message: VALIDATION_ERROR_MESSAGE,
+        data: {
+          code: "VALIDATION_ERROR",
+          message: VALIDATION_ERROR_MESSAGE,
+          requestId: "req-val-1",
+          issues: [{ path: "profile.email", message: "Check this field and enter a valid value." }],
+        },
+      },
+    });
+    expect(chunks.join("")).toContain('"requestId":"req-val-1"');
+    expect(chunks.join("")).not.toContain("secret-bad-email");
+  } finally {
+    await api.close();
+  }
+});
+
+test("correlates request IDs and strips exception messages on unexpected errors", async () => {
+  const { chunks, destination } = captureLogs();
+  const api = createApi(createLogger(destination), { extraRouter: createProbeRouter() });
+  try {
+    const boom = await api.inject({
+      method: "POST",
+      url: "/rpc/probe/explode",
+      headers: { "content-type": "application/json", "x-request-id": "req-boom-1" },
+      payload: JSON.stringify({ json: {} }),
+    });
+    expect(boom.statusCode).toBe(500);
+    expect(boom.payload).not.toContain("internal-secret-db-password");
+    expect(JSON.parse(boom.payload)).toMatchObject({
+      json: {
+        code: "INTERNAL_SERVER_ERROR",
+        status: 500,
+        message: INTERNAL_ERROR_MESSAGE,
+        data: { code: "INTERNAL_ERROR", message: INTERNAL_ERROR_MESSAGE, requestId: "req-boom-1" },
+      },
+    });
+    expect(chunks.join("")).toContain('"requestId":"req-boom-1"');
+    expect(chunks.join("")).not.toContain("internal-secret-db-password");
+  } finally {
+    await api.close();
+  }
 });

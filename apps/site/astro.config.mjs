@@ -1,26 +1,21 @@
 import starlight from "@astrojs/starlight";
 import { defineConfig, envField } from "astro/config";
-import { z } from "zod";
+import { parseSiteEnv } from "@acme/config";
 import { localStack as local } from "@acme/local-stack";
 
-const httpUrl = z.url({ protocol: /^https?$/u });
-
-const site = httpUrl.parse(process.env["PUBLIC_SITE_ORIGIN"] ?? `http://${local.host}:${local.ports.site}`);
+const settings = parseSiteEnv(process.env);
 const workspaceDefault = `http://${local.host}:${local.ports.web}/app`;
 
-z.object({ PUBLIC_WORKSPACE_URL: httpUrl }).parse({
-  PUBLIC_WORKSPACE_URL: process.env["PUBLIC_WORKSPACE_URL"] ?? workspaceDefault,
-});
-
 export const starlightOptions = {
-  title: "Slides",
+  title: settings.productSettings.appName,
+  customCss: ["@acme/ui/tokens.css"],
   expressiveCode: false,
   favicon: "/favicon.png",
   pagefind: false,
 };
 
 export default defineConfig({
-  site,
+  site: settings.siteOrigin,
   prefetch: false,
   env: {
     schema: {

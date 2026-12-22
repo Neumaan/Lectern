@@ -75,10 +75,39 @@ function childArgs(app: App, settings: StackSettings) {
   return args;
 }
 
+function childEnv(app: App, settings: StackSettings): NodeJS.ProcessEnv {
+  const siteOrigin = `http://${settings.host}:${settings.ports.site}`;
+  const webOrigin = `http://${settings.host}:${settings.ports.web}`;
+  const apiOrigin = `http://${settings.host}:${settings.ports.api}`;
+  if (app.name === "api") {
+    return {
+      ...process.env,
+      APP_PROFILE: "local",
+      HOST: settings.host,
+      PORT: String(settings.ports.api),
+      WORKSPACE_ORIGIN: webOrigin,
+    };
+  }
+  if (app.name === "web") {
+    return {
+      ...process.env,
+      APP_PROFILE: "local",
+      VITE_PUBLIC_SITE_ORIGIN: siteOrigin,
+      VITE_API_ORIGIN: apiOrigin,
+    };
+  }
+  return {
+    ...process.env,
+    APP_PROFILE: "local",
+    PUBLIC_SITE_ORIGIN: siteOrigin,
+    PUBLIC_WORKSPACE_URL: `${webOrigin}/app`,
+  };
+}
+
 function launch(app: App, controller: AbortController, settings: StackSettings): RunningApp {
   const child = spawn(process.execPath, childArgs(app, settings), {
     cwd: join(settings.appsRoot, app.name),
-    env: app.name === "api" ? { ...process.env, PORT: String(settings.ports.api) } : process.env,
+    env: childEnv(app, settings),
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });

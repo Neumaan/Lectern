@@ -1,56 +1,47 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, vi } from "vitest";
+import {
+  allocateStackPorts,
+  httpReady,
+  removeStackWorkspace,
+  stackWorkspace,
+} from "../../tests/fakes/stack-fixtures.ts";
 import { runStack, runStackCli } from "./stack.ts";
 
 const stackCli = fileURLToPath(new URL("./stack.ts", import.meta.url));
-const httpReady = (route = "/", extra = "") => `import { createServer } from "node:http";
-const flag = process.argv.indexOf("--port");
-const port = flag === -1 ? Number(process.env.PORT) : Number(process.argv[flag + 1]);
-${extra}
-createServer((req, res) => { res.writeHead(req.url === "${route}" ? 200 : 404); res.end("ok"); }).listen(port, "127.0.0.1");`;
 
-function makeWorkspace(scripts: { site: string; web: string; api: string }) {
-  const dir = mkdtempSync(join(tmpdir(), "slides-lifecycle-"));
-  const entries = [
-    ["apps/site/node_modules/astro/bin/astro.mjs", scripts.site],
-    ["apps/web/node_modules/vite/bin/vite.js", scripts.web],
-    ["apps/api/src/index.ts", scripts.api],
-    ["apps/api/dist/index.mjs", scripts.api],
-  ] as const;
-  for (const [rel, body] of entries) {
-    const target = join(dir, rel);
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, body);
-  }
-  return dir;
+function echoServer(tag: string, route: string, keys: string[]) {
+  return httpReady(
+    route,
+    `const env = Object.fromEntries(${JSON.stringify(keys)}.map((key) => [key, process.env[key]]));
+const entry = process.argv[1].replace(/\\\\/g, "/").split("/").slice(-3).join("/");
+const portArg = process.argv.includes("--port") ? process.argv[process.argv.indexOf("--port") + 1] : undefined;
+const reportedPort = process.env.PORT ?? portArg;
+console.log("${tag}-args=" + JSON.stringify(process.argv.slice(2)) + " port=" + reportedPort + " entry=" + entry + " env=" + JSON.stringify(env)); console.error("${tag}-err");`,
+  );
 }
 
-async function allocateThreePorts() {
-  const bind = () =>
-    new Promise<number>((resolve) => {
-      const server = createServer();
-      server.listen(0, "127.0.0.1", () => {
-        const info = server.address();
-        const port = typeof info === "object" && info ? info.port : 0;
-        server.close(() => resolve(port));
-      });
-    });
-  return { site: await bind(), web: await bind(), api: await bind() };
+function stackOptions(dir: string, ports: { site: number; web: number; api: number }) {
+  return {
+    appsRoot: join(dir, "apps"),
+    host: "127.0.0.1",
+    ports,
+    startupDeadline: 10_000,
+    shutdownDeadline: 2_000,
+  };
 }
 
 async function captureModeRun(mode: "dev" | "start") {
-  const echo = (tag: string, route: string) =>
-    httpReady(
-      route,
-      `console.log("${tag}-args=" + JSON.stringify(process.argv.slice(2)) + " port=" + process.env.PORT); console.error("${tag}-err");`,
-    );
-  const dir = makeWorkspace({ site: echo("site", "/"), web: echo("web", "/app"), api: echo("api", "/healthz") });
-  const ports = await allocateThreePorts();
+  const dir = stackWorkspace({
+    site: echoServer("site", "/", ["APP_PROFILE", "PUBLIC_SITE_ORIGIN", "PUBLIC_WORKSPACE_URL"]),
+    web: echoServer("web", "/app", ["APP_PROFILE", "VITE_PUBLIC_SITE_ORIGIN", "VITE_API_ORIGIN"]),
+    api: echoServer("api", "/healthz", ["APP_PROFILE", "HOST", "PORT", "WORKSPACE_ORIGIN"]),
+  });
+  const ports = await allocateStackPorts();
   const stdout: string[] = [];
   const stderr: string[] = [];
   const outSpy = vi
@@ -62,13 +53,7 @@ async function captureModeRun(mode: "dev" | "start") {
   const cancel = new AbortController();
   const ready = Promise.withResolvers<undefined>();
   try {
-    const running = runStack(mode, () => ready.resolve(undefined), cancel.signal, {
-      appsRoot: join(dir, "apps"),
-      host: "127.0.0.1",
-      ports,
-      startupDeadline: 10_000,
-      shutdownDeadline: 2_000,
-    });
+    const running = runStack(mode, () => ready.resolve(undefined), cancel.signal, stackOptions(dir, ports));
     await Promise.race([ready.promise, running]);
     cancel.abort();
     await running;
@@ -76,7 +61,7 @@ async function captureModeRun(mode: "dev" | "start") {
   } finally {
     outSpy.mockRestore();
     errSpy.mockRestore();
-    rmSync(dir, { recursive: true, force: true });
+    removeStackWorkspace(dir);
   }
 }
 
@@ -84,9 +69,18 @@ test("dev and start modes pass expected flags, routes, and stdio streams", async
   const devRun = await captureModeRun("dev");
   expect(devRun.out).toContain(`[site] site-args=["dev","--host","127.0.0.1","--port","${devRun.ports.site}"]`);
   expect(devRun.out).toContain(
+    `[site] site-args=["dev","--host","127.0.0.1","--port","${devRun.ports.site}"] port=${devRun.ports.site} entry=astro/bin/astro.mjs env={"APP_PROFILE":"local","PUBLIC_SITE_ORIGIN":"http://127.0.0.1:${devRun.ports.site}","PUBLIC_WORKSPACE_URL":"http://127.0.0.1:${devRun.ports.web}/app"}`,
+  );
+  expect(devRun.out).toContain(
     `[web] web-args=["dev","--host","127.0.0.1","--port","${devRun.ports.web}","--strictPort"]`,
   );
+  expect(devRun.out).toContain(
+    `[web] web-args=["dev","--host","127.0.0.1","--port","${devRun.ports.web}","--strictPort"] port=${devRun.ports.web} entry=vite/bin/vite.js env={"APP_PROFILE":"local","VITE_PUBLIC_SITE_ORIGIN":"http://127.0.0.1:${devRun.ports.site}","VITE_API_ORIGIN":"http://127.0.0.1:${devRun.ports.api}"}`,
+  );
   expect(devRun.out).toContain(`[api] api-args=[] port=${devRun.ports.api}`);
+  expect(devRun.out).toContain(
+    `[api] api-args=[] port=${devRun.ports.api} entry=api/src/index.ts env={"APP_PROFILE":"local","HOST":"127.0.0.1","PORT":"${devRun.ports.api}","WORKSPACE_ORIGIN":"http://127.0.0.1:${devRun.ports.web}"}`,
+  );
   expect(devRun.err).toContain("[api] api-err");
   const startRun = await captureModeRun("start");
   expect(startRun.out).toContain(
@@ -96,6 +90,9 @@ test("dev and start modes pass expected flags, routes, and stdio streams", async
     `[web] web-args=["preview","--host","127.0.0.1","--port","${startRun.ports.web}","--strictPort"]`,
   );
   expect(startRun.out).toContain(`[api] api-args=[] port=${startRun.ports.api}`);
+  expect(startRun.out).toContain(
+    `[api] api-args=[] port=${startRun.ports.api} entry=api/dist/index.mjs env={"APP_PROFILE":"local","HOST":"127.0.0.1","PORT":"${startRun.ports.api}","WORKSPACE_ORIGIN":"http://127.0.0.1:${startRun.ports.web}"}`,
+  );
 }, 30_000);
 
 test("retries non-200 readiness responses before marking the stack ready", async () => {
@@ -103,8 +100,8 @@ test("retries non-200 readiness responses before marking the stack ready", async
 const port = Number(process.argv[process.argv.indexOf("--port") + 1]);
 let count = 0;
 createServer((_req, res) => { count += 1; res.writeHead(count === 1 ? 503 : 200); res.end("ok"); }).listen(port, "127.0.0.1");`;
-  const dir = makeWorkspace({ site: retrySite, web: httpReady("/app"), api: httpReady("/healthz") });
-  const ports = await allocateThreePorts();
+  const dir = stackWorkspace({ site: retrySite, web: httpReady("/app"), api: httpReady("/healthz") });
+  const ports = await allocateStackPorts();
   const cancel = new AbortController();
   const ready = Promise.withResolvers<undefined>();
   let becameReady = false;
@@ -124,7 +121,7 @@ createServer((_req, res) => { count += 1; res.writeHead(count === 1 ? 503 : 200)
     await abortWhenReady;
     expect(becameReady).toBe(true);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeStackWorkspace(dir);
   }
 }, 30_000);
 
@@ -133,8 +130,8 @@ test("recovers from a timed-out readiness probe and propagates non-AbortError ca
 const port = Number(process.env.PORT);
 let count = 0;
 createServer((_req, res) => { count += 1; if (count > 1) { res.writeHead(200); res.end("ok"); } }).listen(port, "127.0.0.1");`;
-  const dir = makeWorkspace({ site: httpReady("/"), web: httpReady("/app"), api: slowFirst });
-  const ports = await allocateThreePorts();
+  const dir = stackWorkspace({ site: httpReady("/"), web: httpReady("/app"), api: slowFirst });
+  const ports = await allocateStackPorts();
   const cancel = new AbortController();
   const ready = Promise.withResolvers<undefined>();
   const abortWhenReady = (async () => {
@@ -153,7 +150,7 @@ createServer((_req, res) => { count += 1; if (count > 1) { res.writeHead(200); r
     ).rejects.toThrow("custom stop");
     await abortWhenReady;
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeStackWorkspace(dir);
   }
 }, 30_000);
 
@@ -161,8 +158,8 @@ test("fails when an application misses the startup deadline and reports port bin
   const hungApi = `import { createServer } from "node:http";
 const port = Number(process.env.PORT);
 createServer(() => {}).listen(port, "127.0.0.1");`;
-  const dir = makeWorkspace({ site: httpReady("/"), web: httpReady("/app"), api: hungApi });
-  const ports = await allocateThreePorts();
+  const dir = stackWorkspace({ site: httpReady("/"), web: httpReady("/app"), api: hungApi });
+  const ports = await allocateStackPorts();
   try {
     await expect(
       runStack("start", () => {}, undefined, {
@@ -184,7 +181,7 @@ createServer(() => {}).listen(port, "127.0.0.1");`;
     expect(bindError.message).toMatch(/cannot listen on port \d+: EADDRNOTAVAIL/u);
     expect(bindError.cause).toBeInstanceOf(Error);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeStackWorkspace(dir);
   }
 }, 30_000);
 
@@ -199,8 +196,8 @@ test("handles pre-aborted cancellation, missing app directory, and signal listen
   expect(process.listenerCount("SIGINT")).toBe(beforeSigint);
   expect(process.listenerCount("SIGTERM")).toBe(beforeSigterm);
 
-  const dir = makeWorkspace({ site: httpReady("/"), web: httpReady("/app"), api: httpReady("/healthz") });
-  const ports = await allocateThreePorts();
+  const dir = stackWorkspace({ site: httpReady("/"), web: httpReady("/app"), api: httpReady("/healthz") });
+  const ports = await allocateStackPorts();
   const cancel = new AbortController();
   const ready = Promise.withResolvers<undefined>();
   let duringSigint = 0;
@@ -221,7 +218,7 @@ test("handles pre-aborted cancellation, missing app directory, and signal listen
     expect(duringSigint).toBe(beforeSigint + 1);
     expect(duringSigterm).toBe(beforeSigterm + 1);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeStackWorkspace(dir);
   }
   expect(process.listenerCount("SIGINT")).toBe(beforeSigint);
   expect(process.listenerCount("SIGTERM")).toBe(beforeSigterm);
@@ -229,7 +226,7 @@ test("handles pre-aborted cancellation, missing app directory, and signal listen
 
 test("rejects when app directory is missing and CLI validates mode usage", async () => {
   const parent = mkdtempSync(join(tmpdir(), "slides-missing-"));
-  const ports = await allocateThreePorts();
+  const ports = await allocateStackPorts();
   try {
     await expect(
       runStack("start", () => {}, undefined, { appsRoot: join(parent, "absent"), ports }),
@@ -243,27 +240,49 @@ test("rejects when app directory is missing and CLI validates mode usage", async
   expect(usage.stderr).toBe("Use node tooling/stack/stack.ts <dev|start>.\n");
 });
 
+test("aborts the stack on a real SIGINT listener and removes signal listeners", async () => {
+  const dir = stackWorkspace({ site: httpReady("/"), web: httpReady("/app"), api: httpReady("/healthz") });
+  const ports = await allocateStackPorts();
+  const before = process.listenerCount("SIGINT");
+  const ready = Promise.withResolvers<undefined>();
+  try {
+    const running = runStack("start", () => ready.resolve(undefined), undefined, stackOptions(dir, ports));
+    await Promise.race([ready.promise, running]);
+    const added = process.listeners("SIGINT").slice(before);
+    expect(added).toHaveLength(1);
+    for (const listener of added) listener("SIGINT");
+    await running;
+    expect(process.listenerCount("SIGINT")).toBe(before);
+  } finally {
+    removeStackWorkspace(dir);
+  }
+}, 30_000);
+
+test("propagates cancellation during startup without marking the stack ready", async () => {
+  const dir = stackWorkspace({ site: httpReady("/"), web: httpReady("/app"), api: httpReady("/healthz") });
+  const ports = await allocateStackPorts();
+  const cancel = new AbortController();
+  let readyCalls = 0;
+  try {
+    const running = runStack("start", () => (readyCalls += 1), cancel.signal, stackOptions(dir, ports));
+    cancel.abort(new Error("cancel during startup"));
+    await expect(running).rejects.toThrow("cancel during startup");
+    expect(readyCalls).toBe(0);
+  } finally {
+    removeStackWorkspace(dir);
+  }
+}, 30_000);
+
 test("runStackCli handles dev readiness, error messages, and unknown modes", async () => {
   const out: string[] = [];
   const err: string[] = [];
   const writeOut = (text: string) => out.push(text);
   const writeErr = (text: string) => err.push(text);
-  const rejectRaw = () =>
-    new Promise<undefined>((_resolve, reject) => {
-      reject("raw");
-    });
+  const rejectRaw = () => Promise.reject("raw");
   const prevExit = process.exitCode;
   process.exitCode = undefined;
   try {
-    await runStackCli(
-      ["dev"],
-      (_m, ready) => {
-        ready();
-        return Promise.resolve();
-      },
-      writeOut,
-      writeErr,
-    );
+    await runStackCli(["dev"], (_m, ready) => (ready(), Promise.resolve()), writeOut, writeErr);
     await runStackCli(["start"], () => Promise.reject(new Error("boom")), writeOut, writeErr);
     await runStackCli(["start"], rejectRaw, writeOut, writeErr);
     await runStackCli(["bad"], undefined, writeOut, writeErr);

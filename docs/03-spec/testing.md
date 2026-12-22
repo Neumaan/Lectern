@@ -84,6 +84,16 @@ Verify the full editing workflow, including publishing and downloads, on iPhone 
 - Running the Git pre-push hook with simulated ref updates rejected `stage:main` and accepted `stage:stage`. A focused Stryker run for the push guard scored 94.12%. The full mutation execution was stopped after its initial test run.
 - The diff report tests use a temporary Git repository and cover a threshold failure and a dirty working tree. The closing Phase 1 pull request still needs full mutation and branch coverage results against its actual base, plus the three-app smoke test and Linux and hosted checks. [Phase 1 gate](spec-plan.md#phase-1-monorepo-and-quality-baseline)
 
+### Phase 3 database and storage
+
+- On Windows with Node.js `v26.15.1`, pnpm `12.29.0`, and Docker `29.10.1` running `postgres:18` (`slides-postgres-18`) on base revision `b9504fb`, `APP_PROFILE=local pnpm db:verify:pg` passed `4/4` tests:
+  - Fresh migration install (`0001_app_schema.sql`, `0002_tenant_fixture.sql`, `0003_tenant_fixture_index.concurrent.sql`), rerun idempotency with row survival, concurrent index creation outside a transaction block, and database-generated UUIDv7 parsed by `@acme/ids`.
+  - Limited application role (`slides_app`, `rolbypassrls = false`) read/write isolation, cross-tenant `INSERT`/`UPDATE`/`DELETE` denial, cross-tenant FK rejection, `app.schema_migrations` denial, and DDL/RLS-disable denial.
+  - Missing-context `SELECT`/`INSERT`/`UPDATE`/`DELETE` denial and zero `app.tenant_id` carryover on reused pooled connections after both `COMMIT` and `ROLLBACK`.
+  - Barrier-coordinated concurrent versioned updates asserting one winner matching the persisted row content (`version = 2`) and one `StaleWriteFailure`.
+- `pnpm db:squawk` passed (`0` issues in 3 SQL migration files), `pnpm typecheck` passed (`0` errors with `skipLibCheck: false` and `exactOptionalPropertyTypes: true` via `.d.ts` patches for `@electric-sql/pglite@0.6.4` and `drizzle-orm@0.45.4`), `pnpm format:check`, `pnpm lint`, `pnpm deps:check`, `pnpm quality`, `pnpm dup`, `pnpm knip`, and `gitleaks` all passed (`0` errors/warnings/clones/leaks), and all Phase 3/API/fake Vitest tests passed.
+- Deferred follow-on evidence stays assigned to Phase 4 (request replay/idempotency), Phase 5 (isolated Neon and live R2 staging smoke), Phase 10 (abandoned-upload recovery, temporary cleanup, upload quota enforcement), Phase 13 (failed publication and live guest revocation), and Phases 14–15 (retention, backup/restore rehearsal, capacity budgets). [Phase 3 spec](../../.scratch/phase-3-database-and-storage/spec.md)
+
 ### Earlier verification
 
 - SHA-256 deduplication: fourteen duplicate files removed, no duplicate hash groups remaining.

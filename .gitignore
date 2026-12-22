@@ -3,6 +3,7 @@ coverage/
 reports/mutation/
 reports/bundle/
 reports/ui/
+reports/storybook/
 .lighthouseci/
 .stryker-tmp/
 dist/

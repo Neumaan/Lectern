@@ -219,7 +219,7 @@ test("formats tool versions from the manifest and marks missing tools unknown", 
   assert.throws(() => toolVersions(() => '{"engines":{}}'), {
     message: "Invalid package manifest for tool versions.",
   });
-  assert.match(toolVersions(), /^Node \S+ \(running .*pnpm 12\.29\.0, TypeScript 7\.0\.2, /u);
+  assert.match(toolVersions(), /^Node \S+ \(running .*pnpm 12\.29\.0, TypeScript 7\.1\.2, /u);
 });
 
 test("counts mutation test cases or reports unavailable data", () => {

@@ -13,7 +13,7 @@ test("fits a phone viewport and exposes its links to keyboard users", async ({ p
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: "Slides", exact: true })).toBeFocused();
+  await expect(page.getByRole("link", { name: "Lectern", exact: true })).toBeFocused();
   await page.keyboard.press("Tab");
   const site = page.getByRole("link", { name: "Public site" });
   await expect(site).toBeFocused();

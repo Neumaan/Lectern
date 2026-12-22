@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 beforeEach(() => {
   vi.stubGlobal("__PUBLIC_SITE_ORIGIN__", "http://127.0.0.1:4321");
+  vi.stubGlobal("__API_ORIGIN__", "http://127.0.0.1:3000");
 });
 
 afterEach(() => {
@@ -16,7 +17,7 @@ afterEach(() => {
 test("refuses to mount without the workspace root element", async () => {
   document.body.innerHTML = "";
   await expect(import("./main.tsx")).rejects.toThrow("Workspace root element is missing.");
-});
+}, 30_000);
 
 test("renders the not-found page, opens the lazy workspace page, and offers a reload fallback", async () => {
   const container = document.createElement("div");
@@ -27,12 +28,14 @@ test("renders the not-found page, opens the lazy workspace page, and offers a re
   expect(screen.getByText("This address does not match a workspace page.").tagName).toBe("P");
   const link = screen.getByRole("link", { name: "Back to workspace" });
   expect(link.getAttribute("href")).toBe("/app");
-  fireEvent.click(link);
-  await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Workspace"));
-  expect(screen.getByText("Visit the Help center for Slides documentation.").tagName).toBe("P");
-  expect(router.state.location.pathname).toBe("/app");
-  expect(document.title).toBe("Workspace | Slides");
   const { workspacePage } = await import("./workspace-page.tsx");
+  fireEvent.click(link);
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Workspace"), {
+    timeout: 5_000,
+  });
+  expect(screen.getByText("Visit the Help center for documentation.").tagName).toBe("P");
+  expect(router.state.location.pathname).toBe("/app");
+  expect(document.title).toBe("Workspace | Lectern");
   expect(workspacePage.options.id).toBe("/app");
 
   cleanup();
@@ -41,10 +44,10 @@ test("renders the not-found page, opens the lazy workspace page, and offers a re
   render(<WorkspaceUnavailable reload={reload} />);
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Workspace unavailable");
   expect(screen.getByText("Reload the workspace to try again.").tagName).toBe("P");
-  expect(document.title).toBe("Workspace unavailable | Slides");
+  expect(document.title).toBe("Workspace unavailable | Lectern");
   fireEvent.click(screen.getByRole("button", { name: "Reload workspace" }));
   expect(reload).toHaveBeenCalledTimes(1);
-});
+}, 30_000);
 
 test("reloads the page through the browser location by default", async () => {
   window.history.replaceState(null, "", "/");

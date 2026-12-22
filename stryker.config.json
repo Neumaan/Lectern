@@ -5,7 +5,7 @@
   "plugins": ["@stryker-mutator/vitest-runner"],
   "reporters": ["clear-text", "json"],
   "tsconfigFile": "__stryker_skip_ts7__.json",
-  "tempDirName": "../.slides-mutation-tmp",
+  "tempDirName": ".stryker-tmp",
   "ignorePatterns": ["coverage", "reports/mutation"],
   "mutate": [
     "{apps,packages,tooling,config}/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",

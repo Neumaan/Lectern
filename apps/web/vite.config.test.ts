@@ -45,6 +45,7 @@ function installHook(plugin: Plugin, hook: "configureServer" | "configurePreview
 }
 
 function installWorkspaceMiddleware() {
+  vi.stubEnv("APP_PROFILE", "local");
   const config = loadConfig();
   const plugin = workspacePlugin(config);
   const installed: unknown[] = [];
@@ -67,11 +68,15 @@ function installWorkspaceMiddleware() {
 }
 
 test("builds the MPA configuration with the workspace history middleware and compiler plugins", () => {
+  vi.stubEnv("APP_PROFILE", "local");
   vi.stubEnv("VITE_PUBLIC_SITE_ORIGIN", undefined);
   const config = loadConfig();
   expect(config.appType).toBe("mpa");
   expect(config.envPrefix).toEqual([]);
-  expect(config.define).toEqual({ __PUBLIC_SITE_ORIGIN__: '"http://127.0.0.1:4321"' });
+  expect(config.define).toEqual({
+    __PUBLIC_SITE_ORIGIN__: '"http://127.0.0.1:4321"',
+    __API_ORIGIN__: '"http://127.0.0.1:3000"',
+  });
   expect(config.plugins).toHaveLength(4);
   const first = config.plugins?.[0];
   const second = config.plugins?.[1];
@@ -88,15 +93,22 @@ test("builds the MPA configuration with the workspace history middleware and com
 });
 
 test("normalizes a configured public site origin and adds the analyzer for analyze builds", () => {
+  vi.stubEnv("APP_PROFILE", "local");
   vi.stubEnv("VITE_PUBLIC_SITE_ORIGIN", "https://slides.example/");
   const standard = loadConfig();
-  expect(standard.define).toEqual({ __PUBLIC_SITE_ORIGIN__: '"https://slides.example"' });
+  expect(standard.define).toEqual({
+    __PUBLIC_SITE_ORIGIN__: '"https://slides.example"',
+    __API_ORIGIN__: '"http://127.0.0.1:3000"',
+  });
   expect(standard.plugins).toHaveLength(4);
   expect(standard.plugins?.[3]).toBe(false);
 
   vi.stubEnv("VITE_PUBLIC_SITE_ORIGIN", "http://localhost:8080");
   const analyze = loadConfig("analyze");
-  expect(analyze.define).toEqual({ __PUBLIC_SITE_ORIGIN__: '"http://localhost:8080"' });
+  expect(analyze.define).toEqual({
+    __PUBLIC_SITE_ORIGIN__: '"http://localhost:8080"',
+    __API_ORIGIN__: '"http://127.0.0.1:3000"',
+  });
   expect(analyze.plugins).toHaveLength(4);
   expect(Object.getOwnPropertyDescriptor(analyze.plugins?.[3], "name")?.value).toBe("visualizer");
   expect(visualizerOptions).toEqual({
@@ -117,8 +129,9 @@ test.each([
   "httpsfoo://slides.example",
   "not a url",
 ])("rejects an invalid public site origin: %s", (origin) => {
+  vi.stubEnv("APP_PROFILE", "local");
   vi.stubEnv("VITE_PUBLIC_SITE_ORIGIN", origin);
-  expect(() => loadConfig()).toThrow("VITE_PUBLIC_SITE_ORIGIN must be an HTTP or HTTPS origin.");
+  expect(() => loadConfig()).toThrow("Invalid VITE_PUBLIC_SITE_ORIGIN. Must be an HTTP or HTTPS origin.");
 });
 
 test("workspace history rewrites /app and HTML document subpaths for GET and HEAD", () => {
@@ -149,6 +162,7 @@ test("workspace history leaves non-GET/HEAD, asset, and non-workspace requests u
 });
 
 test("preview refuses to start without the workspace build and installs middleware when present", () => {
+  vi.stubEnv("APP_PROFILE", "local");
   const config = loadConfig();
   const plugin = workspacePlugin(config);
   const root = mkdtempSync(join(tmpdir(), "slides-web-preview-"));

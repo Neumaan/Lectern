@@ -14,12 +14,13 @@ const viewports = [
   { width: 1440, height: 900 },
 ] as const;
 const firstParty = new Set([appOrigin("site"), appOrigin("web"), appOrigin("api")]);
+const productName = "Lectern";
 
 async function openRoute(page: Page, route: Route) {
   const response = await page.goto(new URL(route.path, appOrigin(route.app)).href);
   expect(response?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(route.heading);
-  await expect(page).toHaveTitle(`${route.heading} | Slides`);
+  await expect(page).toHaveTitle(`${route.heading} | ${productName}`);
   await expect(page.getByRole("main")).toBeVisible();
 }
 
@@ -46,7 +47,7 @@ function themeSelect(page: Page) {
 
 function actions(page: Page, route: Route, width: number): Locator[] {
   const header = page.getByRole("banner");
-  const common = [link(page, "Skip to content"), link(header, "Slides")];
+  const common = [link(page, "Skip to content"), link(header, productName)];
   if (route.id === "workspace") return [...common, link(header, "Public site"), link(header, "Help")];
   if (width >= 800) common.push(themeSelect(page));
   const navigation = page.getByRole("navigation", { name: "Slides navigation" });
@@ -225,7 +226,7 @@ test("workspace is noindex and the missing route offers a keyboard return", asyn
   await page.goto(`${origin}/app/missing`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page not found");
   await auditAxe(page);
-  for (const name of ["Skip to content", "Slides", "Public site", "Help", "Back to workspace"]) {
+  for (const name of ["Skip to content", productName, "Public site", "Help", "Back to workspace"]) {
     await tabTo(page, link(page, name));
   }
   await page.keyboard.press("Enter");
@@ -240,7 +241,7 @@ test("an interrupted workspace download presents an accessible restart control",
   await page.goto(`${appOrigin("web")}/app`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Workspace unavailable");
   await auditAxe(page);
-  for (const name of ["Skip to content", "Slides", "Public site", "Help"]) {
+  for (const name of ["Skip to content", productName, "Public site", "Help"]) {
     await tabTo(page, link(page, name));
   }
   const reload = page.getByRole("button", { name: "Reload workspace" });
@@ -248,5 +249,5 @@ test("an interrupted workspace download presents an accessible restart control",
   await tabTo(page, reload);
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Workspace");
-  await expect(page).toHaveTitle("Workspace | Slides");
+  await expect(page).toHaveTitle(`Workspace | ${productName}`);
 });

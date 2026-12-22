@@ -95,3 +95,13 @@ jobs:
       - run: pnpm knip
       - run: pnpm dup
       - run: pnpm deps:check
+      - name: Verify generated OpenAPI artifact
+        shell: bash
+        run: |
+          node tooling/openapi/generate-openapi.ts
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const doc = JSON.parse(readFileSync("packages/api-contract/dist/openapi.json", "utf8"));
+            if (!doc?.paths?.["/workspace/bootstrap"]?.get) throw new Error("Missing /workspace/bootstrap GET route");
+            if (!doc?.components?.schemas?.PublicErrorPayload) throw new Error("Missing PublicErrorPayload schema");
+          '
