@@ -1,0 +1,9 @@
+id: raw-database-client
+valid:
+  - import { withTenant } from "@acme/db";
+  - import { randomUUID } from "node:crypto";
+invalid:
+  - import { Pool } from "pg";
+  - export { sql } from "drizzle-orm";
+  - await import("@neondatabase/serverless");
+  - require("drizzle-orm/node-postgres");

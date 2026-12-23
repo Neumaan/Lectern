@@ -1,4 +1,4 @@
-# Slides SaaS page map
+# Lectern page map
 
 One inventory for the public website, account flows, signed-in app, guest viewer and staff console. The artifact URL patterns are confirmed. Other listed paths are proposed. **V1** means the page serves an agreed capability. **Proposed** means the separate page or workflow still needs a decision. **Hosted** means a provider owns the screen. [V1 scope](../feature.md) · [Spec index](README.md)
 
@@ -9,18 +9,19 @@ One inventory for the public website, account flows, signed-in app, guest viewer
 | Page | Proposed path | Scope and status |
 |---|---|---|
 | Home | `/` | Explain the product and direct visitors to pricing, signup and sign-in. **V1** |
-| Product features | `/features` | Explain AI research, deck creation, editing, sharing and supported outputs. **Proposed** |
-| Public templates | `/templates` | Browse public template examples and continue to the app to use one. **Proposed** |
-| Public template preview | `/templates/:slug` | Preview a template with examples and a link into the app. **Proposed** |
+| Product features | `/features` | Explain AI research, deck creation, editing, sharing and supported outputs. **V1** |
+| Public templates | `/templates` | Browse public template examples and continue to the app to use one. **V1** |
+| Public template preview | `/templates/:slug` | Preview a template with examples and a link into the app. **V1** |
+| Use cases and examples | Path to specify | Show presentation use cases and examples. **V1** |
 | Pricing | `/pricing` | Compare the three plans, monthly and annual billing, usage allowances and top-ups. **V1** |
 | Help center | `/help` | Find help for billing, credits, deck creation, exports and sharing. **V1** |
 | Help article | `/help/:slug` | Read one guide, with a route to support when more help is needed. **V1** |
-| Contact support | `/contact` | Proposed landing page for the staffed support email and request instructions. **Proposed** |
-| Terms | `/legal/terms` | Publish approved service terms and acceptable-use information. **Proposed** |
-| Privacy | `/legal/privacy` | Publish approved privacy information and data request instructions. **Proposed** |
+| Contact support | `/contact` | Provide the staffed support email and request instructions. **V1** |
+| Terms | `/legal/terms` | Publish approved service terms and acceptable-use information. **V1** |
+| Privacy | `/legal/privacy` | Publish approved privacy information and data request instructions. **V1** |
 | Refund and cancellation policy | `/legal/refunds` | Explain subscription cancellation and how to request a purchase refund. **V1** |
-| Service status | `/status` | Current incidents, planned maintenance and status updates. Hosting and launch timing are open. **Proposed** |
-| Changelog | `/changelog` | Publish product releases and noteworthy changes. **Proposed** |
+| Service status | `/status` | Current incidents, planned maintenance and status updates. Hosting remains open. **V1** |
+| Changelog | `/changelog` | Publish product releases and noteworthy changes. **V1** |
 
 ## Access and checkout
 
@@ -40,7 +41,7 @@ One inventory for the public website, account flows, signed-in app, guest viewer
 | Create a deck | `/app/create` | Guide new owners toward a first brief, upload or template. Create the chat on its first submitted message. Provide A2UI clarification, outline approval and a credit estimate. Open the artifact panel when slide writing begins and show live stages and previews. **V1** |
 | Deck library | `/app/decks` | Search, reopen, rename, duplicate or delete saved decks. Open a saved deck on its artifact route in its originating chat. **V1** |
 | Chat | `/:chatId` | Reopen a conversation, select an artifact or manage chat archival. **V1** |
-| Chat with artifact | `/:chatId/:artifactId/:artifactTypeId` | Reopen the conversation with the selected artifact and its type-specific editor. The Slides editor includes brand controls, Ask Deck, history, preview, sharing and export. Apply the [paid access rules](../01-decisions/D-025-billing.md) when the owner's subscription expires. **V1** |
+| Chat with artifact | `/:chatId/:artifactId/:contentId` | Reopen the conversation with the selected artifact and its type-specific editor. The Slides editor includes brand controls, Ask Deck, history, preview, sharing and export. Apply the [paid access rules](../01-decisions/D-025-billing.md) when the owner's subscription expires. **V1** |
 | Presenter | Mode in the Slides artifact editor | Full-screen presentation with keyboard navigation. **V1** |
 | Templates and themes | `/app/templates` | Browse starter and personal designs, preview them and start a deck from a selection. **V1** |
 | Template details | `/app/templates/:templateId` | Review the layouts and locked settings before choosing a template. **Proposed** |
@@ -61,9 +62,9 @@ One inventory for the public website, account flows, signed-in app, guest viewer
 
 ## Artifact routes
 
-`chatId` identifies the artifact's originating conversation. `artifactId` identifies the whole artifact across the [workspace](#signed-in-workspace) and [guest viewer](#guest-sharing). `artifactTypeId` is the ID used by the artifact's type to select the content to open.
+`chatId` identifies the artifact's originating conversation. `artifactId` identifies the whole artifact across the [workspace](#signed-in-workspace) and [guest viewer](#guest-sharing). The artifact's saved type key selects its editor or viewer. `contentId` identifies the content to open within the artifact's accessible revision.
 
-| Artifact type | Value of `artifactTypeId` | What opens |
+| Artifact type | Value of `contentId` | What opens |
 |---|---|---|
 | Slides | `deckPageId` | The deck at the selected slide. |
 | Docs | `docId` | The document. |
@@ -78,7 +79,7 @@ If a link points to a removed slide in an accessible deck, open its first availa
 
 | Page | Proposed path | Scope and status |
 |---|---|---|
-| Shared artifact viewer | `/:artifactId/:artifactTypeId` | Open the published artifact in its type-specific viewer. Guests can comment or download as allowed by the share grant and can report the artifact. Slides also support presenting. Handle password entry and invalid, expired or disabled links on this route. **V1** |
+| Shared artifact viewer | `/:artifactId/:contentId` | Open the published artifact in its type-specific viewer. Guests can comment or download as allowed by the share grant and can report the artifact. Slides also support presenting. Handle password entry and invalid, expired or disabled links on this route. **V1** |
 
 The share grant applies to the whole published artifact identified by `artifactId`. For Slides, `deckPageId` sets the opening slide. The viewer enforces the [link controls](sharing-comments.md#link-controls) for guest access.
 

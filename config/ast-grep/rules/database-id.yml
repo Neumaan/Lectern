@@ -1,0 +1,20 @@
+id: application-generated-database-id
+message: Let the database generate the row ID during insertion.
+severity: error
+language: TypeScript
+files: ["apps/**", "packages/**"]
+rule:
+  all:
+    - any:
+        - pattern:
+            context: "({ id: randomUUID() })"
+            selector: pair
+        - pattern:
+            context: "({ id: $CRYPTO.randomUUID() })"
+            selector: pair
+    - inside:
+        kind: object
+        inside:
+          kind: arguments
+          inside:
+            pattern: $DB.insert($TABLE).values($ROW)

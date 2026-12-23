@@ -1,0 +1,125 @@
+import type { ArtifactId, TenantId, UserId } from "@acme/ids";
+
+export type ArtifactAction = "view" | "edit" | "publish" | "comment" | "download" | "revoke" | "delete";
+
+export type DenialReason =
+  | "MISSING_CONTEXT"
+  | "TENANT_MISMATCH"
+  | "NOT_OWNER"
+  | "ENTITLEMENT_EXPIRED"
+  | "GRANT_REQUIRED"
+  | "GRANT_REVOKED"
+  | "GRANT_EXPIRED"
+  | "GRANT_PERMISSION_DENIED"
+  | "NO_PUBLISHED_REVISION";
+
+export type ShareGrant = {
+  artifactId: ArtifactId;
+  revoked: boolean;
+  expiresAtMs: number | null;
+  permissions: {
+    view: boolean;
+    comment: boolean;
+    download: boolean;
+  };
+};
+
+export type OwnerActor = {
+  kind: "owner";
+  userId: UserId;
+  tenantId: TenantId;
+  entitlement: "active" | "expired";
+};
+
+export type GuestActor = {
+  kind: "guest";
+  grant?: ShareGrant;
+};
+
+export type ActorContext = OwnerActor | GuestActor;
+
+export type ArtifactTarget = {
+  id: ArtifactId;
+  tenantId: TenantId;
+  ownerId: UserId;
+  hasPublishedRevision: boolean;
+};
+
+export type AccessDecision = { allowed: true } | { allowed: false; reason: DenialReason };
+
+export type AccessInput = {
+  actor?: ActorContext;
+  target?: ArtifactTarget;
+  action?: ArtifactAction;
+  nowMs?: number;
+};
+
+export const PUBLIC_ARTIFACT_UNAVAILABLE_MESSAGE = "This artifact isn’t available.";
+
+function deny(reason: DenialReason): AccessDecision {
+  return { allowed: false, reason };
+}
+
+// Source: docs/01-decisions/D-025-billing.md (expired owners may view, delete, or revoke; not edit/download/publish)
+function evaluateOwner(actor: OwnerActor, target: ArtifactTarget, action: ArtifactAction): AccessDecision {
+  if (actor.tenantId !== target.tenantId) return deny("TENANT_MISMATCH");
+  if (actor.userId !== target.ownerId) return deny("NOT_OWNER");
+  if (actor.entitlement === "active") return { allowed: true };
+  if (action === "view" || action === "delete" || action === "revoke") return { allowed: true };
+  return deny("ENTITLEMENT_EXPIRED");
+}
+
+function hasGuestPermission(grant: ShareGrant, action: ArtifactAction): boolean {
+  if (action === "view") return grant.permissions.view;
+  if (action === "comment") return grant.permissions.comment;
+  if (action === "download") return grant.permissions.download;
+  return false;
+}
+
+function isGrantExpired(expiresAtMs: number | null, nowMs: number): boolean {
+  if (expiresAtMs === null) return false;
+  if (!Number.isFinite(expiresAtMs)) return true;
+  return nowMs >= expiresAtMs;
+}
+
+function evaluateGuest(
+  actor: GuestActor,
+  target: ArtifactTarget,
+  action: ArtifactAction,
+  nowMs: number,
+): AccessDecision {
+  const grant = actor.grant;
+  if (!grant || grant.artifactId !== target.id) return deny("GRANT_REQUIRED");
+  if (grant.revoked) return deny("GRANT_REVOKED");
+  if (isGrantExpired(grant.expiresAtMs, nowMs)) return deny("GRANT_EXPIRED");
+  if (!target.hasPublishedRevision) return deny("NO_PUBLISHED_REVISION");
+  return hasGuestPermission(grant, action) ? { allowed: true } : deny("GRANT_PERMISSION_DENIED");
+}
+
+export function evaluateArtifactAccess(input: AccessInput): AccessDecision {
+  if (
+    !input.actor ||
+    !input.target ||
+    !input.action ||
+    input.nowMs === undefined ||
+    !Number.isFinite(input.nowMs)
+  ) {
+    return deny("MISSING_CONTEXT");
+  }
+  if (input.actor.kind === "owner") {
+    return evaluateOwner(input.actor, input.target, input.action);
+  }
+  return evaluateGuest(input.actor, input.target, input.action, input.nowMs);
+}
+
+export function toPublicUnavailableResponse(): {
+  status: 404;
+  code: "NOT_FOUND";
+  message: string;
+} {
+  return {
+    status: 404,
+    code: "NOT_FOUND",
+    message: PUBLIC_ARTIFACT_UNAVAILABLE_MESSAGE,
+  };
+}

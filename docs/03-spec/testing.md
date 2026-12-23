@@ -6,6 +6,10 @@ A behavior is complete only when it works in the real stack, has a test that fai
 
 Tests assert specific values and side effects, not merely that something exists. They do not depend on order, wall-clock time, random values or the network. The data layer is tested against real Postgres. Third-party boundaries are mocked with the approved fakes; modules from this repository are not mocked.
 
+## Phase 2 verification
+
+Run the built workspace and Fastify with Postgres absent. Verify liveness, typed bootstrap, safe error recovery, request correlation and the generated internal OpenAPI. Use a local HTTP server for outbound transport tests and public module interfaces for Artifact and authorization contracts ahead of their product workflows. Use Storybook for shared control behavior and the real app shells for Authorship integration. [Phase 2 testing decisions](../../.scratch/phase-2-shared-packages/spec.md#testing-decisions)
+
 ## Test environments and provider boundaries
 
 Run compatible data-layer checks on pull requests with PGlite. Run a container using the production Postgres version on nightly runs and pull requests that need compatibility checks. Keep routine CI and local database checks off hosted Neon compute. Run Neon-specific checks in isolated staging with test data. [Neon compute budget](../01-decisions/D-023-persistence-and-storage.md#neon-free-compute-budget)
@@ -62,7 +66,7 @@ Verify the full editing workflow, including publishing and downloads, on iPhone 
 - After the first subscription payment is confirmed, verify checkout opens creation with first-run guidance. Verify pending and unsuccessful payments stay on checkout return.
 - Create two artifacts in the same chat. Open each from the library and verify it returns to that chat. Approve a deck outline, open a pending slide and verify its page ID stays stable after generation and a retry.
 - Select a template and brand kit with conflicting locks. Verify the A2UI prompt shows the conflict before generation charges begin and starts writing only after the owner resolves it and approves generation.
-- Publish a deck and verify the guest viewer shows every slide from the saved revision. Save a draft edit and verify guests still see the published revision until the owner publishes the update on the same link.
+- Publish a deck and verify the guest viewer shows every slide from the saved revision. With Live updates off, save an edit and verify it stays private until the owner publishes. With Live updates on, verify a successful save publishes the new revision after a short delay. Keep a guest viewer open and verify it refreshes without a reload in both modes. Turn Live updates off and verify subsequent saves stay private until publication.
 - Report a shared artifact as a guest. Verify support receives the report and an authorized staff member's action disables guest access and records an audit entry. Verify the owner cannot restore staff-disabled access and authorized staff can.
 - Open creation and leave before sending a message. Verify no chat appears. Submit a first brief and verify the chat can be reopened before generation. Archive a chat containing a deck, reopen the deck from the library and verify permanent chat deletion requires deleting its artifacts first.
 - Duplicate a deck. Verify the duplicate opens in a new chat with the same saved editable content, new artifact and page IDs, and private sharing. Verify its revision history, comments and analytics are independent of the source.
@@ -78,7 +82,44 @@ Verify the full editing workflow, including publishing and downloads, on iPhone 
 
 - On Windows with Node.js 26.15.0 and pnpm 12.29.0, the frozen install, `pnpm quality`, `pnpm knip`, and all 20 local Vitest tests passed. The V8 coverage run and the repository-wide Stryker dry run passed.
 - Running the Git pre-push hook with simulated ref updates rejected `stage:main` and accepted `stage:stage`. A focused Stryker run for the push guard scored 94.12%. The full mutation execution was stopped after its initial test run.
-- The diff report tests use a temporary Git repository and cover a threshold failure and a dirty working tree. The closing Phase 1 pull request still needs full mutation and branch coverage results against its actual base, plus the three-app smoke test and Linux and hosted checks. [Phase 1 gate](spec-plan.md#phase-1-monorepo-and-quality-baseline)
+- Later Windows and Linux runs recorded the three-app smoke and quality evidence, including Windows diff mutation and branch coverage. The closing pull request still needs evidence for its actual revision and base, owner review and hosted verification. [Local verification history](../wiki/phase-1-local-verification.md)
+- On December 23, `90d3cda` plus the local build fixes passed all 17 built-stack browser tests on Windows and Linux WSL2. A fresh Linux checkout from the tracked files passed the frozen install and local build. Local builds select the local configuration profile, and the built API bundles the database driver it needs at startup.
+- On Windows, `pnpm test:ui` passed all 31 checks (`2.1m`): Lighthouse performance, accessibility, best-practices, LCP, CLS, TBT and SEO budgets across `/`, `/help` and `/app`, plus 30 UI checks including 11 screenshot comparisons, keyboard navigation, axe and JavaScript transfer budgets. Hosted promotion checks await a configured remote. [Phase 1 gate](spec-plan.md#phase-1-monorepo-and-quality-baseline)
+
+### Phase 2 shared packages
+
+- On Windows with Node.js `26.15.1` and pnpm `12.29.0`, `pnpm test:e2e` passed 17 tests with Postgres stopped. The built browser loaded the validated product name and artifact catalog from Fastify, exercised approved failure and recovery screens, and verified the shared Light and Dark tokens in both shells. Fastify liveness passed in the same run.
+- `pnpm --filter @acme/ui storybook:test` passed all 8 Chromium tests in 3 story files. The stories exercise keyboard activation, focus restoration and shared controls, overlays and navigation. [Phase 2 spec](../../.scratch/phase-2-shared-packages/spec.md)
+- `pnpm check` passed with 530 Vitest tests across 169 files, all 7 ast-grep suites, and a clean typecheck. Dependency checks and `pnpm dup` passed. Knip passed on Windows with `KNIP_DISABLE_RAW_TRANSFER=1`.
+
+### Phase 3 database and storage
+
+- On December 23, `APP_PROFILE=local pnpm db:verify:pg` passed all 4 tests again on `90d3cda` plus the local build fixes using Docker Postgres 18. `pnpm db:squawk` reported zero issues across 3 migrations.
+
+- On Windows with Node.js `v26.15.1`, pnpm `12.29.0`, and Docker `29.10.1` running `postgres:18` (`slides-postgres-18`) on base revision `b9504fb`, `APP_PROFILE=local pnpm db:verify:pg` passed `4/4` tests:
+  - Fresh migration install (`0001_app_schema.sql`, `0002_tenant_fixture.sql`, `0003_tenant_fixture_index.concurrent.sql`), rerun idempotency with row survival, concurrent index creation outside a transaction block, and database-generated UUIDv7 parsed by `@acme/ids`.
+  - Limited application role (`slides_app`, `rolbypassrls = false`) read/write isolation, cross-tenant `INSERT`/`UPDATE`/`DELETE` denial, cross-tenant FK rejection, `app.schema_migrations` denial, and DDL/RLS-disable denial.
+  - Missing-context `SELECT`/`INSERT`/`UPDATE`/`DELETE` denial and zero `app.tenant_id` carryover on reused pooled connections after both `COMMIT` and `ROLLBACK`.
+  - Barrier-coordinated concurrent versioned updates asserting one winner matching the persisted row content (`version = 2`) and one `StaleWriteFailure`.
+- `pnpm db:squawk` passed (`0` issues in 3 SQL migration files), `pnpm typecheck` passed (`0` errors with `skipLibCheck: false` and `exactOptionalPropertyTypes: true` via `.d.ts` patches for `@electric-sql/pglite@0.6.4` and `drizzle-orm@0.45.4`), `pnpm format:check`, `pnpm lint`, `pnpm deps:check`, `pnpm quality`, `pnpm dup`, `pnpm knip`, and `gitleaks` all passed (`0` errors/warnings/clones/leaks), and all Phase 3/API/fake Vitest tests passed.
+- Deferred follow-on evidence stays assigned to Phase 4 (request replay/idempotency), Phase 5 (isolated Neon and live R2 staging smoke), Phase 10 (abandoned-upload recovery, temporary cleanup, upload quota enforcement), Phase 13 (failed publication and live guest revocation), and Phases 14–15 (retention, backup/restore rehearsal, capacity budgets). [Phase 3 spec](../../.scratch/phase-3-database-and-storage/spec.md)
+
+### Phase 4 API foundation and runtime configuration
+
+- On Windows with Node.js `v26.15.1` and pnpm `12.29.0` on base commit `90d3cda` (committed on `stage`; transitive `domutils@3.2.2` overridden to `4.1.0` in `pnpm-workspace.yaml` so `osv-scanner` passes with 0 issues):
+  - **Live Postgres 18 (`slides-postgres-18`, Docker `29.10.1`):** `APP_PROFILE=local pnpm db:verify:pg` passed `4/4` tests including all 5 migrations (`0001_app_schema.sql`, `0002_runtime_settings.sql`, `0002_tenant_fixture.sql`, `0003_tenant_fixture_index.concurrent.sql`, `0003_webhook_events.sql`), limited-role tenant isolation, missing-context denial with zero pooled carryover, and concurrent versioned update rejection.
+  - **Generated HTTP & Schemathesis `4.36.5`:** Aligned `generateInternalOpenApiDocument()` in [openapi.ts](../../packages/api-contract/lib/openapi.ts) with the live Fastify HTTP surface (`/rpc/workspace/*` wrapped in `{ json: ... }` plus `503 SERVICE_UNAVAILABLE`; `/internal/config/*` flat `ServiceErrorPayload` plus `202 pending_delivery` on `publish`/`rollback`/`repair-delivery`). An initial Schemathesis run caught 8 failures caused by Fastify parser/media-type errors (`FST_ERR_CTP_INVALID_JSON_BODY`, `FST_ERR_CTP_INVALID_MEDIA_TYPE`, `FST_ERR_ROUTE_MISSING_CONTENT_TYPE`) falling through to HTTP `500`; after mapping those to sanitized HTTP `400 VALIDATION_ERROR` in [error-handler.ts](../../apps/api/src/error-handler.ts), `uvx schemathesis run` passed `10/10` operations (`Coverage` 10/10, `Fuzzing` 10/10, `3,738/3,738` generated test cases, `0` failures, `19.43s`, seed `120763365963926271094593247879578800664`).
+  - **OpenAPI baseline & `oasdiff v1.46.0`:** Saved the aligned internal baseline at [openapi-phase-4-baseline.json](../04-evidence/openapi-phase-4-baseline.json) (compact JSON to satisfy the 300-line file length gate). `oasdiff breaking docs/04-evidence/openapi-phase-4-baseline.json packages/api-contract/dist/openapi-internal.json --fail-on ERR --format text` initially flagged the 5 `/workspace/*` → `/rpc/workspace/*` renames and returned `No changes detected` (exit `0`) against the aligned baseline.
+  - **Unit, contract, policy, and browser gates:** `pnpm check` (formatting, `oxlint --type-aware --deny-warnings`, `deps:check`, complexity, test policy, ast-grep scan + 7 rule suites, full Vitest suite, `tsc -b`), `pnpm knip`, `pnpm dup`, `pnpm db:squawk` (0 issues across 5 SQL migrations), and `pnpm test:e2e` (19/19 Playwright built-stack tests across all 4 targets under `APP_PROFILE=local`).
+- **Two-axis code review fixes applied.** Fixed `executeRollback` unknown-commit-outcome hash mismatch (omitting `idempotencyKey` to match `rollbackConfigVersion`), typed `actorId` as `UserId` and validated `row.schema_version === SETTINGS_SCHEMA_VERSION`, added structured error logging in `createFilePublicSettingsStore.deliver`, moved `reply.hijack()` after cursor parsing in `event-stream-routes.ts`, updated `applyAuthorshipTheme` to preserve Starlight's manual theme switcher when `defaultMode === "system"`, updated `tooling/db/tenant-boundary.evidence.e2e.ts` for all 5 migrations, validated `webhook_events.payload` as `z.record(...)`, made `workspace-settings.e2e.ts` order-independent, and mapped Fastify `400`/`415` parser errors to sanitized `400 VALIDATION_ERROR`.
+- **Webhook identity and later-phase handoffs.**
+  - *Webhook proof scope:* `app.webhook_events` keys deduplication on `(tenant_id, provider, event_id)` and rejects changed raw-byte SHA-256 hashes under the same key with `409 CONFLICT`. The local route (`/internal/webhooks/test`) is disabled unless `webhookHarness.enabled` is true. Each provider integration (starting with billing in Phase 7) owns its provider-specific signature scheme, event-ID scoping, and sandbox/live verification.
+  - *Phase 5:* hosted public-settings storage, staging smoke, and CI Postgres 18 / Schemathesis / `oasdiff` checks.
+  - *Phase 6:* verified Clerk/staff identity wired to `/internal/config/*` and deployed `/admin/config`.
+  - *Phase 7:* billing catalog and live Dodo webhook integration.
+  - *Phase 11:* real AI job retries using pinned settings versions and retention review.
+  - *Phase 13:* guest comments, event payloads, and stream retention.
+  - *PR promotion:* committed on `stage`. No git remote is configured on this checkout, so promoting `stage` → `main` via PR waits on configuring a remote. [Phase 4 spec](../../.scratch/phase-4-api-foundation-and-runtime-configuration/spec.md)
 
 ### Earlier verification
 

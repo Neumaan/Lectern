@@ -1,0 +1,62 @@
+diff --git a/dist/index.d.mts b/dist/index.d.mts
+index ef311c13f6791080657e1a0f505846ae25714c967a9e88c4bc98a12484a5d084..acb3e2936307a00a730b621c452bde7dd10f22550b144ed86eb26f918671a1ac 100644
+--- a/dist/index.d.mts
++++ b/dist/index.d.mts
+@@ -1015,7 +1015,7 @@ type AsyncThunk<Returned, ThunkArg, ThunkApiConfig extends AsyncThunkConfig> = A
+   settled: (action: any) => action is ReturnType<AsyncThunkRejectedActionCreator<ThunkArg, ThunkApiConfig> | AsyncThunkFulfilledActionCreator<Returned, ThunkArg, ThunkApiConfig>>;
+   typePrefix: string;
+ };
+-type OverrideThunkApiConfigs<OldConfig, NewConfig> = Id<NewConfig & Omit<OldConfig, keyof NewConfig>>;
++type OverrideThunkApiConfigs<OldConfig, NewConfig, Constraint = AsyncThunkConfig> = Id<NewConfig & Omit<OldConfig, keyof NewConfig>> & Constraint;
+ type CreateAsyncThunkFunction<CurriedThunkApiConfig extends AsyncThunkConfig> = {
+   /**
+    *
+@@ -1730,7 +1730,7 @@ type PreventCircular<ThunkApiConfig> = { [K in keyof ThunkApiConfig]: K extends
+ interface AsyncThunkCreator<State, CurriedThunkApiConfig extends PreventCircular<AsyncThunkConfig> = PreventCircular<AsyncThunkConfig>> {
+   <Returned, ThunkArg = void>(payloadCreator: AsyncThunkPayloadCreator<Returned, ThunkArg, CurriedThunkApiConfig>, config?: AsyncThunkSliceReducerConfig<State, ThunkArg, Returned, CurriedThunkApiConfig>): AsyncThunkSliceReducerDefinition<State, ThunkArg, Returned, CurriedThunkApiConfig>;
+   <Returned, ThunkArg, ThunkApiConfig extends PreventCircular<AsyncThunkConfig> = {}>(payloadCreator: AsyncThunkPayloadCreator<Returned, ThunkArg, ThunkApiConfig>, config?: AsyncThunkSliceReducerConfig<State, ThunkArg, Returned, ThunkApiConfig>): AsyncThunkSliceReducerDefinition<State, ThunkArg, Returned, ThunkApiConfig>;
+-  withTypes<ThunkApiConfig extends PreventCircular<AsyncThunkConfig>>(): AsyncThunkCreator<State, OverrideThunkApiConfigs<CurriedThunkApiConfig, ThunkApiConfig>>;
++  withTypes<ThunkApiConfig extends PreventCircular<AsyncThunkConfig>>(): AsyncThunkCreator<State, OverrideThunkApiConfigs<CurriedThunkApiConfig, ThunkApiConfig, PreventCircular<AsyncThunkConfig>>>;
+ }
+ interface ReducerCreators<State> {
+   reducer(caseReducer: CaseReducer<State, PayloadAction>): CaseReducerDefinition<State, PayloadAction>;
+@@ -2124,7 +2124,7 @@ declare function isAsyncThunkAction(action: any): action is UnknownAsyncThunkAct
+ declare let nanoid: (size?: number) => string;
+ //#endregion
+ //#region src/listenerMiddleware/exceptions.d.ts
+-declare class TaskAbortError implements SerializedError {
++declare class TaskAbortError {
+   code: string | undefined;
+   name: string;
+   message: string;
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index ef311c13f6791080657e1a0f505846ae25714c967a9e88c4bc98a12484a5d084..acb3e2936307a00a730b621c452bde7dd10f22550b144ed86eb26f918671a1ac 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -1015,7 +1015,7 @@ type AsyncThunk<Returned, ThunkArg, ThunkApiConfig extends AsyncThunkConfig> = A
+   settled: (action: any) => action is ReturnType<AsyncThunkRejectedActionCreator<ThunkArg, ThunkApiConfig> | AsyncThunkFulfilledActionCreator<Returned, ThunkArg, ThunkApiConfig>>;
+   typePrefix: string;
+ };
+-type OverrideThunkApiConfigs<OldConfig, NewConfig> = Id<NewConfig & Omit<OldConfig, keyof NewConfig>>;
++type OverrideThunkApiConfigs<OldConfig, NewConfig, Constraint = AsyncThunkConfig> = Id<NewConfig & Omit<OldConfig, keyof NewConfig>> & Constraint;
+ type CreateAsyncThunkFunction<CurriedThunkApiConfig extends AsyncThunkConfig> = {
+   /**
+    *
+@@ -1730,7 +1730,7 @@ type PreventCircular<ThunkApiConfig> = { [K in keyof ThunkApiConfig]: K extends
+ interface AsyncThunkCreator<State, CurriedThunkApiConfig extends PreventCircular<AsyncThunkConfig> = PreventCircular<AsyncThunkConfig>> {
+   <Returned, ThunkArg = void>(payloadCreator: AsyncThunkPayloadCreator<Returned, ThunkArg, CurriedThunkApiConfig>, config?: AsyncThunkSliceReducerConfig<State, ThunkArg, Returned, CurriedThunkApiConfig>): AsyncThunkSliceReducerDefinition<State, ThunkArg, Returned, CurriedThunkApiConfig>;
+   <Returned, ThunkArg, ThunkApiConfig extends PreventCircular<AsyncThunkConfig> = {}>(payloadCreator: AsyncThunkPayloadCreator<Returned, ThunkArg, ThunkApiConfig>, config?: AsyncThunkSliceReducerConfig<State, ThunkArg, Returned, ThunkApiConfig>): AsyncThunkSliceReducerDefinition<State, ThunkArg, Returned, ThunkApiConfig>;
+-  withTypes<ThunkApiConfig extends PreventCircular<AsyncThunkConfig>>(): AsyncThunkCreator<State, OverrideThunkApiConfigs<CurriedThunkApiConfig, ThunkApiConfig>>;
++  withTypes<ThunkApiConfig extends PreventCircular<AsyncThunkConfig>>(): AsyncThunkCreator<State, OverrideThunkApiConfigs<CurriedThunkApiConfig, ThunkApiConfig, PreventCircular<AsyncThunkConfig>>>;
+ }
+ interface ReducerCreators<State> {
+   reducer(caseReducer: CaseReducer<State, PayloadAction>): CaseReducerDefinition<State, PayloadAction>;
+@@ -2124,7 +2124,7 @@ declare function isAsyncThunkAction(action: any): action is UnknownAsyncThunkAct
+ declare let nanoid: (size?: number) => string;
+ //#endregion
+ //#region src/listenerMiddleware/exceptions.d.ts
+-declare class TaskAbortError implements SerializedError {
++declare class TaskAbortError {
+   code: string | undefined;
+   name: string;
+   message: string;

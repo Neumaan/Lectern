@@ -1,6 +1,6 @@
-# Slides
+# Lectern
 
-The product helps paying customers create and edit decks and share them with guests.
+Lectern is an AI workspace for creating and editing artifacts. Its first workflow helps paying customers create and edit decks and share them with guests.
 
 ## Language
 
@@ -10,11 +10,11 @@ A conversation between an **Account owner** and the AI that can contain multiple
 
 **Artifact**
 
-A saved work product with its own preview, sharing and export options.
+A saved work product with a stable identity and its own revision history. Its **Artifact type** is chosen at creation and stays fixed for its lifetime. Its published revision can be shared through a link. Its available export formats follow its **Artifact type**.
 
 **Artifact type**
 
-The kind of **Artifact** that determines its editing tools and available formats. Slides is the launch artifact type.
+The kind of **Artifact** that determines its content structure, editor, viewer and available export formats. Slides is the launch artifact type. A deck is one artifact of that type.
 
 **Deck**
 
@@ -52,13 +52,37 @@ A viewer who follows a share link and can comment according to the link's permis
 
 The saved version of an **Artifact** that **Guests** can open through its share link.
 
+**Saved revision**
+
+A recorded version of an **Artifact**. Saving a new revision leaves the **Published revision** in place under manual publishing.
+
 **Share grant**
 
 The permissions that govern **Guest** access to an **Artifact**.
 
+**Live updates**
+
+An opt-in share-link setting that publishes the newest successfully saved revision after a short delay. Off by default; turning it off returns the link to manual publishing.
+
+**Type key**
+
+The stable identifier for an **Artifact type**, stored with the **Artifact** at creation. It selects the editor or viewer and never changes.
+
+**Content ID** (`contentId`)
+
+The route segment that identifies the content to open within an **Artifact**'s accessible revision, such as a `deckPageId` for Slides.
+
 **Account owner**
 
 The individual who holds a launch account's subscription and owns its **Decks**.
+
+**Tenant**
+
+The private data boundary for one Lectern account. At launch, each account has one personal **Tenant** owned by its **Account owner**.
+
+**Organization (`OrgId`)**
+
+A reserved future grouping identifier above **Tenant** defined in `@acme/ids` for post-launch multi-user teams. Launch accounts use personal **Tenants** only.
 
 **Subscription terms**
 
@@ -75,3 +99,7 @@ Credits temporarily held for an approved AI action. Reserved credits are unavail
 **Billable model usage**
 
 Model consumption confirmed by the provider for an approved billable AI action, including consumption incurred during a failed action.
+
+**Published settings version**
+
+An immutable set of Lectern operating settings recorded when an operator publishes a change or restores earlier settings. The active **Published settings version** supplies settings for new work, and work already in progress keeps the version it started with.

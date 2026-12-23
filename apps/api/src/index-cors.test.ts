@@ -1,0 +1,215 @@
+import { FORBIDDEN_ORIGIN_MESSAGE, VALIDATION_ERROR_MESSAGE } from "@acme/api-contract";
+import { localStack } from "@acme/local-stack";
+import { request as httpRequest } from "node:http";
+import { createServer } from "node:net";
+import { afterEach, expect, test, vi } from "vitest";
+import { createApi, start } from "./index.ts";
+
+const created: Array<{ close: () => Promise<unknown> }> = [];
+
+afterEach(async () => {
+  await Promise.all(created.splice(0).map((api) => api.close()));
+});
+
+function track<T extends { close: () => Promise<unknown> }>(api: T): T {
+  created.push(api);
+  return api;
+}
+
+test("allows matching CORS origins and answers preflight requests", async () => {
+  const origin = "http://allowed.example";
+  const api = track(createApi(undefined, { workspaceOrigin: origin }));
+  const health = await api.inject({ method: "GET", url: "/healthz", headers: { origin } });
+  expect(health.statusCode).toBe(200);
+  expect(health.headers["access-control-allow-origin"]).toBe(origin);
+  expect(health.headers["vary"]).toBe("origin");
+  expect(health.headers["access-control-allow-methods"]).toBe("GET, POST, OPTIONS");
+  expect(health.headers["access-control-allow-headers"]).toBe("content-type");
+
+  const preflight = await api.inject({
+    method: "OPTIONS",
+    url: "/rpc/workspace/bootstrap",
+    headers: { origin },
+  });
+  expect(preflight.statusCode).toBe(204);
+  expect(preflight.payload).toBe("");
+  expect(preflight.headers["access-control-allow-origin"]).toBe(origin);
+});
+
+test("rejects cross-origin requests with a sanitized forbidden payload", async () => {
+  const api = track(createApi(undefined, { workspaceOrigin: "http://allowed.example" }));
+  const response = await api.inject({
+    method: "GET",
+    url: "/healthz",
+    headers: { origin: "http://blocked.example", "x-request-id": "cors-req-1" },
+  });
+  expect(response.statusCode).toBe(403);
+  expect(response.json()).toEqual({
+    code: "FORBIDDEN",
+    message: FORBIDDEN_ORIGIN_MESSAGE,
+    requestId: "cors-req-1",
+  });
+});
+
+test("serves requests without origin, reports missing RPC routes, and sanitizes parse errors", async () => {
+  const api = track(createApi(undefined, { workspaceOrigin: "http://allowed.example" }));
+  const health = await api.inject({ method: "GET", url: "/healthz" });
+  expect(health.statusCode).toBe(200);
+  const missingRpc = await api.inject({ method: "POST", url: "/rpc/unknown/route", payload: "{}" });
+  expect(missingRpc.statusCode).toBe(404);
+  const malformed = await api.inject({
+    method: "POST",
+    url: "/rpc/workspace/bootstrap",
+    headers: { "content-type": "application/json", "x-request-id": "bad-json-1" },
+    payload: "{",
+  });
+  expect(malformed.statusCode).toBe(400);
+  expect(malformed.json()).toEqual({
+    json: {
+      defined: false,
+      code: "BAD_REQUEST",
+      status: 400,
+      message: VALIDATION_ERROR_MESSAGE,
+      data: {
+        code: "VALIDATION_ERROR",
+        message: VALIDATION_ERROR_MESSAGE,
+        requestId: "bad-json-1",
+      },
+    },
+  });
+});
+
+test("projects default settings through the workspace bootstrap RPC", async () => {
+  const api = track(createApi());
+  const origin = `http://${localStack.host}:${localStack.ports.web}`;
+  const response = await api.inject({
+    method: "POST",
+    url: "/rpc/workspace/bootstrap",
+    headers: { "content-type": "application/json", origin },
+    payload: JSON.stringify({ json: {} }),
+  });
+  expect(response.statusCode).toBe(200);
+  expect(response.headers["access-control-allow-origin"]).toBe(origin);
+  expect(response.json()).toEqual({
+    json: { appName: "Lectern", artifactTypes: [{ key: "slides", label: "Slides" }] },
+  });
+});
+
+test("projects injected product settings with available artifacts only", async () => {
+  const api = track(
+    createApi(undefined, {
+      productSettings: {
+        appName: "Custom",
+        artifactTypes: [
+          { key: "decks", label: "Decks", available: true },
+          { key: "hidden", label: "Hidden", available: false },
+        ],
+      },
+    }),
+  );
+  const response = await api.inject({
+    method: "POST",
+    url: "/rpc/workspace/bootstrap",
+    headers: { "content-type": "application/json" },
+    payload: JSON.stringify({ json: {} }),
+  });
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toEqual({
+    json: { appName: "Custom", artifactTypes: [{ key: "decks", label: "Decks" }] },
+  });
+});
+
+async function freeLoopbackPort() {
+  const probe = createServer();
+  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
+  const address = probe.address();
+  const port = typeof address === "object" && address ? address.port : 0;
+  await new Promise<void>((resolve) => probe.close(() => resolve()));
+  return port;
+}
+
+async function startEnvApi(
+  port: number,
+  signals: { once(event: "SIGINT" | "SIGTERM", listener: () => void): void },
+) {
+  const origin = "http://env-origin.example";
+  await start(
+    undefined,
+    {
+      APP_PROFILE: "local",
+      PORT: String(port),
+      WORKSPACE_ORIGIN: origin,
+      PRODUCT_SETTINGS_JSON: JSON.stringify({
+        appName: "EnvApp",
+        artifactTypes: [{ key: "env", label: "Env", available: true }],
+      }),
+    },
+    signals,
+  );
+  return origin;
+}
+
+function sendLoopback(
+  port: number,
+  path: string,
+  options: { method: "GET" | "POST"; headers?: Record<string, string>; body?: string },
+) {
+  return new Promise<{ status: number; allowOrigin: string | undefined; body: string }>((resolve, reject) => {
+    const req = httpRequest(
+      { host: "127.0.0.1", port, path, method: options.method, headers: options.headers, timeout: 5_000 },
+      (res) => {
+        let body = "";
+        res.on("data", (chunk: Buffer) => {
+          body += chunk.toString("utf8");
+        });
+        res.on("end", () => {
+          const header = res.headers["access-control-allow-origin"];
+          resolve({
+            status: res.statusCode ?? 0,
+            allowOrigin: typeof header === "string" ? header : undefined,
+            body,
+          });
+        });
+      },
+    );
+    req.on("error", reject);
+    req.on("timeout", () => req.destroy(new Error("request timeout")));
+    if (options.body !== undefined) req.write(options.body);
+    req.end();
+  });
+}
+
+test("starts a real server from environment settings and closes it on SIGINT", async () => {
+  const port = await freeLoopbackPort();
+  const listeners = new Map<string, () => void>();
+  const signals = {
+    once(event: "SIGINT" | "SIGTERM", listener: () => void) {
+      listeners.set(event, listener);
+    },
+  };
+  const origin = await startEnvApi(port, signals);
+  try {
+    const response = await sendLoopback(port, "/rpc/workspace/bootstrap", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin },
+      body: JSON.stringify({ json: {} }),
+    });
+    expect(response.status).toBe(200);
+    expect(response.allowOrigin).toBe(origin);
+    expect(JSON.parse(response.body)).toEqual({
+      json: { appName: "EnvApp", artifactTypes: [{ key: "env", label: "Env" }] },
+    });
+    expect([...listeners.keys()]).toEqual(["SIGINT", "SIGTERM"]);
+  } finally {
+    listeners.get("SIGINT")?.();
+    await vi.waitFor(
+      async () => {
+        const outcome = await sendLoopback(port, "/healthz", { method: "GET" })
+          .then(() => "open")
+          .catch(() => "closed");
+        expect(outcome).toBe("closed");
+      },
+      { timeout: 3_000, interval: 20 },
+    );
+  }
+});

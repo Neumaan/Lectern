@@ -1,0 +1,43 @@
+export {
+  FORBIDDEN_ORIGIN_MESSAGE,
+  INTERNAL_ERROR_MESSAGE,
+  VALIDATION_ERROR_MESSAGE,
+  WORKSPACE_SETTINGS_ERROR_MESSAGE,
+  WORKSPACE_SETTINGS_FALLBACK_MESSAGE,
+  WORKSPACE_SETTINGS_UNAVAILABLE_MESSAGE,
+  contractErrors,
+  publicErrorCodeSchema,
+  publicErrorPayloadSchema,
+  publicFieldIssueSchema,
+  resolveWorkspaceSettingsError,
+  serviceErrorCodeSchema,
+  serviceErrorPayloadSchema,
+  type PublicErrorCode,
+  type PublicErrorPayload,
+  type PublicFieldIssue,
+  type SafeUiError,
+  type ServiceErrorCode,
+  type ServiceErrorPayload,
+} from "./lib/errors.ts";
+export {
+  configAuditRecordSchema,
+  configCommandOutcomeSchema,
+  configHistoryResponseSchema,
+  configPublishRequestSchema,
+  configRepairDeliveryRequestSchema,
+  configRepairOutcomeSchema,
+  configReviewRequestSchema,
+  configReviewResponseSchema,
+  configRollbackRequestSchema,
+  configVersionRecordSchema,
+  operatorConfigContract,
+  serviceContractErrors,
+} from "./lib/config-contract.ts";
+export { generateInternalOpenApiDocument, generateOpenApiDocument } from "./lib/openapi.ts";
+export {
+  contract,
+  createApiClient,
+  type ApiClient,
+  type ApiClientOptions,
+  type ApiContract,
+} from "./lib/workspace.ts";

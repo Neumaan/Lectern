@@ -1,0 +1,62 @@
+import { defaultProductSettings } from "@acme/config";
+import { resolve } from "node:path";
+import { expect, test } from "vitest";
+import { loadApiEnv, loadPublicSettingsEnv } from "./env.ts";
+
+test("loads local API and database settings using the resolved profile", () => {
+  const loaded = loadApiEnv({ APP_PROFILE: "local" });
+  expect(loaded.api.profile).toBe("local");
+  expect(loaded.database.profile).toBe("local");
+  expect(loaded.database.maxConnections).toBe(4);
+});
+
+test("loads production API settings without requiring privileged migration credentials", () => {
+  const loaded = loadApiEnv({
+    APP_PROFILE: "production",
+    HOST: "0.0.0.0",
+    PORT: "3001",
+    WORKSPACE_ORIGIN: "https://app.example.test",
+    PRODUCT_SETTINGS_JSON: JSON.stringify(defaultProductSettings),
+    APP_DATABASE_URL: "postgresql://slides_app:secret@db.internal:5432/slides",
+    DB_CONNECT_TIMEOUT_MS: "3000",
+    DB_IDLE_TIMEOUT_MS: "10000",
+    DB_STATEMENT_TIMEOUT_MS: "5000",
+    DB_MAX_CONNECTIONS: "4",
+  });
+  expect(loaded.database.appUrl).toContain("slides_app");
+  expect(loaded.database.maxConnections).toBe(4);
+});
+
+test("rejects invalid production database URLs without leaking secrets", () => {
+  const secret = "hidden-token-value";
+  const env = {
+    APP_PROFILE: "production",
+    HOST: "0.0.0.0",
+    PORT: "3001",
+    WORKSPACE_ORIGIN: "https://app.example.test",
+    PRODUCT_SETTINGS_JSON: JSON.stringify(defaultProductSettings),
+    APP_DATABASE_URL: `invalid:${secret}`,
+  };
+  expect(() => loadApiEnv(env)).toThrow(
+    expect.objectContaining({
+      code: "VALIDATION_ERROR",
+      fields: ["APP_DATABASE_URL"],
+    }),
+  );
+  expect(() => loadApiEnv(env)).not.toThrow(secret);
+});
+
+test("validates public settings env requires an absolute copy path and valid origin", () => {
+  const absolutePath = resolve("public-copy.json");
+  expect(
+    loadPublicSettingsEnv({
+      PUBLIC_SETTINGS_COPY_FILE: absolutePath,
+      PUBLIC_SITE_ORIGIN: "https://site.example.test",
+    }),
+  ).toEqual({
+    PUBLIC_SETTINGS_COPY_FILE: absolutePath,
+    PUBLIC_SITE_ORIGIN: "https://site.example.test",
+  });
+  expect(() => loadPublicSettingsEnv({ PUBLIC_SETTINGS_COPY_FILE: "relative/copy.json" })).toThrow();
+  expect(() => loadPublicSettingsEnv({ PUBLIC_SITE_ORIGIN: "ftp://invalid.example" })).toThrow();
+});

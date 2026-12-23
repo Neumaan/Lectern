@@ -1,0 +1,22 @@
+import { expect, test } from "vitest";
+import { defaultLimits, limitsSchema } from "../../index.ts";
+
+test("validates default operational limits and enforces bounds", () => {
+  expect(defaultLimits).toEqual({
+    dbConnectTimeoutMs: 3000,
+    dbIdleTimeoutMs: 10000,
+    dbStatementTimeoutMs: 5000,
+    dbMaxConnections: 4,
+    httpDeadlineMs: 8000,
+    httpMaxAttempts: 5,
+    httpBaseBackoffMs: 100,
+    httpMaxBackoffMs: 2000,
+    temporaryCopyTtlMs: 86400000,
+    maxSignedUrlLifetimeMs: 86400000,
+  });
+  expect(() => limitsSchema.parse({ ...defaultLimits, dbConnectTimeoutMs: 0 })).toThrow();
+  expect(() => limitsSchema.parse({ ...defaultLimits, httpMaxAttempts: 99 })).toThrow();
+  expect(() => limitsSchema.parse({ ...defaultLimits, httpBaseBackoffMs: 1000, httpMaxBackoffMs: 500 })).toThrow(
+    "httpMaxBackoffMs must be greater than or equal to httpBaseBackoffMs.",
+  );
+});

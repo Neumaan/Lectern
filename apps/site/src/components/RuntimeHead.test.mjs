@@ -1,0 +1,109 @@
+import { get } from "node:http";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { build, preview } from "astro";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
+
+const host = "127.0.0.1";
+const workspaceUrl = "http://127.0.0.1:5555/app";
+/** @type {string | undefined} */
+let fixture;
+/** @type {Awaited<ReturnType<typeof preview>> | undefined} */
+let server;
+
+beforeAll(async () => {
+  fixture = await mkdtemp(join(tmpdir(), "slides-site-"));
+  const config = {
+    root: join(import.meta.dirname, "../.."),
+    outDir: join(fixture, "dist"),
+    cacheDir: join(fixture, "astro-cache"),
+    vite: { cacheDir: join(fixture, "vite-cache") },
+    server: { host, port: 0 },
+  };
+  vi.stubEnv("APP_PROFILE", "local");
+  vi.stubEnv("PUBLIC_WORKSPACE_URL", workspaceUrl);
+  vi.stubEnv(
+    "PRODUCT_SETTINGS_JSON",
+    JSON.stringify({ appName: "Canvas & Co", artifactTypes: [{ key: "deck", label: "Deck", available: true }] }),
+  );
+  try {
+    await build(config);
+    server = await preview(config);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+}, 60_000);
+
+afterAll(async () => {
+  if (server) {
+    await Promise.all([server.closed(), server.stop()]);
+  }
+  if (fixture) {
+    await rm(fixture, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @param {string} path
+ * @returns {Promise<{ status: number; contentType: string; text: string }>}
+ */
+function request(path) {
+  if (!server) throw new Error("Astro preview did not start.");
+  const url = `http://${host}:${server.port}${path}`;
+  return new Promise((resolve, reject) => {
+    const req = get(url, { signal: AbortSignal.timeout(5_000) }, (response) => {
+      /** @type {Buffer[]} */
+      const chunks = [];
+      response.on("data", (/** @type {Buffer | string} */ chunk) => chunks.push(Buffer.from(chunk)));
+      response.once("end", () => {
+        resolve({
+          status: response.statusCode ?? 0,
+          contentType: response.headers["content-type"] ?? "",
+          text: Buffer.concat(chunks).toString("utf8"),
+        });
+      });
+      response.once("error", reject);
+    });
+    req.once("error", reject);
+  });
+}
+
+test("home serves usable HTML with links to help and the workspace", async () => {
+  const response = await request("/");
+  expect(response.status).toBe(200);
+  expect(response.text).toContain("<title>Home | Canvas & Co</title>");
+  expect(response.text).toMatch(/<h1[^>]*>Home<\/h1>/u);
+  expect(response.text).toContain('aria-label="Site navigation"');
+  expect(response.text).toContain('href="/help"');
+  expect(response.text).toContain(`href="${workspaceUrl}"`);
+});
+
+test("help serves documentation with links to home and the workspace", async () => {
+  const response = await request("/help");
+  expect(response.status).toBe(200);
+  expect(response.text).toContain("<title>Help | Canvas & Co</title>");
+  expect(response.text).toMatch(/<h1[^>]*>Help<\/h1>/u);
+  expect(response.text).toContain("Open the workspace");
+  expect(response.text).toContain("Find your way back");
+  expect(response.text).toContain('href="/"');
+  expect(response.text).toContain(`href="${workspaceUrl}"`);
+});
+
+test("unknown pages explain the error and offer a way home", async () => {
+  const response = await request("/missing-page");
+  expect(response.status).toBe(404);
+  expect(response.text).toContain("Page not found. Check the URL or return to the homepage.");
+  expect(response.text).toContain('href="/"');
+});
+
+test("missing assets return an HTTP error", async () => {
+  const response = await request("/_astro/missing.js");
+  expect(response.status).toBe(404);
+});
+
+test("the favicon is available in the static output", async () => {
+  const response = await request("/favicon.png");
+  expect(response.status).toBe(200);
+  expect(response.contentType).toBe("image/png");
+});

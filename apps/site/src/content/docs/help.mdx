@@ -1,0 +1,26 @@
+---
+title: Help
+description: Find the workspace and recover from an unavailable page.
+template: splash
+---
+
+import { LinkButton } from "@astrojs/starlight/components";
+import { APP_ROUTES, defaultPublicContent } from "@acme/config";
+import { PUBLIC_WORKSPACE_URL } from "astro:env/server";
+
+<h2 data-config-copy="helpOpenHeading">{defaultPublicContent.copy.helpOpenHeading}</h2>
+
+<p data-config-copy="helpOpenBody">{defaultPublicContent.copy.helpOpenBody}</p>
+
+<h2 data-config-copy="helpRecoveryHeading">{defaultPublicContent.copy.helpRecoveryHeading}</h2>
+
+<p data-config-copy="helpRecoveryBody">{defaultPublicContent.copy.helpRecoveryBody}</p>
+
+<nav aria-label={defaultPublicContent.navigation.siteNavLabel} data-config-nav-label="siteNavLabel">
+  <LinkButton data-config-nav="homeLabel" href={APP_ROUTES.home} variant="secondary">
+    {defaultPublicContent.navigation.homeLabel}
+  </LinkButton>
+  <LinkButton data-config-nav="openWorkspaceLabel" href={PUBLIC_WORKSPACE_URL ?? APP_ROUTES.workspace}>
+    {defaultPublicContent.navigation.openWorkspaceLabel}
+  </LinkButton>
+</nav>

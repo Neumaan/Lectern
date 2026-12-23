@@ -1,0 +1,136 @@
+---
+import Head from "@astrojs/starlight/components/Head.astro";
+---
+
+<Head />
+
+<script>
+  import {
+    APP_ROUTES,
+    PUBLIC_SITE_ROUTE_METADATA,
+    applyAuthorshipTheme,
+    httpOriginSchema,
+    publicBrandingPath,
+    publicBrandingSchema,
+    publicContentPath,
+    publicContentSchema,
+    publicFeaturesPath,
+    publicFeaturesSchema,
+    publicLocalizationPath,
+    publicLocalizationSchema,
+    publicSiteRouteSchema,
+  } from "@acme/config";
+  import { safeFetch } from "@acme/http";
+  import { PUBLIC_API_ORIGIN } from "astro:env/client";
+
+  function applyBranding(appName: string, theme: Parameters<typeof applyAuthorshipTheme>[0] | undefined) {
+    if (theme) applyAuthorshipTheme(theme, document.documentElement.style);
+    const label = document.querySelector(".site-title span");
+    if (!label) return;
+    const initialName = label.textContent ?? "";
+    label.textContent = appName;
+    if (initialName && document.title.endsWith(initialName)) {
+      document.title = document.title.slice(0, -initialName.length) + appName;
+    }
+    document.querySelector('meta[property="og:site_name"]')?.setAttribute("content", appName);
+  }
+
+  function applyTextMap(selector: string, attribute: string, values: Readonly<Record<string, string>>) {
+    for (const element of document.querySelectorAll(selector)) {
+      const key = element.getAttribute(attribute);
+      const value = key === null ? undefined : values[key];
+      if (value !== undefined) element.textContent = value;
+    }
+  }
+
+  function applyNavLabels(navigation: Readonly<Record<string, string>>) {
+    for (const element of document.querySelectorAll("[data-config-nav-label]")) {
+      const key = element.getAttribute("data-config-nav-label");
+      const value = key === null ? undefined : navigation[key];
+      if (value !== undefined) element.setAttribute("aria-label", value);
+    }
+  }
+
+  function applyNotFoundCopy(copy: Readonly<Record<string, string>>) {
+    const heading = document.querySelector("main h1");
+    if (heading?.textContent?.trim() !== "404") return;
+    const notFoundBody = document.querySelector("main .sl-markdown-content p");
+    const message = copy["notFoundSiteMessage"];
+    if (notFoundBody && message) notFoundBody.textContent = message;
+  }
+
+  function applyDocumentTitle(nextTitle: string) {
+    const sep = document.title.lastIndexOf(" | ");
+    if (sep !== -1) document.title = `${nextTitle}${document.title.slice(sep)}`;
+  }
+
+  function applyRouteMetadata(copy: Readonly<Record<string, string>>) {
+    const rawRoute = window.location.pathname.replace(/\/$/u, "") || APP_ROUTES.home;
+    const parsedRoute = publicSiteRouteSchema.safeParse(rawRoute);
+    if (!parsedRoute.success) {
+      applyNotFoundCopy(copy);
+      return;
+    }
+    const keys = PUBLIC_SITE_ROUTE_METADATA[parsedRoute.data];
+    const nextTitle = copy[keys.titleKey];
+    const nextDesc = copy[keys.descKey];
+    const heading = document.querySelector("main h1");
+    if (heading && nextTitle) heading.textContent = nextTitle;
+    if (nextDesc) document.querySelector('meta[name="description"]')?.setAttribute("content", nextDesc);
+    if (nextTitle) applyDocumentTitle(nextTitle);
+  }
+
+  function applyContent(content: { navigation: Record<string, string>; copy: Record<string, string> }) {
+    applyTextMap("[data-config-copy]", "data-config-copy", content.copy);
+    applyTextMap("[data-config-nav]", "data-config-nav", content.navigation);
+    applyNavLabels(content.navigation);
+    applyRouteMetadata(content.copy);
+  }
+
+  function applyFeatures(features: { helpPage: boolean }) {
+    for (const link of document.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+      const target = URL.parse(link.href, window.location.origin);
+      if (target && target.origin === window.location.origin) {
+        const normalized = target.pathname.replace(/\/$/u, "") || APP_ROUTES.home;
+        if (normalized === APP_ROUTES.help) {
+          link.hidden = !features.helpPage;
+          link.style.display = features.helpPage ? "" : "none";
+        }
+      }
+    }
+  }
+
+  function applyLocalization(localization: { locale: string; direction: "ltr" | "rtl" }) {
+    document.documentElement.lang = localization.locale;
+    document.documentElement.dir = localization.direction;
+  }
+
+  async function refreshRuntimeConfig() {
+    const origin = httpOriginSchema.safeParse(PUBLIC_API_ORIGIN);
+    if (!origin.success) return;
+    const [brandingResult, contentResult, featuresResult, localizationResult] = await Promise.all([
+      safeFetch(new URL(publicBrandingPath, origin.data).href, {
+        schema: publicBrandingSchema,
+        maxAttempts: 1,
+      }),
+      safeFetch(new URL(publicContentPath, origin.data).href, {
+        schema: publicContentSchema,
+        maxAttempts: 1,
+      }),
+      safeFetch(new URL(publicFeaturesPath, origin.data).href, {
+        schema: publicFeaturesSchema,
+        maxAttempts: 1,
+      }),
+      safeFetch(new URL(publicLocalizationPath, origin.data).href, {
+        schema: publicLocalizationSchema,
+        maxAttempts: 1,
+      }),
+    ]);
+    if (localizationResult.isOk()) applyLocalization(localizationResult.value);
+    if (contentResult.isOk()) applyContent(contentResult.value);
+    if (featuresResult.isOk()) applyFeatures(featuresResult.value);
+    if (brandingResult.isOk()) applyBranding(brandingResult.value.appName, brandingResult.value.theme);
+  }
+
+  void refreshRuntimeConfig();
+</script>

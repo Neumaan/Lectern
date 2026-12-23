@@ -1,0 +1,9 @@
+id: application-generated-database-id
+valid:
+  - const requestId = crypto.randomUUID();
+  - "const entry = { requestId: crypto.randomUUID() };"
+  - db.insert(table).values({ title });
+invalid:
+  - "db.insert(table).values({ id: crypto.randomUUID() });"
+  - "db.insert(table).values({ id: randomUUID() });"
+  - "db.insert(table).values({ title, id: randomUUID(), content });"

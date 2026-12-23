@@ -6,7 +6,7 @@
 
 ## Decision
 
-V1 supports one active share grant per artifact. The owner explicitly publishes a saved revision and can disable its share link. The grant carries a view or comment role and can have password protection, an expiry and optional guest downloads. The owner can enable aggregate view analytics on the grant. Per-slide drop-off and individual viewer tracking are deferred.
+V1 supports one active share grant per artifact. The owner explicitly publishes a saved revision and can disable its share link. Updates are manual by default. The owner may enable Live updates to publish saved edits after a short delay. The grant carries a view or comment role and can have password protection, an expiry and optional guest downloads. The owner can enable aggregate view analytics on the grant. Per-slide drop-off and individual viewer tracking are deferred. [Publishing](../03-spec/sharing-comments.md#publishing)
 
 ## Consequences
 

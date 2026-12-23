@@ -1,0 +1,14 @@
+id: raw-outbound-http
+valid:
+  - http.get(url)
+  - server.fetch(request)
+invalid:
+  - fetch(url, { method })
+  - globalThis.fetch(url)
+  - globalThis["fetch"](url)
+  - window.fetch(url)
+  - window["fetch"](url)
+  - import transport from "axios";
+  - export { default as transport } from "axios";
+  - export * from "got";
+  - await import("got")

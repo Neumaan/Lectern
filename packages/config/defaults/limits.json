@@ -1,0 +1,12 @@
+{
+  "dbConnectTimeoutMs": 3000,
+  "dbIdleTimeoutMs": 10000,
+  "dbStatementTimeoutMs": 5000,
+  "dbMaxConnections": 4,
+  "httpDeadlineMs": 8000,
+  "httpMaxAttempts": 5,
+  "httpBaseBackoffMs": 100,
+  "httpMaxBackoffMs": 2000,
+  "temporaryCopyTtlMs": 86400000,
+  "maxSignedUrlLifetimeMs": 86400000
+}

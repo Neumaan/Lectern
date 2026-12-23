@@ -6,25 +6,23 @@ The [detailed Phase 1 tracker specification](../../.scratch/phase-1-monorepo-and
 
 ## Implementation status
 
-The root manifest and lockfile, static quality checks, Knip, local Vitest and Stryker tooling, the pre-push hook, and the pull-request workflow are in the working tree. The local checkout is on `stage` and awaits its first commit. GitHub runs and server-side `main` protection await a remote. [Local verification evidence](testing.md#phase-1-tooling)
+`stage` contains the pnpm workspace, the build graph, the three applications and the root development and production launchers. Implementation and local verification are complete: the built-stack smoke, shared UI tests, quality checks, coverage and mutation evidence, and UI, axe and Lighthouse audits passed. Hosted GitHub promotion checks await a configured remote. [Local verification evidence](testing.md#phase-1-tooling)
 
-From the repository root, use Node.js 26.15.0 and pnpm 12.29.0 to run the available checks.
+From the repository root, use Node.js 26.15.1 and pnpm 12.29.0 to run the available checks. The [root toolchain record](phase-1-toolchain.md) lists the workspace pins and package review.
 
 ```powershell
 pnpm install --frozen-lockfile
-pnpm quality
-pnpm knip
-pnpm test:quality
+pnpm exec playwright install chromium
+pnpm build:local
+pnpm test:e2e
 ```
 
-Use `pnpm test:coverage` and `pnpm test:mutation` for separate local reports. `pnpm verify:local <base>` requires a clean commit and a Git base. It scores changed-file mutation coverage and changed branch coverage against that base.
-
-The app and package workspace, Turborepo task graph, TypeScript configuration, Oxfmt, type-aware Oxlint, and the remaining commit hooks are pending. The repository still needs `pnpm check`, `pnpm dup`, `pnpm deps:check`, built-app startup commands, the local Playwright smoke test, and a contributor setup guide for the three apps. Verify Linux setup and the complete quality gate before closing Phase 1.
+Use `pnpm check`, `pnpm knip` and `pnpm dup` to check source. Use `pnpm test:coverage` and `pnpm test:mutation` for separate local reports. `pnpm verify:local <base>` validates the clean commit and Git base before collecting reports, then scores changed-file mutation coverage and changed branch coverage against that base.
 
 ## Approved baseline
 
 - Use one pnpm workspace, one lockfile, and a Turborepo task graph. The entry points are `apps/site` (Astro and Starlight), `apps/web` (Vite and React), and `apps/api` (Fastify). Shared packages expose their TypeScript source through public root exports. [Workspace decision](../01-decisions/D-019-monorepo-and-package-manager.md)
-- Target exact pins of Node.js 26.15.0 LTS, pnpm 12.29.0, and TypeScript 7.0.2 for development and CI. Verify the combination with a clean build and frozen install. [Node.js release](https://nodejs.org/en/blog/release/v26.15.0) · [pnpm release](https://registry.npmjs.org/pnpm/12.29.0) · [TypeScript release](https://registry.npmjs.org/typescript/7.0.2)
+- Use exact pins of Node.js 26.15.1 LTS, pnpm 12.29.0, and TypeScript 7.1.2 for development and CI. Verify the combination with a clean build and frozen install. [Node.js release](https://nodejs.org/en/blog/release/v26.15.1) · [pnpm release](https://registry.npmjs.org/pnpm/12.29.0) · [TypeScript release](https://registry.npmjs.org/typescript/7.1.2)
 - Verify clean setup in native Windows PowerShell and on Linux. Use Linux for GitHub Actions. Verify local Windows setup and hooks before marking Phase 1 complete.
 - Use TypeScript 7 as the sole typechecker. Keep Astro templates thin and put logic in `.ts` or `.tsx` files checked by TypeScript. Verify the templates through the build and real-browser smoke test. Revisit template typechecking when stable Astro support for TypeScript 7 is available. [Astro compatibility tracking](https://github.com/withastro/roadmap/discussions/1321)
 - Run Vitest, Playwright smoke, full repo-wide Stryker, and diff coverage on the developer's machine. GitHub Actions verifies the promotion branch and runs fast source checks on pull requests. [Quality decision](../01-decisions/D-032-quality-gates.md)
@@ -42,7 +40,11 @@ Run `pnpm dev` from the repository root to start all three apps on the fixed loc
 | `apps/web` | 5173 | `/app` |
 | `apps/api` | 3000 | `GET /healthz` returns HTTP 200 with `{"status":"ok"}` |
 
-Run `pnpm test:e2e` locally to build and start all three apps without credentials or a database. Use Chromium to open and reload `/`, `/help`, and `/app`. Assert the API status and exact JSON response.
+Run `pnpm build:local` then `pnpm start` to preview the built stack. The root launcher prefixes each child process's logs with the application name. Use Ctrl+C to stop the stack. If startup reports a busy port, stop its owning process or close the other stack session before retrying.
+
+Open [the public site](http://127.0.0.1:4321/), [help](http://127.0.0.1:4321/help) or [the workspace](http://127.0.0.1:5173/app). To explore the shared Authorship UI catalog, run `pnpm --filter @acme/ui storybook` and open [Storybook](http://127.0.0.1:6006/). The workspace uses the shared theme and shows the configured product name and artifact types. Phase 6 adds customer sign-in, sessions and recovery. Phase 8 adds the product website and onboarding, and Phase 12 adds the full editor. [Build plan](spec-plan.md)
+
+Run `pnpm test:e2e` to build and start all three apps without credentials or a database. Chromium opens and reloads `/`, `/help`, and `/app`. The suite checks the API's exact status response, workspace navigation and error recovery, and missing assets. Playwright stops the stack when the suite ends.
 
 ## Branch and merge policy
 
@@ -52,7 +54,9 @@ Promote work through `stage` and open a pull request from the repository's `stag
 
 Once GitHub has the initial `main` branch, enforce pull requests through a ruleset targeting `main`. Leave the bypass list empty and require the **Promotion branch** and **Source quality** checks. Block force pushes and deletion on `main`. The local hook supplies early feedback, and the ruleset enforces the policy for all clients.
 
-The pre-push hook runs source checks, Knip, and Vitest locally. Run `pnpm verify:local origin/stage` before opening a PR into `stage`, or `pnpm verify:local origin/main` when promoting `stage` to `main`. The command generates coverage and mutation reports and scores the diff. A Git base and a tested commit are required to score a PR.
+Install gitleaks 8.30.1, OSV-Scanner 2.7.0, actionlint 1.7.12 and zizmor 1.33.1 on your PATH. The pre-commit hook runs read-only checks on staged source and workflow files, redacts findings from the staged secret scan, and queries current OSV advisories for the staged lockfile. Commitlint enforces Conventional Commits. Run `pnpm security:check` to scan the working tree and its lockfile, `pnpm workflows:check` to validate Actions and Dependabot definitions, and `pnpm test:security` to exercise the secret and workflow rejection fixtures. Dependabot targets `stage` for npm and Actions version updates, which follow the usual pull request review.
+
+Source CI scans the pull request commit range for secrets and runs the declared static gates, including `pnpm typecheck` and `pnpm deps:check`. Pre-push runs `pnpm check`, Knip, duplication and dependency checks locally. Type-aware lint runs against full projects during pre-push and source CI. Run `pnpm verify:local origin/stage` before opening a PR into `stage`, or `pnpm verify:local origin/main` when promoting `stage` to `main`. The command generates coverage and mutation reports and scores the diff. A Git base and a tested commit are required to score a PR.
 
 Attach the tested commit, red and green test results, diff branch coverage, and changed-file mutation results to the pull request. The project owner verifies this evidence before promotion. Document any surviving mutants. Record a warning if test-first chronology cannot be established. Show that a test move or a stronger replacement preserves its assertions.
 

@@ -1,0 +1,80 @@
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-foreground: var(--surface-foreground);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-surface-elevated-foreground: var(--surface-elevated-foreground);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-overlay-scrim: var(--overlay-scrim);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-pressed: var(--primary-pressed);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-hover: var(--secondary-hover);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-selection: var(--selection);
+  --color-selection-soft: var(--selection-soft);
+  --color-selection-foreground: var(--selection-foreground);
+  --color-link: var(--link);
+  --color-link-hover: var(--link-hover);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-input-bg: var(--input-bg);
+  --color-ring: var(--ring);
+  --color-disabled-bg: var(--disabled-bg);
+  --color-disabled-foreground: var(--disabled-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-soft-bg: var(--destructive-soft-bg);
+  --color-destructive-soft-border: var(--destructive-soft-border);
+  --color-destructive-soft-fg: var(--destructive-soft-fg);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-soft-bg: var(--success-soft-bg);
+  --color-success-soft-border: var(--success-soft-border);
+  --color-success-soft-fg: var(--success-soft-fg);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-soft-bg: var(--warning-soft-bg);
+  --color-warning-soft-border: var(--warning-soft-border);
+  --color-warning-soft-fg: var(--warning-soft-fg);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-soft-bg: var(--info-soft-bg);
+  --color-info-soft-border: var(--info-soft-border);
+  --color-info-soft-fg: var(--info-soft-fg);
+  --color-author-ai: var(--author-ai);
+  --color-author-ai-foreground: var(--author-ai-foreground);
+  --color-author-ai-edge: var(--author-ai-edge);
+  --color-author-ai-soft: var(--author-ai-soft);
+  --color-author-guest: var(--author-guest);
+  --color-author-guest-foreground: var(--author-guest-foreground);
+  --color-author-guest-soft: var(--author-guest-soft);
+  --color-author-guest-border: var(--author-guest-border);
+  --color-skeleton: var(--skeleton);
+  --color-skeleton-highlight: var(--skeleton-highlight);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+}
+
+@layer base {
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}

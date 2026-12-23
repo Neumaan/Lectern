@@ -1,0 +1,17 @@
+# 02: Open the workspace with validated settings
+
+Status: done
+
+**What to build:** Open the built workspace and see the configured app name and available Artifact types with Postgres absent.
+
+**Blocked by:** [01. Restore the quality baseline](01-restore-quality-baseline.md)
+
+## Acceptance criteria
+
+- [ ] Start with a failing real-stack browser assertion for a known app name and catalog. Verify that each available Artifact type exposes its configured key and label, and the response contains only the approved fields.
+- [ ] Use one validated deployment settings source in Astro and Fastify. Start locally with the explicit local profile and IPv4 URLs. The configured workspace origin is permitted and another origin is rejected.
+- [ ] Verify that both workspace bootstrap and Fastify liveness work with Postgres absent. Invalid required configuration blocks startup with the setting name and a safe reason.
+
+[Phase 2 spec](../spec.md)
+
+## Comments

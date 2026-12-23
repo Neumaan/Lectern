@@ -1,3 +1,9 @@
 {
-  "ignoreDependencies": ["@biomejs/biome", "oxlint"]
+  "ignoreDependencies": ["@biomejs/biome"],
+  "ignoreBinaries": ["actionlint", "gitleaks", "osv-scanner", "zizmor"],
+  "workspaces": {
+    "apps/site": {
+      "ignoreDependencies": ["@acme/ui"]
+    }
+  }
 }

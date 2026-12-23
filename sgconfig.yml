@@ -1,0 +1,7 @@
+ruleDirs:
+  - config/ast-grep/rules
+testConfigs:
+  - testDir: config/ast-grep/tests
+languageGlobs:
+  typescript: ["*.js", "*.mjs", "*.cjs"]
+  tsx: ["*.jsx"]

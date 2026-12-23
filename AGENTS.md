@@ -10,7 +10,7 @@ The [Phase 1 implementation status](docs/03-spec/phase-1-monorepo-and-quality-ba
 
 ```bash
 pnpm install --frozen-lockfile    # never run plain "pnpm install" or "pnpm add" without asking
-pnpm check                        # lint, typecheck, unit tests for affected packages
+pnpm check                        # format, lint, deps, quality, all Vitest/ast-grep tests, typecheck
 pnpm test:e2e                     # real stack, no mocks of our own code
 pnpm knip                         # unused code and dependencies
 pnpm dup                          # duplicate code
@@ -32,6 +32,8 @@ A task is done only when all of these are true.
 If you could not finish part of the task, say so. Do not return a partial implementation and call it done.
 
 ## Architecture rules
+
+See [Package layout](packages/README.md) before adding or importing a workspace package.
 
 - Apps import from `packages/*` only. An app never imports another app.
 - Packages never import from `apps/*`.
@@ -61,17 +63,17 @@ If you could not finish part of the task, say so. Do not return a partial implem
 - Code that checks `NODE_ENV === "test"`, `VITEST` or `JEST_WORKER_ID`.
 - Returning hardcoded or constant data from a function that should compute it.
 - Catching an error and returning a default value (`catch { return [] }`) without logging and a typed error.
-- Mocking a module from this repo. Mock only third-party boundaries, and only with the approved fakes in `test/fakes/`.
+- Mocking a module from this repo. Mock only third-party boundaries, and only with the approved fakes in `tests/fakes/`.
 - Adding a dependency without asking. Name the package, why it is needed, and what you checked (maintainers, last release, install scripts).
 
 ## Files you must not edit without a human reviewer
 
 Do not edit these as part of a feature or bug fix. If a check blocks you, report it.
 
-- `eslint.config.*`, `biome.json`, `tsconfig*.json`
-- `vitest.config.*`, `stryker.config.*`, `knip.json`, `.jscpd.json`, `.dependency-cruiser.cjs`
-- `.github/**`, `CODEOWNERS`, `lefthook.yml`
-- `tooling/semgrep/**`, `tooling/danger/**`
+- `.oxlintrc.json`, `.oxfmtrc.json`, `.syncpackrc.json`, `sgconfig.yml`, `tsconfig*.json`
+- `stryker.config.*`, `knip.json`, `.dependency-cruiser.cjs`, `playwright.config.ts`
+- `.github/**`, `.husky/**`, `CODEOWNERS`
+- `tooling/policy/**`, `tooling/security/**`
 - Coverage, mutation score and duplication thresholds anywhere
 - `infra/**` and database migrations that drop or rename columns
 

@@ -1,6 +1,6 @@
 # Product
 
-Slides is a general-purpose commercial web application for creating and editing presentations with AI across use cases. The deck opens in its chat's artifact panel and has a separate URL for the guest viewer. [Artifact routes](page-map.md#artifact-routes)
+Lectern is a general-purpose AI workspace for creating and editing artifacts. Presentations are its first priority. A deck opens in its chat's artifact panel and has a separate URL for the guest viewer. [Product scope and positioning](spec-plan.md#spec-2-v1-scope-and-positioning) · [Artifact routes](page-map.md#artifact-routes)
 
 ## Scope
 
@@ -57,6 +57,6 @@ Slides is the artifact type. Each deck is one artifact, and each slide is a page
 - Complete the [staging rehearsal](testing.md#public-launch-rehearsal) before opening public signup.
 - Staff a support email and publish a short help center covering billing, credits, exports and sharing.
 - Offer self-service subscription cancellation. Publish the purchase refund policy. Handle refund requests and account data export and deletion requests through support.
-- Track checkout completion rate, elapsed time from the first generation request to the first deck export or share, generation failure rate and generation cost per completed deck during the first month. Count failed attempts in generation cost.
+- See [Spec 30](spec-plan.md#spec-30-launch-analytics) for launch instrumentation.
 
 Decisions: [D-002](../01-decisions/D-002-artifact-types.md), [D-003](../01-decisions/D-003-pdf-is-export.md), [D-004](../01-decisions/D-004-no-design-type.md), [D-005](../01-decisions/D-005-standalone-app-and-panel.md), [D-006](../01-decisions/D-006-sharing-and-comments.md), [D-009](../01-decisions/D-009-config-driven-runtime.md), [D-010](../01-decisions/D-010-browser-first.md).

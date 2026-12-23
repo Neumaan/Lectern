@@ -1,0 +1,37 @@
+{
+  "navigation": {
+    "siteNavLabel": "Site navigation",
+    "homeLabel": "Home",
+    "helpLabel": "Help",
+    "getHelpLabel": "Get help",
+    "openWorkspaceLabel": "Open workspace",
+    "publicSiteLabel": "Public site",
+    "skipToContentLabel": "Skip to content"
+  },
+  "copy": {
+    "homeTitle": "Home",
+    "homeDescription": "Open the workspace or get help finding your way around the site.",
+    "homeLead": "Use this site to open the workspace or get help with a page that won’t load.",
+    "helpTitle": "Help",
+    "helpDescription": "Find the workspace and recover from an unavailable page.",
+    "helpOpenHeading": "Open the workspace",
+    "helpOpenBody": "Use Open workspace below to go directly to the workspace. Use the Help link in the workspace header to return here.",
+    "helpRecoveryHeading": "Find your way back",
+    "helpRecoveryBody": "If a workspace page fails to load, select Reload workspace. If you opened an unknown workspace address, select Back to workspace from the error page.",
+    "workspaceHeading": "Workspace",
+    "availableArtifactsHeading": "Available artifact types",
+    "emptyArtifactsMessage": "No artifact types are available.",
+    "workspaceHelpNote": "Visit the Help center for documentation.",
+    "unavailableHeading": "Workspace unavailable",
+    "unavailableBody": "Reload the workspace to try again.",
+    "reloadLabel": "Reload workspace",
+    "notFoundHeading": "Page not found",
+    "notFoundBody": "This address does not match a workspace page.",
+    "notFoundSiteMessage": "Page not found. Check the URL or return to the homepage.",
+    "backToWorkspaceLabel": "Back to workspace",
+    "retryLabel": "Retry",
+    "referenceLabel": "Reference",
+    "settingsErrorMessage": "We couldn’t load your workspace settings. Try again.",
+    "settingsFallbackMessage": "We couldn’t reach the workspace service. Try again."
+  }
+}

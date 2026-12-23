@@ -1,0 +1,244 @@
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { localStack as local } from "@acme/local-stack";
+import { defaultProductSettings, defaultPublicContent } from "@acme/config";
+import { z } from "zod";
+
+const api = `http://${local.host}:${local.ports.api}`;
+const web = `http://${local.host}:${local.ports.web}`;
+const site = `http://${local.host}:${local.ports.site}`;
+
+const changedSettings = {
+  appName: "Runtime Canvas",
+  artifactTypes: [{ key: "slides", label: "Presentations", available: true }],
+  theme: { defaultMode: "dark" as const, light: { background: "#EEF2FF" }, dark: { background: "#10122A" } },
+  navigation: { openWorkspaceLabel: "Launch studio", publicSiteLabel: "Marketing" },
+  copy: { homeTitle: "Studio Home", helpTitle: "Support", workspaceHeading: "Studio" },
+  features: { helpPage: false, publicSiteLink: false, artifactCatalog: false, themeSync: true },
+  localization: { locale: "ar", direction: "rtl" as const },
+};
+const publishedBackground = "light-dark(#EEF2FF, #10122A)";
+
+async function publish(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  expectedVersion: number,
+  settings: typeof defaultProductSettings,
+) {
+  const response = await request.post(`${api}/internal/config/publish`, {
+    headers,
+    data: { expectedVersion, settings, idempotencyKey: `browser-publish-${expectedVersion}` },
+  });
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toMatchObject({ status: "delivered", resultingVersion: expectedVersion + 1 });
+}
+
+async function expectPublishedSettings(publicPage: Page, workspace: Page, request: APIRequestContext) {
+  await expect(publicPage).toHaveTitle("Studio Home | Runtime Canvas");
+  await expect(publicPage.getByRole("link", { name: "Launch studio", exact: true })).toBeVisible();
+  await expect(publicPage.getByRole("link", { name: "Get help", exact: true })).toBeHidden();
+  await expect(workspace).toHaveTitle("Studio | Runtime Canvas");
+  await expect(workspace.getByRole("link", { name: "Marketing", exact: true })).toHaveCount(0);
+  await expect(workspace.getByRole("link", { name: "Help", exact: true })).toHaveCount(0);
+  await expect(workspace.getByRole("list", { name: "Available artifact types" })).toHaveCount(0);
+  const bootstrap = await request.get(`${api}/rpc/workspace/bootstrap`, { headers: { origin: web } });
+  expect(await bootstrap.json()).toEqual({ json: { appName: "Runtime Canvas", artifactTypes: [] } });
+  for (const app of [publicPage, workspace]) {
+    await expect(app.locator("html")).toHaveCSS("--background", publishedBackground);
+    await expect(app.locator("html")).toHaveCSS("color-scheme", "dark");
+    await expect(app.locator("html")).toHaveAttribute("lang", "ar");
+    await expect(app.locator("html")).toHaveAttribute("dir", "rtl");
+  }
+}
+
+async function expectOriginalSettings(publicPage: Page, workspace: Page) {
+  await expect(publicPage).toHaveTitle("Home | Lectern");
+  await expect(publicPage.getByRole("link", { name: "Open workspace", exact: true })).toBeVisible();
+  await expect(publicPage.getByRole("link", { name: "Get help", exact: true })).toBeVisible();
+  await expect(workspace).toHaveTitle("Workspace | Lectern");
+  await expect(workspace.getByRole("link", { name: "Public site", exact: true })).toBeVisible();
+  await expect(workspace.getByRole("link", { name: "Help", exact: true })).toBeVisible();
+  await expect(workspace.getByRole("list", { name: "Available artifact types" })).toContainText("Slides");
+  for (const app of [publicPage, workspace]) {
+    await expect(app.locator("html")).not.toHaveCSS("--background", publishedBackground);
+    await expect(app.locator("html")).toHaveAttribute("dir", "ltr");
+  }
+}
+
+test("publishes and rolls back settings in both built apps without rebuilding", async ({ page, request }) => {
+  const token = process.env["SLIDES_E2E_OPERATOR_TOKEN"];
+  if (token === undefined) throw new Error("The browser stack did not initialize the operator harness.");
+  const headers = { authorization: `Bearer ${token}` };
+  const { expectedBeforeEmpty: startVersion } = await ensureOperatorVersion(request, headers);
+  const publicPage = await page.context().newPage();
+  await publish(request, headers, startVersion, defaultProductSettings);
+  await Promise.all([publicPage.goto(`${site}/`), page.goto(`${web}/app`)]);
+  await expectOriginalSettings(publicPage, page);
+
+  await publish(request, headers, startVersion + 1, changedSettings);
+  try {
+    await Promise.all([publicPage.reload(), page.reload()]);
+    await expectPublishedSettings(publicPage, page, request);
+  } finally {
+    const rollback = await request.post(`${api}/internal/config/rollback`, {
+      headers,
+      data: {
+        expectedVersion: startVersion + 2,
+        sourceVersion: startVersion + 1,
+        idempotencyKey: `browser-rollback-${startVersion + 2}`,
+        reason: "Restore original settings",
+      },
+    });
+    expect(rollback.status()).toBe(200);
+    expect(await rollback.json()).toMatchObject({
+      status: "delivered",
+      resultingVersion: startVersion + 3,
+      sourceVersion: startVersion + 1,
+    });
+  }
+  await Promise.all([publicPage.reload(), page.reload()]);
+  await expectOriginalSettings(publicPage, page);
+});
+
+test("opens the workspace with the configured product name and artifact catalog", async ({ page, request }) => {
+  await page.goto(`${web}/app`);
+  await expect(page.getByRole("heading", { level: 1, name: "Workspace", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Lectern", exact: true })).toBeVisible();
+  await expect(page).toHaveTitle("Workspace | Lectern");
+  const types = page.getByRole("list", { name: "Available artifact types" });
+  const slides = types.getByRole("listitem").filter({ hasText: "Slides" });
+  await expect(slides).toHaveCount(1);
+  await expect(slides).toContainText("slides");
+  await expect(types.getByRole("listitem")).toHaveCount(1);
+
+  const bootstrap = await request.get(`${api}/rpc/workspace/bootstrap`, { headers: { origin: web } });
+  expect(bootstrap.status()).toBe(200);
+  expect(bootstrap.headers()["content-type"]).toMatch(/^application\/json\b/u);
+  expect(await bootstrap.json()).toEqual({
+    json: { appName: "Lectern", artifactTypes: [{ key: "slides", label: "Slides" }] },
+  });
+});
+
+test("allows the configured workspace origin and rejects another origin", async ({ request }) => {
+  const allowed = await request.get(`${api}/healthz`, { headers: { origin: web } });
+  expect(allowed.status()).toBe(200);
+  expect(allowed.headers()["access-control-allow-origin"]).toBe(web);
+
+  const rejected = await request.get(`${api}/healthz`, { headers: { origin: "http://evil.example" } });
+  expect(rejected.status()).toBe(403);
+  expect(rejected.headers()["access-control-allow-origin"]).toBeUndefined();
+
+  const preflight = await request.fetch(`${api}/rpc/workspace/bootstrap`, {
+    method: "OPTIONS",
+    headers: { origin: web, "access-control-request-method": "GET" },
+  });
+  expect(preflight.status()).toBe(204);
+  expect(preflight.headers()["access-control-allow-origin"]).toBe(web);
+
+  const deniedPreflight = await request.fetch(`${api}/rpc/workspace/bootstrap`, {
+    method: "OPTIONS",
+    headers: { origin: "http://evil.example", "access-control-request-method": "GET" },
+  });
+  expect(deniedPreflight.status()).toBe(403);
+  expect(deniedPreflight.headers()["access-control-allow-origin"]).toBeUndefined();
+});
+
+test("recovers from a temporary settings failure using Retry against the real API", async ({ page }) => {
+  let intercepted = false;
+  await page.route(`${api}/rpc/workspace/bootstrap**`, async (route) => {
+    if (!intercepted) {
+      intercepted = true;
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        headers: { "access-control-allow-origin": web },
+        body: JSON.stringify({
+          json: {
+            defined: true,
+            code: "INTERNAL_SERVER_ERROR",
+            status: 500,
+            message: "Untrusted internal failure",
+            data: {
+              code: "INTERNAL_ERROR",
+              message: "Untrusted internal failure",
+              requestId: "req-e2e-retry",
+            },
+          },
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.goto(`${web}/app`);
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("We couldn’t load your workspace settings. Try again.");
+  await expect(alert).toContainText("Reference: req-e2e-retry");
+  await expect(alert).not.toContainText("Untrusted internal failure");
+
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("list", { name: "Available artifact types" })).toContainText("Slides");
+  await expect(page.getByRole("link", { name: "Lectern", exact: true })).toBeVisible();
+});
+
+test("shows approved fallback copy when the response cannot be used", async ({ page }) => {
+  await page.route(`${api}/rpc/workspace/bootstrap**`, async (route) => {
+    await route.fulfill({
+      status: 502,
+      contentType: "text/plain",
+      headers: { "access-control-allow-origin": web },
+      body: "upstream gateway secret",
+    });
+  });
+
+  await page.goto(`${web}/app`);
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("We couldn’t reach the workspace service. Try again.");
+  await expect(alert).not.toContainText("upstream gateway secret");
+});
+
+async function ensureOperatorVersion(request: APIRequestContext, headers: Record<string, string>) {
+  const initialHistory = await request.get(`${api}/internal/config/history`, { headers });
+  expect(initialHistory.status()).toBe(200);
+  const { activeVersion } = z
+    .object({ activeVersion: z.number().int().min(0) })
+    .parse(await initialHistory.json());
+  if (activeVersion === 0) await publish(request, headers, 0, defaultProductSettings);
+  return { expectedBeforeEmpty: activeVersion === 0 ? 1 : activeVersion, sourceVersion: activeVersion || 1 };
+}
+
+test("shows an intentional empty catalog state when all artifact types are unavailable", async ({
+  page,
+  request,
+}) => {
+  const token = process.env["SLIDES_E2E_OPERATOR_TOKEN"];
+  if (token === undefined) throw new Error("The browser stack did not initialize the operator harness.");
+  const headers = { authorization: `Bearer ${token}` };
+  const { expectedBeforeEmpty, sourceVersion } = await ensureOperatorVersion(request, headers);
+  await publish(request, headers, expectedBeforeEmpty, {
+    ...defaultProductSettings,
+    artifactTypes: [{ key: "slides", label: "Slides", available: false }],
+    features: { artifactCatalog: true },
+  });
+  try {
+    await page.goto(`${web}/app`);
+    const bootstrap = await request.get(`${api}/rpc/workspace/bootstrap`, { headers: { origin: web } });
+    expect(await bootstrap.json()).toEqual({ json: { appName: "Lectern", artifactTypes: [] } });
+    await expect(page.getByRole("status")).toContainText(defaultPublicContent.copy.emptyArtifactsMessage);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Available artifact types" }).getByRole("listitem")).toHaveCount(
+      0,
+    );
+  } finally {
+    const rollback = await request.post(`${api}/internal/config/rollback`, {
+      headers,
+      data: {
+        expectedVersion: expectedBeforeEmpty + 1,
+        sourceVersion,
+        idempotencyKey: `browser-empty-rollback-${expectedBeforeEmpty + 1}`,
+        reason: "Restore catalog after empty state test",
+      },
+    });
+    expect(rollback.status()).toBe(200);
+  }
+});

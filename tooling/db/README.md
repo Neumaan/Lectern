@@ -1,0 +1,55 @@
+# Local Postgres 18 workflow
+
+This directory configures the disposable local Postgres 18 database used for Phase 3 migration and isolation checks. Routine development and CI never connect to hosted Neon.
+
+## Prerequisites
+
+- Docker Desktop (or another Docker engine) running locally.
+- Development credentials only (defined in `compose.yaml` and `init-db.sql`):
+  - Migration role: `slides_migrator` (`MIGRATION_DATABASE_URL`)
+  - Limited application role: `slides_app` (`APP_DATABASE_URL`)
+
+## Commands
+
+Run from the repository root:
+
+```bash
+pnpm db:up                          # start Postgres 18 on 127.0.0.1:5432 with roles from init-db.sql
+pnpm db:squawk                      # lint migration SQL with Squawk
+APP_PROFILE=local pnpm db:migrate   # apply reviewed additive migrations and local fixtures
+APP_PROFILE=local pnpm db:reset     # drop and recreate schema app (local dev/test loopback targets only)
+pnpm db:down                        # stop the local container
+```
+
+## Validated settings
+
+`APP_PROFILE=local` enables the local loopback defaults inside `@acme/db`. Outside `local` (including `production`, the default), every setting must be provided explicitly:
+
+- `APP_DATABASE_URL`
+- `MIGRATION_DATABASE_URL`
+- `DB_CONNECT_TIMEOUT_MS` (1–10000)
+- `DB_IDLE_TIMEOUT_MS` (1–60000)
+- `DB_STATEMENT_TIMEOUT_MS` (1–30000)
+- `DB_MAX_CONNECTIONS` (1–20)
+
+Invalid values fail fast with `VALIDATION_ERROR` and the setting name without printing credentials.
+
+## Real Postgres 18 evidence suite
+
+With `pnpm db:up` running:
+
+```bash
+APP_PROFILE=local \
+APP_DATABASE_URL="postgresql://slides_app:local-app-password@127.0.0.1:5432/slides_local" \
+MIGRATION_DATABASE_URL="postgresql://slides_migrator:local-migrator-password@127.0.0.1:5432/slides_local" \
+pnpm db:verify:pg
+```
+
+On Windows PowerShell:
+
+```powershell
+$env:APP_PROFILE = "local"
+$env:APP_DATABASE_URL = "postgresql://slides_app:local-app-password@127.0.0.1:5432/slides_local"
+$env:MIGRATION_DATABASE_URL = "postgresql://slides_migrator:local-migrator-password@127.0.0.1:5432/slides_local"
+pnpm db:verify:pg
+```

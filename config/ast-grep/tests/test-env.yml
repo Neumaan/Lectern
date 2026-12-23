@@ -1,0 +1,11 @@
+id: branch-on-test-environment
+valid:
+  - process.env.NODE_ENV === "production"
+invalid:
+  - process.env.NODE_ENV === 'test'
+  - >-
+    'test' === process.env["NODE_ENV"]
+  - process.env.VITEST
+  - process.env["JEST_WORKER_ID"]
+  - globalThis.process.env.VITEST
+  - globalThis.process.env.JEST_WORKER_ID

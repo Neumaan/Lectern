@@ -1,0 +1,29 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": [
+    "tsconfig*.json",
+    "packages/config/defaults/authorship.json",
+    "packages/config/defaults/product.json",
+    "packages/local-stack/index.ts",
+    "pnpm-workspace.yaml"
+  ],
+  "remoteCache": { "enabled": false },
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "env": [
+        "NODE_ENV",
+        "APP_PROFILE",
+        "PRODUCT_SETTINGS_JSON",
+        "PUBLIC_API_ORIGIN",
+        "PUBLIC_SITE_ORIGIN",
+        "PUBLIC_WORKSPACE_URL",
+        "VITE_PUBLIC_SITE_ORIGIN",
+        "VITE_API_ORIGIN"
+      ],
+      "outputs": ["dist/**"]
+    },
+    "dev": { "cache": false, "persistent": true },
+    "start": { "cache": false, "persistent": true }
+  }
+}

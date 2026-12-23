@@ -1,0 +1,8 @@
+id: unsafe-type-assertion
+message: Narrow unknown data instead of using an unchecked assertion.
+severity: error
+language: TypeScript
+rule:
+  any:
+    - pattern: $VALUE as any
+    - pattern: $VALUE as unknown as $TARGET

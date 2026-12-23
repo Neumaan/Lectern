@@ -4,10 +4,14 @@
   "concurrency": 4,
   "plugins": ["@stryker-mutator/vitest-runner"],
   "reporters": ["clear-text", "json"],
+  "tsconfigFile": "__stryker_skip_ts7__.json",
+  "tempDirName": ".stryker-tmp",
   "ignorePatterns": ["coverage", "reports/mutation"],
   "mutate": [
-    "{apps,packages,tooling}/**/*.{ts,tsx,js,jsx,mts,cts}",
-    "!**/*.{test,spec}.*",
+    "{apps,packages,tooling,config}/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
+    "playwright.config.ts",
+    "tests/playwright/setup.ts",
+    "!**/*.{test,spec,e2e}.*",
     "!**/*.d.{ts,mts,cts}",
     "!**/{dist,coverage,vendor,node_modules,.astro,.turbo}/**"
   ]

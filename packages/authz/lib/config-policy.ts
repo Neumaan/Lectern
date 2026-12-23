@@ -1,0 +1,50 @@
+import type { TenantId, UserId } from "@acme/ids";
+import type { AccessDecision } from "./policy.ts";
+
+export type ConfigAction = "history" | "publish" | "rollback";
+
+export type ConfigPermission = "config:history" | "config:publish" | "config:rollback";
+
+export type ConfigActor = {
+  readonly kind: "staff";
+  readonly userId: UserId;
+  readonly tenantId: TenantId;
+  readonly permissions: readonly ConfigPermission[];
+};
+
+export type ConfigAccessDenialReason = "MISSING_CONTEXT" | "NOT_STAFF" | "PERMISSION_DENIED";
+
+export type ConfigAccessDecision = { allowed: true } | { allowed: false; reason: ConfigAccessDenialReason };
+
+const requiredPermissionByAction = new Map<ConfigAction, ConfigPermission>([
+  ["history", "config:history"],
+  ["publish", "config:publish"],
+  ["rollback", "config:rollback"],
+]);
+
+export function evaluateConfigAccess(input: {
+  actor?: ConfigActor | undefined;
+  action?: ConfigAction | undefined;
+}): ConfigAccessDecision {
+  if (!input.actor || !input.action) {
+    return { allowed: false, reason: "MISSING_CONTEXT" };
+  }
+  if (input.actor.kind !== "staff") {
+    return { allowed: false, reason: "NOT_STAFF" };
+  }
+  const required = requiredPermissionByAction.get(input.action);
+  if (required === undefined || !input.actor.permissions.includes(required)) {
+    return { allowed: false, reason: "PERMISSION_DENIED" };
+  }
+  return { allowed: true };
+}
+
+export function canRepairConfigDelivery(actor: ConfigActor | undefined): AccessDecision {
+  if (!actor || actor.kind !== "staff") {
+    return { allowed: false, reason: "MISSING_CONTEXT" };
+  }
+  if (actor.permissions.includes("config:publish") || actor.permissions.includes("config:rollback")) {
+    return { allowed: true };
+  }
+  return { allowed: false, reason: "GRANT_PERMISSION_DENIED" };
+}

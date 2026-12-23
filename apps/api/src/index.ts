@@ -1,0 +1,281 @@
+import { FORBIDDEN_ORIGIN_MESSAGE, contract, publicErrorPayloadSchema } from "@acme/api-contract";
+import {
+  defaultProductSettings,
+  portSchema,
+  projectPublicContent,
+  projectPublicFeatures,
+  projectPublicLocalization,
+  projectPublicSettings,
+  projectPublicTheme,
+  publicBrandingPath,
+  publicBrandingSchema,
+  publicContentPath,
+  publicContentSchema,
+  publicFeaturesPath,
+  publicFeaturesSchema,
+  publicLocalizationPath,
+  publicLocalizationSchema,
+  type ProductSettings,
+} from "@acme/config";
+import { createDatabase, formatDatabaseError, type Database } from "@acme/db";
+import { createLogger } from "@acme/logger";
+import { implement, type AnyRouter } from "@orpc/server";
+import { RPCHandler } from "@orpc/server/fastify";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import Fastify, {
+  LogController,
+  type FastifyBaseLogger,
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest,
+  type RawServerDefault,
+} from "fastify";
+import { localStack as local } from "@acme/local-stack";
+import { registerConfigRoutes, type LocalOperatorHarness } from "./config-routes.ts";
+import type { EventStateSource } from "./event-stream.ts";
+import { registerEventStreamRoutes } from "./event-stream-routes.ts";
+import {
+  resolveRequestId,
+  sendSanitizedFastifyError,
+  toSanitizedOrpcError,
+  type ApiRequestContext,
+} from "./error-handler.ts";
+import { loadApiEnv, loadPublicSettingsEnv } from "./env.ts";
+import {
+  createFilePublicSettingsStore,
+  createMemoryPublicSettingsStore,
+  type PublicSettingsStore,
+} from "./public-settings-store.ts";
+import { createRuntimeSettingsService } from "./runtime-settings-service.ts";
+import { registerWebhookRoutes, type LocalWebhookHarness } from "./webhook-routes.ts";
+
+export { portSchema };
+
+export type Api = {
+  listen(options: { host: string; port: number }): Promise<unknown>;
+  close(): Promise<unknown>;
+  log: { error(message: string): void };
+};
+
+export type ApiOptions = {
+  workspaceOrigin?: string;
+  siteOrigin?: string | undefined;
+  publicSettingsCopyFile?: string | undefined;
+  publicSettingsStore?: PublicSettingsStore;
+  productSettings?: ProductSettings;
+  extraRouter?: Record<string, AnyRouter>;
+  database?: Database;
+  operatorHarness?: LocalOperatorHarness;
+  webhookHarness?: LocalWebhookHarness;
+  eventStreamSource?: EventStateSource<unknown>;
+};
+
+type SignalHost = {
+  once(event: "SIGINT" | "SIGTERM", listener: () => void): unknown;
+};
+
+const publicSitePaths = new Set([
+  publicBrandingPath,
+  publicContentPath,
+  publicFeaturesPath,
+  publicLocalizationPath,
+]);
+const noStorePaths = new Set([
+  ...publicSitePaths,
+  ...Object.keys(contract.workspace).map((name) => `/rpc/workspace/${name}`),
+]);
+
+function createRouter(store: PublicSettingsStore, extraRouter?: Record<string, AnyRouter>) {
+  const os = implement(contract).$context<ApiRequestContext>();
+  const readSettings = async () => (await store.read()).settings;
+  return {
+    ...extraRouter,
+    ...os.router({
+      workspace: {
+        bootstrap: os.workspace.bootstrap.handler(async () => projectPublicSettings(await readSettings())),
+        theme: os.workspace.theme.handler(async () => projectPublicTheme(await readSettings())),
+        content: os.workspace.content.handler(async () => projectPublicContent(await readSettings())),
+        features: os.workspace.features.handler(async () => projectPublicFeatures(await readSettings())),
+        localization: os.workspace.localization.handler(async () =>
+          projectPublicLocalization(await readSettings()),
+        ),
+      },
+    }),
+  };
+}
+
+function applyCors(request: FastifyRequest, reply: FastifyReply, allowedOrigin: string) {
+  const origin = request.headers.origin;
+  if (typeof origin !== "string") return false;
+  if (origin !== allowedOrigin) {
+    const payload = publicErrorPayloadSchema.parse({
+      code: "FORBIDDEN",
+      message: FORBIDDEN_ORIGIN_MESSAGE,
+      requestId: request.id,
+    });
+    void reply.code(403).send(payload);
+    return true;
+  }
+  reply.header("access-control-allow-origin", allowedOrigin);
+  reply.header("vary", "origin");
+  reply.header("access-control-allow-methods", "GET, POST, OPTIONS");
+  reply.header("access-control-allow-headers", "content-type");
+  if (request.method === "OPTIONS") {
+    void reply.code(204).send();
+    return true;
+  }
+  return false;
+}
+
+function createRpcHandler(store: PublicSettingsStore, extraRouter?: Record<string, AnyRouter>) {
+  return new RPCHandler<ApiRequestContext>(createRouter(store, extraRouter), {
+    interceptors: [
+      async (interceptor) => {
+        try {
+          return await interceptor.next();
+        } catch (error) {
+          throw toSanitizedOrpcError(error, interceptor.context);
+        }
+      },
+    ],
+  });
+}
+
+function publicRequestHook(options: ApiOptions, handler: ReturnType<typeof createRpcHandler>) {
+  const workspaceOrigin = options.workspaceOrigin ?? `http://${local.host}:${local.ports.web}`;
+  return async (request: FastifyRequest, reply: FastifyReply) => {
+    const path = request.url.split("?", 1)[0] ?? "";
+    if (noStorePaths.has(path)) reply.header("cache-control", "no-store");
+    const isPublicSitePath = publicSitePaths.has(path);
+    const allowedOrigin = isPublicSitePath ? (options.siteOrigin ?? workspaceOrigin) : workspaceOrigin;
+    if (applyCors(request, reply, allowedOrigin)) return reply;
+    if (request.url.startsWith("/rpc/")) {
+      const context: ApiRequestContext = { requestId: request.id, log: request.log };
+      const { matched } = await handler.handle(request, reply, { prefix: "/rpc", context });
+      if (matched) return reply;
+    }
+    return undefined;
+  };
+}
+
+function resolvePublicSettingsStore(
+  options: ApiOptions,
+  logger: ReturnType<typeof createLogger>,
+): PublicSettingsStore {
+  if (options.publicSettingsStore !== undefined) return options.publicSettingsStore;
+  if (options.publicSettingsCopyFile !== undefined) {
+    return createFilePublicSettingsStore(options.publicSettingsCopyFile, undefined, logger);
+  }
+  return createMemoryPublicSettingsStore(options.productSettings ?? defaultProductSettings);
+}
+
+function registerPublicRoutes(
+  api: { get(path: string, handler: () => Promise<unknown>): unknown },
+  store: PublicSettingsStore,
+) {
+  api.get(publicBrandingPath, async () => {
+    const { settings } = await store.read();
+    return publicBrandingSchema.parse({ appName: settings.appName, ...projectPublicTheme(settings) });
+  });
+  api.get(publicContentPath, async () => {
+    const { settings } = await store.read();
+    return publicContentSchema.parse(projectPublicContent(settings));
+  });
+  api.get(publicFeaturesPath, async () => {
+    const { settings } = await store.read();
+    return publicFeaturesSchema.parse(projectPublicFeatures(settings));
+  });
+  api.get(publicLocalizationPath, async () => {
+    const { settings } = await store.read();
+    return publicLocalizationSchema.parse(projectPublicLocalization(settings));
+  });
+}
+
+function registerOptionalRoutes<TLogger extends FastifyBaseLogger>(
+  api: FastifyInstance<RawServerDefault, IncomingMessage, ServerResponse, TLogger>,
+  store: PublicSettingsStore,
+  options: ApiOptions,
+) {
+  if (options.operatorHarness?.enabled && options.database) {
+    const service = createRuntimeSettingsService({ database: options.database, publicCopy: store });
+    registerConfigRoutes(api, service, options.operatorHarness);
+  }
+  if (options.webhookHarness?.enabled && options.database) {
+    registerWebhookRoutes(api, options.database, options.webhookHarness);
+  }
+  if (options.eventStreamSource) {
+    registerEventStreamRoutes(api, options.eventStreamSource);
+  }
+}
+
+export function createApi(logger = createLogger(), options: ApiOptions = {}) {
+  const store = resolvePublicSettingsStore(options, logger);
+  const api = Fastify({
+    loggerInstance: logger,
+    logController: new LogController({ disableRequestLogging: true }),
+    genReqId: (request) => resolveRequestId(request.headers),
+  });
+  api.setErrorHandler((error, request, reply) => sendSanitizedFastifyError(error, request.id, request.log, reply));
+  api.addHook("onRequest", publicRequestHook(options, createRpcHandler(store, options.extraRouter)));
+  registerPublicRoutes(api, store);
+  registerOptionalRoutes(api, store, options);
+  api.get("/healthz", () => ({ status: "ok" }));
+  api.get("/readyz", async (_request, reply) => {
+    if (!options.database) return reply.code(503).send({ status: "unavailable", reason: "NOT_CONFIGURED" });
+    const readiness = await options.database.checkReadiness();
+    if (readiness.status === "ready") return { status: "ready" };
+    return reply.code(503).send({ status: "unavailable", reason: readiness.reason });
+  });
+  if (options.database) {
+    const database = options.database;
+    api.addHook("onClose", async () => {
+      await database.close();
+    });
+  }
+  return api;
+}
+
+function bindShutdown(api: Api, signals: SignalHost) {
+  const close = () => {
+    void (async () => {
+      try {
+        await api.close();
+      } catch {
+        api.log.error("API shutdown failed");
+        process.exitCode = 1;
+      }
+    })();
+  };
+  signals.once("SIGINT", close);
+  signals.once("SIGTERM", close);
+}
+
+export async function start(api?: Api, env: NodeJS.ProcessEnv = process.env, signals: SignalHost = process) {
+  let instance = api;
+  const logger = createLogger();
+  try {
+    const settings = loadApiEnv(env);
+    const publicSettings = loadPublicSettingsEnv(env);
+    instance ??= createApi(logger, {
+      workspaceOrigin: settings.api.workspaceOrigin,
+      productSettings: settings.api.productSettings,
+      publicSettingsCopyFile: publicSettings.PUBLIC_SETTINGS_COPY_FILE,
+      siteOrigin: publicSettings.PUBLIC_SITE_ORIGIN,
+      database: createDatabase(settings.database, undefined, logger),
+    });
+    await instance.listen({ host: settings.api.host, port: settings.api.port });
+    bindShutdown(instance, signals);
+  } catch (error) {
+    (instance?.log ?? logger).error(formatDatabaseError(error, "API startup failed"));
+    process.exitCode = 1;
+    if (instance) {
+      try {
+        await instance.close();
+      } catch {
+        instance.log.error("API shutdown failed");
+      }
+    }
+  }
+}
+
+if (import.meta.main) await start();

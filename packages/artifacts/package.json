@@ -1,0 +1,14 @@
+{
+  "name": "@acme/artifacts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "dependencies": {
+    "@acme/config": "workspace:*",
+    "@acme/ids": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

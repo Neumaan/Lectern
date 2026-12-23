@@ -1,0 +1,19 @@
+{
+  "name": "@slides/site",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "astro build",
+    "dev": "astro dev",
+    "start": "astro preview"
+  },
+  "dependencies": {
+    "@acme/config": "workspace:*",
+    "@acme/http": "workspace:*",
+    "@acme/local-stack": "workspace:*",
+    "@acme/ui": "workspace:*",
+    "@astrojs/starlight": "0.43.3",
+    "astro": "7.5.2"
+  }
+}

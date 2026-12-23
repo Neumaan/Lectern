@@ -1,4 +1,14 @@
 node_modules/
 coverage/
 reports/mutation/
+reports/bundle/
+reports/ui/
+reports/storybook/
+.lighthouseci/
 .stryker-tmp/
+dist/
+.astro/
+.turbo/
+playwright-report/
+test-results/
+*.tsbuildinfo

@@ -27,10 +27,10 @@ The four files are `techstack-final.md`, `techstack-verified.md`, `techstack (8)
 | Compiler and runtime | TypeScript 7 only, explicit `.ts` source imports, Node.js 26 LTS | D-015, D-018, D-032 |
 | Workspace | pnpm + Turborepo; buildless internal `.ts` packages | D-019 |
 | Lint and format | oxlint + `oxlint-tsgolint`, Oxfmt | D-015 |
-| Errors | `safeTry`, Result unions, Zod at every external boundary | D-032 |
+| Errors | better-result for typed Results, Zod boundary validation, oRPC public error contract, Fastify request context and Pino logging | D-022, D-032 |
 | Secrets and env | Infisical, `@t3-oss/env-core`, Zod-validated env | D-032 |
 | Frontends | Astro + Starlight for marketing, docs and the guest viewer. Vite + React for chat, panel, editor and dashboard. A2UI for clarification and brand or template conflicts. Hosted on Cloudflare. | D-020 |
-| Routing and state | TanStack Router and Query, Zustand + Immer, XState, Tiptap, react-moveable, Recharts, shadcn/ui, Tailwind v4, Phosphor | D-027 |
+| Routing and UI | TanStack Router and Query, Zustand + Immer, XState, Tiptap, react-moveable, Recharts, shadcn/ui with Base UI, Tailwind v4, Lucide. Use shadcn AI Elements for supported chat patterns. | D-027 |
 | dnd-kit | Deferred until a real use appears | D-027 |
 | API | Fastify + oRPC + Zod in one contract package | D-022 |
 | Outbound HTTP | `ky` in `safeFetch` with an eight-second timeout, GET-only retries | D-022 |

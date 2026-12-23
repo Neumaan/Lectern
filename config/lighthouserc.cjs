@@ -1,0 +1,50 @@
+const { chromium } = require("@playwright/test");
+const { appOrigin, uiRoutes } = require("./ui-routes.ts");
+
+/** @param {string} value */
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
+const assertions = {
+  "categories:performance": ["error", { minScore: 0.95, aggregationMethod: "median" }],
+  "categories:accessibility": ["error", { minScore: 1, aggregationMethod: "pessimistic" }],
+  "categories:best-practices": ["error", { minScore: 0.95, aggregationMethod: "pessimistic" }],
+  "largest-contentful-paint": ["error", { maxNumericValue: 2500, aggregationMethod: "median" }],
+  "cumulative-layout-shift": ["error", { maxNumericValue: 0.1, aggregationMethod: "median" }],
+  "total-blocking-time": ["error", { maxNumericValue: 200, aggregationMethod: "median" }],
+};
+
+module.exports = {
+  ci: {
+    collect: {
+      url: uiRoutes.map(({ app, path }) => `${appOrigin(app)}${path}`),
+      chromePath: chromium.executablePath(),
+      numberOfRuns: 3,
+      settings: {
+        formFactor: "mobile",
+        screenEmulation: { mobile: true, width: 360, height: 800, deviceScaleFactor: 2, disabled: false },
+        throttlingMethod: "simulate",
+        throttling: { rttMs: 150, throughputKbps: 1638.4, cpuSlowdownMultiplier: 4 },
+        chromeFlags: "--headless --lang=en-US",
+        locale: "en-US",
+      },
+    },
+    assert: {
+      assertMatrix: uiRoutes.map(({ app, path }) => ({
+        matchingUrlPattern: `^${escapeRegExp(appOrigin(app) + path)}${path === "/" ? "" : "/?"}$`,
+        assertions:
+          app === "web"
+            ? assertions
+            : {
+                ...assertions,
+                "categories:seo": ["error", { minScore: 0.95, aggregationMethod: "pessimistic" }],
+              },
+      })),
+    },
+    upload: {
+      target: "filesystem",
+      outputDir: "reports/ui/lighthouse",
+    },
+  },
+};

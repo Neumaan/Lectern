@@ -2,6 +2,8 @@
 
 The enabled type list is configuration. Phase one releases Slides and every output in its row. Other rows describe later releases.
 
+An artifact's type is selected at creation and stays fixed. Each type has its own content model, editor, viewer and file exporters. The artifact lifecycle supplies identity, revision history, publishing and share links across types. An owner who wants a different type creates a new artifact.
+
 | Type | Release | Planned exports |
 |---|---|---|
 | Slides | Phase one | Editable PPTX, whole-deck PDF, per-slide PNG, standalone HTML, share link with guest comments |

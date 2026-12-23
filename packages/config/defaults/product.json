@@ -1,0 +1,4 @@
+{
+  "appName": "Lectern",
+  "artifactTypes": [{ "key": "slides", "label": "Slides", "available": true }]
+}
