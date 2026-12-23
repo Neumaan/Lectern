@@ -1,6 +1,6 @@
 # 06: Apply owner and Guest access policy
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** Decide what an Account owner or Guest can do using the action and trusted access context.
 

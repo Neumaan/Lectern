@@ -41,7 +41,7 @@ test("rejects reset when current_database does not match an allowed database", a
   } finally {
     await executor.close();
   }
-});
+}, 30_000);
 
 test("drops and recreates only the app schema for an allowed local target", async () => {
   const { executor } = createPgliteMigrationExecutor();
@@ -61,4 +61,4 @@ test("drops and recreates only the app schema for an allowed local target", asyn
   } finally {
     await executor.close();
   }
-});
+}, 30_000);

@@ -4,14 +4,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --external:fastify --external:zod --external:pg --external:drizzle-orm --external:drizzle-orm/* \"--banner:js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=dist/index.mjs",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --external:fastify --external:zod \"--banner:js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=dist/index.mjs",
     "dev": "node src/index.ts",
     "start": "node dist/index.mjs"
   },
   "dependencies": {
     "@acme/api-contract": "workspace:*",
+    "@acme/authz": "workspace:*",
     "@acme/config": "workspace:*",
     "@acme/db": "workspace:*",
+    "@acme/errors": "workspace:*",
+    "@acme/ids": "workspace:*",
     "@acme/local-stack": "workspace:*",
     "@acme/logger": "workspace:*",
     "@orpc/server": "1.17.4",

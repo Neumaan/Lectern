@@ -1,6 +1,6 @@
 # 03: Recover from a settings failure
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** Recover from a temporary workspace settings failure with Retry and a support reference when available.
 

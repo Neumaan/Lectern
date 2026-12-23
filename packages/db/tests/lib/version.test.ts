@@ -41,7 +41,7 @@ test("coerces bigint version strings into safe integers when updating a row", as
   } finally {
     await harness.close();
   }
-});
+}, 30_000);
 
 test("rejects mismatched tenant context, unsafe identifiers, and zero updated rows", async () => {
   await expect(

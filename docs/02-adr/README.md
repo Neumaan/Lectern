@@ -13,5 +13,6 @@ Each ADR records one architectural choice and why it was made. Every ADR cites g
 | [0007](0007-export-per-artifact-type.md) | Exports per artifact type | C |
 | [0008](0008-evidence-and-grading.md) | Evidence and grading | C |
 | [0009](0009-technology-stack.md) | Technology stack and runtime boundaries | C |
+| [0010](0010-public-settings-without-postgres.md) | Deliver public settings without waking Postgres | C |
 
 Format: Context → Decision → Consequences → Alternatives → Status → Grade → Evidence.

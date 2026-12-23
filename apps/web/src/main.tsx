@@ -1,7 +1,16 @@
+import {
+  APP_ROUTES,
+  applyAuthorshipTheme,
+  defaultFeatures,
+  defaultLocalization,
+  defaultProductSettings,
+  defaultPublicContent,
+  publicThemeSchema,
+} from "@acme/config";
 import { Button } from "@acme/ui";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { createRootRoute, createRoute, createRouter, Link, RouterProvider } from "@tanstack/react-router";
-import { StrictMode } from "react";
+import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { workspaceClient } from "./workspace-client.ts";
 import { WorkspaceScreen } from "./workspace-screen.tsx";
@@ -10,7 +19,7 @@ import "./styles.css";
 const rootRoute = createRootRoute({ notFoundComponent: PageNotFound });
 const workspaceRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/app",
+  path: APP_ROUTES.workspace,
   errorComponent: WorkspaceUnavailable,
 }).lazy(async () => (await import("./workspace-page.tsx")).workspacePage);
 
@@ -26,26 +35,68 @@ export function reloadPage() {
   window.location.reload();
 }
 
+function useRuntimeShell() {
+  const settings = useQuery(workspaceClient.orpc.workspace.bootstrap.queryOptions(), workspaceClient.queryClient);
+  const content = useQuery(workspaceClient.orpc.workspace.content.queryOptions(), workspaceClient.queryClient);
+  const features = useQuery(workspaceClient.orpc.workspace.features.queryOptions(), workspaceClient.queryClient);
+  const localization = useQuery(
+    workspaceClient.orpc.workspace.localization.queryOptions(),
+    workspaceClient.queryClient,
+  );
+  return {
+    appName: settings.data?.appName ?? defaultProductSettings.appName,
+    copy: content.data?.copy ?? defaultPublicContent.copy,
+    navigation: content.data?.navigation ?? defaultPublicContent.navigation,
+    features: features.data ?? defaultFeatures,
+    localization: localization.data ?? defaultLocalization,
+  };
+}
+
 export function WorkspaceUnavailable({ reload = reloadPage }: { reload?: () => void } = {}) {
+  const { appName, copy, navigation, features, localization } = useRuntimeShell();
   return (
-    <WorkspaceScreen heading="Workspace unavailable">
-      <p>Reload the workspace to try again.</p>
+    <WorkspaceScreen
+      appName={appName}
+      features={features}
+      heading={copy.unavailableHeading}
+      localization={localization}
+      navigation={navigation}
+    >
+      <p>{copy.unavailableBody}</p>
       <Button className="mt-4" onClick={reload} type="button">
-        Reload workspace
+        {copy.reloadLabel}
       </Button>
     </WorkspaceScreen>
   );
 }
 
 function PageNotFound() {
+  const { appName, copy, navigation, features, localization } = useRuntimeShell();
   return (
-    <WorkspaceScreen heading="Page not found">
-      <p>This address does not match a workspace page.</p>
-      <Link className="mt-4 inline-block rounded-sm font-medium text-link underline" to="/app">
-        Back to workspace
+    <WorkspaceScreen
+      appName={appName}
+      features={features}
+      heading={copy.notFoundHeading}
+      localization={localization}
+      navigation={navigation}
+    >
+      <p>{copy.notFoundBody}</p>
+      <Link className="mt-4 inline-block rounded-sm font-medium text-link underline" to={APP_ROUTES.workspace}>
+        {copy.backToWorkspaceLabel}
       </Link>
     </WorkspaceScreen>
   );
+}
+
+function WorkspacePalette() {
+  const palette = useQuery(workspaceClient.orpc.workspace.theme.queryOptions());
+  useEffect(() => {
+    const settings = publicThemeSchema.safeParse(palette.data);
+    if (settings.success && settings.data.theme) {
+      applyAuthorshipTheme(settings.data.theme, document.documentElement.style);
+    }
+  }, [palette.data]);
+  return null;
 }
 
 function mount(container: HTMLElement | null) {
@@ -53,6 +104,7 @@ function mount(container: HTMLElement | null) {
   createRoot(container).render(
     <StrictMode>
       <QueryClientProvider client={workspaceClient.queryClient}>
+        <WorkspacePalette />
         <RouterProvider router={router} />
       </QueryClientProvider>
     </StrictMode>,

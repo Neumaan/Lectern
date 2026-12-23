@@ -1,0 +1,220 @@
+import {
+  configPublishRequestSchema,
+  configRepairDeliveryRequestSchema,
+  configReviewRequestSchema,
+  configRollbackRequestSchema,
+} from "@acme/api-contract";
+import { canRepairConfigDelivery, evaluateConfigAccess, type ConfigAction, type ConfigActor } from "@acme/authz";
+import type { ProductSettings, PublishedSettingsEnvelope } from "@acme/config";
+import {
+  UnknownCommitOutcomeFailure,
+  computeConfigRequestHash,
+  getActiveConfigEnvelope,
+  getConfigVersion,
+  listConfigHistory,
+  lookupConfigReceipt,
+  markConfigReceiptsDelivered,
+  publishConfigVersion,
+  rollbackConfigVersion,
+  type ConfigMutationResult,
+  type Database,
+} from "@acme/db";
+import { ForbiddenFailure, NotFoundFailure, ValidationFailure } from "@acme/errors";
+import type { TenantId } from "@acme/ids";
+import type { DeliveryResult, PublicSettingsStore } from "./public-settings-store.ts";
+
+const publishRequestSchema = configPublishRequestSchema;
+const rollbackRequestSchema = configRollbackRequestSchema;
+const reviewRequestSchema = configReviewRequestSchema;
+const repairDeliveryRequestSchema = configRepairDeliveryRequestSchema;
+
+type ConfigCommandOutcome = {
+  readonly status: "delivered" | "pending_delivery";
+  readonly activeVersion: number;
+  readonly previousVersion: number | null;
+  readonly resultingVersion: number;
+  readonly sourceVersion: number | null;
+  readonly replayed: boolean;
+  readonly skippedAsStale: boolean;
+  readonly envelope: PublishedSettingsEnvelope;
+};
+
+type ServiceDeps = { database: Database; publicCopy: PublicSettingsStore };
+
+function requireConfigAction(actor: ConfigActor | undefined, action: ConfigAction): ConfigActor {
+  const decision = evaluateConfigAccess({ actor, action });
+  if (!decision.allowed || actor === undefined) {
+    throw new ForbiddenFailure({
+      code: "FORBIDDEN",
+      reason: decision.allowed ? "MISSING_CONTEXT" : decision.reason,
+    });
+  }
+  return actor;
+}
+
+function requireRepairAccess(actor: ConfigActor | undefined): ConfigActor {
+  const decision = canRepairConfigDelivery(actor);
+  if (!decision.allowed || actor === undefined) {
+    throw new ForbiddenFailure({
+      code: "FORBIDDEN",
+      reason: decision.allowed ? "MISSING_CONTEXT" : decision.reason,
+    });
+  }
+  return actor;
+}
+
+function buildOutcome(result: ConfigMutationResult, delivery: DeliveryResult): ConfigCommandOutcome {
+  const activeVersion = delivery.status === "delivered" ? delivery.activeVersion : result.resultingVersion;
+  const skippedAsStale = delivery.status === "delivered" ? delivery.skippedAsStale : false;
+  return {
+    status: delivery.status,
+    activeVersion,
+    previousVersion: result.previousVersion,
+    resultingVersion: result.resultingVersion,
+    sourceVersion: result.sourceVersion,
+    replayed: result.replayed,
+    skippedAsStale,
+    envelope: result.envelope,
+  };
+}
+
+function changedFields(current: ProductSettings | undefined, candidate: ProductSettings): string[] {
+  const keys = ["appName", "artifactTypes", "theme", "navigation", "copy", "features", "localization"] as const;
+  if (!current) return [...keys];
+  return keys.filter((key) => JSON.stringify(current[key]) !== JSON.stringify(candidate[key]));
+}
+
+async function finalizeDelivery(
+  deps: ServiceDeps,
+  tenantId: TenantId,
+  result: ConfigMutationResult,
+): Promise<ConfigCommandOutcome> {
+  const delivery = await deps.publicCopy.deliver(result.envelope);
+  if (delivery.status === "delivered") {
+    await deps.database.withTenant(tenantId, (tx) =>
+      markConfigReceiptsDelivered(tx, tenantId, delivery.activeVersion),
+    );
+  }
+  return buildOutcome(result, delivery);
+}
+
+async function runWithReconcile(
+  deps: ServiceDeps,
+  lookup: { tenantId: TenantId; operation: "publish" | "rollback"; idempotencyKey: string; requestHash: string },
+  commit: () => Promise<ConfigMutationResult>,
+): Promise<ConfigMutationResult> {
+  try {
+    return await commit();
+  } catch (error) {
+    if (!(error instanceof UnknownCommitOutcomeFailure)) throw error;
+    const reconciled = await deps.database.withTenant(lookup.tenantId, (tx) => lookupConfigReceipt(tx, lookup));
+    if (reconciled) return reconciled;
+    throw error;
+  }
+}
+
+async function executeReview(deps: ServiceDeps, actor: ConfigActor | undefined, raw: unknown) {
+  const authorized = requireConfigAction(actor, "publish");
+  const parsed = reviewRequestSchema.safeParse(raw);
+  if (!parsed.success) throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["settings"] });
+  const active = await deps.database.withTenant(authorized.tenantId, (tx) =>
+    getActiveConfigEnvelope(tx, authorized.tenantId),
+  );
+  return {
+    activeVersion: active?.settingsVersion ?? 0,
+    currentSettings: active?.settings ?? null,
+    candidate: parsed.data.settings,
+    changedFields: changedFields(active?.settings, parsed.data.settings),
+  };
+}
+
+async function executePublish(deps: ServiceDeps, actor: ConfigActor | undefined, raw: unknown) {
+  const authorized = requireConfigAction(actor, "publish");
+  const parsed = publishRequestSchema.safeParse(raw);
+  if (!parsed.success) throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["publish"] });
+  const input = parsed.data;
+  const requestHash = computeConfigRequestHash({
+    operation: "publish",
+    expectedVersion: input.expectedVersion,
+    settings: input.settings,
+    reason: input.reason ?? null,
+  });
+  const committed = await runWithReconcile(
+    deps,
+    { tenantId: authorized.tenantId, operation: "publish", idempotencyKey: input.idempotencyKey, requestHash },
+    () =>
+      deps.database.withTenant(authorized.tenantId, (tx) =>
+        publishConfigVersion(tx, { tenantId: authorized.tenantId, actorId: authorized.userId, ...input }),
+      ),
+  );
+  return finalizeDelivery(deps, authorized.tenantId, committed);
+}
+
+async function executeRollback(deps: ServiceDeps, actor: ConfigActor | undefined, raw: unknown) {
+  const authorized = requireConfigAction(actor, "rollback");
+  const parsed = rollbackRequestSchema.safeParse(raw);
+  if (!parsed.success) throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["rollback"] });
+  const input = parsed.data;
+  const requestHash = computeConfigRequestHash({
+    operation: "rollback",
+    expectedVersion: input.expectedVersion,
+    sourceVersion: input.sourceVersion,
+    reason: input.reason,
+  });
+  const committed = await runWithReconcile(
+    deps,
+    { tenantId: authorized.tenantId, operation: "rollback", idempotencyKey: input.idempotencyKey, requestHash },
+    () =>
+      deps.database.withTenant(authorized.tenantId, (tx) =>
+        rollbackConfigVersion(tx, { tenantId: authorized.tenantId, actorId: authorized.userId, ...input }),
+      ),
+  );
+  return finalizeDelivery(deps, authorized.tenantId, committed);
+}
+
+async function executeRepair(deps: ServiceDeps, actor: ConfigActor | undefined, raw: unknown = {}) {
+  const authorized = requireRepairAccess(actor);
+  const parsed = repairDeliveryRequestSchema.safeParse(raw);
+  if (!parsed.success) throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["targetVersion"] });
+  const target = parsed.data.targetVersion;
+  const envelope = await deps.database.withTenant(authorized.tenantId, (tx) =>
+    target === undefined
+      ? getActiveConfigEnvelope(tx, authorized.tenantId)
+      : getConfigVersion(tx, authorized.tenantId, target),
+  );
+  if (!envelope) throw new NotFoundFailure({ code: "NOT_FOUND" });
+  const delivery = await deps.publicCopy.deliver(envelope);
+  if (delivery.status === "delivered") {
+    await deps.database.withTenant(authorized.tenantId, (tx) =>
+      markConfigReceiptsDelivered(tx, authorized.tenantId, delivery.activeVersion),
+    );
+  }
+  return {
+    status: delivery.status,
+    targetVersion: envelope.settingsVersion,
+    activeVersion: delivery.status === "delivered" ? delivery.activeVersion : undefined,
+    skippedAsStale: delivery.status === "delivered" ? delivery.skippedAsStale : false,
+  };
+}
+
+export function createRuntimeSettingsService(deps: ServiceDeps) {
+  return {
+    getHistory(actor: ConfigActor | undefined) {
+      const authorized = requireConfigAction(actor, "history");
+      return deps.database.withTenant(authorized.tenantId, (tx) => listConfigHistory(tx, authorized.tenantId));
+    },
+    review: (actor: ConfigActor | undefined, raw: unknown) => executeReview(deps, actor, raw),
+    publish: (actor: ConfigActor | undefined, raw: unknown) => executePublish(deps, actor, raw),
+    rollback: (actor: ConfigActor | undefined, raw: unknown) => executeRollback(deps, actor, raw),
+    repairDelivery: (actor: ConfigActor | undefined, raw: unknown = {}) => executeRepair(deps, actor, raw),
+    resolveVersion(tenantId: TenantId, pinnedVersion?: number) {
+      return deps.database.withTenant(tenantId, (tx) =>
+        pinnedVersion === undefined
+          ? getActiveConfigEnvelope(tx, tenantId)
+          : getConfigVersion(tx, tenantId, pinnedVersion),
+      );
+    },
+  };
+}
+
+export type RuntimeSettingsService = ReturnType<typeof createRuntimeSettingsService>;

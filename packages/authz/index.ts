@@ -1,4 +1,13 @@
 export {
+  canRepairConfigDelivery,
+  evaluateConfigAccess,
+  type ConfigAccessDecision,
+  type ConfigAccessDenialReason,
+  type ConfigAction,
+  type ConfigActor,
+  type ConfigPermission,
+} from "./lib/config-policy.ts";
+export {
   PUBLIC_ARTIFACT_UNAVAILABLE_MESSAGE,
   evaluateArtifactAccess,
   toPublicUnavailableResponse,

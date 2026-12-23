@@ -1,6 +1,6 @@
 # Accessibility, visual and performance evidence
 
-Status: ready-for-agent
+Status: done
 
 Blocked by: 05.
 

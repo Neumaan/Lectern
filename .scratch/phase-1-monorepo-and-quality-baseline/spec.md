@@ -1,6 +1,6 @@
 # Phase 1 — Monorepo and quality baseline
 
-Status: ready-for-agent
+Status: done
 
 Specification only · 2026-12-17 · Build phase 1 · Phase-limited portions of specifications 1, 16 and 17
 

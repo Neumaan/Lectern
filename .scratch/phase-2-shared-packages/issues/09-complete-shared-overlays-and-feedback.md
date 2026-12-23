@@ -1,6 +1,6 @@
 # 09: Complete shared overlays and feedback
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** Let users open, navigate and dismiss shared overlays and receive accessible feedback.
 

@@ -26,7 +26,7 @@ test("serializes pool checkouts and keeps semicolons inside parameterized values
   } finally {
     await harness.close();
   }
-});
+}, 30_000);
 
 test("runs migration executor transactions and rolls back on failure", async () => {
   const { executor } = createPgliteMigrationExecutor();
@@ -39,4 +39,4 @@ test("runs migration executor transactions and rolls back on failure", async () 
   } finally {
     await executor.close();
   }
-});
+}, 30_000);

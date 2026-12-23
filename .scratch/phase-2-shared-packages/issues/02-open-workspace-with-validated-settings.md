@@ -1,6 +1,6 @@
 # 02: Open the workspace with validated settings
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** Open the built workspace and see the configured app name and available Artifact types with Postgres absent.
 

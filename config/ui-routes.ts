@@ -3,8 +3,8 @@ import { readdirSync } from "node:fs";
 import { localStack as local } from "@acme/local-stack";
 
 export const uiRoutes = [
-  { id: "home", app: "site", path: "/", heading: "Slides home", javascriptKiB: 100 },
-  { id: "help", app: "site", path: "/help", heading: "Slides Help", javascriptKiB: 100 },
+  { id: "home", app: "site", path: "/", heading: "Home", javascriptKiB: 100 },
+  { id: "help", app: "site", path: "/help", heading: "Help", javascriptKiB: 100 },
   { id: "workspace", app: "web", path: "/app", heading: "Workspace", javascriptKiB: 250 },
 ] as const;
 

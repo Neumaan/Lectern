@@ -1,6 +1,6 @@
 # Fastify liveness and package boundaries
 
-Status: ready-for-agent
+Status: done
 
 Blocked by: 01.
 

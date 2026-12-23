@@ -44,6 +44,7 @@ test("pins the Starlight shell, workspace link default, and strict preview ports
     expressiveCode: false,
     favicon: "/favicon.png",
     pagefind: false,
+    components: { Head: join(import.meta.dirname, "src", "components", "RuntimeHead.astro") },
   });
 });
 

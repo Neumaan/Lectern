@@ -7,7 +7,7 @@ import { generateOpenApiDocument, writeOpenApiArtifact } from "./generate-openap
 
 test("generates internal OpenAPI describing GET /workspace/bootstrap and error responses", async () => {
   const doc = await generateOpenApiDocument();
-  expect(doc.info.title).toBe("Lectern Internal API");
+  expect(doc.info.title).toBe("Internal API");
   const bootstrap = doc.paths?.["/workspace/bootstrap"]?.get;
   expect(bootstrap?.summary).toBe("Load public workspace settings");
   expect(bootstrap?.requestBody).toBeUndefined();
@@ -61,4 +61,9 @@ test("writes the default artifact when executed as a CLI", () => {
   expect(content.endsWith("\n")).toBe(true);
   const parsed: unknown = JSON.parse(content);
   expect(JSON.stringify(parsed)).toContain("/workspace/bootstrap");
+  const internalBuilt = resolve(import.meta.dirname, "../../packages/api-contract/dist/openapi-internal.json");
+  const internalContent = readFileSync(internalBuilt, "utf8");
+  expect(internalContent.endsWith("\n")).toBe(true);
+  expect(internalContent).toContain("/internal/config/publish");
+  expect(internalContent).toContain("ServiceErrorPayload");
 });

@@ -1,6 +1,6 @@
 # 04: Handle provider responses and retries
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** Give provider callers validated results or safe, typed failures within a bounded request deadline.
 

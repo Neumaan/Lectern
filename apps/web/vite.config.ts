@@ -1,14 +1,16 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { parseWebEnv } from "@acme/config";
+import { APP_ROUTES, parseWebEnv } from "@acme/config";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { visualizer } from "rollup-plugin-visualizer";
 import { defineConfig, loadEnv } from "vite";
 import type { Connect, Plugin } from "vite";
 
+const workspacePrefix = `${APP_ROUTES.workspace}/`;
+
 function isWorkspaceDocumentPath(path: string | undefined): boolean {
-  if (path === undefined || !path.startsWith("/app/")) return false;
+  if (path === undefined || !path.startsWith(workspacePrefix)) return false;
   return !/\.|%2e/i.test(path);
 }
 
@@ -30,7 +32,7 @@ const workspaceHistory: Connect.NextHandleFunction = (request, _response, next) 
 
   if (
     (method === "GET" || method === "HEAD") &&
-    (path === "/app" || (acceptsHtml && isWorkspaceDocumentPath(path)))
+    (path === APP_ROUTES.workspace || (acceptsHtml && isWorkspaceDocumentPath(path)))
   ) {
     request.url = "/index.html";
   }

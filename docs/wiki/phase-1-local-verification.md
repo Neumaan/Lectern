@@ -12,4 +12,6 @@ On 2026-12-19, `slides@183afca` (and A3 test split `slides@0bf68d9`) completed t
 
 On 2026-12-20, as of `slides@9e9b49d` with Node.js `26.15.1` and pnpm `12.29.0`, `pnpm check` exited `0` (`34` test files, `190` tests, `7` ast-grep fixture tests), with `pnpm knip`, `pnpm dup` and `pnpm deps:check` also exiting `0`. The owner approved `skipLibCheck: true` in `apps/site/tsconfig.json` only, replacing the G05 typecheck blocker; all other projects keep `skipLibCheck: false`. [Phase 2 ticket 01](../../.scratch/phase-2-shared-packages/issues/01-restore-quality-baseline.md)
 
+On 2026-12-23, `slides@90d3cda` plus the local build fixes passed `pnpm test:ui` (`31` checks in `2.1m`: Lighthouse budgets on `/`, `/help` and `/app` plus `30` UI, axe, keyboard and transfer-budget checks with `11` screenshot comparisons), `pnpm test:e2e` (`17/17` built-stack browser tests with Postgres stopped), `pnpm --filter @acme/ui storybook:test` (`8/8`), and live Postgres 18 `pnpm db:verify:pg` (`4/4`). Phases 1–3 are recorded as complete in [the spec plan](../03-spec/spec-plan.md); hosted GitHub promotion checks remain deferred until a remote is configured. [Phase 1 quality decisions](phase-1-quality.md)
+
 [Phase 1 quality decisions](phase-1-quality.md)

@@ -1,10 +1,13 @@
 import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { get } from "node:http";
 import { createServer } from "node:net";
-import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { SETTINGS_SCHEMA_VERSION, defaultProductSettings, publishedSettingsEnvelopeSchema } from "@acme/config";
 import { localStack as local } from "@acme/local-stack";
 
 type StoppableChild = {
@@ -27,7 +30,7 @@ type StackSettings = {
   startupDeadline: number;
   shutdownDeadline: number;
 };
-export type StackOptions = Partial<StackSettings>;
+export type StackOptions = Partial<StackSettings> & { externalApi?: boolean };
 
 const defaults: StackSettings = {
   appsRoot: fileURLToPath(new URL("../../apps/", import.meta.url)),
@@ -36,6 +39,23 @@ const defaults: StackSettings = {
   startupDeadline: 40_000,
   shutdownDeadline: 5_000,
 };
+const defaultPublicCopyFile = join(tmpdir(), "slides-public-settings-copy.json");
+
+function ensureLocalPublicCopyFile(): string {
+  const configured = process.env["PUBLIC_SETTINGS_COPY_FILE"];
+  if (configured !== undefined) return configured;
+  if (!existsSync(defaultPublicCopyFile)) {
+    mkdirSync(dirname(defaultPublicCopyFile), { recursive: true });
+    const envelope = publishedSettingsEnvelopeSchema.parse({
+      schemaVersion: SETTINGS_SCHEMA_VERSION,
+      settingsVersion: 0,
+      settings: defaultProductSettings,
+      publishedAt: new Date().toISOString(),
+    });
+    writeFileSync(defaultPublicCopyFile, JSON.stringify(envelope, null, 2), "utf8");
+  }
+  return defaultPublicCopyFile;
+}
 
 function applications(mode: Mode): App[] {
   return [
@@ -86,6 +106,9 @@ function childEnv(app: App, settings: StackSettings): NodeJS.ProcessEnv {
       HOST: settings.host,
       PORT: String(settings.ports.api),
       WORKSPACE_ORIGIN: webOrigin,
+      PUBLIC_SITE_ORIGIN: siteOrigin,
+      PUBLIC_SETTINGS_COPY_FILE:
+        process.env["PRODUCT_SETTINGS_JSON"] === undefined ? ensureLocalPublicCopyFile() : undefined,
     };
   }
   if (app.name === "web") {
@@ -100,6 +123,7 @@ function childEnv(app: App, settings: StackSettings): NodeJS.ProcessEnv {
     ...process.env,
     APP_PROFILE: "local",
     PUBLIC_SITE_ORIGIN: siteOrigin,
+    PUBLIC_API_ORIGIN: apiOrigin,
     PUBLIC_WORKSPACE_URL: `${webOrigin}/app`,
   };
 }
@@ -235,7 +259,8 @@ export async function runStack(
   const unbind = bindSignals(controller, cancellation);
   const running: RunningApp[] = [];
   try {
-    await startApps(applications(mode), running, controller, settings);
+    const apps = applications(mode).filter(({ name }) => name !== "api" || !options.externalApi);
+    await startApps(apps, running, controller, settings);
     ready();
     signal.throwIfAborted();
     await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));

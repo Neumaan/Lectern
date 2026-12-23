@@ -1,6 +1,6 @@
 # Workspace and toolchain
 
-Status: ready-for-agent
+Status: done
 
 Blocked by: None.
 

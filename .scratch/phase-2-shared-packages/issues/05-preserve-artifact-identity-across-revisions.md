@@ -1,6 +1,6 @@
 # 05: Preserve Artifact identity across revisions
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** Keep an Artifact's identity and type stable while tracking saved and Published revisions independently.
 

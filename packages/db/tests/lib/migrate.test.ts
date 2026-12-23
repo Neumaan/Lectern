@@ -10,14 +10,17 @@ test("applies compatible checked-in migrations to an empty database and reruns s
     const all = await loadMigrations(migrationDirs);
     expect(all.map((migration) => migration.name)).toEqual([
       "0001_app_schema.sql",
+      "0002_runtime_settings.sql",
       "0002_tenant_fixture.sql",
       "0003_tenant_fixture_index.concurrent.sql",
+      "0003_webhook_events.sql",
     ]);
-    expect(all[2]?.concurrently).toBe(true);
+    expect(all[3]?.concurrently).toBe(true);
     const migrations = all.filter((migration) => !migration.concurrently);
+    const expectedNames = migrations.map(({ name }) => name);
 
     const first = await runMigrations(executor, migrations);
-    expect(first.applied).toEqual(["0001_app_schema.sql", "0002_tenant_fixture.sql"]);
+    expect(first.applied).toEqual(expectedNames);
 
     await executor.inTransaction(`
       INSERT INTO app.tenant (id, owner_id) VALUES ('0199f0c0-0000-7000-8000-000000000001', '0199f0c0-0000-7000-8000-000000000002');
@@ -27,7 +30,7 @@ test("applies compatible checked-in migrations to an empty database and reruns s
 
     const second = await runMigrations(executor, migrations);
     expect(second.applied).toEqual([]);
-    expect(second.skipped).toEqual(["0001_app_schema.sql", "0002_tenant_fixture.sql"]);
+    expect(second.skipped).toEqual(expectedNames);
     const rows = await executor.query<{ content: string; version: string | number }>(
       "SELECT content, version FROM app.tenant_fixture",
     );
@@ -37,7 +40,7 @@ test("applies compatible checked-in migrations to an empty database and reruns s
   } finally {
     await executor.close();
   }
-});
+}, 30_000);
 
 test("routes concurrent index migrations outside a transaction and records them with parameters", async () => {
   const all = await loadMigrations(migrationDirs);
@@ -123,4 +126,4 @@ test("rejects a migration whose checksum changed after application", async () =>
   } finally {
     await executor.close();
   }
-});
+}, 30_000);

@@ -1,6 +1,6 @@
 # 07: Apply Authorship to both app shells
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** Show the shared Authorship theme on the public site and workspace, following the system color scheme on first visit.
 

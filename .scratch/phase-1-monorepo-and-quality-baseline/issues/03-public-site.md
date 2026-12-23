@@ -1,6 +1,6 @@
 # Public home and help
 
-Status: ready-for-agent
+Status: done
 
 Blocked by: 01.
 

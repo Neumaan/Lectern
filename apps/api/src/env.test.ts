@@ -1,6 +1,7 @@
 import { defaultProductSettings } from "@acme/config";
+import { resolve } from "node:path";
 import { expect, test } from "vitest";
-import { loadApiEnv } from "./env.ts";
+import { loadApiEnv, loadPublicSettingsEnv } from "./env.ts";
 
 test("loads local API and database settings using the resolved profile", () => {
   const loaded = loadApiEnv({ APP_PROFILE: "local" });
@@ -43,4 +44,19 @@ test("rejects invalid production database URLs without leaking secrets", () => {
     }),
   );
   expect(() => loadApiEnv(env)).not.toThrow(secret);
+});
+
+test("validates public settings env requires an absolute copy path and valid origin", () => {
+  const absolutePath = resolve("public-copy.json");
+  expect(
+    loadPublicSettingsEnv({
+      PUBLIC_SETTINGS_COPY_FILE: absolutePath,
+      PUBLIC_SITE_ORIGIN: "https://site.example.test",
+    }),
+  ).toEqual({
+    PUBLIC_SETTINGS_COPY_FILE: absolutePath,
+    PUBLIC_SITE_ORIGIN: "https://site.example.test",
+  });
+  expect(() => loadPublicSettingsEnv({ PUBLIC_SETTINGS_COPY_FILE: "relative/copy.json" })).toThrow();
+  expect(() => loadPublicSettingsEnv({ PUBLIC_SITE_ORIGIN: "ftp://invalid.example" })).toThrow();
 });

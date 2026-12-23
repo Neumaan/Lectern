@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@acme/config": "workspace:*",
+    "@acme/http": "workspace:*",
     "@acme/local-stack": "workspace:*",
     "@acme/ui": "workspace:*",
     "@astrojs/starlight": "0.43.3",

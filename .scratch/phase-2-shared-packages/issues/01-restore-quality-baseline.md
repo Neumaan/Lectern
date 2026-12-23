@@ -1,6 +1,6 @@
 # 01: Restore the quality baseline
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** Make the existing root checks usable before Phase 2 changes land.
 

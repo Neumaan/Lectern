@@ -1,7 +1,32 @@
 import { createEnv } from "@t3-oss/env-core";
 import { z } from "zod";
+import productDefaults from "../defaults/product.json" with { type: "json" };
+import {
+  copyOverridesSchema,
+  mergePublicContent,
+  navigationOverridesSchema,
+  type PublicContent,
+} from "./content.ts";
+import { featuresOverridesSchema, mergeFeatures, type PublicFeatures } from "./features.ts";
+import { localizationOverridesSchema, mergeLocalization, type PublicLocalization } from "./locales.ts";
+import { authorshipModeSchema, authorshipThemeSchema, defaultAuthorshipTheme, themeModeSchema } from "./ui.ts";
 
 export type EnvRecord = Readonly<Record<string, string | undefined>>;
+export const publicBrandingPath = "/public/branding";
+export const SETTINGS_SCHEMA_VERSION = 1;
+const appNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(120)
+  .regex(/^[^<>]+$/u);
+const themeOverridesSchema = z
+  .object({
+    defaultMode: themeModeSchema.optional(),
+    light: authorshipModeSchema.partial().optional(),
+    dark: authorshipModeSchema.partial().optional(),
+  })
+  .strict();
 
 export const profileSchema = z.enum(["production", "local"]);
 export const portSchema = z.string().regex(/^\d+$/u).transform(Number).pipe(z.number().int().min(1).max(65535));
@@ -29,8 +54,13 @@ export const publicArtifactTypeSchema = z
 
 export const productSettingsSchema = z
   .object({
-    appName: z.string().min(1),
+    appName: appNameSchema,
     artifactTypes: z.array(artifactTypeSchema).min(1),
+    theme: themeOverridesSchema.optional(),
+    navigation: navigationOverridesSchema.optional(),
+    copy: copyOverridesSchema.optional(),
+    features: featuresOverridesSchema.optional(),
+    localization: localizationOverridesSchema.optional(),
   })
   .strict()
   .refine(
@@ -38,23 +68,33 @@ export const productSettingsSchema = z
     "Artifact type keys must be unique.",
   );
 
+export const publishedSettingsEnvelopeSchema = z
+  .object({
+    schemaVersion: z.literal(SETTINGS_SCHEMA_VERSION),
+    settingsVersion: z.number().int().min(0),
+    settings: productSettingsSchema,
+    publishedAt: z.iso.datetime(),
+  })
+  .strict();
+
 export const publicSettingsSchema = z
   .object({
-    appName: z.string().min(1),
+    appName: appNameSchema,
     artifactTypes: z.array(publicArtifactTypeSchema),
   })
   .strict();
+
+export const publicThemeSchema = z.object({ theme: authorshipThemeSchema.optional() }).strict();
+export const publicBrandingSchema = publicSettingsSchema.pick({ appName: true }).extend(publicThemeSchema.shape);
 
 export type Profile = z.infer<typeof profileSchema>;
 export type ArtifactType = z.infer<typeof artifactTypeSchema>;
 export type PublicArtifactType = z.infer<typeof publicArtifactTypeSchema>;
 export type ProductSettings = z.infer<typeof productSettingsSchema>;
 export type PublicSettings = z.infer<typeof publicSettingsSchema>;
+export type PublishedSettingsEnvelope = z.infer<typeof publishedSettingsEnvelopeSchema>;
 
-export const defaultProductSettings: ProductSettings = productSettingsSchema.parse({
-  appName: "Lectern",
-  artifactTypes: [{ key: "slides", label: "Slides", available: true }],
-});
+export const defaultProductSettings: ProductSettings = productSettingsSchema.parse(productDefaults);
 
 const localOrigins = {
   host: "127.0.0.1",
@@ -66,12 +106,38 @@ const localOrigins = {
 } as const;
 
 export function projectPublicSettings(settings: ProductSettings): PublicSettings {
+  const features = mergeFeatures(settings.features);
   return publicSettingsSchema.parse({
     appName: settings.appName,
-    artifactTypes: settings.artifactTypes
-      .filter((item) => item.available)
-      .map(({ key, label }) => ({ key, label })),
+    artifactTypes: features.artifactCatalog
+      ? settings.artifactTypes.filter((item) => item.available).map(({ key, label }) => ({ key, label }))
+      : [],
   });
+}
+
+export function projectPublicTheme(settings: ProductSettings) {
+  const features = mergeFeatures(settings.features);
+  if (!features.themeSync || settings.theme === undefined) return {};
+  return publicThemeSchema.parse({
+    theme: {
+      ...defaultAuthorshipTheme,
+      defaultMode: settings.theme.defaultMode ?? defaultAuthorshipTheme.defaultMode,
+      light: { ...defaultAuthorshipTheme.light, ...settings.theme.light },
+      dark: { ...defaultAuthorshipTheme.dark, ...settings.theme.dark },
+    },
+  });
+}
+
+export function projectPublicContent(settings: ProductSettings): PublicContent {
+  return mergePublicContent({ navigation: settings.navigation, copy: settings.copy });
+}
+
+export function projectPublicFeatures(settings: ProductSettings): PublicFeatures {
+  return mergeFeatures(settings.features);
+}
+
+export function projectPublicLocalization(settings: ProductSettings): PublicLocalization {
+  return mergeLocalization(settings.localization);
 }
 
 function parseSetting<T>(schema: z.ZodType<T>, raw: unknown, message: string): T {

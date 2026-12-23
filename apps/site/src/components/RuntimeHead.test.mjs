@@ -15,7 +15,7 @@ let server;
 beforeAll(async () => {
   fixture = await mkdtemp(join(tmpdir(), "slides-site-"));
   const config = {
-    root: join(import.meta.dirname, ".."),
+    root: join(import.meta.dirname, "../.."),
     outDir: join(fixture, "dist"),
     cacheDir: join(fixture, "astro-cache"),
     vite: { cacheDir: join(fixture, "vite-cache") },
@@ -23,6 +23,10 @@ beforeAll(async () => {
   };
   vi.stubEnv("APP_PROFILE", "local");
   vi.stubEnv("PUBLIC_WORKSPACE_URL", workspaceUrl);
+  vi.stubEnv(
+    "PRODUCT_SETTINGS_JSON",
+    JSON.stringify({ appName: "Canvas & Co", artifactTypes: [{ key: "deck", label: "Deck", available: true }] }),
+  );
   try {
     await build(config);
     server = await preview(config);
@@ -68,8 +72,9 @@ function request(path) {
 test("home serves usable HTML with links to help and the workspace", async () => {
   const response = await request("/");
   expect(response.status).toBe(200);
-  expect(response.text).toMatch(/<title>Slides home \| Lectern<\/title>/u);
-  expect(response.text).toMatch(/<h1[^>]*>Slides home<\/h1>/u);
+  expect(response.text).toContain("<title>Home | Canvas & Co</title>");
+  expect(response.text).toMatch(/<h1[^>]*>Home<\/h1>/u);
+  expect(response.text).toContain('aria-label="Site navigation"');
   expect(response.text).toContain('href="/help"');
   expect(response.text).toContain(`href="${workspaceUrl}"`);
 });
@@ -77,8 +82,8 @@ test("home serves usable HTML with links to help and the workspace", async () =>
 test("help serves documentation with links to home and the workspace", async () => {
   const response = await request("/help");
   expect(response.status).toBe(200);
-  expect(response.text).toContain("<title>Slides Help | Lectern</title>");
-  expect(response.text).toMatch(/<h1[^>]*>Slides Help<\/h1>/u);
+  expect(response.text).toContain("<title>Help | Canvas & Co</title>");
+  expect(response.text).toMatch(/<h1[^>]*>Help<\/h1>/u);
   expect(response.text).toContain("Open the workspace");
   expect(response.text).toContain("Find your way back");
   expect(response.text).toContain('href="/"');
@@ -88,7 +93,7 @@ test("help serves documentation with links to home and the workspace", async () 
 test("unknown pages explain the error and offer a way home", async () => {
   const response = await request("/missing-page");
   expect(response.status).toBe(404);
-  expect(response.text).toContain("Page not found. Check the URL or return to the Slides homepage.");
+  expect(response.text).toContain("Page not found. Check the URL or return to the homepage.");
   expect(response.text).toContain('href="/"');
 });
 

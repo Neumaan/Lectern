@@ -1,4 +1,14 @@
 import { runStack } from "../../tooling/stack/stack.ts";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { defaultProductSettings } from "@acme/config";
+import { tenantIdSchema, userIdSchema } from "@acme/ids";
+import { localStack } from "@acme/local-stack";
+import { createApi } from "../../apps/api/src/index.ts";
+import { initializePublicCopy } from "../../apps/api/src/public-settings-store.ts";
+import { createMigratedPgliteDatabase } from "../fakes/runtime-config-harness.ts";
 
 type StackStarter = (mode: "dev" | "start", ready: () => void, cancellation?: AbortSignal) => Promise<void>;
 
@@ -33,4 +43,58 @@ export function createBrowserStack(start: StackStarter = runStack) {
   };
 }
 
-export default createBrowserStack();
+async function createBrowserApi(path: string, token: string) {
+  await initializePublicCopy(path, defaultProductSettings, "2026-12-23T10:00:00.000Z");
+  const { host, ports } = localStack;
+  const database = await createMigratedPgliteDatabase();
+  return createApi(undefined, {
+    workspaceOrigin: `http://${host}:${ports.web}`,
+    siteOrigin: `http://${host}:${ports.site}`,
+    publicSettingsCopyFile: path,
+    database,
+    operatorHarness: {
+      enabled: true,
+      resolveActor: (request) =>
+        request.headers.authorization === `Bearer ${token}`
+          ? {
+              kind: "staff",
+              tenantId: tenantIdSchema.parse("0199f0c0-0000-7000-8000-0000000000a1"),
+              userId: userIdSchema.parse("0199f0c0-0000-7000-8000-000000000001"),
+              permissions: ["config:history", "config:publish", "config:rollback"],
+            }
+          : undefined,
+    },
+  });
+}
+
+export default async function setup() {
+  const folder = await mkdtemp(join(tmpdir(), "slides-browser-settings-"));
+  const token = randomUUID();
+  let api: Awaited<ReturnType<typeof createBrowserApi>> | undefined;
+  async function cleanup() {
+    delete process.env["SLIDES_E2E_OPERATOR_TOKEN"];
+    try {
+      await api?.close();
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
+  try {
+    api = await createBrowserApi(join(folder, "public-settings-copy.json"), token);
+    await api.listen({ host: localStack.host, port: localStack.ports.api });
+    process.env["SLIDES_E2E_OPERATOR_TOKEN"] = token;
+    const stop = await createBrowserStack((mode, ready, cancellation) =>
+      runStack(mode, ready, cancellation, { externalApi: true }),
+    )();
+    return async () => {
+      try {
+        await stop();
+      } finally {
+        await cleanup();
+      }
+    };
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
+}

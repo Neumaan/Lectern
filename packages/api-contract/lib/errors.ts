@@ -1,12 +1,22 @@
+import { defaultPublicContent } from "@acme/config";
 import { z } from "zod";
 
-export const WORKSPACE_SETTINGS_ERROR_MESSAGE = "We couldn’t load your workspace settings. Try again.";
-export const WORKSPACE_SETTINGS_FALLBACK_MESSAGE = "We couldn’t reach the workspace service. Try again.";
+export const WORKSPACE_SETTINGS_ERROR_MESSAGE = defaultPublicContent.copy.settingsErrorMessage;
+export const WORKSPACE_SETTINGS_FALLBACK_MESSAGE = defaultPublicContent.copy.settingsFallbackMessage;
 export const VALIDATION_ERROR_MESSAGE = "Check the highlighted fields and try again.";
 export const INTERNAL_ERROR_MESSAGE = "Something went wrong. Try again.";
 export const FORBIDDEN_ORIGIN_MESSAGE = "Origin is not allowed.";
 
+export const WORKSPACE_SETTINGS_UNAVAILABLE_MESSAGE = "Public settings are unavailable. Try again.";
 export const publicErrorCodeSchema = z.enum(["VALIDATION_ERROR", "FORBIDDEN", "INTERNAL_ERROR"]);
+export const serviceErrorCodeSchema = z.enum([
+  "VALIDATION_ERROR",
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "CONFLICT",
+  "SERVICE_UNAVAILABLE",
+  "INTERNAL_ERROR",
+]);
 
 export const publicFieldIssueSchema = z
   .object({
@@ -24,9 +34,20 @@ export const publicErrorPayloadSchema = z
   })
   .strict();
 
+export const serviceErrorPayloadSchema = z
+  .object({
+    code: serviceErrorCodeSchema,
+    message: z.string().min(1),
+    requestId: z.string().min(1),
+    issues: z.array(publicFieldIssueSchema).optional(),
+  })
+  .strict();
+
 export type PublicErrorCode = z.infer<typeof publicErrorCodeSchema>;
+export type ServiceErrorCode = z.infer<typeof serviceErrorCodeSchema>;
 export type PublicFieldIssue = z.infer<typeof publicFieldIssueSchema>;
 export type PublicErrorPayload = z.infer<typeof publicErrorPayloadSchema>;
+export type ServiceErrorPayload = z.infer<typeof serviceErrorPayloadSchema>;
 
 export const contractErrors = {
   BAD_REQUEST: {
@@ -57,14 +78,17 @@ function readObjectProperty(value: unknown, key: string): unknown {
 }
 
 // Extract only validated public error fields; ignore untrusted server text.
-export function resolveWorkspaceSettingsError(error: unknown): SafeUiError {
+export function resolveWorkspaceSettingsError(
+  error: unknown,
+  messages?: { errorMessage?: string; fallbackMessage?: string },
+): SafeUiError {
   const candidate = readObjectProperty(error, "data") ?? error;
-  const parsed = publicErrorPayloadSchema.safeParse(candidate);
+  const parsed = serviceErrorPayloadSchema.safeParse(candidate);
   if (!parsed.success) {
-    return { message: WORKSPACE_SETTINGS_FALLBACK_MESSAGE };
+    return { message: messages?.fallbackMessage ?? WORKSPACE_SETTINGS_FALLBACK_MESSAGE };
   }
   return {
-    message: WORKSPACE_SETTINGS_ERROR_MESSAGE,
+    message: messages?.errorMessage ?? WORKSPACE_SETTINGS_ERROR_MESSAGE,
     requestId: parsed.data.requestId,
   };
 }

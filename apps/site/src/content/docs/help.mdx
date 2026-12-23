@@ -1,23 +1,26 @@
 ---
-title: Slides Help
-description: Find the Slides workspace and recover from an unavailable page.
+title: Help
+description: Find the workspace and recover from an unavailable page.
 template: splash
 ---
 
 import { LinkButton } from "@astrojs/starlight/components";
+import { APP_ROUTES, defaultPublicContent } from "@acme/config";
 import { PUBLIC_WORKSPACE_URL } from "astro:env/server";
 
-## Open the workspace
+<h2 data-config-copy="helpOpenHeading">{defaultPublicContent.copy.helpOpenHeading}</h2>
 
-Use **Open workspace** below to go directly to the workspace. Use the Help link in the workspace header to return here.
+<p data-config-copy="helpOpenBody">{defaultPublicContent.copy.helpOpenBody}</p>
 
-## Find your way back
+<h2 data-config-copy="helpRecoveryHeading">{defaultPublicContent.copy.helpRecoveryHeading}</h2>
 
-If a workspace page fails to load, select **Reload workspace**. If you opened an unknown workspace address, select **Back to workspace** from the error page.
+<p data-config-copy="helpRecoveryBody">{defaultPublicContent.copy.helpRecoveryBody}</p>
 
-<nav aria-label="Slides navigation">
-  <LinkButton href="/" variant="secondary">
-    Slides home
+<nav aria-label={defaultPublicContent.navigation.siteNavLabel} data-config-nav-label="siteNavLabel">
+  <LinkButton data-config-nav="homeLabel" href={APP_ROUTES.home} variant="secondary">
+    {defaultPublicContent.navigation.homeLabel}
   </LinkButton>
-  <LinkButton href={PUBLIC_WORKSPACE_URL ?? "/app"}>Open workspace</LinkButton>
+  <LinkButton data-config-nav="openWorkspaceLabel" href={PUBLIC_WORKSPACE_URL ?? APP_ROUTES.workspace}>
+    {defaultPublicContent.navigation.openWorkspaceLabel}
+  </LinkButton>
 </nav>

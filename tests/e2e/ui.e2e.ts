@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
+import { defaultProductSettings } from "@acme/config";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Locator, type Page, type Request, type TestInfo } from "@playwright/test";
 import { appOrigin, uiRoutes } from "../../config/ui-routes.ts";
@@ -14,7 +15,7 @@ const viewports = [
   { width: 1440, height: 900 },
 ] as const;
 const firstParty = new Set([appOrigin("site"), appOrigin("web"), appOrigin("api")]);
-const productName = "Lectern";
+const productName = defaultProductSettings.appName;
 
 async function openRoute(page: Page, route: Route) {
   const response = await page.goto(new URL(route.path, appOrigin(route.app)).href);
@@ -50,7 +51,7 @@ function actions(page: Page, route: Route, width: number): Locator[] {
   const common = [link(page, "Skip to content"), link(header, productName)];
   if (route.id === "workspace") return [...common, link(header, "Public site"), link(header, "Help")];
   if (width >= 800) common.push(themeSelect(page));
-  const navigation = page.getByRole("navigation", { name: "Slides navigation" });
+  const navigation = page.getByRole("navigation", { name: "Site navigation" });
   if (route.id === "home") {
     return [
       ...common,
@@ -63,7 +64,7 @@ function actions(page: Page, route: Route, width: number): Locator[] {
     ...common,
     page.locator('a[href="#open-the-workspace"]'),
     page.locator('a[href="#find-your-way-back"]'),
-    link(navigation, "Slides home"),
+    link(navigation, "Home"),
     link(navigation, "Open workspace"),
     page.locator("a[rel=prev]"),
   ];

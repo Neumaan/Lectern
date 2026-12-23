@@ -1,6 +1,6 @@
 # Security, hooks and source CI
 
-Status: ready-for-agent
+Status: done
 
 Blocked by: 06.
 

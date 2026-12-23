@@ -1,6 +1,6 @@
 # 08: Complete shared controls and forms
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** Let consumers assemble accessible form and action flows using shared Base UI controls.
 

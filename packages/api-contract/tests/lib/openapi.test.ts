@@ -1,9 +1,17 @@
 import { expect, test } from "vitest";
-import { generateOpenApiDocument } from "../../index.ts";
+import { z } from "zod";
+import { generateInternalOpenApiDocument, generateOpenApiDocument } from "../../index.ts";
+
+const pathResponsesSchema = z.object({ responses: z.record(z.string(), z.unknown()) });
+
+function responseCodes(pathItem: unknown, method: "get" | "post"): string[] {
+  const parsed = z.object({ [method]: pathResponsesSchema }).safeParse(pathItem);
+  return parsed.success ? Object.keys(parsed.data[method]?.responses ?? {}).sort() : [];
+}
 
 test("generates OpenAPI metadata and the PublicErrorPayload schema", async () => {
   const doc = await generateOpenApiDocument();
-  expect(doc.info.title).toBe("Lectern Internal API");
+  expect(doc.info.title).toBe("Internal API");
   expect(doc.info.version).toBe("0.0.0");
   expect(Object.keys(doc.components?.schemas ?? {})).toEqual(["PublicErrorPayload"]);
   expect(JSON.stringify(doc.components?.schemas?.["PublicErrorPayload"])).toContain(
@@ -17,4 +25,37 @@ test("describes the workspace bootstrap GET route and error responses", async ()
   expect(route?.summary).toBe("Load public workspace settings");
   expect(route?.description).toBe("Returns the configured app display name and available Artifact types.");
   expect(Object.keys(route?.responses ?? {}).sort()).toEqual(["200", "400", "403", "500"]);
+});
+
+test("generates combined internal OpenAPI including operator config routes and ServiceErrorPayload", async () => {
+  const doc = await generateInternalOpenApiDocument();
+  expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual(["PublicErrorPayload", "ServiceErrorPayload"]);
+  const paths = Object.keys(doc.paths ?? {});
+  expect(paths).toEqual(
+    expect.arrayContaining([
+      "/rpc/workspace/bootstrap",
+      "/internal/config/history",
+      "/internal/config/review",
+      "/internal/config/publish",
+      "/internal/config/rollback",
+      "/internal/config/repair-delivery",
+    ]),
+  );
+  expect(responseCodes(doc.paths?.["/rpc/workspace/bootstrap"], "get")).toEqual([
+    "200",
+    "400",
+    "403",
+    "500",
+    "503",
+  ]);
+  expect(responseCodes(doc.paths?.["/internal/config/publish"], "post")).toEqual([
+    "200",
+    "202",
+    "400",
+    "403",
+    "404",
+    "409",
+    "500",
+    "503",
+  ]);
 });

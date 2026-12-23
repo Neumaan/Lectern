@@ -1,6 +1,9 @@
 import { z } from "zod";
+import authorshipDefaults from "../defaults/authorship.json" with { type: "json" };
 
-const cssColorSchema = z.string().regex(/^(?:#[0-9A-Fa-f]{3,8}|rgb\(.+\))$/u);
+const cssColorSchema = z
+  .string()
+  .regex(/^(?:#(?:[0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})|rgb\([0-9.,/%+\- ]+\))$/u);
 
 export const authorshipModeSchema = z
   .object({
@@ -77,164 +80,34 @@ export const authorshipModeSchema = z
   })
   .strict();
 
+export const themeModeSchema = z.enum(["system", "light", "dark"]);
+
 export const authorshipThemeSchema = z
   .object({
     name: z.literal("Authorship"),
-    defaultMode: z.literal("system"),
+    defaultMode: themeModeSchema,
     light: authorshipModeSchema,
     dark: authorshipModeSchema,
   })
   .strict();
 
+export type ThemeMode = z.infer<typeof themeModeSchema>;
 export type AuthorshipModeTokens = z.infer<typeof authorshipModeSchema>;
 export type AuthorshipTheme = z.infer<typeof authorshipThemeSchema>;
 
-// Source: docs/design.md Sections 2-4
-export const defaultAuthorshipTheme: AuthorshipTheme = authorshipThemeSchema.parse({
-  name: "Authorship",
-  defaultMode: "system",
-  light: {
-    background: "#FAF9F6",
-    foreground: "#1A1A1A",
-    surface: "#F5F4F0",
-    surfaceForeground: "#1A1A1A",
-    surfaceElevated: "#FFFFFF",
-    surfaceElevatedForeground: "#1A1A1A",
-    surfaceSunken: "#F1F0EC",
-    popover: "#FFFFFF",
-    popoverForeground: "#1A1A1A",
-    overlayScrim: "rgb(26 26 26 / 0.5)",
-    primary: "#1A1A1A",
-    primaryHover: "#333333",
-    primaryPressed: "#0D0D0D",
-    primaryForeground: "#FFFFFF",
-    secondary: "#EFEEEA",
-    secondaryHover: "#E6E4DE",
-    secondaryForeground: "#1A1A1A",
-    muted: "#F1F0EC",
-    mutedForeground: "#5A5A55",
-    accent: "#EFEEEA",
-    accentForeground: "#1A1A1A",
-    selection: "#1A1A1A",
-    selectionSoft: "rgb(26 26 26 / 0.08)",
-    selectionForeground: "#FFFFFF",
-    link: "#1A1A1A",
-    linkHover: "#3D3D3D",
-    border: "#E4E2DC",
-    borderStrong: "#BDBBB4",
-    input: "#8A8A84",
-    inputBg: "#FFFFFF",
-    ring: "#1A1A1A",
-    disabledBg: "#EFEEEA",
-    disabledForeground: "#8E8E88",
-    destructive: "#C62828",
-    destructiveForeground: "#FFFFFF",
-    destructiveSoftBg: "#FDEBE7",
-    destructiveSoftBorder: "#F0B3A6",
-    destructiveSoftFg: "#8C1D16",
-    success: "#2E7D4F",
-    successForeground: "#FFFFFF",
-    successSoftBg: "#E4F2E8",
-    successSoftBorder: "#A4D1B3",
-    successSoftFg: "#1B5A36",
-    warning: "#A34700",
-    warningForeground: "#FFFFFF",
-    warningSoftBg: "#FDEBDD",
-    warningSoftBorder: "#EFB88A",
-    warningSoftFg: "#7A3500",
-    info: "#4A4A45",
-    infoForeground: "#FFFFFF",
-    infoSoftBg: "#EFEEEA",
-    infoSoftBorder: "#CFCDC6",
-    infoSoftFg: "#2E2E2B",
-    authorAi: "#F2A900",
-    authorAiForeground: "#1A1A1A",
-    authorAiEdge: "#B87800",
-    authorAiSoft: "#FFEBB0",
-    authorGuest: "#2F66DE",
-    authorGuestForeground: "#FFFFFF",
-    authorGuestSoft: "#EEF3FE",
-    authorGuestBorder: "#BBD0FA",
-    chart1: "#1A1A1A",
-    chart2: "#475569",
-    chart3: "#73665C",
-    chart4: "#1F7A5A",
-    chart5: "#C2410C",
-    chart6: "#6B5B95",
-    chartGrid: "#E4E2DC",
-    skeleton: "#ECEAE4",
-    skeletonHighlight: "#F6F5F1",
-  },
-  dark: {
-    background: "#161614",
-    foreground: "#F2F1ED",
-    surface: "#1D1D1B",
-    surfaceForeground: "#F2F1ED",
-    surfaceElevated: "#262624",
-    surfaceElevatedForeground: "#F2F1ED",
-    surfaceSunken: "#0F0F0E",
-    popover: "#2C2C29",
-    popoverForeground: "#F2F1ED",
-    overlayScrim: "rgb(0 0 0 / 0.65)",
-    primary: "#F2F1ED",
-    primaryHover: "#FFFFFF",
-    primaryPressed: "#D9D8D3",
-    primaryForeground: "#161614",
-    secondary: "#2A2A27",
-    secondaryHover: "#353532",
-    secondaryForeground: "#F2F1ED",
-    muted: "#222220",
-    mutedForeground: "#A8A8A0",
-    accent: "#30302D",
-    accentForeground: "#F2F1ED",
-    selection: "#F2F1ED",
-    selectionSoft: "rgb(242 241 237 / 0.14)",
-    selectionForeground: "#161614",
-    link: "#F2F1ED",
-    linkHover: "#FFFFFF",
-    border: "#34342F",
-    borderStrong: "#55554E",
-    input: "#7D7D75",
-    inputBg: "#1D1D1B",
-    ring: "#F2F1ED",
-    disabledBg: "#222220",
-    disabledForeground: "#6E6E68",
-    destructive: "#FF8A80",
-    destructiveForeground: "#2B0805",
-    destructiveSoftBg: "#3A1F1C",
-    destructiveSoftBorder: "#7C3128",
-    destructiveSoftFg: "#FFB9AF",
-    success: "#5CC48A",
-    successForeground: "#04200F",
-    successSoftBg: "#12301F",
-    successSoftBorder: "#2F6A4A",
-    successSoftFg: "#A5E5C0",
-    warning: "#FF9A4D",
-    warningForeground: "#2B1200",
-    warningSoftBg: "#3A1F0C",
-    warningSoftBorder: "#7A4012",
-    warningSoftFg: "#FFC9A0",
-    info: "#C9C9C2",
-    infoForeground: "#161614",
-    infoSoftBg: "#262624",
-    infoSoftBorder: "#4A4A44",
-    infoSoftFg: "#E0E0DA",
-    authorAi: "#F2B21A",
-    authorAiForeground: "#161614",
-    authorAiEdge: "#F2B21A",
-    authorAiSoft: "#3A2F0A",
-    authorGuest: "#6C9BFF",
-    authorGuestForeground: "#0B1A3D",
-    authorGuestSoft: "#16233F",
-    authorGuestBorder: "#2F4C84",
-    chart1: "#F2F1ED",
-    chart2: "#94A3B8",
-    chart3: "#B8A99A",
-    chart4: "#4FC2A0",
-    chart5: "#FF8A5C",
-    chart6: "#B7A6E6",
-    chartGrid: "#34342F",
-    skeleton: "#2A2A27",
-    skeletonHighlight: "#363633",
-  },
-});
+export function applyAuthorshipTheme(
+  theme: AuthorshipTheme,
+  style: { setProperty(name: string, value: string): void; removeProperty?(name: string): string },
+) {
+  if (theme.defaultMode === "system") {
+    style.removeProperty?.("color-scheme");
+  } else {
+    style.setProperty("color-scheme", theme.defaultMode);
+  }
+  for (const token of authorshipModeSchema.keyof().options) {
+    const property = token.replace(/[A-Z0-9]/gu, (part) => `-${part.toLowerCase()}`);
+    style.setProperty(`--${property}`, `light-dark(${theme.light[token]}, ${theme.dark[token]})`);
+  }
+}
+
+export const defaultAuthorshipTheme: AuthorshipTheme = authorshipThemeSchema.parse(authorshipDefaults);

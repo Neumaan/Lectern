@@ -1,6 +1,6 @@
 # Phase 3 Database and storage
 
-Status: ready-for-agent
+Status: done
 
 [Phase 3 plan](../../docs/03-spec/spec-plan.md#phase-3-database-and-storage) · [Spec 19](../../docs/03-spec/spec-plan.md#spec-19-tenant-data-and-storage-contracts) · [D-023](../../docs/01-decisions/D-023-persistence-and-storage.md)
 

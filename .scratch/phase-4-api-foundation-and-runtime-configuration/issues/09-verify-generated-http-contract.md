@@ -1,0 +1,25 @@
+# 09. Exercise generated HTTP and establish the OpenAPI baseline
+
+Status: ready-for-agent
+
+## What to build
+
+A maintainer can run generated contract cases against live HTTP and has a reviewed OpenAPI baseline for later compatibility comparisons.
+
+## Blocked by
+
+[02. Publish a display-name change exactly once](02-publish-display-name-exactly-once.md)
+
+## Spec coverage
+
+[Phase 4 stories 26](../spec.md#user-stories)
+
+## TDD seam
+
+Generated HTTP routes on a disposable Fastify stack.
+
+## Acceptance criteria
+
+- [ ] Generate the internal client-facing contract and OpenAPI artifact from the shared oRPC and Zod contract. Verify the built artifact describes workspace bootstrap, the applicable operator contract, and typed public errors.
+- [ ] Run the generated HTTP surface on a disposable local stack under the intended public and local operator profiles. Exercise it with Schemathesis and save the run evidence.
+- [ ] Review and record the initial OpenAPI baseline. Document how subsequent revisions compare against it with oasdiff. Keep the artifact internal.

@@ -1,6 +1,6 @@
 # Revision-specific evidence and review
 
-Status: ready-for-human
+Status: done
 
 Blocked by: 06, 07, 08.
 

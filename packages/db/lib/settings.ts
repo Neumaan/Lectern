@@ -1,4 +1,4 @@
-import { resolveProfile, type EnvRecord, type Profile } from "@acme/config";
+import { defaultLimits, limitsBounds, resolveProfile, type EnvRecord, type Profile } from "@acme/config";
 import { ValidationFailure } from "@acme/errors";
 import { z } from "zod";
 
@@ -18,8 +18,8 @@ export const postgresUrlSchema = z
     }
   });
 
-const boundedInt = (max: number) =>
-  z.string().regex(/^\d+$/u).transform(Number).pipe(z.number().int().min(1).max(max));
+const boundedInt = (bounds: { min: number; max: number }) =>
+  z.string().regex(/^\d+$/u).transform(Number).pipe(z.number().int().min(bounds.min).max(bounds.max));
 
 export type AppDatabaseSettings = {
   readonly profile: Profile;
@@ -60,10 +60,26 @@ export function parseAppDatabaseEnv(env: EnvRecord, profile: Profile = resolvePr
   return {
     profile,
     appUrl: read("APP_DATABASE_URL", localAppUrl, postgresUrlSchema),
-    connectTimeoutMs: read("DB_CONNECT_TIMEOUT_MS", "3000", boundedInt(10_000)),
-    idleTimeoutMs: read("DB_IDLE_TIMEOUT_MS", "10000", boundedInt(60_000)),
-    statementTimeoutMs: read("DB_STATEMENT_TIMEOUT_MS", "5000", boundedInt(30_000)),
-    maxConnections: read("DB_MAX_CONNECTIONS", "4", boundedInt(20)),
+    connectTimeoutMs: read(
+      "DB_CONNECT_TIMEOUT_MS",
+      String(defaultLimits.dbConnectTimeoutMs),
+      boundedInt(limitsBounds.dbConnectTimeoutMs),
+    ),
+    idleTimeoutMs: read(
+      "DB_IDLE_TIMEOUT_MS",
+      String(defaultLimits.dbIdleTimeoutMs),
+      boundedInt(limitsBounds.dbIdleTimeoutMs),
+    ),
+    statementTimeoutMs: read(
+      "DB_STATEMENT_TIMEOUT_MS",
+      String(defaultLimits.dbStatementTimeoutMs),
+      boundedInt(limitsBounds.dbStatementTimeoutMs),
+    ),
+    maxConnections: read(
+      "DB_MAX_CONNECTIONS",
+      String(defaultLimits.dbMaxConnections),
+      boundedInt(limitsBounds.dbMaxConnections),
+    ),
   };
 }
 

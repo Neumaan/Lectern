@@ -6,14 +6,14 @@ The [detailed Phase 1 tracker specification](../../.scratch/phase-1-monorepo-and
 
 ## Implementation status
 
-`stage` contains the pnpm workspace, the build graph, the three applications and the root development and production launchers. Phase 1 remains open until the required verification and owner review are complete. GitHub runs and server-side `main` protection await a remote. [Local verification evidence](testing.md#phase-1-tooling)
+`stage` contains the pnpm workspace, the build graph, the three applications and the root development and production launchers. Implementation and local verification are complete: the built-stack smoke, shared UI tests, quality checks, coverage and mutation evidence, and UI, axe and Lighthouse audits passed. Hosted GitHub promotion checks await a configured remote. [Local verification evidence](testing.md#phase-1-tooling)
 
 From the repository root, use Node.js 26.15.1 and pnpm 12.29.0 to run the available checks. The [root toolchain record](phase-1-toolchain.md) lists the workspace pins and package review.
 
 ```powershell
 pnpm install --frozen-lockfile
 pnpm exec playwright install chromium
-pnpm build
+pnpm build:local
 pnpm test:e2e
 ```
 
@@ -40,7 +40,9 @@ Run `pnpm dev` from the repository root to start all three apps on the fixed loc
 | `apps/web` | 5173 | `/app` |
 | `apps/api` | 3000 | `GET /healthz` returns HTTP 200 with `{"status":"ok"}` |
 
-Run `pnpm build` then `pnpm start` to preview the built stack. The root launcher prefixes each child process's logs with the application name. Use Ctrl+C to stop the stack. If startup reports a busy port, stop its owning process or close the other stack session before retrying.
+Run `pnpm build:local` then `pnpm start` to preview the built stack. The root launcher prefixes each child process's logs with the application name. Use Ctrl+C to stop the stack. If startup reports a busy port, stop its owning process or close the other stack session before retrying.
+
+Open [the public site](http://127.0.0.1:4321/), [help](http://127.0.0.1:4321/help) or [the workspace](http://127.0.0.1:5173/app). To explore the shared Authorship UI catalog, run `pnpm --filter @acme/ui storybook` and open [Storybook](http://127.0.0.1:6006/). The workspace uses the shared theme and shows the configured product name and artifact types. Phase 6 adds customer sign-in, sessions and recovery. Phase 8 adds the product website and onboarding, and Phase 12 adds the full editor. [Build plan](spec-plan.md)
 
 Run `pnpm test:e2e` to build and start all three apps without credentials or a database. Chromium opens and reloads `/`, `/help`, and `/app`. The suite checks the API's exact status response, workspace navigation and error recovery, and missing assets. Playwright stops the stack when the suite ends.
 

@@ -4,6 +4,8 @@
 
 Use the feature inventory for launch scope, the graded decisions for approved behavior, and the verification spec for evidence. Phase numbers show build order. Spec numbers identify scope and ownership. [V1 feature inventory](../feature.md) · [Graded decisions](../01-decisions/README.md) · [Verification](testing.md) · [Detailed topic index](README.md)
 
+Start from the owning spec's source links when planning a phase or writing tickets. The grilling log preserves the original answers and later corrections. Use the current graded decisions and topic specs for implementation, and the page map for route and screen ownership. [Grilling decision log](../00-grilling-decision-log.md) · [Page map](page-map.md) · [Architecture decisions](../02-adr/README.md) · [Documentation guide](../00-index.md)
+
 ## Build workflow
 
 Run phases 0–15 in order. Record the revision, environment and result for each gate before starting implementation in the next phase. Provider account setup, policy review, design preparation and email copy can progress during earlier phases. Their implementation and verification stay in the scheduled phase.
@@ -65,6 +67,8 @@ See the [Phase 1 specification](phase-1-monorepo-and-quality-baseline.md) for th
 
 **Gate.** A clean checkout installs with the frozen lockfile, builds and starts all three local apps. The pull request that completes Phase 1 passes the full required quality gate, including the real-stack smoke test. Keep each pull request under 400 changed lines of non-generated code.
 
+**Result.** Complete. The local build and three-app browser smoke passed, along with the shared quality checks, coverage and mutation evidence, and all 31 UI, accessibility and Lighthouse checks. Hosted GitHub promotion checks await a configured remote. [Phase 1 verification](testing.md#phase-1-tooling)
+
 ### Phase 2. Shared packages
 
 **Goal.** Establish shared configuration, request and UI boundaries before feature code uses them.
@@ -79,6 +83,8 @@ See the [Phase 1 specification](phase-1-monorepo-and-quality-baseline.md) for th
 **Packages.** Add `@acme/config`, `@acme/errors`, `@acme/http`, `@acme/api-contract`, `@acme/ids`, `@acme/authz`, `@acme/artifacts` and `@acme/ui`. Reuse `@acme/logger`. Implement the contracts and behavior needed by their first consumers or meaningful contract tests. The owning feature specs extend those packages as their workflows arrive. [Phase 2 package inventory](../../.scratch/phase-2-shared-packages/spec.md#phase-2-package-inventory)
 
 **Gate.** The workspace receives validated public settings from Fastify through the typed contract. Workspace bootstrap and `/healthz` work with the database absent. Malformed input returns the shared error shape, and missing required environment settings block startup without revealing secret values. Demonstrate safe English error messages, request correlation, and bounded retries. [Error handling and recovery](error-handling.md)
+
+**Result.** Complete. The built browser suite passed with Postgres stopped, and the shared UI passed its Storybook browser tests. See the local workspace and component catalog in the [preview guide](phase-1-monorepo-and-quality-baseline.md#local-startup-and-smoke-test). Customer sign-in starts in [Phase 6](#phase-6-accounts-access-and-security-baseline). [Phase 2 verification](testing.md#phase-2-shared-packages)
 
 ### Phase 3. Database and storage
 
@@ -95,9 +101,13 @@ See the [approved Phase 3 specification](../../.scratch/phase-3-database-and-sto
 
 **Gate.** An empty local database migrates cleanly. The first real insert returns a database-generated UUIDv7. Application-role tests prove both reads and writes stay within the tenant. Concurrent updates to versioned records reject stale writes.
 
+**Result.** Complete. All four live Postgres 18 acceptance tests and migration lint passed. Phase 5 owns the hosted database and object-storage smoke tests. [Phase 3 verification](testing.md#phase-3-database-and-storage)
+
 ### Phase 4. API foundation and runtime configuration
 
 **Goal.** Establish reusable request, event and settings behavior before integrating customer workflows.
+
+See the [Phase 4 specification](../../.scratch/phase-4-api-foundation-and-runtime-configuration/spec.md) for the approved public settings scope, local permission and recovery boundaries, and acceptance evidence.
 
 1. Wire request IDs, validation, typed errors, and context for internal identity, tenant, permissions and the active configuration version. Add the local context seams for later Clerk and staff checks.
 2. Prove write idempotency and the signed-webhook boundary. Verify signatures against original request bytes and prove that event replay preserves the result.
@@ -107,6 +117,8 @@ See the [approved Phase 3 specification](../../.scratch/phase-3-database-and-sto
 **Specs.** 1, 18, 20, 22.
 
 **Gate.** Malformed input fails validation, duplicate events cause no duplicate effects, and reconnect restores the expected test state. Invalid config cannot publish, and a retained configuration version remains available after rollback.
+
+**Result.** Complete on `stage` (live Docker Postgres 18 `pnpm db:verify:pg` 4/4, Schemathesis `4.36.5` 10/10 operations / 3,738 generated cases passed, `oasdiff v1.46.0` breaking check 0 changes against aligned baseline, Playwright E2E 19/19, full `pnpm check`/`knip`/`dup`/`deps:check`/`db:squawk`/`security:check`). PR promotion to `main` waits on configuring a git remote. [Phase 4 verification](testing.md#phase-4-api-foundation-and-runtime-configuration)
 
 ### Phase 5. Environments, CI and staging skeleton
 
@@ -298,6 +310,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Covers.** Create the pnpm/Turborepo workspace, lockfile and task graph. Add buildless shared packages, typed environment and runtime settings, error and logging boundaries, app entry points, the typed API, tenant-aware persistence and storage, quality checks, and the staging smoke test. [Scaffold spec](first-working-scaffold.md) · [Adopted stack](tech-stack.md#a-adopted)
 
+**Related sources.** [Signed-in workspace](page-map.md#signed-in-workspace) · [Scaffold approvals](../00-grilling-decision-log.md#30-phase-1-monorepo-and-quality-baseline) · [Shared package approvals](../00-grilling-decision-log.md#32-phase-2-shared-packages) · [D-015](../01-decisions/D-015-toolchain.md) · [D-018](../01-decisions/D-018-runtime-languages.md) · [D-019](../01-decisions/D-019-monorepo-and-package-manager.md) · [D-020](../01-decisions/D-020-frontend-frameworks.md) · [D-022](../01-decisions/D-022-api-contract.md) · [D-023](../01-decisions/D-023-persistence-and-storage.md) · [D-027](../01-decisions/D-027-editor-and-ui-libraries.md) · [Stack architecture](../02-adr/0009-technology-stack.md)
+
 **Done when.** A clean checkout can build and start the public and guest entry points, the workspace shell and Fastify. A typed browser-to-API request succeeds, the Postgres checks prove isolation, and the same revision passes the Cloudflare and Render smoke test.
 
 **Open or to verify.** Record the selected compatible tool versions and the development resources available for staging. Customer sign-in and saved-chat workflows are owned by specs 4 and 7.
@@ -307,6 +321,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 **Depends on.** None.
 
 **Covers.** Lectern is a general-purpose AI artifact workspace. Presentations are the first product priority, and Docs follows the PPTX work. The broader direction includes PDF, Sheets and UI design artifacts. Define the brief-to-deck outcome, paid-only owner access, global audience, public site scope and the distinction between Artifact, Deck and Slide. [Product direction](../00-grilling-decision-log.md#31-lectern-product-direction-and-v1-scope) · [Public page map](page-map.md#public-website-and-help) · [V1 feature inventory](../feature.md) · [Glossary](../../GLOSSARY.md)
+
+**Related sources.** [Launch audience and access · Q69–Q71](../00-grilling-decision-log.md#21-saas-launch-checklist-questions) · [V1 sign-off](../00-grilling-decision-log.md#28-phase-0-scope-and-billing-sign-off) · [D-001](../01-decisions/D-001-product-name.md) · [D-002](../01-decisions/D-002-artifact-types.md) · [D-003](../01-decisions/D-003-pdf-is-export.md) · [D-004](../01-decisions/D-004-no-design-type.md) · [D-025](../01-decisions/D-025-billing.md)
 
 **Done when.** The public site, workspace and launch checklist agree on which artifact types, capabilities and outputs customers can use at launch.
 
@@ -318,6 +334,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Covers.** Implement the V1 public site and connect signup, sign-in, checkout return and first creation. Use the policy and service-status requirements from their owning specs. Keep guidance inside creation after confirmed payment. Give pending or failed payments their own recovery state. [Public website](page-map.md#public-website-and-help) · [Checkout routes](page-map.md#access-and-checkout)
 
+**Related sources.** [Checkout and first-run guidance · Q6](../00-grilling-decision-log.md#index-round-1-decisions) · [Approved public pages](../00-grilling-decision-log.md#31-lectern-product-direction-and-v1-scope) · [D-020](../01-decisions/D-020-frontend-frameworks.md) · [D-024](../01-decisions/D-024-auth-adapter.md) · [D-025](../01-decisions/D-025-billing.md) · [D-027](../01-decisions/D-027-editor-and-ui-libraries.md)
+
 **Done when.** A first-time owner can follow the pricing and checkout path. Confirmed payment opens creation with guidance. Pending and failed payments remain on checkout return.
 
 **Open or to verify.** Finalize public page copy, example content and the exact navigation and recovery text with the commercial inputs from spec 26.
@@ -327,6 +345,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 **Depends on.** Specs 1, 15, 19, 20.
 
 **Covers.** Specify email and Google sign-in through Clerk, verification and recovery, session expiry, stable internal identity, profile and saved preferences. Cover guest access, account ownership and stronger staff authentication. [Auth decision](../01-decisions/D-024-auth-adapter.md) · [Accounts page map](page-map.md#account-and-billing)
+
+**Related sources.** [Access and checkout](page-map.md#access-and-checkout) · [Internal admin and support](page-map.md#internal-admin-and-support) · [Sign-in and privileged access · Q108](../00-grilling-decision-log.md#user-decisions-on-q90q120) · [Owner and guest model · Q71](../00-grilling-decision-log.md#21-saas-launch-checklist-questions) · [D-023](../01-decisions/D-023-persistence-and-storage.md) · [D-025](../01-decisions/D-025-billing.md) · [D-006](../01-decisions/D-006-sharing-and-comments.md)
 
 **Done when.** A customer can create an account, sign in with each supported method, recover access and persist preferences. An expired session cannot read private records, and staff permissions are enforced server-side.
 
@@ -338,6 +358,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Covers.** Define three paid tiers with common features, allowances, monthly and discounted annual billing, monthly credit grants, first checkout, renewals, receipts, self-service cancellation and access expiry. Dodo events grant entitlements and credits once. [Billing decision](../01-decisions/D-025-billing.md)
 
+**Related sources.** [Access and checkout](page-map.md#access-and-checkout) · [Account and billing](page-map.md#account-and-billing) · [Plan tiers and intervals · Q38–Q39](../00-grilling-decision-log.md#index-round-6-decisions) · [Paid terms and payment reversals · Q7–Q8](../00-grilling-decision-log.md#29-customer-and-operator-readiness)
+
 **Done when.** A provider-approved test payment grants the expected access and credits. Duplicate and out-of-order events preserve the correct subscription state. Annual plans issue credits monthly and expired owners have the agreed access.
 
 **Open or to verify.** Exact prices, plan allowances, the launch catalog and provider-approved payment evidence remain open.
@@ -347,6 +369,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 **Depends on.** Specs 5, 18, 19, 20.
 
 **Covers.** Specify estimates and owner approval, reservations, action prices, usage settlement, top-up expiry, ledger history and balance display. Apply the approved estimate to completed actions missing usage and failed jobs with known provider cost but missing usage. Release the full hold if no provider cost was incurred. [Settlement rules](../01-decisions/D-025-billing.md#consequences)
+
+**Related sources.** [Account and billing](page-map.md#account-and-billing) · [Panels, dialogs and route states](page-map.md#panels-dialogs-and-route-states) · [Approval, expiry and settlement · Q40–Q43](../00-grilling-decision-log.md#index-round-6-decisions) · [Credit rules · Q110–Q114](../00-grilling-decision-log.md#user-decisions-on-q90q120) · [Credit reversals · Q8](../00-grilling-decision-log.md#29-customer-and-operator-readiness) · [D-025](../01-decisions/D-025-billing.md)
 
 **Done when.** Tests show exact balances and ledger entries for completed, failed, cancelled and concurrently retried work wherever a settlement rule is agreed. A late usage report leaves a finalized customer charge unchanged.
 
@@ -358,6 +382,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Covers.** Persist a chat on the first submitted message. Define library search, reopen, archive and delete rules. Set an artifact's type at creation and use it to select its editor every time the artifact reopens. Preserve planned page IDs on retries and duplicate saved editable content into a new chat with fresh artifact and page IDs. [Data rules](data-model.md#graded-rules) · [Artifact routes](page-map.md#artifact-routes)
 
+**Related sources.** [Signed-in workspace](page-map.md#signed-in-workspace) · [Chat and planned slide identity · Q1–Q2](../00-grilling-decision-log.md#index-round-1-decisions) · [Archival, duplication and removed slides · Q9–Q11](../00-grilling-decision-log.md#index-round-2-decisions) · [Independent copies and chat creation · Q17–Q18, Q22](../00-grilling-decision-log.md#index-round-3-decisions) · [Fixed artifact type and shared contracts](../00-grilling-decision-log.md#32-phase-2-shared-packages) · [D-002](../01-decisions/D-002-artifact-types.md) · [D-005](../01-decisions/D-005-standalone-app-and-panel.md) · [D-023](../01-decisions/D-023-persistence-and-storage.md) · [D-027](../01-decisions/D-027-editor-and-ui-libraries.md)
+
 **Done when.** A chat reopens before generation. Two artifacts reopen in the correct chat. Duplicating a deck creates private, independent history and identity. Archival preserves library access, and deletion enforces the agreed lifecycle.
 
 **Open or to verify.** Define library pagination, filtering and search behavior. Carry removed-slide routing through the owner and guest paths.
@@ -367,6 +393,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 **Depends on.** Specs 7, 19, 20, 22.
 
 **Covers.** Cover briefs, pasted text, uploads, public URLs and researched sources. Use Xberg for PDF and DocConv OCR for slide screenshots. Separate content extraction from editable PPTX import and theme extraction. Preserve evidence locators and verified chart and table values. [Import matrix](import-export.md#import) · [PDF and screenshot intake](import-export.md#pdf-and-screenshot-ingestion)
+
+**Related sources.** [Panels, dialogs and route states](page-map.md#panels-dialogs-and-route-states) · [Sources and import approvals · Q93–Q98, Q109](../00-grilling-decision-log.md#user-decisions-on-q90q120) · [PDF and screenshot routing correction](../00-grilling-decision-log.md#pdf-routing-correction) · [Evidence, limits and deferred intake · Q121–Q128](../00-grilling-decision-log.md#confirmed-decisions) · [External research approval · Q9](../00-grilling-decision-log.md#29-customer-and-operator-readiness) · [Open screenshot comparison · Q24](../00-grilling-decision-log.md#index-round-4-decisions) · [D-007](../01-decisions/D-007-imports.md) · [D-016](../01-decisions/D-016-converter-contract.md) · [D-033](../01-decisions/D-033-ai-and-media-adapters.md) · [Import boundary rationale](../02-adr/0006-import-boundary.md)
 
 **Done when.** Representative accepted inputs yield useful text or assets with traceable locators. Unsupported, over-limit or unreadable inputs produce their agreed state. Conflicting or unsupported factual claims are surfaced.
 
@@ -378,6 +406,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Covers.** Specify Creative and Template flows, starter designs, saved themes, reusable brand kit assets and editable template fill. Distinguish visual rules from content instructions and resolve template and brand locks through A2UI before generation. [Deck creation](product.md#creating-a-deck) · [PowerPoint import](tech-stack.md#powerpoint-import-design)
 
+**Related sources.** [Signed-in workspace](page-map.md#signed-in-workspace) · [Panels, dialogs and route states](page-map.md#panels-dialogs-and-route-states) · [Starter gallery and visual rules · Q99–Q100](../00-grilling-decision-log.md#user-decisions-on-q90q120) · [Creative, Template and brand kits · Q129, Q135–Q136](../00-grilling-decision-log.md#confirmed-decisions) · [Template and brand conflicts · Q7](../00-grilling-decision-log.md#index-round-1-decisions) · [D-009](../01-decisions/D-009-config-driven-runtime.md) · [D-017](../01-decisions/D-017-slide-format.md) · [D-027](../01-decisions/D-027-editor-and-ui-libraries.md)
+
 **Done when.** A brief uses the Creative flow, a supplied template uses the Template flow, reusable brand rules carry through editing and exports, and conflicting locks require a decision before writing slides.
 
 **Open or to verify.** Set the starter catalog and prove editable theme and layout import against representative PowerPoint files.
@@ -387,6 +417,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 **Depends on.** Specs 6, 7, 8, 9, 18, 20.
 
 **Covers.** Define A2UI clarification, editable outline and approval, provider selection, real job stages, previews, cancellation, reconnect and restart recovery. Preserve stable planned page IDs and the original configuration version on retry. Reconcile ambiguous model attempts before replay. [Jobs and progress](../01-decisions/D-026-jobs-and-progress.md) · [AI and media adapters](../01-decisions/D-033-ai-and-media-adapters.md)
+
+**Related sources.** [Panels, dialogs and route states](page-map.md#panels-dialogs-and-route-states) · [Clarification and live progress · Q86–Q87](../00-grilling-decision-log.md#24-slides-creation-editing-and-export-fidelity) · [Generate approval and retry · Q90–Q91](../00-grilling-decision-log.md#user-decisions-on-q90q120) · [Live activity and internal model selection · Q139–Q140](../00-grilling-decision-log.md#confirmed-decisions) · [Configuration on retries · Q23](../00-grilling-decision-log.md#index-round-3-decisions) · [Provider outage and spending limits · Q10](../00-grilling-decision-log.md#29-customer-and-operator-readiness) · [D-022](../01-decisions/D-022-api-contract.md) · [D-025](../01-decisions/D-025-billing.md)
 
 **Done when.** A paid owner approves a deck, sees real stage progress and can disconnect, cancel or resume eligible work while completed slides and credit state remain consistent.
 
@@ -398,6 +430,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Covers.** Cover text, media, shapes, tables, editable charts and speaker notes. Specify contextual tools, Ask Deck, AI insertion and scoped edits, canvas gestures, slide ordering, autosave, undo, version restore and presenter controls. [Editor behavior](product.md#artifact-controls-and-slide-editing) · [Editor decisions](../01-decisions/D-027-editor-and-ui-libraries.md)
 
+**Related sources.** [Artifact routes](page-map.md#artifact-routes) · [Panels, dialogs and route states](page-map.md#panels-dialogs-and-route-states) · [Editor, saved revisions and device scope · Q102–Q105, Q118](../00-grilling-decision-log.md#user-decisions-on-q90q120) · [Contextual tools and revision scope · Q130, Q132, Q137](../00-grilling-decision-log.md#confirmed-decisions) · [AI slide insertion · Q25](../00-grilling-decision-log.md#index-round-4-decisions) · [D-005](../01-decisions/D-005-standalone-app-and-panel.md) · [D-023](../01-decisions/D-023-persistence-and-storage.md)
+
 **Done when.** A customer can edit on phone, tablet and desktop, reload saved edits, undo a gesture or AI revision as a single change, resolve stale writes and present the deck with keyboard controls.
 
 **Open or to verify.** Verify device performance, selection and touch behavior, and the first deck-language fixtures within the editing workflow.
@@ -407,6 +441,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 **Depends on.** Specs 8 and 9 for inputs. Spec 12a is a prerequisite for spec 10. Spec 12b uses the editor from spec 11.
 
 **Covers.** Phase 11 delivers **12a**, the restricted slide contract, validator, configurable 1920 × 1080 stage, font and asset rules, and structured chart data. Phase 12 delivers **12b**, fidelity checks for clipping, missing assets and unintended overlap, plus layout repair and representative fixtures. Reflow or split content and ask before dropping facts. [Slide format](../01-decisions/D-017-slide-format.md) · [Stage size](../01-decisions/D-030-slide-stage-size.md)
+
+**Related sources.** [Languages and render checks · Q92, Q101](../00-grilling-decision-log.md#user-decisions-on-q90q120) · [Layout repair · Q138](../00-grilling-decision-log.md#confirmed-decisions) · [Slide stage · Q84](../00-grilling-decision-log.md#23-reconcile-the-notebench-build-plan-with-launch-decisions) · [D-010](../01-decisions/D-010-browser-first.md) · [Browser-first rationale](../02-adr/0003-browser-first-rendering.md)
 
 **Done when.** Generated slides pass the contract before they are saved. Editor fixtures detect layout and evidence regressions, and unresolved issues stay visible on the affected slide.
 
@@ -418,6 +454,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Covers.** Export the selected saved revision as editable PPTX, whole-deck PDF, per-slide PNG and offline HTML. Define owner and guest permissions, fallback disclosures, presenter notes and native versus raster PPTX output. [Export catalog](import-export.md#export) · [PPTX decision](../01-decisions/D-028-pptx-exporter.md) · [PDF decision](../01-decisions/D-029-pdf-export.md)
 
+**Related sources.** [Guest sharing](page-map.md#guest-sharing) · [Panels, dialogs and route states](page-map.md#panels-dialogs-and-route-states) · [Offline HTML output · Q83](../00-grilling-decision-log.md#23-reconcile-the-notebench-build-plan-with-launch-decisions) · [Editable PPTX and disclosed fallback · Q89](../00-grilling-decision-log.md#24-slides-creation-editing-and-export-fidelity) · [Guest downloads and private data · Q14](../00-grilling-decision-log.md#index-round-2-decisions) · [Visible citations · Q19](../00-grilling-decision-log.md#index-round-3-decisions) · [D-003](../01-decisions/D-003-pdf-is-export.md) · [D-008](../01-decisions/D-008-export-matrix.md) · [D-010](../01-decisions/D-010-browser-first.md) · [D-016](../01-decisions/D-016-converter-contract.md) · [Per-artifact export rationale](../02-adr/0007-export-per-artifact-type.md)
+
 **Done when.** Each supported output opens in its target viewer. Offline HTML works without the network, supported PPTX objects stay editable, and whole-slide image fallbacks are identified.
 
 **Open or to verify.** Verify authenticated PDF conversion, editable PPTX and offline HTML artifacts. The supplied prototype fixtures are absent from this workspace.
@@ -427,6 +465,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 **Depends on.** Specs 7, 12, 13, 19, 20, 22.
 
 **Covers.** Publish the whole saved deck revision with one active share grant, manual updates by default, and opt-in Live updates for saved edits. Cover same-link reactivation, view and comment access, passwords, expiry, guest downloads, display names, comment anchors and live SSE with polling fallback. [Sharing rules](sharing-comments.md) · [Guest routes](page-map.md#guest-sharing)
+
+**Related sources.** [Guest controls · Q106–Q107](../00-grilling-decision-log.md#user-decisions-on-q90q120) · [Grant and publication · Q3–Q5](../00-grilling-decision-log.md#index-round-1-decisions) · [Revocation, visibility and comment anchors · Q12–Q16](../00-grilling-decision-log.md#index-round-2-decisions) · [Citations and display names · Q19–Q20](../00-grilling-decision-log.md#index-round-3-decisions) · [Saved revisions and Live updates](../00-grilling-decision-log.md#32-phase-2-shared-packages) · [D-005](../01-decisions/D-005-standalone-app-and-panel.md) · [D-006](../01-decisions/D-006-sharing-and-comments.md) · [D-012](../01-decisions/D-012-comments-transport.md) · [D-035](../01-decisions/D-035-share-analytics-implementation.md) · [Comments transport rationale](../02-adr/0005-comments-over-sse.md)
 
 **Done when.** With Live updates off, saved edits stay private until the owner publishes. With it on, successfully saved edits publish after a short delay. Open guest viewers update without a manual reload. Guests see the published deck and written citations. Revocation, expiry, comment permissions and removed-slide fallback behave as agreed. Private notes, chat and sources stay private.
 
@@ -438,9 +478,11 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Covers.** Specify shared tokens, components and route states across app, guest and staff surfaces. Cover responsive layouts, keyboard and screen-reader flow, visible focus, reduced motion, error recovery and English UI copy. Deck languages and editor text direction are covered with specs 11–13. [UI decision](../01-decisions/D-027-editor-and-ui-libraries.md) · [Launch browser matrix](testing.md#launch-browsers)
 
+**Related sources.** [Authorship design tokens](../design.md) · [Panels, dialogs and route states](page-map.md#panels-dialogs-and-route-states) · [Device and accessibility decisions · Q105](../00-grilling-decision-log.md#user-decisions-on-q90q120) · [Browser coverage · Q37](../00-grilling-decision-log.md#index-round-5-decisions) · [Shared components and Authorship](../00-grilling-decision-log.md#32-phase-2-shared-packages) · [D-020](../01-decisions/D-020-frontend-frameworks.md)
+
 **Done when.** Key actions can be completed with keyboard, pointer and touch. Loading, empty and error states are understandable, and editor and guest surfaces pass the agreed browser checks.
 
-**Open or to verify.** Finalize shared visual tokens and representative responsive and accessibility fixtures before setting baselines.
+**Open or to verify.** Extend the shared visual tokens and the shell accessibility and responsive fixtures as account, onboarding, editor and guest workflows arrive.
 
 ### Spec 16. Developer setup and engineering workflow
 
@@ -448,9 +490,11 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Covers.** Define the contributor workflow for frozen installs, environment setup, local Postgres, migration and resets, workspace commands, debugging, hooks, code review and release handoff. [Repository commands](../../AGENTS.md#commands) · [Monorepo decision](../01-decisions/D-019-monorepo-and-package-manager.md)
 
+**Related sources.** [Approved tooling and workflow](../00-grilling-decision-log.md#30-phase-1-monorepo-and-quality-baseline) · [D-015](../01-decisions/D-015-toolchain.md) · [D-018](../01-decisions/D-018-runtime-languages.md) · [D-032](../01-decisions/D-032-quality-gates.md)
+
 **Done when.** A developer follows the setup guide from a clean checkout, runs each app and its checks, then resets local data without using a hosted database.
 
-**Open or to verify.** Finish wiring the approved pins and verify setup on Windows and Linux. Document recovery steps for each setup dependency. [Phase 1 tooling and status](phase-1-monorepo-and-quality-baseline.md#implementation-status)
+**Open or to verify.** Verify the published contributor workflow against the hosted repository when it is configured. Windows and Linux have passed the local setup and browser smoke. [Phase 1 tooling and status](phase-1-monorepo-and-quality-baseline.md#implementation-status)
 
 ### Spec 17. Test harness and CI
 
@@ -458,15 +502,19 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Covers.** Own unit and browser harnesses, deterministic fixtures, PGlite-compatible checks, matching Postgres containers, approved provider fakes, lint, typecheck and quality reports. Run full repo-wide Stryker locally and attach the results to the pull request. [Verification rules](testing.md) · [Quality gates](../01-decisions/D-032-quality-gates.md)
 
+**Related sources.** [Database, providers and test evidence · Q28–Q33](../00-grilling-decision-log.md#index-round-4-decisions) · [Current test placement and thresholds](../00-grilling-decision-log.md#30-phase-1-monorepo-and-quality-baseline) · [D-013](../01-decisions/D-013-evidence-grading.md) · [D-023](../01-decisions/D-023-persistence-and-storage.md) · [Architecture record policy](../02-adr/0001-record-architecture-decisions.md) · [Evidence grading rationale](../02-adr/0008-evidence-and-grading.md)
+
 **Done when.** The pull request passes fast CI checks and provides local real-stack smoke, mutation and coverage evidence. Test changes break on the regression with no app-internal mocks, skipped tests or threshold reductions.
 
-**Open or to verify.** Run the Phase 1 local three-app smoke and generate the coverage and mutation evidence for the closing pull request. Verify the lightweight hosted checks after the remote is configured. Preserve established rules for compatibility-sensitive Postgres checks and collect provider evidence in the owning phase.
+**Open or to verify.** Attach coverage and mutation evidence for the closing pull request's revision and base. Verify the hosted checks after the remote is configured. Preserve the matching Postgres checks for compatibility-sensitive changes and collect provider evidence in the owning phase.
 
 ### Spec 18. Runtime configuration and admin controls
 
 **Depends on.** Specs 1, 19.
 
 **Covers.** Define typed validation and access for runtime settings, staff permissions, audit, publish and rollback. Cover branding, plans, limits, themes, prompts, models, handlers, and configuration versions for active jobs and retries. [Configuration reference](config-reference.md#rules)
+
+**Related sources.** [Internal admin and support](page-map.md#internal-admin-and-support) · [Shared configuration decisions · Q63–Q68](../00-grilling-decision-log.md#20-shared-configuration-review) · [Pinned configuration version · Q23](../00-grilling-decision-log.md#index-round-3-decisions) · [Bootstrap and startup configuration](../00-grilling-decision-log.md#32-phase-2-shared-packages) · [D-001](../01-decisions/D-001-product-name.md) · [D-009](../01-decisions/D-009-config-driven-runtime.md) · [D-022](../01-decisions/D-022-api-contract.md) · [D-023](../01-decisions/D-023-persistence-and-storage.md) · [D-024](../01-decisions/D-024-auth-adapter.md) · [Runtime configuration rationale](../02-adr/0002-config-driven-runtime.md)
 
 **Done when.** Invalid config blocks use. Publishing and rolling back affects new jobs. Active and retried unfinished work use their recorded configuration version.
 
@@ -478,6 +526,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Covers.** Own Postgres schema and migration conventions, stable IDs, tenant policies, transactions, indexes, storage paths and lifecycle contracts. Feature specs define their domain invariants and this spec enforces common data boundaries. [Persistence decision](../01-decisions/D-023-persistence-and-storage.md) · [Data principles](data-model.md)
 
+**Related sources.** [Persistence and versioned writes](persistence-contracts.md) · [Storage lifecycle](storage-lifecycle.md) · [Phase 3 approved decisions](../../.scratch/phase-3-database-and-storage/spec.md#implementation-decisions) · [Tenant isolation checks · Q28–Q29](../00-grilling-decision-log.md#index-round-4-decisions) · [Originals and temporary copies · Q36](../00-grilling-decision-log.md#index-round-5-decisions)
+
 **Done when.** An empty database migrates successfully. The application role cannot read or write another tenant's records. Concurrent writes and retries respect the relevant version, integrity and idempotency rules.
 
 **Open or to verify.** Finish the entity and schema catalog, query plans, backup retention and object cleanup behavior after the last reference.
@@ -487,6 +537,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 **Depends on.** Specs 1, 19.
 
 **Covers.** Own the shared Fastify/oRPC/Zod contract, generated client and OpenAPI, error shapes, request context, SSE and replay, signed webhooks, idempotency and provider adapter contracts. [API contract](../01-decisions/D-022-api-contract.md) · [Error handling and recovery](error-handling.md) · [Jobs and progress](../01-decisions/D-026-jobs-and-progress.md)
+
+**Related sources.** [API and job boundaries · Q4, Q8, Q19](../00-grilling-decision-log.md#13-techstack-round--settled) · [Typed errors, request context and HTTP](../00-grilling-decision-log.md#32-phase-2-shared-packages) · [D-012](../01-decisions/D-012-comments-transport.md)
 
 **Done when.** Schema validation rejects malformed inputs, the client and API agree on the contract, duplicate events do not repeat side effects, and reconnect returns the correct current state.
 
@@ -498,6 +550,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Covers.** Define local, CI, staging and production environments, Cloudflare and Render deployments, DNS, TLS, route ownership, secret separation, caches and rollback. Keep the routine Render probe independent of Neon. [Hosting](../01-decisions/D-021-main-process-hosting.md) · [Frontend hosting](../01-decisions/D-020-frontend-frameworks.md)
 
+**Related sources.** [Deployment split](../00-grilling-decision-log.md#28-phase-0-scope-and-billing-sign-off) · [Operator recovery · Q6](../00-grilling-decision-log.md#29-customer-and-operator-readiness) · [Isolated Neon and provider checks · Q28–Q30](../00-grilling-decision-log.md#index-round-4-decisions) · [Process-only liveness · Q47](../00-grilling-decision-log.md#17-paid-slides-launch-inputs-and-catalog-review) · [D-011](../01-decisions/D-011-two-processes.md) · [D-015](../01-decisions/D-015-toolchain.md) · [D-018](../01-decisions/D-018-runtime-languages.md) · [D-023](../01-decisions/D-023-persistence-and-storage.md) · [Main process boundary rationale](../02-adr/0004-main-process-memory-boundary.md)
+
 **Done when.** A release deploys and rolls back on isolated staging. Workspace and guest responses follow their cache policies, and liveness leaves Neon idle.
 
 **Open or to verify.** Confirm deploy credentials, environments, domains, hosting plan, probe URL and cadence before public launch.
@@ -507,6 +561,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 **Depends on.** Specs 1, 19, 20.
 
 **Covers.** Specify tenant isolation, least privilege, credential handling, safe upload and URL boundaries, moderation of prompts and outputs, operational access review, abuse rate limits and incident response. Introduce reusable controls in `@acme/security` with their first real workflow. Spec 8 owns the source-ingestion workflow and its specialized URL handling. [Security](security.md) · [Repository rules](../../AGENTS.md#architecture-rules)
+
+**Related sources.** [Internal admin and support](page-map.md#internal-admin-and-support) · [Defensive controls and audited access · Q115–Q117](../00-grilling-decision-log.md#user-decisions-on-q90q120) · [API and database access checks · Q29](../00-grilling-decision-log.md#index-round-4-decisions) · [Customer-source handling · Q9](../00-grilling-decision-log.md#29-customer-and-operator-readiness) · [Authorization boundary](../00-grilling-decision-log.md#32-phase-2-shared-packages) · [D-006](../01-decisions/D-006-sharing-and-comments.md) · [D-022](../01-decisions/D-022-api-contract.md) · [D-023](../01-decisions/D-023-persistence-and-storage.md) · [D-024](../01-decisions/D-024-auth-adapter.md) · [D-026](../01-decisions/D-026-jobs-and-progress.md) · [D-032](../01-decisions/D-032-quality-gates.md) · [D-033](../01-decisions/D-033-ai-and-media-adapters.md)
 
 **Done when.** Account, guest and staff access checks enforce their boundaries. Representative malformed or disallowed uploads and URLs fail safely. Production roles and incident response steps are reviewable.
 
@@ -518,6 +574,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Covers.** Define customer data export and deletion through support, private referenced originals, 24-hour deletion of temporary processing copies, retention for published snapshots and backups, and telemetry privacy. [Source retention](import-export.md#source-retention) · [Observability decision](../01-decisions/D-031-observability-and-email.md)
 
+**Related sources.** [Account and billing](page-map.md#account-and-billing) · [Account data requests · Q73](../00-grilling-decision-log.md#21-saas-launch-checklist-questions) · [Original and temporary storage · Q36](../00-grilling-decision-log.md#index-round-5-decisions) · [Private source material · Q14](../00-grilling-decision-log.md#index-round-2-decisions) · [Storage lifecycle](storage-lifecycle.md) · [D-023](../01-decisions/D-023-persistence-and-storage.md) · [D-035](../01-decisions/D-035-share-analytics-implementation.md)
+
 **Done when.** A test data request can be traced through verification, delivery or deletion. Cleanup removes expired temporary copies while preserving referenced private originals.
 
 **Open or to verify.** Decide retention after the last deck reference, backup expiry and the timing and format of customer data requests.
@@ -527,6 +585,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 **Depends on.** Specs 5, 6, 14, 22.
 
 **Covers.** Define the staffed support inbox, help content, guest report intake, audited billing corrections and limited job visibility. Allow authorized staff to suspend and restore guest access under the agreed ownership rule. [Launch support](product.md#launch-support-and-metrics) · [Report controls](security.md#shared-artifact-reports)
+
+**Related sources.** [Internal admin and support](page-map.md#internal-admin-and-support) · [Guest sharing](page-map.md#guest-sharing) · [Support and help · Q73](../00-grilling-decision-log.md#21-saas-launch-checklist-questions) · [Reports and staff disablement · Q8](../00-grilling-decision-log.md#index-round-1-decisions) · [Staff restoration · Q21](../00-grilling-decision-log.md#index-round-3-decisions) · [Refund handling · Q149](../00-grilling-decision-log.md#confirmed-decisions) · [Audited reversal · Q8](../00-grilling-decision-log.md#29-customer-and-operator-readiness) · [D-006](../01-decisions/D-006-sharing-and-comments.md) · [D-024](../01-decisions/D-024-auth-adapter.md) · [D-025](../01-decisions/D-025-billing.md)
 
 **Done when.** A guest report reaches staff, a staff action records an audit trail, an owner cannot restore staff-disabled access, and billing corrections preserve ledger history.
 
@@ -538,6 +598,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Covers.** Define applicable account, payment, job and security notices, delivery failures, and maintenance or service-status communications. Use Brevo through `@acme/email` for transactional email and maintain delivery and privacy boundaries. [Email decision](../01-decisions/D-031-observability-and-email.md)
 
+**Related sources.** [Public website and help](page-map.md#public-website-and-help) · [Account and billing](page-map.md#account-and-billing) · [Brevo selection · Q51](../00-grilling-decision-log.md#19-catalog-decisions-q49q53) · [Renewal disclosures · Q7](../00-grilling-decision-log.md#29-customer-and-operator-readiness) · [D-024](../01-decisions/D-024-auth-adapter.md) · [D-025](../01-decisions/D-025-billing.md)
+
 **Done when.** Approved test flows exercise required sends and failure states, and logs and mail content contain only the intended data.
 
 **Open or to verify.** Finalize event triggers, wording, send ownership between providers and the application, sender identity and verified delivery.
@@ -547,6 +609,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 **Depends on.** Spec 2.
 
 **Covers.** Set launch regions and currencies, plan pricing and allowances, unit economics and credit pack assumptions. Define merchant responsibilities, payouts, reporting and bookkeeping with Dodo as merchant of record. [Billing decision](../01-decisions/D-025-billing.md) · [Launch operations](product.md#launch-support-and-metrics)
+
+**Related sources.** [Test catalog and country currency](../00-grilling-decision-log.md#28-phase-0-scope-and-billing-sign-off) · [Pricing intervals and pack expiry · Q38–Q42](../00-grilling-decision-log.md#index-round-6-decisions) · [Paid-term terms and reversals · Q7–Q8](../00-grilling-decision-log.md#29-customer-and-operator-readiness)
 
 **Done when.** The supported market and currency list, price and allowance catalog, merchant responsibilities and reporting handoff are agreed and consistent with checkout.
 
@@ -558,6 +622,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Covers.** Own public terms, privacy, acceptable use, content rights, refund and cancellation disclosures and the launch review process. Route product-specific disclosures into signup and checkout. [Launch support](product.md#launch-support-and-metrics) · [Refund and cancellation rules](../01-decisions/D-025-billing.md#consequences)
 
+**Related sources.** [Public website and help](page-map.md#public-website-and-help) · [Access and checkout](page-map.md#access-and-checkout) · [Customer support and data requests · Q73](../00-grilling-decision-log.md#21-saas-launch-checklist-questions) · [Policy ownership](../00-grilling-decision-log.md#28-phase-0-scope-and-billing-sign-off) · [Public refund policy · Q149](../00-grilling-decision-log.md#confirmed-decisions) · [Renewal disclosures · Q7](../00-grilling-decision-log.md#29-customer-and-operator-readiness) · [D-025](../01-decisions/D-025-billing.md)
+
 **Done when.** Approved policies are accessible at the appropriate public and customer entry points and match the actual checkout, support and data workflows.
 
 **Open or to verify.** Assign policy and legal review owners, and confirm jurisdiction and launch-market requirements with spec 26.
@@ -567,6 +633,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 **Depends on.** Specs 10, 21, 22.
 
 **Covers.** Define browser and backend budgets, provider quotas, capacity and spend limits, operational logs and alerts, on-call ownership, backups and incident recovery. Account for Neon idle behavior and the separate converter allocation. [Neon budget](../01-decisions/D-023-persistence-and-storage.md#neon-free-compute-budget) · [Observability decision](../01-decisions/D-031-observability-and-email.md)
+
+**Related sources.** [Capacity and generation limits · Q117](../00-grilling-decision-log.md#user-decisions-on-q90q120) · [Recovery and outage handling · Q6, Q10, Q12](../00-grilling-decision-log.md#29-customer-and-operator-readiness) · [External telemetry · Q52, Q54](../00-grilling-decision-log.md#19-catalog-decisions-q49q53) · [D-010](../01-decisions/D-010-browser-first.md) · [D-011](../01-decisions/D-011-two-processes.md) · [D-021](../01-decisions/D-021-main-process-hosting.md) · [D-023](../01-decisions/D-023-persistence-and-storage.md) · [D-026](../01-decisions/D-026-jobs-and-progress.md)
 
 **Done when.** Staging exercises restart and outage recovery, confirms a usable restored database, and produces measurable baseline capacity and cost evidence.
 
@@ -578,6 +646,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 
 **Covers.** Own the integrated staging rehearsal, acceptance evidence, browser and export verification, operational rollback, backup restore and release decision. [Public launch rehearsal](testing.md#public-launch-rehearsal)
 
+**Related sources.** [Staging launch acceptance · Q70–Q72](../00-grilling-decision-log.md#21-saas-launch-checklist-questions) · [First implementation milestone · Q119](../00-grilling-decision-log.md#user-decisions-on-q90q120) · [Reviewable acceptance · Q32](../00-grilling-decision-log.md#index-round-4-decisions) · [Provider payment and browsers · Q35, Q37](../00-grilling-decision-log.md#index-round-5-decisions) · [Usability and recovery rehearsal · Q11–Q12](../00-grilling-decision-log.md#29-customer-and-operator-readiness) · [D-013](../01-decisions/D-013-evidence-grading.md) · [D-032](../01-decisions/D-032-quality-gates.md)
+
 **Done when.** A new owner signs up, completes a provider-approved test payment, generates and edits a deck, exports in every approved format, and publishes a link a guest can view and comment on. Verify supported devices and recovery before opening signup.
 
 **Open or to verify.** Record unresolved evidence and release blockers as they are found, including provider access and missing fidelity fixtures.
@@ -587,6 +657,8 @@ Use the phase gates to sequence the work. The dependencies below apply to the re
 **Depends on.** Specs 5, 10, 13, 14.
 
 **Covers.** Define checkout completion, time to first export or share, generation failure rate and cost per completed deck including failed attempts. Define aggregation, cohort and privacy rules with hosted PostHog. Coordinate opt-in aggregate guest view counts with sharing. [Launch metrics](product.md#launch-support-and-metrics) · [Share analytics](sharing-comments.md#analytics)
+
+**Related sources.** [First-month operational metrics · Q74](../00-grilling-decision-log.md#21-saas-launch-checklist-questions) · [Aggregate guest analytics · Q143](../00-grilling-decision-log.md#confirmed-decisions) · [Per-artifact analytics · Q68](../00-grilling-decision-log.md#20-shared-configuration-review) · [D-006](../01-decisions/D-006-sharing-and-comments.md) · [D-031](../01-decisions/D-031-observability-and-email.md) · [D-035](../01-decisions/D-035-share-analytics-implementation.md)
 
 **Done when.** Test checkout, generation and export or publication produce traceable metric inputs once. The cost calculation includes failed attempts and guest analytics expose only the approved aggregate.
 
@@ -687,3 +759,5 @@ The adopted Slides stack governs this plan. Use Oxfmt, TanStack Router and in-pr
 | Open V1 decisions and explicit deferrals | The [open decisions above](#open-decisions-and-deferred-scope) and the [feature inventory](../feature.md#outside-v1). |
 
 Trace requirements using the existing graded decision IDs and the headings in the Slides feature inventory. Record implementation evidence in the verification spec. [Decision register](../01-decisions/README.md) · [Verified evidence](testing.md#verified-evidence)
+
+The research audit used exact-duplicate handling and archived stack material from other projects. These decisions document which evidence informed the plan. [D-014](../01-decisions/D-014-dedupe.md) · [D-034](../01-decisions/D-034-out-of-scope-stack-evidence.md) · [Evidence registry](../04-evidence/registry.md)

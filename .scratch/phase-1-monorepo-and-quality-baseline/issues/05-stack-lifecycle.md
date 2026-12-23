@@ -1,6 +1,6 @@
 # Three-process lifecycle and browser acceptance
 
-Status: ready-for-agent
+Status: done
 
 Blocked by: 02, 03, 04.
 

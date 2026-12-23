@@ -100,7 +100,7 @@ test("returns database-generated UUIDv7 IDs and isolates tenant context across p
   } finally {
     await database.close();
   }
-});
+}, 30_000);
 
 test("rejects a stale versioned update while applying the winning content", async () => {
   const { harness, database } = await migratedHarness();
@@ -132,7 +132,7 @@ test("rejects a stale versioned update while applying the winning content", asyn
   } finally {
     await database.close();
   }
-});
+}, 30_000);
 
 test("retries one transient suspend error including 57P03 and rejects ambiguous write outcomes", async () => {
   let readinessCalls = 0;

@@ -104,8 +104,10 @@ void test("fresh install, rerun survival and database-generated UUIDv7 as the ap
   try {
     assert.deepEqual(result.applied, [
       "0001_app_schema.sql",
+      "0002_runtime_settings.sql",
       "0002_tenant_fixture.sql",
       "0003_tenant_fixture_index.concurrent.sql",
+      "0003_webhook_events.sql",
     ]);
     assert.deepEqual(result.concurrent, ["0003_tenant_fixture_index.concurrent.sql"]);
     await seedTenants(executor);

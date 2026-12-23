@@ -1,6 +1,6 @@
 # 10: Complete shared data, navigation and recipes
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** Let consumers reuse the remaining shared catalog patterns for navigating, presenting and selecting information.
 

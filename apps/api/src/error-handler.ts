@@ -3,12 +3,19 @@ import type { IncomingHttpHeaders } from "node:http";
 import {
   INTERNAL_ERROR_MESSAGE,
   VALIDATION_ERROR_MESSAGE,
+  WORKSPACE_SETTINGS_UNAVAILABLE_MESSAGE,
   publicErrorPayloadSchema,
+  serviceErrorPayloadSchema,
   type PublicErrorPayload,
   type PublicFieldIssue,
+  type ServiceErrorPayload,
 } from "@acme/api-contract";
+import { ConfigConflictFailure, StaleWriteFailure, WebhookConflictFailure } from "@acme/db";
+import { ForbiddenFailure, NotFoundFailure, ValidationFailure } from "@acme/errors";
 import { ORPCError, ValidationError } from "@orpc/server";
 import type { FastifyReply } from "fastify";
+import { z } from "zod";
+import { PublicSettingsUnavailableError } from "./public-settings-store.ts";
 
 export type ApiRequestContext = {
   requestId: string;
@@ -53,14 +60,153 @@ function extractPublicIssues(cause: unknown): PublicFieldIssue[] | undefined {
   return issues.length > 0 ? issues : undefined;
 }
 
-export function mapErrorToPublicPayload(
-  error: unknown,
-  requestId: string,
-): {
+type MappedError = {
   status: number;
-  orpcCode: "BAD_REQUEST" | "INTERNAL_SERVER_ERROR";
-  payload: PublicErrorPayload;
-} {
+  orpcCode:
+    | "BAD_REQUEST"
+    | "FORBIDDEN"
+    | "NOT_FOUND"
+    | "CONFLICT"
+    | "SERVICE_UNAVAILABLE"
+    | "INTERNAL_SERVER_ERROR";
+  payload: PublicErrorPayload | ServiceErrorPayload;
+};
+
+function mappedPublic(options: {
+  status: number;
+  orpcCode: MappedError["orpcCode"];
+  code: PublicErrorPayload["code"];
+  message: string;
+  requestId: string;
+}): MappedError {
+  return {
+    status: options.status,
+    orpcCode: options.orpcCode,
+    payload: publicErrorPayloadSchema.parse({
+      code: options.code,
+      message: options.message,
+      requestId: options.requestId,
+    }),
+  };
+}
+
+function mappedService(options: {
+  status: number;
+  orpcCode: MappedError["orpcCode"];
+  code: ServiceErrorPayload["code"];
+  message: string;
+  requestId: string;
+}): MappedError {
+  return {
+    status: options.status,
+    orpcCode: options.orpcCode,
+    payload: serviceErrorPayloadSchema.parse({
+      code: options.code,
+      message: options.message,
+      requestId: options.requestId,
+    }),
+  };
+}
+
+const domainErrorMap = new Map<
+  new (...args: never[]) => Error,
+  { status: number; orpcCode: MappedError["orpcCode"]; code: ServiceErrorPayload["code"]; message: string }
+>([
+  [
+    ForbiddenFailure,
+    {
+      status: 403,
+      orpcCode: "FORBIDDEN",
+      code: "FORBIDDEN",
+      message: "You do not have permission for this action.",
+    },
+  ],
+  [
+    ValidationFailure,
+    { status: 400, orpcCode: "BAD_REQUEST", code: "VALIDATION_ERROR", message: VALIDATION_ERROR_MESSAGE },
+  ],
+  [
+    NotFoundFailure,
+    { status: 404, orpcCode: "NOT_FOUND", code: "NOT_FOUND", message: "The requested record was not found." },
+  ],
+  [
+    StaleWriteFailure,
+    {
+      status: 409,
+      orpcCode: "CONFLICT",
+      code: "CONFLICT",
+      message: "Settings changed since review. Reload and try again.",
+    },
+  ],
+  [
+    ConfigConflictFailure,
+    {
+      status: 409,
+      orpcCode: "CONFLICT",
+      code: "CONFLICT",
+      message: "This operation key was already used with different input.",
+    },
+  ],
+  [
+    WebhookConflictFailure,
+    {
+      status: 409,
+      orpcCode: "CONFLICT",
+      code: "CONFLICT",
+      message: "This webhook event was already accepted with different content.",
+    },
+  ],
+  [
+    PublicSettingsUnavailableError,
+    {
+      status: 503,
+      orpcCode: "SERVICE_UNAVAILABLE",
+      code: "SERVICE_UNAVAILABLE",
+      message: WORKSPACE_SETTINGS_UNAVAILABLE_MESSAGE,
+    },
+  ],
+]);
+
+function mapDomainError(error: unknown, requestId: string): MappedError | undefined {
+  for (const [ErrorType, spec] of domainErrorMap) {
+    if (error instanceof ErrorType) {
+      return spec.code === "FORBIDDEN" || spec.code === "VALIDATION_ERROR"
+        ? mappedPublic({
+            status: spec.status,
+            orpcCode: spec.orpcCode,
+            code: spec.code,
+            message: spec.message,
+            requestId,
+          })
+        : mappedService({
+            status: spec.status,
+            orpcCode: spec.orpcCode,
+            code: spec.code,
+            message: spec.message,
+            requestId,
+          });
+    }
+  }
+  return undefined;
+}
+
+const fastifyClientErrorSchema = z.object({
+  code: z.string().regex(/^FST_ERR_(?:CTP_|ROUTE_MISSING_CONTENT_TYPE)/u),
+  statusCode: z.union([z.literal(400), z.literal(415)]),
+});
+
+function mapFastifyClientError(error: unknown, requestId: string): MappedError | undefined {
+  if (!fastifyClientErrorSchema.safeParse(error).success) return undefined;
+  return mappedPublic({
+    status: 400,
+    orpcCode: "BAD_REQUEST",
+    code: "VALIDATION_ERROR",
+    message: VALIDATION_ERROR_MESSAGE,
+    requestId,
+  });
+}
+
+export function mapErrorToPublicPayload(error: unknown, requestId: string): MappedError {
   if (error instanceof ORPCError && error.code === "BAD_REQUEST") {
     const issues = extractPublicIssues(error.cause);
     const candidate =
@@ -73,6 +219,10 @@ export function mapErrorToPublicPayload(
       payload: publicErrorPayloadSchema.parse(candidate),
     };
   }
+  const domain = mapDomainError(error, requestId);
+  if (domain) return domain;
+  const client = mapFastifyClientError(error, requestId);
+  if (client) return client;
   return {
     status: 500,
     orpcCode: "INTERNAL_SERVER_ERROR",
@@ -93,7 +243,7 @@ function mapAndLogError(error: unknown, requestId: string, log: ApiRequestContex
 export function toSanitizedOrpcError(
   error: unknown,
   context: ApiRequestContext,
-): ORPCError<string, PublicErrorPayload> {
+): ORPCError<string, PublicErrorPayload | ServiceErrorPayload> {
   const mapped = mapAndLogError(error, context.requestId, context.log);
   return new ORPCError(mapped.orpcCode, {
     status: mapped.status,

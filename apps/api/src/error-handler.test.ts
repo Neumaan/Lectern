@@ -49,3 +49,21 @@ test("logs only safe code and request ID for unexpected failures", () => {
   });
   expect(logged).toEqual([{ errCode: "INTERNAL_ERROR", requestId: "req-99", message: "Request failed" }]);
 });
+
+test("maps Fastify malformed JSON, media type, and missing content-type errors to sanitized 400", () => {
+  for (const [code, statusCode] of [
+    ["FST_ERR_CTP_INVALID_JSON_BODY", 400],
+    ["FST_ERR_CTP_INVALID_MEDIA_TYPE", 415],
+    ["FST_ERR_ROUTE_MISSING_CONTENT_TYPE", 400],
+  ] as const) {
+    expect(mapErrorToPublicPayload({ code, statusCode, message: "internal detail" }, "req-ctp")).toEqual({
+      status: 400,
+      orpcCode: "BAD_REQUEST",
+      payload: {
+        code: "VALIDATION_ERROR",
+        message: VALIDATION_ERROR_MESSAGE,
+        requestId: "req-ctp",
+      },
+    });
+  }
+});

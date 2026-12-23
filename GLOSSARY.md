@@ -99,3 +99,7 @@ Credits temporarily held for an approved AI action. Reserved credits are unavail
 **Billable model usage**
 
 Model consumption confirmed by the provider for an approved billable AI action, including consumption incurred during a failed action.
+
+**Published settings version**
+
+An immutable set of Lectern operating settings recorded when an operator publishes a change or restores earlier settings. The active **Published settings version** supplies settings for new work, and work already in progress keeps the version it started with.

@@ -1,8 +1,8 @@
 # Phase 2 Shared Packages
 
-Status: ready-for-agent
+Status: done
 
-The package and design decisions, ticket sequence and public test seams are approved. Implementation is pending.
+The shared packages and shell integration are implemented. The built-stack and Storybook evidence is recorded in [Testing](../../docs/03-spec/testing.md#phase-2-shared-packages).
 
 ## Problem Statement
 
