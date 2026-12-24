@@ -89,6 +89,10 @@ const noStorePaths = new Set([
   readinessPath,
 ]);
 
+function requiresNoStore(path: string, matchedRoute: string | undefined) {
+  return noStorePaths.has(path) || (matchedRoute !== undefined && noStorePaths.has(matchedRoute));
+}
+
 function createRouter(store: PublicSettingsStore, extraRouter?: Record<string, AnyRouter>) {
   const os = implement(contract).$context<ApiRequestContext>();
   const readSettings = async () => (await store.read()).settings;
@@ -147,12 +151,14 @@ function createRpcHandler(store: PublicSettingsStore, extraRouter?: Record<strin
 
 function publicRequestHook(options: ApiOptions, handler: ReturnType<typeof createRpcHandler>) {
   const workspaceOrigin = options.workspaceOrigin ?? `http://${local.host}:${local.ports.web}`;
+  const siteOrigin = options.siteOrigin ?? workspaceOrigin;
   return async (request: FastifyRequest, reply: FastifyReply) => {
     const path = request.url.split("?", 1)[0] ?? "";
-    if (noStorePaths.has(path)) reply.header("cache-control", "no-store");
-    if (path === readinessPath) return undefined;
+    const route = request.routeOptions.url;
+    if (requiresNoStore(path, route)) reply.header("cache-control", "no-store");
+    if (route === readinessPath) return undefined;
     const isPublicSitePath = publicSitePaths.has(path);
-    const allowedOrigin = isPublicSitePath ? (options.siteOrigin ?? workspaceOrigin) : workspaceOrigin;
+    const allowedOrigin = isPublicSitePath ? siteOrigin : workspaceOrigin;
     if (applyCors(request, reply, allowedOrigin)) return reply;
     if (request.url.startsWith("/rpc/")) {
       const context: ApiRequestContext = { requestId: request.id, log: request.log };

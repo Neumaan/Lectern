@@ -9,7 +9,7 @@ export function readinessHandler(database: Database | undefined, readinessToken:
   const digest = (token: string) => createHash("sha256").update(token).digest();
   const expected = readinessToken === undefined ? undefined : digest(readinessToken);
   return async (request: FastifyRequest, reply: FastifyReply) => {
-    const supplied = /^Bearer +([A-Za-z0-9_-]{32,256})$/iu.exec(request.headers.authorization ?? "")?.[1];
+    const supplied = /^Bearer +(\S+)$/iu.exec(request.headers.authorization ?? "")?.[1];
     if (expected === undefined || supplied === undefined || !timingSafeEqual(expected, digest(supplied))) {
       return reply.code(404).send({ status: "not_found" });
     }

@@ -1,4 +1,5 @@
 import { get as httpGet } from "node:http";
+import { setTimeout } from "node:timers/promises";
 import { expect, onTestFinished, test } from "vitest";
 import { z } from "zod";
 import { createEventStateSource } from "./event-stream.ts";
@@ -29,9 +30,11 @@ function parseFrame(block: string): SseFrame | undefined {
 function openSseClient(url: string, headers: Record<string, string> = {}) {
   const frames: SseFrame[] = [];
   const waiters: Array<() => void> = [];
+  const ended = Promise.withResolvers<undefined>();
   let buffer = "";
   const req = httpGet(url, { headers }, (res) => {
     res.setEncoding("utf8");
+    res.on("end", () => ended.resolve(undefined));
     res.on("data", (chunk: string) => {
       buffer += chunk;
       let boundary = buffer.indexOf("\n\n");
@@ -47,6 +50,7 @@ function openSseClient(url: string, headers: Record<string, string> = {}) {
     });
   });
   return {
+    ended: ended.promise,
     async waitForCount(count: number) {
       while (frames.length < count) {
         await new Promise<void>((resolve) => {
@@ -142,5 +146,23 @@ test("keeps event stream routes disabled unless explicitly configured", async ()
     expect((await api.inject(EVENT_STREAM_PATH)).statusCode).toBe(404);
   } finally {
     await api.close();
+  }
+});
+
+test("ends an open event stream during shutdown", async () => {
+  const { api, origin } = await startStreamApi();
+  const client = openSseClient(`${origin}${EVENT_STREAM_PATH}`);
+  const timer = new AbortController();
+  try {
+    const [initial] = await client.waitForCount(1);
+    expect(initial?.event).toBe("state");
+    const stopped = await Promise.race([
+      Promise.all([client.ended, api.close()]).then(() => "closed"),
+      setTimeout(3_000, "still open", { signal: timer.signal }),
+    ]);
+    expect(stopped).toBe("closed");
+  } finally {
+    timer.abort();
+    client.close();
   }
 });

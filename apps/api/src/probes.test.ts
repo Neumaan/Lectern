@@ -1,33 +1,12 @@
 import { createDatabase, parseAppDatabaseEnv } from "@acme/db";
 import { get, type IncomingHttpHeaders } from "node:http";
-import { createServer, type Socket } from "node:net";
 import { expect, test } from "vitest";
 import { createPglitePoolHarness } from "../../../tests/fakes/pglite-pool.ts";
+import { createStalledPostgres } from "../../../tests/fakes/stalled-postgres.ts";
 import { createApi } from "./index.ts";
 
 const readinessToken = "fixture-readiness-token-for-tests";
 const authorization = `Bearer ${readinessToken}`;
-
-async function silentDatabaseEndpoint() {
-  const sockets = new Set<Socket>();
-  let connections = 0;
-  const server = createServer((socket) => {
-    connections += 1;
-    sockets.add(socket);
-    socket.once("close", () => sockets.delete(socket));
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (address === null || typeof address === "string") throw new Error("Expected a TCP listener");
-  return {
-    url: `postgresql://slides_app:fixture-db-password@127.0.0.1:${address.port}/slides_local`,
-    connectionCount: () => connections,
-    async close() {
-      for (const socket of sockets) socket.destroy();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    },
-  };
-}
 
 function requestProbe(url: string, headers?: Record<string, string>) {
   return new Promise<{ status: number | undefined; headers: IncomingHttpHeaders; body: string }>(
@@ -56,7 +35,7 @@ async function requestDuringDrain(url: string) {
 }
 
 test("liveness and rejected readiness requests leave the database untouched", async () => {
-  const endpoint = await silentDatabaseEndpoint();
+  const endpoint = await createStalledPostgres("startup");
   const database = createDatabase({
     ...parseAppDatabaseEnv({ APP_PROFILE: "local" }),
     appUrl: endpoint.url,
@@ -75,13 +54,13 @@ test("liveness and rejected readiness requests leave the database untouched", as
       { authorization: `${authorization}0`, origin: "https://elsewhere.test" },
       { authorization: "Bearer incorrect" },
     ]) {
-      const denied = await api.inject({ method: "GET", url: "/readyz", headers });
+      const denied = await api.inject({ method: "GET", url: "/%72eadyz", headers });
       expect(denied.statusCode).toBe(404);
       expect(denied.headers["cache-control"]).toBe("no-store");
     }
     expect(endpoint.connectionCount()).toBe(0);
 
-    const readiness = await requestProbe(`${url}/readyz`, { authorization });
+    const readiness = await requestProbe(`${url}/%72eadyz`, { authorization });
     expect(readiness.status).toBe(503);
     expect(readiness.headers["cache-control"]).toBe("no-store");
     expect(readiness.body).toBe('{"status":"unavailable"}');
