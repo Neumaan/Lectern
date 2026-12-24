@@ -1,8 +1,163 @@
 # Phase 5 specification
 
+Status: ready-for-agent
+
 [Roadmap](../../docs/roadmap.md) · [Phase decisions](decisions.md)
 
 Follow the [approved staging decisions](decisions.md#34-phase-5-environments-ci-and-staging-skeleton) for access, deployment, CI and rollback. The scaffold spans Phases 1–5. [Phase 5 gate](../../docs/roadmap.md#phase-5-environments-ci-and-staging-skeleton) · [Route ownership](../phase-8-public-website-and-onboarding/spec.md#signed-in-workspace) · [Smoke checks](../../docs/testing.md#test-environments-and-provider-boundaries)
+
+## Problem Statement
+
+Phases 1–4 prove the scaffold locally. The workspace still opens anonymously, readiness can reach the database without an operator check, and public settings survive a local restart through local storage. A passing source check cannot establish whether a hosted guest sees workspace HTML, an old session survives removal, or a release wakes Neon every five minutes. The owner needs a reproducible way to answer those questions before accepting a release.
+
+## Solution
+
+A developer can run the built stack offline. An approved tester can sign in to a dedicated staging environment, refresh the workspace and load its typed public settings. A visitor can read marketing pages and receive the unavailable guest state without learning which private routes exist. An operator can deploy one checked revision, prove isolation and recover the previous release without undoing a newer published settings version.
+
+## User Stories
+
+1. As a developer, I want a frozen install and documented startup sequence, so that a clean checkout reproduces the tested build.
+2. As a developer, I want invalid environment combinations rejected early, so that local work cannot use hosted tenant data by mistake.
+3. As a developer, I want offline sign-in checks, so that routine changes need no Clerk credentials.
+4. As a reviewer, I want the same source and build checks on PRs, so that a change cannot silently break a deployable surface.
+5. As a reviewer, I want database-sensitive changes exercised on Postgres 18, so that engine differences surface before release.
+6. As a reviewer, I want schema compatibility and generated requests checked, so that private API changes are deliberate.
+7. As a visitor, I want public pages to load without signing in, so that I can evaluate Lectern.
+8. As a guest, I want an unavailable link to show a safe state, so that I receive no private artifact data.
+9. As a signed-out visitor, I want one sign-in destination, so that private paths never appear in sign-in links.
+10. As an approved tester, I want email-code sign-in, so that I can test without Google.
+11. As an approved tester, I want Google sign-in, so that I can test the second supported method.
+12. As a tester, I want accessible failure and retry states, so that a cancelled or expired challenge does not strand me.
+13. As a tester, I want a valid session to survive a refresh, so that I can continue using the workspace.
+14. As a tenant, I want my records and private objects isolated, so that another tester cannot discover them.
+15. As an operator, I want removing a tester to end existing access, so that old sessions cannot bypass removal.
+16. As an operator, I want separate liveness and readiness results, so that monitoring leaves Neon asleep.
+17. As an operator, I want settings available across a restart, so that public reads survive database suspension.
+18. As an operator, I want serialized migrations and conditional settings writes, so that overlapping releases cannot regress state.
+19. As an operator, I want recoverable provider access, so that losing the primary MFA device does not prevent rollback.
+20. As a release owner, I want the deployed revision on each service, so that mixed versions cannot pass smoke checks.
+21. As a release owner, I want a failed candidate reverted only when safe, so that a provider outage cannot cause a second incident.
+22. As a release owner, I want correlated, sanitized diagnostics, so that failures can be traced without exposing credentials.
+23. As the project owner, I want usage evidence before a paid upgrade, so that I control new charges.
+24. As a release owner, I want one evidence record per candidate, so that another operator can reproduce the decision.
+
+## Implementation Decisions
+
+### Environment and operator access
+
+Keep deployment environment distinct from the existing local and production runtime profiles. Validate each app's configuration with Zod before binding a listener or accepting traffic. Fail closed on missing required values, unexpected origin schemes, mixed resource identities, hosted test authentication or an enabled hosted operator harness. Name invalid fields without their values. Keep the workspace's browser configuration limited to public inputs.
+
+| Environment | Runtime and data | Identity and secrets |
+|---|---|---|
+| Local | Local profile, local Postgres and local durable settings | Approved offline Clerk fake or separate development instance for manual use |
+| CI | Production-like builds, isolated Workers bindings, PGlite and disposable Postgres 18 | Offline third-party boundaries only, no hosted credentials |
+| Staging | Production profile, Virginia Render and isolated Virginia Neon, two private R2 buckets | Dedicated Clerk development instance and scoped staging secrets |
+| Production | Validate schema and separation with synthetic inputs only | Empty secret environment, no provisioning or live access |
+
+Version the Render and Wrangler definitions. Sync only required secrets from Infisical into each runtime. Startup must work while Infisical is unavailable after a successful sync. Keep the inventory in a password manager and backup codes offline. Rehearse clean-browser recovery for GitHub, Cloudflare, Render, Neon and Infisical with backup MFA and an independent email. Record only date and outcome. Verify Upstash account access. The owner approves additional costs before they are incurred.
+
+### Browser and API behavior
+
+Apply the following labels to the owner's confirmed base domain. Require HTTPS, explicit browser origins, host-scoped cookies and no credentialed wildcard. Keep guest and workspace state separate. All staging responses carry `X-Robots-Tag: noindex, nofollow`. Exclude staging URLs from sitemaps.
+
+| Host label | Behavior | Cache |
+|---|---|---|
+| staging | Astro static marketing and help, no sign-in | Revalidate HTML on deployment |
+| share-staging | Astro renders the guest artifact and content ID route on request, showing unavailable | No-store |
+| app-staging | Vite workspace and custom sign-in on Workers, including refreshes | No-store for HTML, redirects and errors |
+| api-staging | Render Fastify serves the typed contract and probes | No-store by default |
+
+Cache fingerprinted public assets immutably for one year. Keep host and path distinct in cache keys. Check alternating requests to the same path across hosts and users. A generic SPA fallback must never serve private HTML before the access check.
+
+| Request | Observable result |
+|---|---|
+| Signed-out private browser navigation, known or unknown | Redirect to exactly `/sign-in` before route resolution. Never echo the destination in parameters, metadata, response or referrer to the identity provider. |
+| Public sign-in and required callbacks | Remain reachable without a session. Ignore caller-supplied return destinations. Successful verification always opens `/app`. |
+| Approved session | Direct load and refresh work. A missing or inaccessible private page has the same generic 404. |
+| Private API | Missing, invalid or revoked session receives generic 401. Authenticated missing and forbidden resources have matching 404 details. Never redirect an API client to HTML. |
+| Public bootstrap | Return only the existing public projection without authentication or a database connection. |
+| Hosted operator configuration | No deployed local operator routes. Readiness has its own policy below. |
+
+Use Lectern controls and Authorship styling for email entry, code verification and Google. Handle pending, invalid or expired code, retry, cancellation and provider failure with keyboard focus and accessible feedback. Suppress repeated submissions. Clerk owns verification and session lifecycle through `@acme/auth`. Keep provider identifiers inside the adapter and use shared authorization for access decisions. Only approved testers may register through either method. Removing approval must revoke active sessions and deny subsequent navigation, private requests and re-registration until reapproved. Verification failure never grants access. No customer or tenant provisioning is implied by successful sign-in.
+
+### Data and process behavior
+
+- Preserve Postgres as the authority for published settings versions. A separate explicit initialization command creates the validated public projection in the private settings bucket only when absent. Routine deploys never seed it. Use conditional writes, re-read after contention and reject older versions. Replay of the same version and payload is harmless. A conflicting payload cannot replace it.
+- Maintain the last valid projection during a transient read failure. On a cold start without a valid copy, keep liveness available and return the existing typed unavailable response for bootstrap. No fallback to Postgres or hardcoded branding. Preserve pending delivery and authorized repair without republishing. See [ADR 0010](../../docs/adr/0010-public-settings-without-postgres.md).
+- Use separate credentials for the private tenant-object bucket. Exercise the shared storage contract with synthetic tenant keys, signed access, expiry, replacement and cleanup. Denied requests issue no access grant. Verify that settings credentials cannot read tenant objects.
+- Use the pooled application role where appropriate and the direct migration role only for serialized additive migrations. Verify tenant context, row security and pooled connection reuse on the real engine. No new customer schema is planned.
+- Run one Node.js 26 Fastify service within 512 MB. Stop accepting work on shutdown, drain accepted requests and close the pool. The converter operates separately.
+- A Cloudflare scheduled Worker sends a bounded request only to `/healthz` every five minutes around the clock. Process liveness returns 200 without consulting storage, auth or Postgres. Missing or incorrect operator credentials on `/readyz` return 404 before any database work. Valid credentials allow a bounded database diagnostic with a sanitized success or unavailable response. Never schedule readiness.
+
+### Checks and promotion
+
+| Trigger | Required behavior |
+|---|---|
+| Local and PR | Frozen install, formatting, lint, dependency and quality rules, Knip, duplication, typecheck, build, Vitest, ast-grep, compatible PGlite cases, browser smoke, Workers binding tests and OpenAPI breaking-change check |
+| API changes | Run Schemathesis against the disposable live API and compare the generated contract to the reviewed baseline |
+| Compatibility-sensitive changes | Run Postgres 18 for migrations, database code, tenant isolation, persistence, database dependencies, configuration or related test infrastructure |
+| Nightly at 02:00 Asia/Kolkata | Run both conditional suites, full browser regression, Lighthouse and accessibility. Skip only a previously successful nightly for that revision. Retry failed or incomplete revisions. |
+| Manual | Permit reruns regardless of prior success. Live staging checks require a separate operator-triggered release. |
+| Promotion | Attach local full Stryker and diff coverage for the exact revision and base. Keep hooks and passing Actions mandatory for a same-repository `stage` to `main` PR. |
+
+Keep `stage` as default. Retain the documented GitHub Free ruleset exception. The initial promotion already happened. Preserve the normal PR size limit. Ordinary CI never uses Neon, live R2 or development credentials. Human review is required for protected workflow and infrastructure changes. New dependencies require owner approval under the repository rules.
+
+### Release and recovery
+
+1. The operator selects a passing immutable `stage` SHA. Verify required results and record the last verified compatible release for every service. Reject ambiguous revisions and overlapping migrations.
+2. Apply migrations once under the migration role and record versions. Halt before deploying on failure. Initialize the settings copy separately only on fresh setup.
+3. Deploy the same build revision to both Cloudflare surfaces and Render. Compare observed release identities, DNS, certificates, route ownership, caches, probes and browser bootstrap. A successful build alone cannot qualify a release.
+4. If smoke identifies a candidate regression and a verified compatible predecessor exists, automatically restore all application surfaces to that release and repeat smoke. Keep additive migrations and the current published settings version. With no safe predecessor, unclear cause, provider outage or failed rollback, halt promotion and preserve sanitized evidence for review.
+5. Rehearse with two identifiable compatible releases, verify the restored revision, then redeploy and recheck the intended candidate. Correlate request IDs, service revision and sanitized Sentry events. Keep telemetry bounded and nonblocking.
+
+## Testing Decisions
+
+Use the existing built-stack Playwright workflow as the primary acceptance test. Exercise real app packages through browser navigation and HTTP. Extend the current Fastify bootstrap, runtime publication, storage contract and pooled tenant tests for failure cases the browser cannot establish. Use a real Workers runtime with isolated bindings. Fake only third-party boundaries through approved fixtures. Inject clocks and IDs for expiry, schedule and retry tests. Each implementation change starts with a failing behavior test.
+
+| Proof | Required observation |
+|---|---|
+| Clean setup | A fresh checkout starts locally. Built browser bootstrap works with Postgres stopped. Existing anonymous workspace tests now distinguish public bootstrap from authenticated navigation. |
+| Access | Compare initial HTML, redirect location, metadata, cookies and API bodies across known and unknown destinations. Complete email and Google with real staging testers. Revoke an active tester and repeat access with the old session. |
+| Persistence | On Postgres 18 and isolated staging, prove denied cross-tenant reads and writes, no context carryover after commit or rollback and distinct role privileges. Verify actual R2 readback, denied access, deletion and no leftover synthetic objects. |
+| Settings | Race newer and older deliveries, restart Fastify without database access, invalidate a disposable copy and verify cold failure versus warm recovery. Restore a valid copy and prove repair preserves publication history. |
+| Idle compute | After Neon suspends, capture at least 30 minutes of five-minute liveness results and provider compute metrics. Isolate the window from other database work. Separately prove authorized readiness wakes Neon. |
+| Operations | Exercise in-flight shutdown, sanitized Sentry delivery, rollback, redeployment, a bounded k6 rehearsal and passive ZAP checks against isolated staging only. Record scope, limits, observations and cleanup. Phase 15 sets launch thresholds. |
+
+### Completion evidence
+
+Record candidate SHA, environment, check results, deployment IDs, migration versions, browser and API outcomes, provider observations, predecessor and restored revisions, redeploy result, cleanup and unresolved failures. Keep credentials, provider account details, raw session traces and customer data out of the record. Recovery evidence is limited to date and result. Link local mutation and coverage evidence to the promotion PR. Missing live evidence, a mixed revision, a failed recovery or an unresolved gate failure leaves Phase 5 incomplete.
+
+## Out of Scope
+
+Phase 6 owns customer signup, recovery, tenant provisioning, profiles, verified staff identity, deployed admin access and live Upstash rate limiting. Billing, paid access, saved artifacts, publication, exports and the complete paid rehearsal remain in later phases. Production provisioning, production region, incident routing and launch capacity thresholds belong to Phase 15.
+
+## Further Notes
+
+The owner has confirmed hostname labels. The base domain, development access and provider capabilities still need live confirmation. No paid change is authorized. The numbered specifications below preserve the shared scope of Phases 1–5. The [phase decisions](decisions.md) govern the staging release.
+
+
+## Implementation tickets
+
+Start with 01, 02 and 10. A ticket becomes actionable when all listed blockers are complete. The readiness label describes the scope. It does not grant provider access, dependency approval or permission to edit protected files.
+
+- [01 Start the stack with isolated settings](issues/01-isolate-environments.md)
+- [02 Rehearse provider recovery](issues/02-operator-recovery.md)
+- [03 Protect readiness and drain the API](issues/03-protect-readiness.md)
+- [04 Serve public and guest routes independently](issues/04-public-and-guest.md)
+- [05 Guard workspace navigation and private requests](issues/05-workspace-access.md)
+- [06 Sign in approved testers with email codes](issues/06-email-sign-in.md)
+- [07 Sign in with Google and revoke tester access](issues/07-google-and-removal.md)
+- [08 Recover public settings across restarts](issues/08-settings-delivery.md)
+- [09 Keep tenant objects private in R2](issues/09-private-objects.md)
+- [10 Verify a pull request without hosted secrets](issues/10-pr-checks.md)
+- [11 Select compatibility and nightly tests](issues/11-scheduled-coverage.md)
+- [12 Prepare isolated staging services](issues/12-staging-providers.md)
+- [13 Migrate Neon and initialize staging settings](issues/13-migrate-staging.md)
+- [14 Deploy a checked revision across staging](issues/14-manual-release.md)
+- [15 Verify live sessions and data isolation](issues/15-live-proof.md)
+- [16 Prove idle Neon and observable failures](issues/16-idle-and-monitoring.md)
+- [17 Restore a compatible release and redeploy](issues/17-rollback.md)
+- [18 Verify and record Phase 5 acceptance](issues/18-phase-gate.md)
 
 ## Phase work
 
@@ -50,7 +205,7 @@ Follow the [approved staging decisions](decisions.md#34-phase-5-environments-ci-
 
 ## Application scaffold and shared foundations
 
-V1 specification 1 · Draft
+V1 specification 1 · Shared scaffold scope
 
 ### Problem Statement
 
