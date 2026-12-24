@@ -8,7 +8,7 @@ An authorized operator can restore retained settings and new work uses the rollb
 
 ## Blocked by
 
-[03. Recover a committed publication when delivery fails](03-recover-publication-delivery.md)
+[03. Recover a committed publication when delivery fails](03-recover-publication-delivery.md#03-recover-a-committed-publication-when-delivery-fails)
 
 ## Spec coverage
 

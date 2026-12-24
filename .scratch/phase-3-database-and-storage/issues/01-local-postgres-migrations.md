@@ -23,4 +23,4 @@ None.
 
 ## Comments
 
-Verified on Docker Postgres 18 (`slides-postgres-18`) at base `b9504fb`: `pnpm db:squawk` (0 issues in 3 files), `APP_PROFILE=local pnpm db:verify:pg` (4/4 passed including row survival after rerun and concurrent index creation outside a transaction block), and `packages/db/tests/lib/{migrate,reset}.test.ts` (including query-param reset bypass and `current_database()` verification). See `docs/03-spec/testing.md#phase-3-database-and-storage`.
+Verified on Docker Postgres 18 (`slides-postgres-18`) at base `b9504fb`: `pnpm db:squawk` (0 issues in 3 files), `APP_PROFILE=local pnpm db:verify:pg` (4/4 passed including row survival after rerun and concurrent index creation outside a transaction block), and `packages/db/tests/lib/{migrate,reset}.test.ts` (including query-param reset bypass and `current_database()` verification). See `docs/testing.md#phase-3-database-and-storage`.

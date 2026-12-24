@@ -1,8 +1,17 @@
+[Phase decisions](decisions.md) · [Roadmap](../../docs/roadmap.md)
+
 # Phase 2 Shared Packages
 
 Status: done
 
-The shared packages and shell integration are implemented. The built-stack and Storybook evidence is recorded in [Testing](../../docs/03-spec/testing.md#phase-2-shared-packages).
+The shared packages and shell integration are implemented. The built-stack and Storybook evidence is recorded in [Testing](../../docs/testing.md#phase-2-shared-packages).
+
+## Phase work
+
+1. Use `@acme/config` for shared Zod validation and the explicit browser-safe settings projection. Each app supplies its own environment inputs. Set up typed errors and structured logging with redaction. Keep secrets on the server.
+2. Add the shared ID types, the common artifact contract, permission and HTTP boundaries, and deterministic fixtures and approved third-party fakes. Use the existing package contracts, including `@acme/logger`, `@acme/http`, `@acme/authz` and `@acme/ids`. Define the artifact's stable identity and fixed type key independently of its type-specific content. [Artifact model](../phase-3-database-and-storage/spec.md#data-model-principles)
+3. Add `@acme/api-contract` with a typed workspace bootstrap, generated client types and internal OpenAPI. Connect the workspace to Fastify through that contract. Read bootstrap settings from validated deployment configuration so both workspace bootstrap and process liveness leave Neon idle.
+4. Give the public and workspace shells one shared Authorship stylesheet with Light and Dark modes. Include the full shadcn/ui Base UI catalog and recipes, with Storybook coverage and real shell integration. [Design spec](../../docs/design.md) · [Shared UI scope](#ui-reuse)
 
 ## Problem Statement
 
@@ -40,10 +49,10 @@ Open the workspace using validated public settings from Fastify with Postgres ab
 
 ### Confirmed scope
 
-- Prove the typed browser-to-Fastify path with a workspace bootstrap that returns an explicit projection of validated public settings. Keep bootstrap and `/healthz` independent of Postgres, including any connection or readiness query. Exercise the real built stack with the database absent. Generate the internal OpenAPI document from the shared contract. [Phase 2](../../docs/03-spec/spec-plan.md#phase-2-shared-packages)
-- Use explicit, validated local settings. Run real local application services and use Docker Postgres for workflows that persist data. Phase 2 defines typed ID contracts. Phase 3 verifies that a real local insert returns a database-generated UUIDv7 using the same migration defaults as hosted Postgres. Test fixtures and approved boundary fakes belong in tests. [Phase 3](../../docs/03-spec/spec-plan.md#phase-3-database-and-storage) · [Test environments](../../docs/03-spec/testing.md#test-environments-and-provider-boundaries)
-- Build the common Artifact lifecycle once. An artifact is one saved item with a stable identity and a type fixed at creation. Keep revision history, publishing, share controls and the export entry point common. Each type supplies its own content model, editor, viewer and file exporters. A Slides deck is one artifact. An owner who wants a Docs artifact creates a new document with its own identity and history. The saved type key selects the editor or viewer. The route's `contentId` selects content within the artifact. [Glossary](../../GLOSSARY.md) · [Artifact routes](../../docs/03-spec/page-map.md#artifact-routes) · [Export decision](../../docs/01-decisions/D-008-export-matrix.md)
-- Carry forward the existing guest policy. Guests see the published revision and may comment or download when the grant permits it. Chat history, original uploads, speaker notes and structured citation details stay private. Owner exports use the selected saved revision. Guest downloads use the published revision. [Sharing and comments](../../docs/03-spec/sharing-comments.md) · [Export decision](../../docs/01-decisions/D-008-export-matrix.md)
+- Prove the typed browser-to-Fastify path with a workspace bootstrap that returns an explicit projection of validated public settings. Keep bootstrap and `/healthz` independent of Postgres, including any connection or readiness query. Exercise the real built stack with the database absent. Generate the internal OpenAPI document from the shared contract. [Phase 2](../../docs/roadmap.md#phase-2-shared-packages)
+- Use explicit, validated local settings. Run real local application services and use Docker Postgres for workflows that persist data. Phase 2 defines typed ID contracts. Phase 3 verifies that a real local insert returns a database-generated UUIDv7 using the same migration defaults as hosted Postgres. Test fixtures and approved boundary fakes belong in tests. [Phase 3](../../docs/roadmap.md#phase-3-database-and-storage) · [Test environments](../../docs/testing.md#test-environments-and-provider-boundaries)
+- Build the common Artifact lifecycle once. An artifact is one saved item with a stable identity and a type fixed at creation. Keep revision history, publishing, share controls and the export entry point common. Each type supplies its own content model, editor, viewer and file exporters. A Slides deck is one artifact. An owner who wants a Docs artifact creates a new document with its own identity and history. The saved type key selects the editor or viewer. The route's `contentId` selects content within the artifact. [Glossary](../../GLOSSARY.md) · [Artifact routes](../phase-8-public-website-and-onboarding/spec.md#artifact-routes) · [Export decision](../phase-13-exports-publishing-and-comments/decisions.md#d-008--export-matrix-per-artifact-type)
+- Carry forward the existing guest policy. Guests see the published revision and may comment or download when the grant permits it. Chat history, original uploads, speaker notes and structured citation details stay private. Owner exports use the selected saved revision. Guest downloads use the published revision. [Sharing and comments](../phase-13-exports-publishing-and-comments/spec.md#sharing-comments-and-analytics) · [Export decision](../phase-13-exports-publishing-and-comments/decisions.md#d-008--export-matrix-per-artifact-type)
 
 ### Phase 2 package inventory
 
@@ -77,14 +86,14 @@ Keep fixtures with their consumers and approved boundary fakes in `tests/fakes/`
 
 The error package is part of the Phase 2 count. Storage, rate limiting and other provider boundaries follow their owning specs as they gain consumers.
 
-[Package layout](../../packages/README.md) · [Phase 1 package boundaries](../phase-1-monorepo-and-quality-baseline/spec.md#4-package-architecture-and-responsibilities) · [Monorepo decision](../../docs/01-decisions/D-019-monorepo-and-package-manager.md)
+[Package layout](../../packages/README.md) · [Phase 1 package boundaries](../phase-1-monorepo-and-quality-baseline/spec.md#4-package-architecture-and-responsibilities) · [Monorepo decision](../phase-1-monorepo-and-quality-baseline/decisions.md#d-019--monorepo-and-package-manager)
 
 ### Config package decisions
 
 - Validate the existing app port and URL inputs plus the workspace API address. Generate local URLs with IPv4 `127.0.0.1`. Supply deployment URLs through environment settings.
 - Default to the production profile. The local launcher selects the local profile explicitly. Both profiles use real services for implemented workflows and report invalid settings with safe diagnostics. Local signup uses the real development identity service when accounts land in Phase 6.
 - Read one deployment-supplied product settings source for the Astro build and Fastify startup. It supplies the app display name and the artifact catalog's stable keys, labels and release availability. Phase 4 owns publication and rollback. The subscription catalog joins runtime configuration in Phase 7.
-- The workspace's initial typed request returns only the configured app display name and available artifact types, with a stable key and display label for each type. It works without connecting to Postgres. Pricing and subscription plans load separately when billing ships. [Configuration reference](../../docs/03-spec/config-reference.md#phase-2-configuration)
+- The workspace's initial typed request returns only the configured app display name and available artifact types, with a stable key and display label for each type. It works without connecting to Postgres. Pricing and subscription plans load separately when billing ships. [Configuration reference](../phase-4-api-foundation-and-runtime-configuration/spec.md#phase-2-and-phase-4-configuration)
 
 ### Error handling stack
 
@@ -92,7 +101,7 @@ The error package is part of the Phase 2 count. Storage, rate limiting and other
 - Use Zod for boundary validation. Use oRPC in `@acme/api-contract` to declare and transport typed public errors. Fastify supplies request context and the request ID. Use Pino through the existing `@acme/logger` for structured diagnostics and redaction.
 - The first real API flow should verify that the public error payload includes only approved fields and that its request ID matches the corresponding structured log. Verify better-result composition against the workspace's TypeScript and build settings during implementation.
 
-[Error handling and recovery requirements](../../docs/03-spec/error-handling.md) · [Errors research](errors-research.md) · [Quality decision](../../docs/01-decisions/D-032-quality-gates.md) · [API contract decision](../../docs/01-decisions/D-022-api-contract.md)
+[Error handling and recovery requirements](../phase-4-api-foundation-and-runtime-configuration/spec.md#error-handling-and-recovery) · [Errors research](errors-research.md#phase-2-research-for-acmeerrors) · [Quality decision](../phase-1-monorepo-and-quality-baseline/decisions.md#d-032--quality-gates-guardrails-and-strictness) · [API contract decision](../phase-4-api-foundation-and-runtime-configuration/decisions.md#d-022--internal-api-contract-and-http-boundary)
 
 ### Outbound HTTP
 
@@ -101,7 +110,7 @@ The error package is part of the Phase 2 count. Storage, rate limiting and other
 - Use the shared typed result for cancellation, deadline expiry, connection failure, upstream rejection, and invalid response. Include the upstream HTTP status when available. Exclude raw provider bodies and exception messages from the shared error. The calling workflow chooses the user-facing English message.
 - Verify the wrapper against a real local HTTP server. Cover valid and invalid JSON, empty responses, typed failures, and the existing retry and deadline acceptance cases.
 
-[Retry policy and acceptance criteria](../../docs/03-spec/error-handling.md#retry-policy) · [Transport decision](../../docs/01-decisions/D-022-api-contract.md)
+[Retry policy and acceptance criteria](../phase-4-api-foundation-and-runtime-configuration/spec.md#retry-policy) · [Transport decision](../phase-4-api-foundation-and-runtime-configuration/decisions.md#d-022--internal-api-contract-and-http-boundary)
 
 ### Workspace API contract
 
@@ -110,7 +119,7 @@ The error package is part of the Phase 2 count. Storage, rate limiting and other
 - The workspace settings procedure takes no input. Exercise malformed input with a test-only procedure that declares a Zod input and runs through the real Fastify/oRPC stack. Verify safe English error copy and that the response request ID matches the structured log.
 - Phase 4 builds the reusable request context, webhook and event foundations. Spec 20 owns these contracts as feature endpoints, provider integrations and recovery workflows arrive.
 
-[Phase 4](../../docs/03-spec/spec-plan.md#phase-4-api-foundation-and-runtime-configuration) · [Spec 20](../../docs/03-spec/spec-plan.md#spec-20-internal-api-events-and-provider-contracts)
+[Phase 4](../../docs/roadmap.md#phase-4-api-foundation-and-runtime-configuration) · [Spec 20](../phase-4-api-foundation-and-runtime-configuration/spec.md#spec-20-internal-api-events-and-provider-contracts)
 
 ### Domain IDs
 
@@ -118,7 +127,7 @@ The error package is part of the Phase 2 count. Storage, rate limiting and other
 - Keep external provider identifiers in their integration boundaries and request identifiers in the request context. Resolve provider identity to internal IDs on the server when auth is wired.
 - Use fixed fixtures to prove that valid UUIDv7 values parse and that malformed values and UUIDs of other versions fail. Add compile-time coverage that demonstrates the domain types cannot be interchanged. Phase 3 verifies persisted ID creation using a real insert and the Postgres `uuidv7()` default.
 
-[Tenant data and storage contracts](../../docs/03-spec/spec-plan.md#spec-19-tenant-data-and-storage-contracts)
+[Tenant data and storage contracts](../phase-3-database-and-storage/spec.md#spec-19-tenant-data-and-storage-contracts)
 
 ### Authorization
 
@@ -126,7 +135,7 @@ The error package is part of the Phase 2 count. Storage, rate limiting and other
 - Use deterministic policy tests for paid owner editing, expired owner viewing and revocation, cross-tenant owner denial, guest view/comment/download permissions, and expired or revoked grants. Verify enforcement through real workflows when account, billing, and sharing integrations land.
 - Return typed internal denial reasons. The API maps them to approved English copy and uses the same unavailable response for a private artifact and a missing artifact.
 
-[Billing rules](../../docs/01-decisions/D-025-billing.md) · [Guest grants](../../docs/03-spec/sharing-comments.md) · [Security](../../docs/03-spec/security.md)
+[Billing rules](../phase-7-billing-and-credits/decisions.md#d-025--billing-and-metering) · [Guest grants](../phase-13-exports-publishing-and-comments/spec.md#sharing-comments-and-analytics) · [Security](../phase-6-accounts-and-access/spec.md#security-rules)
 
 ### Artifact contracts
 
@@ -134,7 +143,7 @@ The error package is part of the Phase 2 count. Storage, rate limiting and other
 - Test that revisions preserve artifact identity and type, and saving alone leaves the published revision unchanged under the default sharing policy. Each type supplies its own content schema, editor, viewer and exporters. Persistence and product workflows arrive in their owning specs.
 - Spec 14 owns opt-in Live updates. Guests with a valid grant see newly published revisions promptly without reloading. When Live updates is enabled, successful saves are published after a short delay. Manual publishing is the default.
 
-[Artifact data model](../../docs/03-spec/data-model.md) · [Publishing](../../docs/03-spec/sharing-comments.md#publishing)
+[Artifact data model](../phase-3-database-and-storage/spec.md#data-model-principles) · [Publishing](../phase-13-exports-publishing-and-comments/spec.md#publishing)
 
 ### UI reuse
 
@@ -144,7 +153,7 @@ The error package is part of the Phase 2 count. Storage, rate limiting and other
 - Use Authorship for both shells. Keep Light and Dark semantic tokens in one shared stylesheet fed by validated UI configuration. Default to the system color scheme. Slate and Warm Taupe are app chart series two and three. Deck themes own slide and export colors. Phase 2 consumes theme defaults, Phase 4 owns runtime configuration publication, and account preference persistence follows the accounts workflow. [Design spec](../../docs/design.md)
 - Verify shared controls in Storybook for keyboard activation, visible focus, and accessible status feedback. Use Playwright with the real workspace and Fastify to verify recovery through **Retry** with Postgres absent. Spec 15 extends coverage to later surfaces.
 
-Use the selected upstream registry version to fix the implementation inventory. Provide Storybook coverage for the shared catalog, including recipes, and use real application workflows to verify the integration. AI Elements and community registry items follow their existing workflow scope. [Official catalog and Button research](ui-research.md)
+Use the selected upstream registry version to fix the implementation inventory. Provide Storybook coverage for the shared catalog, including recipes, and use real application workflows to verify the integration. AI Elements and community registry items follow their existing workflow scope. [Official catalog and Button research](ui-research.md#shadcnui-base-ui-button-research)
 
 | Surface | Reuse when the workflow arrives |
 |---|---|
@@ -153,7 +162,7 @@ Use the selected upstream registry version to fix the implementation inventory. 
 | Review and generation | Confirmation for approval, Plan for outline or stage summaries, and Queue and Task for real progress. Render product workflow state and approved actions through those components. |
 | Transport and streaming | Vercel AI SDK UI for chat messages and streams. Keep Lectern's artifact and revision model as the source of saved content. |
 
-[UI decision](../../docs/01-decisions/D-027-editor-and-ui-libraries.md) · [shadcn/ui AI Elements](https://ui.shadcn.com/docs/ai-elements) · [shadcn/ui components](https://ui.shadcn.com/docs/components) · [AI SDK UI](https://ai-sdk.dev/docs/ai-sdk-ui/overview) · [UI SDK React components](https://ui-sdk.dev/docs/react/components) · [Lucide](https://lucide.dev/icons/)
+[UI decision](../phase-12-editor-presenter-and-fidelity/decisions.md#d-027--editor-and-ui-libraries) · [shadcn/ui AI Elements](https://ui.shadcn.com/docs/ai-elements) · [shadcn/ui components](https://ui.shadcn.com/docs/components) · [AI SDK UI](https://ai-sdk.dev/docs/ai-sdk-ui/overview) · [UI SDK React components](https://ui-sdk.dev/docs/react/components) · [Lucide](https://lucide.dev/icons/)
 
 ### UI SDK candidates
 
@@ -164,7 +173,7 @@ Use the selected upstream registry version to fix the implementation inventory. 
 | Docs and shared editor UI | Evaluate Tree for outlines, Toolbar for grouped editor actions, and Resizable for split panes where it adds needed behavior. Use existing shadcn/Base UI controls for common workspace interactions. [Tree](https://ui-sdk.dev/docs/react/components/tree) · [Toolbar](https://ui-sdk.dev/docs/react/components/toolbar) · [Resizable](https://ui-sdk.dev/docs/react/components/resizable) |
 | Sheets and connected diagrams | Explore cell range selection and keyboard grid focus for Sheets, and port connections if a diagram workflow needs them. [Cell range](https://ui-sdk.dev/docs/core/behaviors/create-cell-range) · [Grid focus](https://ui-sdk.dev/docs/core/behaviors/create-grid-focus) · [Connect](https://ui-sdk.dev/docs/core/behaviors/create-connect) |
 
-The published SDK is in beta. Verify the real Slides interaction before selecting it over overlapping transform behavior. Check touch and keyboard handling, model coordinates after zoom, selection, rotation, grouping and one undo per gesture. The canvas behavior feeds editor commands. Lectern's type-specific model remains the source for saved revisions, presentation, publishing and export. [UI SDK React components](https://ui-sdk.dev/docs/react/components) · [Editor phase](../../docs/03-spec/spec-plan.md#phase-12-editor-presenter-and-fidelity)
+The published SDK is in beta. Verify the real Slides interaction before selecting it over overlapping transform behavior. Check touch and keyboard handling, model coordinates after zoom, selection, rotation, grouping and one undo per gesture. The canvas behavior feeds editor commands. Lectern's type-specific model remains the source for saved revisions, presentation, publishing and export. [UI SDK React components](https://ui-sdk.dev/docs/react/components) · [Editor phase](../../docs/roadmap.md#phase-12-editor-presenter-and-fidelity)
 
 ## Testing Decisions
 
@@ -188,21 +197,52 @@ Before closing Phase 2, run the real-stack browser suite, `pnpm check`, `pnpm kn
 
 ## Further Notes
 
-The current `pnpm check` stops at line-limit violations in two review prototypes. Phase 1 also records upstream Astro declaration errors. Address the baseline without weakening gates before treating Phase 2 as verified. [Baseline verification](../../docs/wiki/phase-1-local-verification.md)
+The current `pnpm check` stops at line-limit violations in two review prototypes. Phase 1 also records upstream Astro declaration errors. Address the baseline without weakening gates before treating Phase 2 as verified. [Baseline verification](../../docs/archive/research/wiki/phase-1-local-verification.md)
 
 ## Implementation Tickets
 
 | Ticket | Blocked by | Demonstration |
 |---|---|---|
-| [01. Restore the quality baseline](issues/01-restore-quality-baseline.md) | None | Root checks run with their existing thresholds. Record the prototype and declaration outcomes. |
-| [02. Open the workspace with validated settings](issues/02-open-workspace-with-validated-settings.md) | 01 | The built browser shows the configured name and available Artifact types, and Fastify reports liveness with Postgres absent. Invalid required settings fail startup safely. |
-| [03. Recover from a settings failure](issues/03-recover-from-settings-failure.md) | 02 | The workspace recovers via Retry. The real Fastify response and corresponding log share a request ID. Generated OpenAPI describes the settings and public error contracts. |
-| [04. Handle provider responses and retries](issues/04-handle-provider-responses-and-retries.md) | 03 | The public transport accepts validated JSON and empty responses, reports typed failures and respects cancellation, retry budget and deadline against a local HTTP server. |
-| [05. Preserve Artifact identity across revisions](issues/05-preserve-artifact-identity-across-revisions.md) | 01 | Valid UUIDv7 IDs parse, domain ID types stay distinct, and saving a revision preserves identity, type and the manually Published revision. |
-| [06. Apply owner and Guest access policy](issues/06-apply-owner-and-guest-access-policy.md) | 05 | Paid and expired owner rules, cross-tenant denial, and valid, expired and revoked Share grants yield the expected decisions through the public policy interface. |
-| [07. Apply Authorship to both app shells](issues/07-apply-authorship-to-both-app-shells.md) | 02 | Both shells resolve the system theme and use the shared tokens. Storybook and browser checks cover keyboard focus, readable text and reduced motion. |
-| [08. Complete shared controls and forms](issues/08-complete-shared-controls-and-forms.md) | 07 | Storybook demonstrates input, choice and action controls, including the full Button interface and Button Group. |
-| [09. Complete shared overlays and feedback](issues/09-complete-shared-overlays-and-feedback.md) | 07 | Storybook demonstrates overlay, dialog and status controls with keyboard dismissal, focus management and accessible announcements where applicable. |
-| [10. Complete shared data, navigation and recipes](issues/10-complete-shared-data-navigation-and-recipes.md) | 07 | Storybook demonstrates remaining catalog entries and official compositions, with the combined inventory checked against the selected registry version. |
+| [01. Restore the quality baseline](issues/01-restore-quality-baseline.md#01-restore-the-quality-baseline) | None | Root checks run with their existing thresholds. Record the prototype and declaration outcomes. |
+| [02. Open the workspace with validated settings](issues/02-open-workspace-with-validated-settings.md#02-open-the-workspace-with-validated-settings) | 01 | The built browser shows the configured name and available Artifact types, and Fastify reports liveness with Postgres absent. Invalid required settings fail startup safely. |
+| [03. Recover from a settings failure](issues/03-recover-from-settings-failure.md#03-recover-from-a-settings-failure) | 02 | The workspace recovers via Retry. The real Fastify response and corresponding log share a request ID. Generated OpenAPI describes the settings and public error contracts. |
+| [04. Handle provider responses and retries](issues/04-handle-provider-responses-and-retries.md#04-handle-provider-responses-and-retries) | 03 | The public transport accepts validated JSON and empty responses, reports typed failures and respects cancellation, retry budget and deadline against a local HTTP server. |
+| [05. Preserve Artifact identity across revisions](issues/05-preserve-artifact-identity-across-revisions.md#05-preserve-artifact-identity-across-revisions) | 01 | Valid UUIDv7 IDs parse, domain ID types stay distinct, and saving a revision preserves identity, type and the manually Published revision. |
+| [06. Apply owner and Guest access policy](issues/06-apply-owner-and-guest-access-policy.md#06-apply-owner-and-guest-access-policy) | 05 | Paid and expired owner rules, cross-tenant denial, and valid, expired and revoked Share grants yield the expected decisions through the public policy interface. |
+| [07. Apply Authorship to both app shells](issues/07-apply-authorship-to-both-app-shells.md#07-apply-authorship-to-both-app-shells) | 02 | Both shells resolve the system theme and use the shared tokens. Storybook and browser checks cover keyboard focus, readable text and reduced motion. |
+| [08. Complete shared controls and forms](issues/08-complete-shared-controls-and-forms.md#08-complete-shared-controls-and-forms) | 07 | Storybook demonstrates input, choice and action controls, including the full Button interface and Button Group. |
+| [09. Complete shared overlays and feedback](issues/09-complete-shared-overlays-and-feedback.md#09-complete-shared-overlays-and-feedback) | 07 | Storybook demonstrates overlay, dialog and status controls with keyboard dismissal, focus management and accessible announcements where applicable. |
+| [10. Complete shared data, navigation and recipes](issues/10-complete-shared-data-navigation-and-recipes.md#10-complete-shared-data-navigation-and-recipes) | 07 | Storybook demonstrates remaining catalog entries and official compositions, with the combined inventory checked against the selected registry version. |
 
 Verify the final Phase 2 gate after all slices land. Use the baseline ticket for pre-existing check failures and keep delivery evidence with each slice.
+
+## Spec 15. Design system and accessibility
+
+**Depends on.** Spec 1.
+
+**Covers.** Specify shared tokens, components and route states across app, guest and staff surfaces. Cover responsive layouts, keyboard and screen-reader flow, visible focus, reduced motion, error recovery and English UI copy. Deck languages and editor text direction are covered with specs 11–13. [UI decision](../phase-12-editor-presenter-and-fidelity/decisions.md#d-027--editor-and-ui-libraries) · [Launch browser matrix](../../docs/testing.md#launch-browsers)
+
+**Related sources.** [Authorship design tokens](../../docs/design.md) · [Panels, dialogs and route states](../phase-8-public-website-and-onboarding/spec.md#panels-dialogs-and-route-states) · [Device and accessibility decisions · Q105](../../docs/archive/research/early-grilling.md#user-decisions-on-q90q120) · [Browser coverage · Q37](../../docs/archive/research/early-grilling.md#index-round-5-decisions) · [Shared components and Authorship](decisions.md#32-phase-2-shared-packages) · [D-020](decisions.md#d-020--frontend-frameworks)
+
+**Done when.** Key actions can be completed with keyboard, pointer and touch. Loading, empty and error states are understandable, and editor and guest surfaces pass the agreed browser checks.
+
+**Open or to verify.** Extend the shared visual tokens and the shell accessibility and responsive fixtures as account, onboarding, editor and guest workflows arrive.
+
+## Artifact types
+
+The enabled type list is configuration. Phase one releases Slides and every output in its row. Other rows describe later releases.
+
+An artifact's type is selected at creation and stays fixed. Each type has its own content model, editor, viewer and file exporters. The artifact lifecycle supplies identity, revision history, publishing and share links across types. An owner who wants a different type creates a new artifact.
+
+| Type | Release | Planned exports |
+|---|---|---|
+| Slides | Phase one | Editable PPTX, whole-deck PDF, per-slide PNG, standalone HTML, share link with guest comments |
+| Docs | Later | DOCX, PDF, Markdown, HTML, share link |
+| Sheets | Later | XLSX, CSV, PDF, share link |
+| Markdown | Later | `.md`, PDF, HTML, share link |
+
+PDF is produced by an exporter; it is not a type. Design artifacts, sites and a PDF editor are excluded.
+
+Slides use a JSON index plus one restricted-HTML file per slide, with shared theme CSS. The allowed HTML and CSS subset is configuration pending further drilling.
+
+Decisions: [D-002](decisions.md#d-002--four-artifact-types), [D-003](../phase-0-scope-and-readiness/decisions.md#d-003--pdf-is-an-export-format), [D-004](decisions.md#d-004--no-design-artifact-type), [D-008](../phase-13-exports-publishing-and-comments/decisions.md#d-008--export-matrix-per-artifact-type), [D-017](../phase-11-slide-format-and-ai-workflow/decisions.md#d-017--slide-format-is-restricted-html-with-a-json-index).

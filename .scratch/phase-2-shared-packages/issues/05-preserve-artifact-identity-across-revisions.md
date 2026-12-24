@@ -4,7 +4,7 @@ Status: done
 
 **What to build:** Keep an Artifact's identity and type stable while tracking saved and Published revisions independently.
 
-**Blocked by:** [01. Restore the quality baseline](01-restore-quality-baseline.md)
+**Blocked by:** [01. Restore the quality baseline](01-restore-quality-baseline.md#01-restore-the-quality-baseline)
 
 ## Acceptance criteria
 
@@ -12,6 +12,6 @@ Status: done
 - [ ] Use fixed UUIDv7 fixtures to verify valid parsing and rejection of malformed IDs and other UUID versions.
 - [ ] Verify that UserId, TenantId, OrgId and ArtifactId cannot be interchanged at compile time.
 
-[Phase 2 spec](../spec.md)
+[Phase 2 spec](../spec.md#phase-2-shared-packages)
 
 ## Comments

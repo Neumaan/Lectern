@@ -60,7 +60,7 @@ function deny(reason: DenialReason): AccessDecision {
   return { allowed: false, reason };
 }
 
-// Source: docs/01-decisions/D-025-billing.md (expired owners may view, delete, or revoke; not edit/download/publish)
+// Source: .scratch/phase-7-billing-and-credits/decisions.md#d-025--billing-and-metering (expired owners may view, delete, or revoke; not edit/download/publish)
 function evaluateOwner(actor: OwnerActor, target: ArtifactTarget, action: ArtifactAction): AccessDecision {
   if (actor.tenantId !== target.tenantId) return deny("TENANT_MISMATCH");
   if (actor.userId !== target.ownerId) return deny("NOT_OWNER");

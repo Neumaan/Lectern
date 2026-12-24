@@ -4,7 +4,7 @@ Status: done
 
 **What to build:** Give provider callers validated results or safe, typed failures within a bounded request deadline.
 
-**Blocked by:** [03. Recover from a settings failure](03-recover-from-settings-failure.md)
+**Blocked by:** [03. Recover from a settings failure](03-recover-from-settings-failure.md#03-recover-from-a-settings-failure)
 
 ## Acceptance criteria
 
@@ -12,6 +12,6 @@ Status: done
 - [ ] Preserve upstream HTTP status when available. Exclude raw provider bodies and exception messages from the returned error.
 - [ ] Verify eligible transient GET recovery, at most five total attempts within eight seconds, backoff and Retry-After behavior, and that permanent failures and writes are not replayed. Control timing and jitter in policy tests.
 
-[Phase 2 spec](../spec.md)
+[Phase 2 spec](../spec.md#phase-2-shared-packages)
 
 ## Comments

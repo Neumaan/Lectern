@@ -8,7 +8,7 @@ Build the tenant transaction boundary in `@acme/db` and prove it with a disposab
 
 **Blocked by**
 
-[01. Run local Postgres migrations safely](01-local-postgres-migrations.md)
+[01. Run local Postgres migrations safely](01-local-postgres-migrations.md#01-run-local-postgres-migrations-safely)
 
 **Spec coverage**
 

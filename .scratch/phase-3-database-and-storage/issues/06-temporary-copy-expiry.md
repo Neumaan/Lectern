@@ -8,7 +8,7 @@ Verify temporary-copy expiry and define the rules later workflows use to account
 
 **Blocked by**
 
-[05. Issue Tenant-scoped object access](05-object-access.md)
+[05. Issue Tenant-scoped object access](05-object-access.md#05-issue-tenant-scoped-object-access)
 
 **Spec coverage**
 

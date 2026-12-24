@@ -8,7 +8,7 @@ Document the persistence contract for idempotent operations and atomic outbox wr
 
 **Blocked by**
 
-[02. Prove Tenant isolation and database-issued IDs](02-tenant-boundary.md)
+[02. Prove Tenant isolation and database-issued IDs](02-tenant-boundary.md#02-prove-tenant-isolation-and-database-issued-ids)
 
 **Spec coverage**
 
@@ -22,4 +22,4 @@ Document the persistence contract for idempotent operations and atomic outbox wr
 
 ## Comments
 
-Recorded in `docs/03-spec/persistence-contracts.md`, including explicit ownership for Phase 4 (request replay), provider workflows (event-ID scope), and Specs 5–6 and 10 (ambiguous-write reconciliation and financial/job invariants).
+Recorded in `.scratch/phase-3-database-and-storage/spec.md#persistence-replay-and-outbox-contracts`, including explicit ownership for Phase 4 (request replay), provider workflows (event-ID scope), and Specs 5–6 and 10 (ambiguous-write reconciliation and financial/job invariants).

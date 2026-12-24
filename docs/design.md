@@ -227,7 +227,7 @@ Self-host production fonts with `@fontsource` or `@fontsource-variable` so rende
 
 ## 4. Light & Dark Mode Specification
 
-Phase 2 uses configured theme defaults and resolves the system color scheme for the app shells. Runtime palette editing and publication follow the runtime configuration work. Saving an account's explicit preference follows the accounts workflow. [Phase 2 configuration](03-spec/config-reference.md#phase-2-configuration) · [Accounts](03-spec/spec-plan.md#phase-6-accounts-access-and-security-baseline)
+Phase 2 uses configured theme defaults and resolves the system color scheme for the app shells. Runtime palette editing and publication follow the runtime configuration work. Saving an account's explicit preference follows the accounts workflow. [Phase 2 configuration](../.scratch/phase-4-api-foundation-and-runtime-configuration/spec.md#phase-2-and-phase-4-configuration) · [Accounts](roadmap.md#phase-6-accounts-access-and-security-baseline)
 
 Define how the product behaves when switching modes — do not simply invert values.
 
@@ -465,7 +465,7 @@ Map every shared component in `packages/ui` strictly to semantic tokens (never r
 
 ## 11. Implementation Binding (Tailwind v4 + CSS Vars)
 
-Binding for the default Authorship theme in the single shared `@acme/ui` stylesheet (`packages/ui/tokens.css`). Values must match Sections 2 to 7; `packages/config/lib/ui.ts` validates these Authorship defaults and, from Phase 4, the runtime store can override them without a redeploy. [Phase 2 configuration](03-spec/config-reference.md#phase-2-configuration)
+Binding for the default Authorship theme in the single shared `@acme/ui` stylesheet (`packages/ui/tokens.css`). Values must match Sections 2 to 7; `packages/config/lib/ui.ts` validates these Authorship defaults and, from Phase 4, the runtime store can override them without a redeploy. [Phase 2 configuration](../.scratch/phase-4-api-foundation-and-runtime-configuration/spec.md#phase-2-and-phase-4-configuration)
 
 ```css
 :root {

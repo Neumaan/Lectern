@@ -1,8 +1,19 @@
+[Phase decisions](decisions.md) · [Roadmap](../../docs/roadmap.md)
+
 # Phase 1 — Monorepo and quality baseline
 
 Status: done
 
 Specification only · 2026-12-17 · Build phase 1 · Phase-limited portions of specifications 1, 16 and 17
+
+## Phase work
+
+See the [Phase 1 specification](#phase-1-monorepo-and-quality-baseline) for the approved toolchain, verification platforms and quality rules.
+
+1. Create the pnpm/Turborepo workspace, pin the adopted Node.js, TypeScript and pnpm versions, and commit one lockfile. Define public entry points for buildless shared packages.
+2. Create the Astro/Starlight public and help entry point in `apps/site`, the Vite/React workspace shell in the agreed `apps/web`, and the Fastify service in `apps/api`. Astro also owns the guest viewer at the Cloudflare edge. Start the local apps with real entry pages and a process-status response.
+3. Establish strict TypeScript, Oxfmt and type-aware Oxlint, then wire the repository commands, import and dependency checks, and local hooks. Run the source checks before push and in pull request CI with a frozen install. Run full Stryker and diff branch coverage locally and record the results in the pull request.
+4. Document setup, local URLs, build and start commands, debugging, review and verification. Use the scaffold spec for the package and service boundaries.
 
 ## Problem Statement
 
@@ -613,13 +624,13 @@ All five supplied attachments were read and matched byte-for-byte to their repos
 
 | Input | SHA-256 |
 |---|---|
-| [finalstack.md](../../docs/finalstack.md) | F9C974C36483F23BD95B98A2C5232252FA6BE717281EEE69CCF171A42D21059F |
-| [Decision log](../../docs/00-grilling-decision-log.md) | 17DF4D3B199A21F7F4170E9D703525ADD96CAFD8033A43B9B374C5814C631935 |
-| [Specification plan](../../docs/03-spec/spec-plan.md) | A2AEB33D233E697FB7CD3122E5B55721C2CB508EBDD76C8280F6237E0B44056D |
-| [Adopted stack](../../docs/03-spec/tech-stack.md) | 30E1AE234BDC45750D8E91F7BC6F450AB0148790E70636573BC8612FB5CFF488 |
-| [Issue tracker](../../docs/agents/issue-tracker.md) | E6B06855F9D8944B600E5A42A68C89EDFC081C171B562C96812667D67AFE6787 |
+| [finalstack.md](../../docs/archive/original-references/finalstack.md) | F9C974C36483F23BD95B98A2C5232252FA6BE717281EEE69CCF171A42D21059F |
+| [Decision log](../../docs/archive/research/early-grilling.md) | 17DF4D3B199A21F7F4170E9D703525ADD96CAFD8033A43B9B374C5814C631935 |
+| [Specification plan](../../docs/roadmap.md) | A2AEB33D233E697FB7CD3122E5B55721C2CB508EBDD76C8280F6237E0B44056D |
+| [Adopted stack](../../docs/tech-stack.md) | 30E1AE234BDC45750D8E91F7BC6F450AB0148790E70636573BC8612FB5CFF488 |
+| [Issue tracker](../../AGENTS.md#issue-tracker) | E6B06855F9D8944B600E5A42A68C89EDFC081C171B562C96812667D67AFE6787 |
 
-Also consulted the supplied timestamped handoff, [repository instructions](../../AGENTS.md), [glossary](../../GLOSSARY.md), [triage labels](../../docs/agents/triage-labels.md), [domain instructions](../../docs/agents/domain.md), [Phase 1 record](../../docs/03-spec/phase-1-monorepo-and-quality-baseline.md), [scaffold specification](../../docs/03-spec/first-working-scaffold.md), [testing/evidence](../../docs/03-spec/testing.md), [configuration reference](../../docs/03-spec/config-reference.md), [architecture](../../docs/03-spec/architecture.md), [toolchain decision](../../docs/01-decisions/D-015-toolchain.md), [quality decision](../../docs/01-decisions/D-032-quality-gates.md), and accepted configuration and stack ADRs.
+Also consulted the supplied timestamped handoff, [repository instructions](../../AGENTS.md#rules-for-ai-agents-and-contributors), [glossary](../../GLOSSARY.md), [triage labels](../../AGENTS.md#triage-labels), [domain instructions](../../AGENTS.md#domain-docs), [Phase 1 record](#phase-1-monorepo-and-quality-baseline), [scaffold specification](../phase-5-environments-ci-and-staging/spec.md#application-scaffold-and-shared-foundations), [testing/evidence](../../docs/testing.md), [configuration reference](../phase-4-api-foundation-and-runtime-configuration/spec.md#configuration-reference), [architecture](../../docs/architecture.md), [toolchain decision](decisions.md#d-015--toolchain-and-hosting), [quality decision](decisions.md#d-032--quality-gates-guardrails-and-strictness), and accepted configuration and stack ADRs.
 
 Technical references checked while specifying tool semantics: [TypeScript option reference](https://www.typescriptlang.org/tsconfig/) for strict/source behavior, [Stryker metrics](https://stryker-mutator.io/docs/mutation-testing-elements/mutant-states-and-metrics/) for mutant states, [Stryker JavaScript configuration](https://stryker-mutator.io/docs/stryker-js/configuration/) for mutation-plan configuration, and [Cloudflare Vitest integration](https://developers.cloudflare.com/workers/testing/vitest-integration/) for edge-runtime tests. These support the tool contracts, not a claim that the chosen package matrix has been installed or verified.
 
@@ -634,3 +645,194 @@ Technical references checked while specifying tool semantics: [TypeScript option
 ## Comments
 
 2026-12-17: Published locally using the requested to-spec workflow. Scope is specification only. No implementation tickets, hosted issues or application changes are created by this publication.
+
+## Spec 16. Developer setup and engineering workflow
+
+**Depends on.** Spec 1.
+
+**Covers.** Define the contributor workflow for frozen installs, environment setup, local Postgres, migration and resets, workspace commands, debugging, hooks, code review and release handoff. [Repository commands](../../AGENTS.md#commands) · [Monorepo decision](decisions.md#d-019--monorepo-and-package-manager)
+
+**Related sources.** [Approved tooling and workflow](decisions.md#30-phase-1-monorepo-and-quality-baseline) · [D-015](decisions.md#d-015--toolchain-and-hosting) · [D-018](decisions.md#d-018--runtime-languages) · [D-032](decisions.md#d-032--quality-gates-guardrails-and-strictness)
+
+**Done when.** A developer follows the setup guide from a clean checkout, runs each app and its checks, then resets local data without using a hosted database.
+
+**Open or to verify.** Verify the published contributor workflow against the hosted repository when it is configured. Windows and Linux have passed the local setup and browser smoke. [Phase 1 tooling and status](#implementation-status)
+
+## Phase 1. Monorepo and quality baseline
+
+This specification covers the first runnable local workspace and its quality gates. It records the Phase 1 slice of the [build plan](../../docs/roadmap.md#phase-1-monorepo-and-quality-baseline).
+
+The [detailed Phase 1 tracker specification](#phase-1--monorepo-and-quality-baseline) expands this approved record with requirement IDs, strict configuration targets, command contracts, UI gates, acceptance cases and a complete stack disposition. It is specification only and does not change the implementation status below.
+
+### Implementation status
+
+`stage` contains the pnpm workspace, the build graph, the three applications and the root development and production launchers. Implementation and local verification are complete: the built-stack smoke, shared UI tests, quality checks, coverage and mutation evidence, and UI, axe and Lighthouse audits passed. Hosted GitHub promotion checks await a configured remote. [Local verification evidence](../../docs/testing.md#phase-1-tooling)
+
+From the repository root, use Node.js 26.15.1 and pnpm 12.29.0 to run the available checks. The [root toolchain record](#phase-1-root-toolchain) lists the workspace pins and package review.
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
+pnpm build:local
+pnpm test:e2e
+```
+
+Use `pnpm check`, `pnpm knip` and `pnpm dup` to check source. Use `pnpm test:coverage` and `pnpm test:mutation` for separate local reports. `pnpm verify:local <base>` validates the clean commit and Git base before collecting reports, then scores changed-file mutation coverage and changed branch coverage against that base.
+
+### Approved baseline
+
+- Use one pnpm workspace, one lockfile, and a Turborepo task graph. The entry points are `apps/site` (Astro and Starlight), `apps/web` (Vite and React), and `apps/api` (Fastify). Shared packages expose their TypeScript source through public root exports. [Workspace decision](decisions.md#d-019--monorepo-and-package-manager)
+- Use exact pins of Node.js 26.15.1 LTS, pnpm 12.29.0, and TypeScript 7.1.2 for development and CI. Verify the combination with a clean build and frozen install. [Node.js release](https://nodejs.org/en/blog/release/v26.15.1) · [pnpm release](https://registry.npmjs.org/pnpm/12.29.0) · [TypeScript release](https://registry.npmjs.org/typescript/7.1.2)
+- Verify clean setup in native Windows PowerShell and on Linux. Use Linux for GitHub Actions. Verify local Windows setup and hooks before marking Phase 1 complete.
+- Use TypeScript 7 as the sole typechecker. Keep Astro templates thin and put logic in `.ts` or `.tsx` files checked by TypeScript. Verify the templates through the build and real-browser smoke test. Revisit template typechecking when stable Astro support for TypeScript 7 is available. [Astro compatibility tracking](https://github.com/withastro/roadmap/discussions/1321)
+- Run Vitest, Playwright smoke, full repo-wide Stryker, and diff coverage on the developer's machine. GitHub Actions verifies the promotion branch and runs fast source checks on pull requests. [Quality decision](decisions.md#d-032--quality-gates-guardrails-and-strictness)
+- The project owner reviews the initial protected TypeScript, testing, CI, and other quality configuration files. [Repository rules](../../AGENTS.md#files-you-must-not-edit-without-a-human-reviewer)
+- Keep each pull request under 400 changed lines of non-generated code. Prove the full Phase 1 gate on the pull request that completes the baseline.
+- Astro owns guest routing. The Phase 1 smoke test exercises the site, workspace, and API without a share link.
+
+### Local startup and smoke test
+
+Run `pnpm dev` from the repository root to start all three apps on the fixed localhost ports below. If a port is busy, report which port is in use and fail startup.
+
+| App | Local port | Phase 1 entry points |
+|---|---:|---|
+| `apps/site` | 4321 | `/` and `/help` |
+| `apps/web` | 5173 | `/app` |
+| `apps/api` | 3000 | `GET /healthz` returns HTTP 200 with `{"status":"ok"}` |
+
+Run `pnpm build:local` then `pnpm start` to preview the built stack. The root launcher prefixes each child process's logs with the application name. Use Ctrl+C to stop the stack. If startup reports a busy port, stop its owning process or close the other stack session before retrying.
+
+Open [the public site](http://127.0.0.1:4321/), [help](http://127.0.0.1:4321/help) or [the workspace](http://127.0.0.1:5173/app). To explore the shared Authorship UI catalog, run `pnpm --filter @acme/ui storybook` and open [Storybook](http://127.0.0.1:6006/). The workspace uses the shared theme and shows the configured product name and artifact types. Phase 6 adds customer sign-in, sessions and recovery. Phase 8 adds the product website and onboarding, and Phase 12 adds the full editor. [Build plan](../../docs/roadmap.md)
+
+Run `pnpm test:e2e` to build and start all three apps without credentials or a database. Chromium opens and reloads `/`, `/help`, and `/app`. The suite checks the API's exact status response, workspace navigation and error recovery, and missing assets. Playwright stops the stack when the suite ends.
+
+### Branch and merge policy
+
+Initialize `main` once on GitHub. Base `stage` and the work branches on that initial commit.
+
+Promote work through `stage` and open a pull request from the repository's `stage` to `main`. The local pre-push hook rejects every ref update targeting `main`. The GitHub pull request workflow rejects promotion from any other branch or repository.
+
+Once GitHub has the initial `main` branch, enforce pull requests through a ruleset targeting `main`. Leave the bypass list empty and require the **Promotion branch** and **Source quality** checks. Block force pushes and deletion on `main`. The local hook supplies early feedback, and the ruleset enforces the policy for all clients.
+
+Install gitleaks 8.30.1, OSV-Scanner 2.7.0, actionlint 1.7.12 and zizmor 1.33.1 on your PATH. The pre-commit hook runs read-only checks on staged source and workflow files, redacts findings from the staged secret scan, and queries current OSV advisories for the staged lockfile. Commitlint enforces Conventional Commits. Run `pnpm security:check` to scan the working tree and its lockfile, `pnpm workflows:check` to validate Actions and Dependabot definitions, and `pnpm test:security` to exercise the secret and workflow rejection fixtures. Dependabot targets `stage` for npm and Actions version updates, which follow the usual pull request review.
+
+Source CI scans the pull request commit range for secrets and runs the declared static gates, including `pnpm typecheck` and `pnpm deps:check`. Pre-push runs `pnpm check`, Knip, duplication and dependency checks locally. Type-aware lint runs against full projects during pre-push and source CI. Run `pnpm verify:local origin/stage` before opening a PR into `stage`, or `pnpm verify:local origin/main` when promoting `stage` to `main`. The command generates coverage and mutation reports and scores the diff. A Git base and a tested commit are required to score a PR.
+
+Attach the tested commit, red and green test results, diff branch coverage, and changed-file mutation results to the pull request. The project owner verifies this evidence before promotion. Document any surviving mutants. Record a warning if test-first chronology cannot be established. Show that a test move or a stronger replacement preserves its assertions.
+
+### Complexity and size
+
+Run `pnpm quality` from the repo root. The pre-push hook and the GitHub Actions check use the same command and limits. Diagnostics report the rule and source location. Make the Actions check required when the GitHub repository is available.
+
+| ID | Rule | Maximum | Severity |
+|---|---|---:|---|
+| A1 | Cyclomatic complexity per function | 10 | Error |
+| A2 | Cognitive complexity per function | 15 | Error |
+| A3 | Function length in lines | 40 | Error |
+| A4 | File length in lines | 300 | Error |
+| A5 | Nesting depth | 3 | Error |
+| A6 | Parameters per function | 4 | Warning |
+
+Check first-party app code, shared packages, tests, and tooling. Count physical lines, including blanks and comments, and measure complete Astro files for A4. A5 measures code block nesting. Exclude dependency and generated output directories, lockfiles, and prose docs.
+
+Use Oxlint for A1, A3, A5, and A6, Biome's cognitive-complexity rule for A2, and a physical line count for A4. A1–A5 report errors. A6 reports a warning and fails the command, so a function with five or more parameters must be fixed before push and PR approval. Verify each threshold with an at-limit and an over-limit case.
+
+### Duplication
+
+Run `pnpm dup` with jscpd's default block size. Scan first-party source and exclude generated output. Fail on any detected duplicate block.
+
+### Dead code and leftovers
+
+| ID | Requirement | Severity |
+|---|---|---|
+| C1 | Reject unused exports, files, functions, parameters, and dependencies through Knip and TypeScript's `noUnusedLocals` and `noUnusedParameters`. | Error |
+| C2 | Parse comments to detect disabled code. | Error |
+| C3 | When a change adds a replacement function and leaves the old function with zero references, delete the old function. | Error |
+| C4 | Reject unreachable branches and code after `return` or `throw`. | Error |
+| C5 | Reject leftover debug output, including `console.log`, `print`, and `debugger`. | Error |
+| C6 | Remove code that serves no current purpose, including disabled code left in a comment. | Error |
+
+Oxlint enforces C4 and C5 in `pnpm quality`. C5 allows explicit `window.print()` for user-facing print actions.
+
+### Tests
+
+| ID | Requirement | Severity |
+|---|---|---|
+| F1 | Give every first-party executable source file a matching test file. A `foo.ts` source file has a `foo.test.ts` test file. Generated files and type-only declarations are excluded. | Error |
+| F2 | Require assertions about actual behavior. Reject tests with zero assertions and tautologies such as `expect(true)`. | Error |
+| F3 | Reject tests that only verify snapshots or that mock the behavior under test. | Error |
+| F4 | Use the full local Stryker report to require at least 90% mutation coverage on changed source files. Review surviving mutants. | Error |
+| F5 | Require at least 90% coverage of branches whose condition or body intersects changed lines. A diff without changed branches has no branch-coverage minimum. | Error |
+| F6 | Show that a new behavior test fails on the old code and passes on the new code. | Error |
+| F7 | Derive tests from the spec and write them before the implementation. | Warning |
+| F8 | Reject focused or skipped tests, test or assertion deletions, and changes that weaken a test to hide a bug. | Error |
+
+Biome detects focused and skipped tests in `pnpm quality`. The parser checks comments and test structure in JavaScript and TypeScript. It checks for matching test files for Astro sources as well. Knip checks unused files, exports and dependencies. The TypeScript unused-local and unused-parameter checks depend on the pending TypeScript configuration. Review red and green evidence and assertion preservation in the pull request.
+
+## Phase 1 root toolchain
+
+The root manifest pins Node.js 26.15.1 LTS, pnpm 12.29.0, TypeScript 7.1.2, and Turborepo 2.11.16. `pnpm-workspace.yaml` discovers `apps/*` and `packages/*`, enforces engine compatibility, and fails when a script would need stale dependencies reinstalled. `pnpm install --frozen-lockfile` uses the root lockfile.
+
+Phase 2 moved the compiler pin to TypeScript 7.1.2 so Storybook can read component types for Controls and Docs. [TypeScript registry metadata](https://registry.npmjs.org/typescript/7.1.2) · [Storybook TypeScript integration](https://storybook.js.org/docs/configure/integration/typescript)
+
+`pnpm build` runs Turbo's workspace build graph. Buildless workspace packages participate through manifest dependencies, so edits to their source affect consuming builds. Turbo caches `dist/` outputs locally. The root TypeScript configurations, `packages/local-stack/index.ts`, `pnpm-workspace.yaml`, and the declared build environment variables participate in build hashing. Development and production server tasks are persistent and uncached.
+
+### Package review
+
+| Tool | Selected version and role | Upstream metadata checked on 2026-12-17 |
+|---|---|---|
+| Node.js | 26.15.1 LTS, project runtime | Node.js release team, MIT with bundled third-party licenses. Official Windows and Linux x64 artifacts and SHA-256 sums. Minimal Ubuntu requires `libatomic1` for the official Linux executable. [Release](https://nodejs.org/en/blog/release/v26.15.1) · [Checksums](https://nodejs.org/dist/v26.15.1/SHASUMS256.txt) |
+| pnpm | 12.29.0, dependency installer and workspace runner | Latest 12.29.0, pnpm maintainers including `zkochan` and `pnpmuser`, MIT, Node `>=18`. Registry package declares `install.js` for preinstall and postinstall to set up pnpm itself. The project lock pins the platform executables for Windows and Linux. [Registry metadata](https://registry.npmjs.org/pnpm/12.29.0) |
+| TypeScript | 7.1.2 (originally 7.0.2 on 2026-12-17), independent compiler and typechecker | Microsoft TypeScript maintainers, Apache-2.0, Node `>=16.20.0`. Windows and Linux native compiler packages, no peers or install lifecycle scripts. Bumped from 7.0.2 to 7.1.2 in Phase 2 for Storybook compiler API support. [Registry metadata](https://registry.npmjs.org/typescript/7.1.2) |
+| Turborepo | 2.11.16, task ordering and build cache | Vercel release maintainers, MIT, Windows and Linux x64 and arm64 binaries, no Node engine declaration, peers or install lifecycle scripts. Latest 2.11.17 was published on 2026-12-17 and fell within pnpm's 24-hour release-age window. 2.11.16 was published on 2026-12-16 and passed that policy. [Registry metadata](https://registry.npmjs.org/turbo) |
+
+The npm registry advisory check reported no advisory for the selected direct Turbo and TypeScript versions. The frozen install ran the repository's existing Husky `prepare` script and required no new dependency lifecycle approvals.
+
+The workspace build uses the native React Compiler path in `@vitejs/plugin-react` 6.3.1. Its published peer range accepts `oxc-transform-react` 0.156.0 (Oxc, MIT, published 2026-10-27). The package and its Windows x64 and Linux x64 GNU bindings declare no install lifecycle scripts. Vite loads the binding through its React plugin. [Vite React plugin documentation](https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#react-compiler) · [Oxc registry metadata](https://registry.npmjs.org/oxc-transform-react/0.156.0)
+
+`pnpm bundle:analyze` uses `rollup-plugin-visualizer` 7.3.0 (btd, MIT, published 2026-11-24, no install lifecycle scripts) to build the workspace and write `reports/bundle/workspace.html`. The report stays outside the deployed `dist` tree. The Windows build emitted React Compiler memoization in the lazy workspace chunk, which measured 0.47 kB gzip. The main JavaScript chunk measured 96.61 kB gzip in the same build. [Visualizer registry metadata](https://registry.npmjs.org/rollup-plugin-visualizer/7.3.0)
+
+React Testing Library 16.3.3 (Testing Library maintainers, MIT, published 2026-08-27) supports React 19 and requires DOM Testing Library, pinned to 10.4.2 (same maintainers, MIT, published 2026-09-13). Vitest uses jsdom 31.3.0 (jsdom maintainers, MIT, published 2026-12-13) for the workspace component test. jsdom supports Node 26 and lists a development `prepare` script. Dependency build scripts were left disabled. [React Testing Library metadata](https://registry.npmjs.org/@testing-library/react/16.3.3) · [DOM Testing Library metadata](https://registry.npmjs.org/@testing-library/dom/10.4.2) · [jsdom metadata](https://registry.npmjs.org/jsdom/31.3.0)
+
+The push-policy property test uses fast-check 4.9.0 (Nicolas Dubien, MIT, published 2026-07-08, no install lifecycle scripts) with seed `20261218`. The latest release observed when choosing the test dependencies was 5.0.1. It was inside the release-age window at selection. [fast-check registry metadata](https://registry.npmjs.org/fast-check)
+
+The full `pnpm audit` reported six moderate advisories in the existing Stryker dependency tree. The same advisory IDs reproduced against the baseline lockfile. [qs advisory 1](https://github.com/advisories/GHSA-q8mj-m7cp-5q26) · [qs advisory 2](https://github.com/advisories/GHSA-x5fp-wj9c-mxmx) · [qs advisory 3](https://github.com/advisories/GHSA-4mjr-xmp4-gh2g) · [qs advisory 4](https://github.com/advisories/GHSA-6pq8-jhm2-2vcw) · [minimatch advisory 1](https://github.com/advisories/GHSA-g3hv-75wg-m249) · [minimatch advisory 2](https://github.com/advisories/GHSA-c859-jr93-m5j4)
+
+The existing quality tools use the following root pins. Their package manifests declare Windows and Linux support through JavaScript or shipped platform binaries.
+
+| Tool | Pin | Node engine | Declared peer ranges relevant to this workspace | License |
+|---|---|---|---|---|
+| `@biomejs/biome` | 2.6.11 | `>=14.21.3` | None | MIT OR Apache-2.0 |
+| `@stryker-mutator/core` | 10.1.1 | `>=22.0.0` | None | Apache-2.0 |
+| `@stryker-mutator/vitest-runner` | 10.1.1 | `>=22.0.0` | Stryker core `10.1.1`, Vitest `>=2.0.0` | Apache-2.0 |
+| `@swc/core` | 1.16.2 | `>=10` | Optional `@swc/helpers >=0.5.17` | Apache-2.0 |
+| `@vitest/coverage-v8` | 5.1.2 | Unspecified | Vitest `5.1.2`, optional `@vitest/browser` `5.1.2` | MIT |
+| `husky` | 9.1.7 | `>=18` | None | MIT |
+| `knip` | 6.56.2 | `^20.19.0` or `>=22.12.0` | None | ISC |
+| `oxc-parser` | 0.163.0 | `^20.19.0` or `>=22.12.0` | None | MIT |
+| `oxlint` | 1.98.0 | `^20.19.0` or `>=22.12.0` | Optional `oxlint-tsgolint` `>=7.0.2008`, `vite-plus` `*` | MIT |
+| `vitest` | 5.1.2 | `^22.12.0`, `^24.0.0`, or `>=26.0.0` | Vite `^6.4.0`, `^7.0.0`, or `^8.0.0`. Optional coverage, browser, UI and runtime peers are in the package manifest. | MIT |
+
+### Source checks
+
+`pnpm deps:check` runs Syncpack in strict mode for exact external dependency versions (across `prod`, `dev`, `peer`, `overrides`, `pnpmOverrides`, and `resolutions`) and `workspace:*` links, then dependency-cruiser for import rules. Dependency-cruiser 18.9.1 cannot read the TypeScript 7.0 compiler API. It uses SWC for dependency extraction from TypeScript, while `pnpm typecheck` uses TypeScript 7.1.2 (originally 7.0.2 in Phase 1) for all compiler diagnostics. The dependency fixtures exercise `.ts`, `.tsx` and `.mts`, including dynamic and type-only imports. [Dependency-cruiser TypeScript support](https://github.com/sverweij/dependency-cruiser/blob/main/doc/faq.md#q-does-dependency-cruiser-work-with-typescript-7-the-native-compiler)
+
+SWC 1.16.2 was published on 2026-09-04 and is maintained by `kdy1`. Its pinned platform packages include native Windows and Linux builds. Its postinstall can download a WASM fallback, so pnpm disables it and the boundary check verifies parser loading. The latest release at review, 1.16.31, and the recovered 1.16.22 both failed to load on this Windows machine with `ERR_SWC_NATIVE_CACHE` because they rejected the volume root's ACL. The 1.16.2 native binding loaded and the registry audit reported zero advisories. [Registry metadata](https://registry.npmjs.org/@swc/core/1.16.2) · [Upstream Windows cache issue](https://github.com/swc-project/swc/issues/12442)
+
+`pnpm typecheck` checks the Node source, Playwright, browser source, Vite configuration and Astro projects, with `skipLibCheck: false` in each. On a frozen install, `pnpm exec tsc -p apps/site/tsconfig.json` reproduces upstream declaration errors. Astro 7.5.2 imports `CompilerOptions` and `TypeAcquisition` from the TypeScript package, producing TS2305 with TypeScript 7.0.2/7.1.2. Starlight 0.43.3 reports TS2305 for `RenderResult` from `astro:content` and TS2411 for the `root` locale property. Phase 2 currently sets `skipLibCheck: true` in `apps/site/tsconfig.json` pending owner review and upstream Astro TS 7 support. Astro templates and MDX are exercised by Astro builds and browser tests. [Astro TypeScript 7 tracking](https://github.com/withastro/roadmap/discussions/1321)
+
+### Workspace verification
+
+- Native Windows PowerShell and Ubuntu 24.04 x64 under WSL2 used the official Node binaries, verified against the release checksums. Both reported the four selected tool versions and completed a fresh frozen install with byte-identical manifests and lockfile. Changing the TypeScript pin in a disposable copy produced `ERR_PNPM_OUTDATED_LOCKFILE` and preserved the lockfile on both platforms.
+- `pnpm quality` and all 21 Vitest tests passed on both platforms. The affected-build regression first failed because the root build script was missing. It now checks shared source, root TypeScript configuration, and an invalid Git base through `pnpm build --affected --dry`.
+- An actual Windows Turbo build in a disposable workspace produced the consumer's `dist/` output. A cached run restored the deleted output. Editing the buildless dependency caused a cache miss and changed the rebuilt output.
+- `pnpm knip` passed on Windows. In the Ubuntu WSL2 environment, Knip 6.56.2 hit an Oxc raw-transfer buffer allocation error in both the baseline and this change. `KNIP_DISABLE_RAW_TRANSFER=1 pnpm knip` passed using the parser's alternate transfer mode. The repository keeps its existing Knip command.
+
+### Phase 2 approved exceptions and deltas
+
+- **Stryker temp directory:** `stryker.config.json` uses `"tempDirName": ".stryker-tmp"` (gitignored inside the project root) so mutation runs copy into an in-repo temp directory instead of mutating live source or writing outside the workspace.
+- **Icons:** Phase 2 adopts `lucide-react` `1.94.0` (superseding the Phase 1 Phosphor note).
+- **Knip site ignore:** `knip.json` ignores `@acme/ui` in `apps/site` because Astro consumes `@acme/ui/tokens.css` through CSS configuration rather than a JS import.
+- **UI library updates:** `recharts` `3.11.3` uses the declaration-only patch `patches/@reduxjs__toolkit@2.16.0.patch` to keep `skipLibCheck: false` passing on strict TypeScript 7.1.2; `react-resizable-panels@4.27.6` is recorded in `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`.
+- **Site declaration check:** `apps/site/tsconfig.json` temporarily sets `skipLibCheck: true` pending upstream Astro/Starlight TS 7 fixes.
+- **Environment validation:** `@t3-oss/env-core` `0.13.11` (MIT, T3 maintainers `nexxel` and `juliusmarminge`, last modified `2026-03-22`, zero runtime dependencies, zero install lifecycle scripts, peer `zod ^3.24.0 || ^4.0.0`) backs `@acme/config` env validation with `emptyStringAsUndefined: false` and safe `onValidationError` messages.

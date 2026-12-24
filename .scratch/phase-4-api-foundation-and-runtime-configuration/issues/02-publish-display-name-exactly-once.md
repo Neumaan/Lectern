@@ -8,7 +8,7 @@ An authorized local operator can review, publish, and safely retry a display-nam
 
 ## Blocked by
 
-[01. Recover public settings after restart](01-recover-public-settings-after-restart.md)
+[01. Recover public settings after restart](01-recover-public-settings-after-restart.md#01-recover-public-settings-after-restart)
 
 ## Spec coverage
 

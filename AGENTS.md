@@ -6,7 +6,7 @@ Read this file before changing anything. Each app and package may add its own `A
 
 Run these from the repo root.
 
-The [Phase 1 implementation status](docs/03-spec/phase-1-monorepo-and-quality-baseline.md#implementation-status) lists the commands available in the current checkout.
+The [Phase 1 implementation status](.scratch/phase-1-monorepo-and-quality-baseline/spec.md#implementation-status) lists the commands available in the current checkout.
 
 ```bash
 pnpm install --frozen-lockfile    # never run plain "pnpm install" or "pnpm add" without asking
@@ -101,21 +101,41 @@ Do not edit these as part of a feature or bug fix. If a check blocks you, report
 
 ## Pull requests
 
-- Promote changes from `stage` to `main` through a pull request. Direct pushes to `main` are prohibited. [Branch and merge policy](docs/03-spec/phase-1-monorepo-and-quality-baseline.md#branch-and-merge-policy)
+- Promote changes from `stage` to `main` through a pull request. Direct pushes to `main` are prohibited. [Branch and merge policy](.scratch/phase-1-monorepo-and-quality-baseline/spec.md#branch-and-merge-policy)
 - Keep a PR under 400 changed lines of non-generated code. Split larger work.
 - Fill in the PR template, including the verification section.
 - Mark AI-written commits with a `Co-authored-by` or `AI-Assisted` trailer.
 
-## Agent skills
+## Domain docs
 
-### Issue tracker
+Slides uses a single domain context.
 
-Track specs and issues locally under `.scratch/`. See [Issue tracker](docs/agents/issue-tracker.md).
+- Before exploring a feature, read the root [glossary](GLOSSARY.md) and relevant [architecture decisions](docs/adr/README.md).
+- Use glossary terms in specs, tickets, code and tests. Flag genuine vocabulary gaps during domain modeling.
+- Surface any conflict with an accepted ADR before proposing a change.
+- Add glossary entries or ADRs when a term or decision is agreed.
 
-### Triage labels
+## Issue tracker
 
-Use the default triage labels. See [Triage labels](docs/agents/triage-labels.md).
+Track each phase under `.scratch/phase-<number>-<slug>/`. Keep these records in version control.
 
-### Domain docs
+- Record phase decisions in `decisions.md`. Link to the owning phase when reusing a decision.
+- Save the feature spec as `spec.md`.
+- Save each ticket as `issues/<NN>-<slug>.md`, starting at `01`.
+- Put a `Status:` line near the top of each ticket. Use the values in [Triage labels](#triage-labels).
+- Append discussion under `## Comments`.
+- When a skill asks to publish a spec or issue, create its local Markdown file. To fetch a ticket, read the file for the supplied path or feature and number.
 
-Slides uses a single domain context. See [Domain docs](docs/agents/domain.md).
+When the GitHub repo is ready, switch the tracker configuration before publishing issues there.
+
+## Triage labels
+
+Use these strings as ticket `Status:` values.
+
+| Role | Status | Meaning |
+|---|---|---|
+| `needs-triage` | `needs-triage` | Awaiting maintainer review |
+| `needs-info` | `needs-info` | Awaiting more information |
+| `ready-for-agent` | `ready-for-agent` | Fully specified and ready for an agent |
+| `ready-for-human` | `ready-for-human` | Requires human implementation |
+| `wontfix` | `wontfix` | Closed without planned work |

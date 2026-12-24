@@ -8,7 +8,7 @@ Wire validated connection settings, failure handling, and pool teardown around t
 
 **Blocked by**
 
-[01. Run local Postgres migrations safely](01-local-postgres-migrations.md) · [02. Prove Tenant isolation and database-issued IDs](02-tenant-boundary.md)
+[01. Run local Postgres migrations safely](01-local-postgres-migrations.md#01-run-local-postgres-migrations-safely) · [02. Prove Tenant isolation and database-issued IDs](02-tenant-boundary.md#02-prove-tenant-isolation-and-database-issued-ids)
 
 **Spec coverage**
 

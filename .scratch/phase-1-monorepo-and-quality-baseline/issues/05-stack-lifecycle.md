@@ -6,7 +6,7 @@ Blocked by: 02, 03, 04.
 
 Start and stop the real development and built processes through the root commands. Cover readiness, busy ports, startup failure, shutdown, direct browser navigation and exact health (T03–T10).
 
-See the [Phase 1 spec](../spec.md) for the implementation contracts and requirement-to-test matrix.
+See the [Phase 1 spec](../spec.md#phase-1--monorepo-and-quality-baseline) for the implementation contracts and requirement-to-test matrix.
 
 ## Comments
 

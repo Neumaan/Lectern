@@ -8,7 +8,7 @@ Use the versioned database fixture to prove how concurrent writes resolve.
 
 **Blocked by**
 
-[02. Prove Tenant isolation and database-issued IDs](02-tenant-boundary.md)
+[02. Prove Tenant isolation and database-issued IDs](02-tenant-boundary.md#02-prove-tenant-isolation-and-database-issued-ids)
 
 **Spec coverage**
 

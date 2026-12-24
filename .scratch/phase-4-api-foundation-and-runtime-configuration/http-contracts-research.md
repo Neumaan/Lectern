@@ -45,7 +45,7 @@ schemathesis run packages/api-contract/dist/openapi-internal.json \
 - **oasdiff breaking-change checks.** `oasdiff` supports OpenAPI 3.1 via `oasdiff/kin-openapi` (advanced JSON Schema 2020-12 keywords like `$dynamicRef`/`$dynamicAnchor` and `components.pathItems` have documented parser limits). Compare a baseline and revision:
 
 ```bash
-oasdiff breaking docs/04-evidence/openapi-phase-4-baseline.json \
+oasdiff breaking .scratch/phase-4-api-foundation-and-runtime-configuration/openapi-phase-4-baseline.json \
   packages/api-contract/dist/openapi-internal.json \
   --fail-on ERR \
   --format text

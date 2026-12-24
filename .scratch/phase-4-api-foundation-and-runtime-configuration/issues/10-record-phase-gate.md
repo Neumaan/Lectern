@@ -8,7 +8,7 @@ A release maintainer can review a single revision of evidence for the full Phase
 
 ## Blocked by
 
-[04. Publish and apply the Authorship palette](04-publish-authorship-palette.md) · [05. Publish artifact labels and availability](05-publish-artifact-catalog.md) · [06. Roll back settings and preserve pinned versions](06-roll-back-and-preserve-pinned-versions.md) · [07. Accept a signed webhook once](07-accept-signed-webhook-once.md) · [08. Recover event state through reconnect and polling](08-recover-event-state.md) · [09. Exercise generated HTTP and establish the OpenAPI baseline](09-verify-generated-http-contract.md)
+[04. Publish and apply the Authorship palette](04-publish-authorship-palette.md#04-publish-and-apply-the-authorship-palette) · [05. Publish artifact labels and availability](05-publish-artifact-catalog.md#05-publish-artifact-labels-and-availability) · [06. Roll back settings and preserve pinned versions](06-roll-back-and-preserve-pinned-versions.md#06-roll-back-settings-and-preserve-pinned-versions) · [07. Accept a signed webhook once](07-accept-signed-webhook-once.md#07-accept-a-signed-webhook-once) · [08. Recover event state through reconnect and polling](08-recover-event-state.md#08-recover-event-state-through-reconnect-and-polling) · [09. Exercise generated HTTP and establish the OpenAPI baseline](09-verify-generated-http-contract.md#09-exercise-generated-http-and-establish-the-openapi-baseline)
 
 ## Spec coverage
 

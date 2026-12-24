@@ -8,7 +8,7 @@ Define visibility, cleanup and reference rules for operations that touch both Po
 
 **Blocked by**
 
-[05. Issue Tenant-scoped object access](05-object-access.md) · [06. Expire temporary copies and define storage accounting](06-temporary-copy-expiry.md)
+[05. Issue Tenant-scoped object access](05-object-access.md#05-issue-tenant-scoped-object-access) · [06. Expire temporary copies and define storage accounting](06-temporary-copy-expiry.md#06-expire-temporary-copies-and-define-storage-accounting)
 
 **Spec coverage**
 
@@ -22,4 +22,4 @@ Define visibility, cleanup and reference rules for operations that touch both Po
 
 ## Comments
 
-Recorded in `docs/03-spec/storage-lifecycle.md` with ownership assigned to Phase 10 (abandoned-upload recovery), Phase 13 (failed replacement publication and live revocation), and Phase 14 (final-reference retention). Logical access denial before retryable physical deletion is verified in `packages/storage/tests/lib/lifecycle.test.ts`.
+Recorded in `.scratch/phase-3-database-and-storage/spec.md#object-storage-lifecycle` with ownership assigned to Phase 10 (abandoned-upload recovery), Phase 13 (failed replacement publication and live revocation), and Phase 14 (final-reference retention). Logical access denial before retryable physical deletion is verified in `packages/storage/tests/lib/lifecycle.test.ts`.

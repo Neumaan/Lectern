@@ -8,7 +8,7 @@ An operator can recover a committed change after a failure writing the public co
 
 ## Blocked by
 
-[02. Publish a display-name change exactly once](02-publish-display-name-exactly-once.md)
+[02. Publish a display-name change exactly once](02-publish-display-name-exactly-once.md#02-publish-a-display-name-change-exactly-once)
 
 ## Spec coverage
 

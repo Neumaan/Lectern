@@ -8,7 +8,7 @@ An operator can change catalog labels and availability, and workspace users see 
 
 ## Blocked by
 
-[02. Publish a display-name change exactly once](02-publish-display-name-exactly-once.md)
+[02. Publish a display-name change exactly once](02-publish-display-name-exactly-once.md#02-publish-a-display-name-change-exactly-once)
 
 ## Spec coverage
 
