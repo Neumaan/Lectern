@@ -3,6 +3,7 @@ import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4";
 import { z } from "zod";
 import { operatorConfigContract } from "./config-contract.ts";
 import { publicErrorPayloadSchema, serviceErrorPayloadSchema } from "./errors.ts";
+import { privateSessionOpenApiPaths } from "./private-session.ts";
 import { contract } from "./workspace.ts";
 
 function createGenerator() {
@@ -156,5 +157,18 @@ export async function generateInternalOpenApiDocument() {
       },
     },
   );
-  return { ...doc, paths: alignRuntimePaths(doc.paths ?? {}) };
+  return {
+    ...doc,
+    components: {
+      ...doc.components,
+      securitySchemes: {
+        ...doc.components?.securitySchemes,
+        WorkspaceSession: { type: "http", scheme: "bearer" },
+      },
+    },
+    paths: {
+      ...alignRuntimePaths(doc.paths ?? {}),
+      ...privateSessionOpenApiPaths(),
+    },
+  };
 }

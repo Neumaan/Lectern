@@ -1,3 +1,4 @@
+const { workspaceSessionCookie } = require("@acme/auth");
 const { appOrigin } = require("./ui-routes.ts");
 const { approvedClerkToken } = require("../tests/fakes/clerk.ts");
 
@@ -9,7 +10,7 @@ module.exports = async (browser, { url }) => {
   const origin = appOrigin("web");
   if (new URL(url).origin !== origin) return;
   await browser.setCookie({
-    name: "lectern_session",
+    name: workspaceSessionCookie,
     value: approvedClerkToken,
     domain: new URL(origin).hostname,
     path: "/",

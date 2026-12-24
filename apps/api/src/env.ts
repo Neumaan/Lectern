@@ -52,7 +52,7 @@ export function loadApiEnv(env: NodeJS.ProcessEnv = process.env): {
     }),
     env,
   );
-  const clerk = loadClerkEnv(env, hosted);
+  const clerk = loadClerkEnv(env);
   const database = parseAppDatabaseEnv(env, api.profile);
   return {
     api,
@@ -62,17 +62,9 @@ export function loadApiEnv(env: NodeJS.ProcessEnv = process.env): {
   };
 }
 
-function loadClerkEnv(env: NodeJS.ProcessEnv, hosted: boolean) {
-  const { AUTH_MODE } = readEnv(
-    z.object({
-      AUTH_MODE: z
-        .enum(["clerk", "fake"])
-        .refine((mode) => !hosted || mode === "clerk")
-        .optional(),
-    }),
-    env,
-  );
-  if (AUTH_MODE !== "clerk") return undefined;
+function loadClerkEnv(env: NodeJS.ProcessEnv) {
+  const { AUTH_MODE } = readEnv(z.object({ AUTH_MODE: z.literal("clerk").optional() }), env);
+  if (AUTH_MODE === undefined) return undefined;
   const config = readEnv(
     z.object({
       CLERK_JWT_KEY: z.string().includes("-----BEGIN PUBLIC KEY-----"),

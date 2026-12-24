@@ -1,3 +1,4 @@
+import { workspaceSessionCookie } from "@acme/auth";
 import { expect, test as base } from "@playwright/test";
 import { localStack } from "@acme/local-stack";
 import { approvedClerkToken } from "../fakes/clerk.ts";
@@ -9,7 +10,7 @@ export const workspaceStorageState = {
   origins: [],
   cookies: [
     {
-      name: "lectern_session",
+      name: workspaceSessionCookie,
       value: approvedClerkToken,
       domain: localStack.workspaceHost,
       path: "/",

@@ -1,3 +1,5 @@
+import { privateSessionPath } from "@acme/api-contract";
+import { workspaceCookieAuthorization } from "@acme/auth";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { APP_ROUTES } from "@acme/config";
 import { safeFetch } from "@acme/http";
@@ -7,25 +9,18 @@ const developmentAssets = /^\/(?:@(?:vite|id|fs)\/|@react-refresh$|src\/|node_mo
 const builtAssets = /^\/assets\/[^/]+\.(?:css|js|woff2?|svg|png|webp)$/u;
 const workspacePaths = new Set([APP_ROUTES.workspace, `${APP_ROUTES.workspace}/`]);
 
-function sessionToken(cookie: string | undefined) {
-  return cookie
-    ?.split(";")
-    .map((part) => part.trim())
-    .find((part) => part.startsWith("lectern_session="))
-    ?.slice("lectern_session=".length);
-}
-
-function isAsset(path: string, development: boolean) {
+function assetRequest(path: string, request: IncomingMessage, development: boolean) {
+  if (request.headers.accept?.includes("text/html")) return false;
   return (
     !/\.html(?:\/|$)|%/iu.test(path) && (builtAssets.test(path) || (development && developmentAssets.test(path)))
   );
 }
 
 async function hasWorkspaceSession(apiOrigin: string, cookies: string | undefined) {
-  const token = sessionToken(cookies);
-  if (!token || !/^[A-Za-z0-9._~-]{1,4096}$/u.test(token)) return false;
-  const session = await safeFetch(`${apiOrigin}/private/session`, {
-    headers: { authorization: `Bearer ${token}` },
+  const authorization = workspaceCookieAuthorization(cookies);
+  if (authorization === undefined) return false;
+  const session = await safeFetch(`${apiOrigin}${privateSessionPath}`, {
+    headers: { authorization },
     empty: true,
     maxAttempts: 1,
     deadlineMs: 2000,
@@ -36,7 +31,10 @@ async function hasWorkspaceSession(apiOrigin: string, cookies: string | undefine
 export function guardWorkspace(apiOrigin: string, development: boolean): Connect.NextHandleFunction {
   return handleNavigation(async (request, response, next) => {
     const path = URL.parse(request.url ?? "", "http://localhost")?.pathname;
-    if (path === undefined || isAsset(path, development)) return next();
+    if (path === undefined || assetRequest(path, request, development)) return next();
+    response.setHeader("cache-control", "no-store");
+    response.setHeader("referrer-policy", "no-referrer");
+    response.setHeader("x-robots-tag", "noindex, nofollow");
     if (request.method !== "GET" && request.method !== "HEAD") {
       response.statusCode = 405;
       response.setHeader("allow", "GET, HEAD");
@@ -44,9 +42,6 @@ export function guardWorkspace(apiOrigin: string, development: boolean): Connect
       return;
     }
 
-    response.setHeader("cache-control", "no-store");
-    response.setHeader("referrer-policy", "no-referrer");
-    response.setHeader("x-robots-tag", "noindex, nofollow");
     if (path === "/sign-in") return sendPage(request, response, { status: 200, title: "Sign in" });
 
     if (!(await hasWorkspaceSession(apiOrigin, request.headers.cookie))) {
@@ -92,6 +87,6 @@ function sendPage(
   response.end(
     request.method === "HEAD"
       ? undefined
-      : `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} | Lectern</title><main><h1>${title}</h1>${content}</main></html>`,
+      : `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><main><h1>${title}</h1>${content}</main></html>`,
   );
 }

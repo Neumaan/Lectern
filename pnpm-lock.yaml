@@ -408,6 +408,9 @@ importers:
       '@acme/api-contract':
         specifier: workspace:*
         version: link:../../packages/api-contract
+      '@acme/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
       '@acme/config':
         specifier: workspace:*
         version: link:../../packages/config

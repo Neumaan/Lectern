@@ -44,7 +44,7 @@ test("enforces route-specific performance, accessibility and SEO budgets", () =>
     [
       "^http://127\\.0\\.0\\.1:4321/$",
       "^http://127\\.0\\.0\\.1:4321/help/?$",
-      "^http://127\\.0\\.0\\.2:5173/app/?$",
+      "^http://workspace\\.localhost:5173/app/?$",
     ],
   );
   for (const url of collect.url) {

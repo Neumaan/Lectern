@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { defaultProductSettings } from "@acme/config";
 import { tenantIdSchema, userIdSchema } from "@acme/ids";
 import { localStack } from "@acme/local-stack";
-import { createWorkspaceAuth } from "@acme/auth";
-import { verifyClerkFixture } from "../fakes/clerk.ts";
+import { createClerkWorkspaceAuth } from "@acme/auth";
+import { clerkFixture } from "../fakes/clerk.ts";
 import { createApi } from "../../apps/api/src/index.ts";
 import { initializePublicCopy } from "../../apps/api/src/public-settings-store.ts";
 import { createMigratedPgliteDatabase } from "../fakes/runtime-config-harness.ts";
@@ -49,9 +49,11 @@ async function createBrowserApi(path: string, token: string) {
   await initializePublicCopy(path, defaultProductSettings, "2026-12-23T10:00:00.000Z");
   const { host, ports } = localStack;
   const database = await createMigratedPgliteDatabase();
+  const workspaceOrigin = `http://${localStack.workspaceHost}:${ports.web}`;
+  const { options, provider } = clerkFixture(workspaceOrigin);
   return createApi(undefined, {
-    workspaceOrigin: `http://${localStack.workspaceHost}:${ports.web}`,
-    verifyWorkspaceSession: createWorkspaceAuth(verifyClerkFixture),
+    workspaceOrigin,
+    verifyWorkspaceSession: createClerkWorkspaceAuth(options, provider),
     siteOrigin: `http://${host}:${ports.site}`,
     publicSettingsCopyFile: path,
     database,
@@ -70,7 +72,21 @@ async function createBrowserApi(path: string, token: string) {
   });
 }
 
+async function startOfflineStack(environment: string | undefined) {
+  if (environment === "ci") process.env["APP_ENVIRONMENT"] = "local";
+  try {
+    return await createBrowserStack((mode, ready, cancellation) =>
+      runStack(mode, ready, cancellation, { externalApi: true }),
+    )();
+  } finally {
+    if (environment === "ci") process.env["APP_ENVIRONMENT"] = environment;
+  }
+}
 export default async function setup() {
+  const environment = process.env["APP_ENVIRONMENT"];
+  if (environment === "staging" || environment === "production") {
+    throw new Error("The offline Clerk fixture cannot run in a hosted environment.");
+  }
   const folder = await mkdtemp(join(tmpdir(), "slides-browser-settings-"));
   const token = randomUUID();
   let api: Awaited<ReturnType<typeof createBrowserApi>> | undefined;
@@ -86,9 +102,7 @@ export default async function setup() {
     api = await createBrowserApi(join(folder, "public-settings-copy.json"), token);
     await api.listen({ host: localStack.host, port: localStack.ports.api });
     process.env["SLIDES_E2E_OPERATOR_TOKEN"] = token;
-    const stop = await createBrowserStack((mode, ready, cancellation) =>
-      runStack(mode, ready, cancellation, { externalApi: true }),
-    )();
+    const stop = await startOfflineStack(environment);
     return async () => {
       try {
         await stop();

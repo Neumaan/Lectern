@@ -83,7 +83,7 @@ test.each(Object.entries(localStack.ports))(
   "reports a busy %s port and leaves its owner running",
   async (app, port) => {
     const listener = createServer();
-    listener.listen(port, app === "web" ? localStack.workspaceHost : localStack.host);
+    listener.listen(port, localStack.host);
     await once(listener, "listening");
     try {
       await expect(run(process.execPath, ["tooling/stack/stack.ts", "start"], { timeout: 5000 })).rejects.toThrow(

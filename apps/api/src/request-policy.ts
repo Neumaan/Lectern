@@ -1,4 +1,9 @@
-import { FORBIDDEN_ORIGIN_MESSAGE, publicErrorPayloadSchema } from "@acme/api-contract";
+import {
+  FORBIDDEN_ORIGIN_MESSAGE,
+  privateAccessErrors,
+  privateSessionPath,
+  publicErrorPayloadSchema,
+} from "@acme/api-contract";
 import type { VerifyWorkspaceSession } from "@acme/auth";
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest, RawServerDefault } from "fastify";
 
@@ -31,7 +36,6 @@ export function applyCors(
 }
 
 const privatePrefix = "/private/";
-const sessionPath = `${privatePrefix}session`;
 
 export function isPrivateRequest(path: string): boolean {
   return path === "/private" || path.startsWith(privatePrefix);
@@ -44,14 +48,14 @@ export function registerPrivateRoutes<TLogger extends FastifyBaseLogger>(
   async function guard(request: FastifyRequest, reply: FastifyReply) {
     reply.header("cache-control", "no-store");
     if (verify === undefined || !(await verify(request.headers.authorization))) {
-      return reply.code(401).send({ code: "UNAUTHORIZED", message: "Authentication required." });
+      return reply.code(401).send(privateAccessErrors.unauthorized);
     }
     return undefined;
   }
 
-  api.get(sessionPath, { onRequest: guard }, async (_request, reply) => reply.code(204).send());
+  api.get(privateSessionPath, { onRequest: guard }, async (_request, reply) => reply.code(204).send());
   const missing = async (_request: FastifyRequest, reply: FastifyReply) =>
-    reply.code(404).send({ code: "NOT_FOUND", message: "Page not found." });
+    reply.code(404).send(privateAccessErrors.unavailable);
   api.all("/private", { onRequest: guard }, missing);
   api.all(`${privatePrefix}*`, { onRequest: guard }, missing);
 }

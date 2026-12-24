@@ -11,7 +11,7 @@
   "scripts": {
     "prepare": "husky",
     "build": "turbo run build",
-    "build:local": "node -e \"require('node:child_process').execSync('pnpm build', { stdio: 'inherit', env: { ...process.env, APP_PROFILE: 'local' } });\"",
+    "build:local": "node -e \"const { APP_ENVIRONMENT } = process.env; require('node:child_process').execSync('pnpm build', { stdio: 'inherit', env: { ...process.env, APP_ENVIRONMENT: APP_ENVIRONMENT === 'ci' ? 'local' : APP_ENVIRONMENT, APP_PROFILE: 'local' } });\"",
     "bundle:analyze": "pnpm --filter @slides/web exec vite build --mode analyze",
     "dev": "node tooling/stack/stack.ts dev",
     "start": "node tooling/stack/stack.ts start",

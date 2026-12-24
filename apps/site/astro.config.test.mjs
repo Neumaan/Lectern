@@ -59,7 +59,7 @@ test("declares the optional PUBLIC_WORKSPACE_URL server env contract", async () 
     context: "server",
     access: "public",
     optional: true,
-    default: "http://127.0.0.2:5173/app",
+    default: "http://workspace.localhost:5173/app",
     url: true,
     startsWith: "http",
   });

@@ -3,7 +3,7 @@ import { expect, test } from "../../../tests/playwright/workspace.ts";
 test("finds a way back from an unknown workspace route", async ({ page }) => {
   await page.goto("/app/missing");
   await expect(page.getByRole("heading", { name: "Page not found", level: 1 })).toBeVisible();
-  await expect(page).toHaveTitle("Page not found | Lectern");
+  await expect(page).toHaveTitle("Page not found");
 
   await page.getByRole("link", { name: "Back to workspace" }).click();
   await expect(page).toHaveURL("/app");

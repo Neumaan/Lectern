@@ -57,10 +57,6 @@ function applications(mode: Mode): App[] {
   ];
 }
 
-function appHost(name: AppName, settings: StackSettings) {
-  return name === "web" ? settings.workspaceHost : settings.host;
-}
-
 function checkPort(name: AppName, signal: AbortSignal, settings: StackSettings) {
   const port = settings.ports[name];
   return new Promise<void>((resolve, reject) => {
@@ -70,20 +66,13 @@ function checkPort(name: AppName, signal: AbortSignal, settings: StackSettings) 
       reject(new Error(`${name} cannot listen on port ${port}: ${reason}`, { cause: error }));
     });
     probe.once("close", resolve);
-    probe.listen({ host: appHost(name, settings), port, exclusive: true, signal }, () => probe.close());
+    probe.listen({ host: settings.host, port, exclusive: true, signal }, () => probe.close());
   });
 }
 
 function childArgs(app: App, settings: StackSettings) {
   if (app.name === "api") return [app.entry];
-  const args = [
-    app.entry,
-    ...app.args,
-    "--host",
-    appHost(app.name, settings),
-    "--port",
-    String(settings.ports[app.name]),
-  ];
+  const args = [app.entry, ...app.args, "--host", settings.host, "--port", String(settings.ports[app.name])];
   if (app.name === "web") args.push("--strictPort");
   return args;
 }
@@ -115,7 +104,7 @@ function probeHttp(app: App, signal: AbortSignal, settings: StackSettings) {
   return new Promise<boolean>((resolve) => {
     const request = get(
       {
-        hostname: appHost(app.name, settings),
+        hostname: settings.host,
         port: settings.ports[app.name],
         path: app.route,
         signal,

@@ -14,7 +14,7 @@ Status: ready-for-agent
 
 ## Comments
 
-The built local stack uses `http://127.0.0.2:5173` for the workspace so its host cookie stays separate from the public site, API and guest viewer. The workspace checks the session through the Fastify private request interface before serving its HTML. The browser suite injects the approved Clerk fake at the provider seam and uses no provider credentials. Staging and production reject `AUTH_MODE=fake`.
+The built local stack uses `http://workspace.localhost:5173` for the workspace so its host cookie stays separate from the public site, API and guest viewer. The workspace checks the session through the Fastify private request interface before serving its HTML. The browser suite injects the approved Clerk fake at the provider seam and uses no provider credentials. Staging and production reject `AUTH_MODE=fake`.
 
 To select the Clerk adapter, set `AUTH_MODE=clerk` and configure `CLERK_ISSUER`, `CLERK_JWT_KEY` and `CLERK_SECRET_KEY` on the API. The adapter verifies the token and checks the session's active status. It returns only an access decision to the workspace. The approved SDK version is `@clerk/backend@3.41.0`; the patch to its shared dependency corrects declarations for the server-only installation.
 

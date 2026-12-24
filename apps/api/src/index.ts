@@ -1,5 +1,5 @@
 import { contract } from "@acme/api-contract";
-import { createClerkWorkspaceAuth, type VerifyWorkspaceSession } from "@acme/auth";
+import { createClerkSessionProvider, createClerkWorkspaceAuth, type VerifyWorkspaceSession } from "@acme/auth";
 import {
   defaultProductSettings,
   portSchema,
@@ -250,6 +250,16 @@ function bindShutdown(api: Api, signals: SignalHost) {
   signals.once("SIGTERM", close);
 }
 
+function configureWorkspaceAuth(settings: ReturnType<typeof loadApiEnv>, logger: ReturnType<typeof createLogger>) {
+  if (!settings.clerk) return undefined;
+  const options = { ...settings.clerk, workspaceOrigin: settings.api.workspaceOrigin };
+  const provider = createClerkSessionProvider({
+    ...options,
+    onInvalidToken: () => logger.debug("Clerk rejected the session token"),
+    onProviderFailure: () => logger.warn("Clerk session status unavailable"),
+  });
+  return createClerkWorkspaceAuth(options, provider);
+}
 export async function start(api?: Api, env: NodeJS.ProcessEnv = process.env, signals: SignalHost = process) {
   let instance = api;
   const logger = createLogger();
@@ -263,13 +273,7 @@ export async function start(api?: Api, env: NodeJS.ProcessEnv = process.env, sig
       siteOrigin: publicSettings.PUBLIC_SITE_ORIGIN,
       database: createDatabase(settings.database, undefined, logger),
       readinessToken: settings.readinessToken,
-      verifyWorkspaceSession:
-        settings.clerk &&
-        createClerkWorkspaceAuth({
-          ...settings.clerk,
-          workspaceOrigin: settings.api.workspaceOrigin,
-          onProviderFailure: () => logger.warn("Clerk session status unavailable"),
-        }),
+      verifyWorkspaceSession: configureWorkspaceAuth(settings, logger),
     });
     await instance.listen({ host: settings.api.host, port: settings.api.port });
     bindShutdown(instance, signals);

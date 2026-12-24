@@ -30,6 +30,8 @@ test("reports process liveness and refuses missing script assets", async ({ requ
   expect(health.status()).toBe(200);
   expect(health.headers()["content-type"]).toMatch(/^application\/json\b/u);
   expect(await health.text()).toBe('{"status":"ok"}');
-  const missing = await request.get(web + "/assets/missing.js", { headers: { accept: "*/*" } });
+  const missing = await request.get(`http://${local.host}:${local.ports.web}/assets/missing.js`, {
+    headers: { accept: "*/*" },
+  });
   expect(missing.status()).toBe(404);
 });

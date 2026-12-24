@@ -4,12 +4,13 @@ import { expect, test } from "@playwright/test";
 import { localStack as local } from "@acme/local-stack";
 
 const workspace = workspaceOrigin;
+const workspaceListener = `http://${local.host}:${local.ports.web}`;
 const api = `http://${local.host}:${local.ports.api}`;
 
 test("signed-out navigation hides known and unknown private destinations", async ({ request }) => {
-  for (const path of ["/app", "/app/library?private=1", "/unknown", "/index.html"]) {
+  for (const path of ["/app", "/app/library?private=1", "/unknown", "/assets/unknown.js", "/index.html"]) {
     for (const method of ["GET", "HEAD"]) {
-      const response = await request.fetch(workspace + path, {
+      const response = await request.fetch(workspaceListener + path, {
         method,
         headers: { accept: "text/html" },
         maxRedirects: 0,
@@ -21,7 +22,7 @@ test("signed-out navigation hides known and unknown private destinations", async
     }
   }
 
-  const signIn = await request.get(workspace + "/sign-in?returnTo=/app/library");
+  const signIn = await request.get(workspaceListener + "/sign-in?returnTo=/app/library");
   expect(signIn.status()).toBe(200);
   expect(signIn.headers()["referrer-policy"]).toBe("no-referrer");
   expect(await signIn.text()).not.toContain("/app/library");
@@ -39,6 +40,15 @@ test("private requests without a session get the same generic response", async (
   expect(await missing.json()).toEqual(await known.json());
 });
 
+test("signed-out navigation and reload expose only sign-in", async ({ page }) => {
+  for (const path of ["/app", "/app/unknown"]) {
+    await page.goto(workspace + path);
+    await expect(page).toHaveURL(workspace + "/sign-in");
+    expect((await page.reload())?.status()).toBe(200);
+    await expect(page).toHaveURL(workspace + "/sign-in");
+  }
+});
+
 test("approved navigation works without JavaScript and opaque 404s match", async ({ browser }) => {
   const client = await browser.newContext({
     javaScriptEnabled: false,
@@ -50,12 +60,14 @@ test("approved navigation works without JavaScript and opaque 404s match", async
     expect(initial?.status()).toBe(200);
     expect(initial?.headers()["cache-control"]).toBe("no-store");
     expect((await page.reload())?.status()).toBe(200);
-    const forbidden = await client.request.get(workspace + "/admin/config");
-    const missing = await client.request.get(workspace + "/app/missing");
-    expect(forbidden.status()).toBe(404);
-    expect(missing.status()).toBe(404);
-    expect(await forbidden.text()).toBe(await missing.text());
-    expect(await forbidden.text()).toContain("<h1>Page not found</h1>");
+    const forbidden = await page.goto(workspace + "/admin/config");
+    expect(forbidden?.status()).toBe(404);
+    const unavailablePage = await forbidden?.text();
+    const missing = await page.goto(workspace + "/app/missing");
+    expect(missing?.status()).toBe(404);
+    expect(await missing?.text()).toBe(unavailablePage);
+    expect((await page.reload())?.status()).toBe(404);
+    expect(unavailablePage).toContain("<h1>Page not found</h1>");
 
     const publicSite = `http://${local.host}:${local.ports.site}`;
     const guest = `http://${local.guestHost}:${local.ports.site}`;
@@ -77,7 +89,7 @@ test("requests at the private API distinguish valid sessions from invalid sessio
     headers: { ...headers, authorization: "Bearer invalid" },
   });
   expect(invalid.status()).toBe(401);
-  const denied = await request.get(api + "/private", { headers });
+  const denied = await request.post(api + "/private/session", { headers });
   const missing = await request.get(api + "/private/unknown", { headers });
   expect(denied.status()).toBe(404);
   expect(missing.status()).toBe(404);

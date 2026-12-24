@@ -34,6 +34,7 @@ test("generates combined internal OpenAPI including operator config routes and S
   expect(paths).toEqual(
     expect.arrayContaining([
       "/rpc/workspace/bootstrap",
+      "/private/session",
       "/internal/config/history",
       "/internal/config/review",
       "/internal/config/publish",
@@ -41,6 +42,8 @@ test("generates combined internal OpenAPI including operator config routes and S
       "/internal/config/repair-delivery",
     ]),
   );
+  expect(responseCodes(doc.paths?.["/private/session"], "get")).toEqual(["204", "401", "403"]);
+  expect(doc.components?.securitySchemes?.["WorkspaceSession"]).toEqual({ type: "http", scheme: "bearer" });
   expect(responseCodes(doc.paths?.["/rpc/workspace/bootstrap"], "get")).toEqual([
     "200",
     "400",

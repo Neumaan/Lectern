@@ -12,6 +12,7 @@
   "dependencies": {
     "@acme/http": "workspace:*",
     "@acme/api-contract": "workspace:*",
+    "@acme/auth": "workspace:*",
     "@acme/config": "workspace:*",
     "@acme/ui": "workspace:*",
     "@orpc/tanstack-query": "1.17.4",

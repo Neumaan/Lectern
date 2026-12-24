@@ -41,3 +41,8 @@ export {
   type ApiClientOptions,
   type ApiContract,
 } from "./lib/workspace.ts";
+export {
+  privateAccessErrors,
+  privateAuthorizationErrorSchema,
+  privateSessionPath,
+} from "./lib/private-session.ts";
