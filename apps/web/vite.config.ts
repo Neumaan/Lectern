@@ -53,7 +53,7 @@ export const workspaceHistoryPlugin: Plugin = {
 };
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), ["VITE_", "APP_PROFILE"]);
+  const env = loadEnv(mode, process.cwd(), ["VITE_", "APP_PROFILE", "APP_ENVIRONMENT"]);
   const webEnv = parseWebEnv(env);
 
   return {

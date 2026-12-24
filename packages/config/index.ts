@@ -11,6 +11,7 @@ export {
   type PublicCopy,
   type PublicNavigation,
 } from "./lib/content.ts";
+export { profileSchema, resolveProfile, type EnvRecord, type Profile } from "./lib/deployment-settings.ts";
 export {
   defaultFeatures,
   featuresOverridesSchema,
@@ -55,7 +56,6 @@ export {
   parseWebEnv,
   portSchema,
   productSettingsSchema,
-  profileSchema,
   projectPublicContent,
   projectPublicFeatures,
   projectPublicLocalization,
@@ -67,12 +67,9 @@ export {
   publicSettingsSchema,
   publicThemeSchema,
   publishedSettingsEnvelopeSchema,
-  resolveProfile,
   type ApiEnv,
   type ArtifactType,
-  type EnvRecord,
   type ProductSettings,
-  type Profile,
   type PublicArtifactType,
   type PublicSettings,
   type PublishedSettingsEnvelope,

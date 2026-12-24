@@ -3,17 +3,50 @@ import { httpOriginSchema, parseApiEnv, type ApiEnv } from "@acme/config";
 import { z } from "zod";
 import { isAbsolute } from "node:path";
 
+function isHosted(env: NodeJS.ProcessEnv): boolean {
+  return env["APP_ENVIRONMENT"] === "staging" || env["APP_ENVIRONMENT"] === "production";
+}
+
+function readEnv<T>(schema: z.ZodType<T>, env: NodeJS.ProcessEnv): T {
+  const result = schema.safeParse(env);
+  if (!result.success) {
+    throw new Error(
+      `Invalid configuration. Fields: ${result.error.issues.map((issue) => issue.path.join(".")).join(", ")}`,
+    );
+  }
+  return result.data;
+}
+
 export function loadPublicSettingsEnv(env: NodeJS.ProcessEnv) {
-  return z
-    .object({
-      PUBLIC_SETTINGS_COPY_FILE: z.string().refine(isAbsolute).optional(),
-      PUBLIC_SITE_ORIGIN: httpOriginSchema.optional(),
-    })
-    .parse(env);
+  const hosted = isHosted(env);
+  return readEnv(
+    z.object({
+      PUBLIC_SETTINGS_COPY_FILE: z
+        .string()
+        .refine((path) => !hosted && isAbsolute(path))
+        .optional(),
+      PUBLIC_SITE_ORIGIN: httpOriginSchema.refine((origin) => !hosted || origin.startsWith("https://")).optional(),
+    }),
+    env,
+  );
 }
 
 export function loadApiEnv(env: NodeJS.ProcessEnv = process.env): { api: ApiEnv; database: AppDatabaseSettings } {
   const api = parseApiEnv(env);
+  const hosted = isHosted(env);
+  readEnv(
+    z.object({
+      AUTH_MODE: z
+        .enum(["clerk", "fake"])
+        .refine((mode) => !hosted || mode === "clerk")
+        .optional(),
+      OPERATOR_HARNESS: z
+        .enum(["false", "true"])
+        .refine((value) => !hosted || value === "false")
+        .optional(),
+    }),
+    env,
+  );
   const database = parseAppDatabaseEnv(env, api.profile);
   return { api, database };
 }

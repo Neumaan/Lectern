@@ -36,6 +36,32 @@ export type DatabaseSettings = AppDatabaseSettings & {
 
 const localAppUrl = "postgresql://slides_app:local-app-password@127.0.0.1:5432/slides_local";
 const localMigrationUrl = "postgresql://slides_migrator:local-migrator-password@127.0.0.1:5432/slides_local";
+const loopbackHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
+const permittedConnectionParameters = new Set(["sslmode", "channel_binding"]);
+
+function readDatabaseUrl(env: EnvRecord, profile: Profile, name: string, localFallback: string): string {
+  const value = parseSetting(profile, { name, raw: env[name], localFallback, schema: postgresUrlSchema });
+  const environment = env["APP_ENVIRONMENT"];
+  if (environment === undefined) return value;
+
+  const url = new URL(value);
+  const loopback = loopbackHosts.has(url.hostname.toLowerCase());
+  if ([...url.searchParams.keys()].some((key) => !permittedConnectionParameters.has(key))) {
+    throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: [name] });
+  }
+  if (environment === "local" || environment === "ci") {
+    if (!loopback) throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: [name] });
+    return value;
+  }
+
+  const targetField = name.replace(/_URL$/u, "_TARGET");
+  const target = env[targetField];
+  if (!target) throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: [targetField] });
+  if (loopback || target !== `${url.host}${url.pathname}`) {
+    throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: [name] });
+  }
+  return value;
+}
 
 function parseSetting<T>(
   profile: Profile,
@@ -59,7 +85,7 @@ export function parseAppDatabaseEnv(env: EnvRecord, profile: Profile = resolvePr
     parseSetting(profile, { name, raw: env[name], localFallback, schema });
   return {
     profile,
-    appUrl: read("APP_DATABASE_URL", localAppUrl, postgresUrlSchema),
+    appUrl: readDatabaseUrl(env, profile, "APP_DATABASE_URL", localAppUrl),
     connectTimeoutMs: read(
       "DB_CONNECT_TIMEOUT_MS",
       String(defaultLimits.dbConnectTimeoutMs),
@@ -92,11 +118,6 @@ export function formatDatabaseError(error: unknown, fallback = "Database command
 
 export function parseDatabaseEnv(env: EnvRecord, profile: Profile = resolveProfile(env)): DatabaseSettings {
   const app = parseAppDatabaseEnv(env, profile);
-  const migrationUrl = parseSetting(profile, {
-    name: "MIGRATION_DATABASE_URL",
-    raw: env["MIGRATION_DATABASE_URL"],
-    localFallback: localMigrationUrl,
-    schema: postgresUrlSchema,
-  });
+  const migrationUrl = readDatabaseUrl(env, profile, "MIGRATION_DATABASE_URL", localMigrationUrl);
   return { ...app, migrationUrl };
 }

@@ -92,6 +92,22 @@ test("builds the MPA configuration with the workspace history middleware and com
   expect(workspaceHistoryPlugin.name).toBe("slides-workspace-history");
 });
 
+test("passes only public origins to a staged browser build", () => {
+  vi.stubEnv("APP_ENVIRONMENT", "staging");
+  vi.stubEnv("APP_PROFILE", undefined);
+  vi.stubEnv("VITE_PUBLIC_SITE_ORIGIN", "https://staging.example.test");
+  vi.stubEnv("VITE_API_ORIGIN", "https://api-staging.example.test");
+  vi.stubEnv("APP_DATABASE_URL", "test-only-server-value");
+  vi.stubEnv("VITE_UNRELATED_VALUE", "test-only-unused-value");
+  expect(loadConfig()).toMatchObject({ envPrefix: [] });
+  expect(loadConfig().define).toEqual({
+    __PUBLIC_SITE_ORIGIN__: '"https://staging.example.test"',
+    __API_ORIGIN__: '"https://api-staging.example.test"',
+  });
+  vi.stubEnv("VITE_API_ORIGIN", "http://api-staging.example.test");
+  expect(() => loadConfig()).toThrow("Invalid VITE_API_ORIGIN");
+});
+
 test("normalizes a configured public site origin and adds the analyzer for analyze builds", () => {
   vi.stubEnv("APP_PROFILE", "local");
   vi.stubEnv("VITE_PUBLIC_SITE_ORIGIN", "https://slides.example/");

@@ -8,10 +8,10 @@ import {
   type PublicContent,
 } from "./content.ts";
 import { featuresOverridesSchema, mergeFeatures, type PublicFeatures } from "./features.ts";
+import { deploymentUrl, resolveProfile, type EnvRecord, type Profile } from "./deployment-settings.ts";
 import { localizationOverridesSchema, mergeLocalization, type PublicLocalization } from "./locales.ts";
 import { authorshipModeSchema, authorshipThemeSchema, defaultAuthorshipTheme, themeModeSchema } from "./ui.ts";
 
-export type EnvRecord = Readonly<Record<string, string | undefined>>;
 export const publicBrandingPath = "/public/branding";
 export const SETTINGS_SCHEMA_VERSION = 1;
 const appNameSchema = z
@@ -28,7 +28,6 @@ const themeOverridesSchema = z
   })
   .strict();
 
-export const profileSchema = z.enum(["production", "local"]);
 export const portSchema = z.string().regex(/^\d+$/u).transform(Number).pipe(z.number().int().min(1).max(65535));
 export const httpUrlSchema = z.url({ protocol: /^https?$/u });
 export const httpOriginSchema = httpUrlSchema
@@ -87,7 +86,6 @@ export const publicSettingsSchema = z
 export const publicThemeSchema = z.object({ theme: authorshipThemeSchema.optional() }).strict();
 export const publicBrandingSchema = publicSettingsSchema.pick({ appName: true }).extend(publicThemeSchema.shape);
 
-export type Profile = z.infer<typeof profileSchema>;
 export type ArtifactType = z.infer<typeof artifactTypeSchema>;
 export type PublicArtifactType = z.infer<typeof publicArtifactTypeSchema>;
 export type ProductSettings = z.infer<typeof productSettingsSchema>;
@@ -175,21 +173,6 @@ function parseProfileSetting<T>(options: {
   return validateWithEnvCore(options.name, options.schema, value, message);
 }
 
-export function resolveProfile(env: EnvRecord): Profile {
-  const raw = env["APP_PROFILE"];
-  if (raw === undefined) return "production";
-  const validated = createEnv({
-    server: { APP_PROFILE: profileSchema },
-    runtimeEnv: { APP_PROFILE: raw },
-    isServer: true,
-    emptyStringAsUndefined: false,
-    onValidationError: () => {
-      throw new Error("Invalid APP_PROFILE. Supply local or production.");
-    },
-  });
-  return validated.APP_PROFILE;
-}
-
 export function parseProductSettingsEnv(env: EnvRecord, profile: Profile = resolveProfile(env)): ProductSettings {
   const raw = env["PRODUCT_SETTINGS_JSON"];
   if (raw === undefined) {
@@ -234,7 +217,7 @@ export function parseApiEnv(env: EnvRecord): ApiEnv {
     raw: env["WORKSPACE_ORIGIN"],
     localFallback: localOrigins.workspaceOrigin,
     profile,
-    schema: httpOriginSchema,
+    schema: deploymentUrl(env, httpOriginSchema),
     invalidDetail: "Must be an HTTP or HTTPS origin.",
   });
   return { profile, host, port, workspaceOrigin, productSettings: parseProductSettingsEnv(env, profile) };
@@ -254,7 +237,7 @@ export function parseSiteEnv(env: EnvRecord): SiteEnv {
     raw: env["PUBLIC_SITE_ORIGIN"],
     localFallback: localOrigins.siteOrigin,
     profile,
-    schema: httpUrlSchema,
+    schema: deploymentUrl(env, httpUrlSchema),
     invalidDetail: "Must be an HTTP or HTTPS URL.",
   });
   const workspaceUrl = parseProfileSetting({
@@ -262,7 +245,7 @@ export function parseSiteEnv(env: EnvRecord): SiteEnv {
     raw: env["PUBLIC_WORKSPACE_URL"],
     localFallback: localOrigins.workspaceUrl,
     profile,
-    schema: httpUrlSchema,
+    schema: deploymentUrl(env, httpUrlSchema),
     invalidDetail: "Must be an HTTP or HTTPS URL.",
   });
   return { profile, siteOrigin, workspaceUrl, productSettings: parseProductSettingsEnv(env, profile) };
@@ -281,7 +264,7 @@ export function parseWebEnv(env: EnvRecord): WebEnv {
     raw: env["VITE_PUBLIC_SITE_ORIGIN"],
     localFallback: localOrigins.siteOrigin,
     profile,
-    schema: httpOriginSchema,
+    schema: deploymentUrl(env, httpOriginSchema),
     invalidDetail: "Must be an HTTP or HTTPS origin.",
   });
   const apiOrigin = parseProfileSetting({
@@ -289,7 +272,7 @@ export function parseWebEnv(env: EnvRecord): WebEnv {
     raw: env["VITE_API_ORIGIN"],
     localFallback: localOrigins.apiOrigin,
     profile,
-    schema: httpOriginSchema,
+    schema: deploymentUrl(env, httpOriginSchema),
     invalidDetail: "Must be an HTTP or HTTPS origin.",
   });
   return { profile, publicSiteOrigin, apiOrigin };

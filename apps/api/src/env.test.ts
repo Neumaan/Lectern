@@ -10,6 +10,23 @@ test("loads local API and database settings using the resolved profile", () => {
   expect(loaded.database.maxConnections).toBe(4);
 });
 
+test.each(["staging", "production"])(
+  "%s rejects development controls before reading database settings",
+  (name) => {
+    const env = {
+      APP_ENVIRONMENT: name,
+      PORT: "3001",
+      WORKSPACE_ORIGIN: "https://app.example.test",
+      PRODUCT_SETTINGS_JSON: JSON.stringify(defaultProductSettings),
+    };
+    expect(() => loadApiEnv({ ...env, AUTH_MODE: "fake" })).toThrow("AUTH_MODE");
+    expect(() => loadApiEnv({ ...env, OPERATOR_HARNESS: "true" })).toThrow("OPERATOR_HARNESS");
+    expect(() => loadPublicSettingsEnv({ ...env, PUBLIC_SITE_ORIGIN: "http://site.example.test" })).toThrow(
+      "PUBLIC_SITE_ORIGIN",
+    );
+  },
+);
+
 test("loads production API settings without requiring privileged migration credentials", () => {
   const loaded = loadApiEnv({
     APP_PROFILE: "production",
