@@ -129,7 +129,7 @@ test("listens on the default loopback stack port and registers shutdown signals"
 
   signals.listeners.get("SIGTERM")?.();
   await Promise.resolve();
-  expect(calls.close).toBe(2);
+  expect(calls.close).toBe(1);
 });
 
 test.each([

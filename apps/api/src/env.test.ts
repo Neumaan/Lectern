@@ -6,8 +6,22 @@ import { loadApiEnv, loadPublicSettingsEnv } from "./env.ts";
 test("loads local API and database settings using the resolved profile", () => {
   const loaded = loadApiEnv({ APP_PROFILE: "local" });
   expect(loaded.api.profile).toBe("local");
-  expect(loaded.database.profile).toBe("local");
-  expect(loaded.database.maxConnections).toBe(4);
+  expect(loaded.database).toMatchObject({
+    profile: "local",
+    maxConnections: 4,
+    connectTimeoutMs: 3_000,
+    statementTimeoutMs: 5_000,
+  });
+  expect(loaded.database.appUrl).toContain("slides_local");
+  expect(loaded.readinessToken).toBeUndefined();
+});
+
+test("validates the operator readiness credential without echoing invalid values", () => {
+  const env = { APP_PROFILE: "local", READINESS_TOKEN: "fixture-readiness-token-for-tests" };
+  expect(loadApiEnv(env).readinessToken).toBe(env.READINESS_TOKEN);
+  const invalid = { ...env, READINESS_TOKEN: "invalid fixture token" };
+  expect(() => loadApiEnv(invalid)).toThrow("Invalid configuration. Fields: READINESS_TOKEN");
+  expect(() => loadApiEnv(invalid)).not.toThrow(invalid.READINESS_TOKEN);
 });
 
 test.each(["staging", "production"])(

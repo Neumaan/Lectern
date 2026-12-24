@@ -31,10 +31,14 @@ export function loadPublicSettingsEnv(env: NodeJS.ProcessEnv) {
   );
 }
 
-export function loadApiEnv(env: NodeJS.ProcessEnv = process.env): { api: ApiEnv; database: AppDatabaseSettings } {
+export function loadApiEnv(env: NodeJS.ProcessEnv = process.env): {
+  api: ApiEnv;
+  database: AppDatabaseSettings;
+  readinessToken: string | undefined;
+} {
   const api = parseApiEnv(env);
   const hosted = isHosted(env);
-  readEnv(
+  const { READINESS_TOKEN } = readEnv(
     z.object({
       AUTH_MODE: z
         .enum(["clerk", "fake"])
@@ -44,9 +48,13 @@ export function loadApiEnv(env: NodeJS.ProcessEnv = process.env): { api: ApiEnv;
         .enum(["false", "true"])
         .refine((value) => !hosted || value === "false")
         .optional(),
+      READINESS_TOKEN: z
+        .string()
+        .regex(/^[A-Za-z0-9_-]{32,256}$/u)
+        .optional(),
     }),
     env,
   );
   const database = parseAppDatabaseEnv(env, api.profile);
-  return { api, database };
+  return { api, database, readinessToken: READINESS_TOKEN };
 }

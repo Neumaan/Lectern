@@ -41,6 +41,7 @@ import {
   type ApiRequestContext,
 } from "./error-handler.ts";
 import { loadApiEnv, loadPublicSettingsEnv } from "./env.ts";
+import { livenessPath, readinessHandler, readinessPath } from "./probes.ts";
 import {
   createFilePublicSettingsStore,
   createMemoryPublicSettingsStore,
@@ -65,6 +66,7 @@ export type ApiOptions = {
   productSettings?: ProductSettings;
   extraRouter?: Record<string, AnyRouter>;
   database?: Database;
+  readinessToken?: string | undefined;
   operatorHarness?: LocalOperatorHarness;
   webhookHarness?: LocalWebhookHarness;
   eventStreamSource?: EventStateSource<unknown>;
@@ -83,6 +85,8 @@ const publicSitePaths = new Set([
 const noStorePaths = new Set([
   ...publicSitePaths,
   ...Object.keys(contract.workspace).map((name) => `/rpc/workspace/${name}`),
+  livenessPath,
+  readinessPath,
 ]);
 
 function createRouter(store: PublicSettingsStore, extraRouter?: Record<string, AnyRouter>) {
@@ -146,6 +150,7 @@ function publicRequestHook(options: ApiOptions, handler: ReturnType<typeof creat
   return async (request: FastifyRequest, reply: FastifyReply) => {
     const path = request.url.split("?", 1)[0] ?? "";
     if (noStorePaths.has(path)) reply.header("cache-control", "no-store");
+    if (path === readinessPath) return undefined;
     const isPublicSitePath = publicSitePaths.has(path);
     const allowedOrigin = isPublicSitePath ? (options.siteOrigin ?? workspaceOrigin) : workspaceOrigin;
     if (applyCors(request, reply, allowedOrigin)) return reply;
@@ -219,12 +224,16 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
   api.addHook("onRequest", publicRequestHook(options, createRpcHandler(store, options.extraRouter)));
   registerPublicRoutes(api, store);
   registerOptionalRoutes(api, store, options);
-  api.get("/healthz", () => ({ status: "ok" }));
-  api.get("/readyz", async (_request, reply) => {
-    if (!options.database) return reply.code(503).send({ status: "unavailable", reason: "NOT_CONFIGURED" });
-    const readiness = await options.database.checkReadiness();
-    if (readiness.status === "ready") return { status: "ready" };
-    return reply.code(503).send({ status: "unavailable", reason: readiness.reason });
+  api.get(livenessPath, () => ({ status: "ok" }));
+  api.get(readinessPath, readinessHandler(options.database, options.readinessToken));
+  let draining = false;
+  api.addHook("preClose", (done) => {
+    draining = true;
+    done();
+  });
+  api.addHook("onSend", (_request, reply, payload, done) => {
+    if (draining) reply.header("connection", "close");
+    done(null, payload);
   });
   if (options.database) {
     const database = options.database;
@@ -236,7 +245,10 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
 }
 
 function bindShutdown(api: Api, signals: SignalHost) {
+  let closing = false;
   const close = () => {
+    if (closing) return;
+    closing = true;
     void (async () => {
       try {
         await api.close();
@@ -262,6 +274,7 @@ export async function start(api?: Api, env: NodeJS.ProcessEnv = process.env, sig
       publicSettingsCopyFile: publicSettings.PUBLIC_SETTINGS_COPY_FILE,
       siteOrigin: publicSettings.PUBLIC_SITE_ORIGIN,
       database: createDatabase(settings.database, undefined, logger),
+      readinessToken: settings.readinessToken,
     });
     await instance.listen({ host: settings.api.host, port: settings.api.port });
     bindShutdown(instance, signals);

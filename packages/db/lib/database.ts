@@ -82,7 +82,8 @@ export function createPgPool(settings: AppDatabaseSettings, logger = createLogge
       };
     },
     async query<T extends Record<string, unknown>>(sql: string) {
-      return { rows: (await pool.query(sql)).rows as readonly T[] };
+      const query = { text: sql, query_timeout: settings.statementTimeoutMs };
+      return { rows: (await pool.query<T>(query)).rows };
     },
     end: () => pool.end(),
   };
