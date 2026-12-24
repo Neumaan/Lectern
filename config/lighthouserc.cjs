@@ -20,13 +20,15 @@ module.exports = {
     collect: {
       url: uiRoutes.map(({ app, path }) => `${appOrigin(app)}${path}`),
       chromePath: chromium.executablePath(),
+      puppeteerScript: "config/lighthouse-workspace.cjs",
+      puppeteerLaunchOptions: { args: ["--lang=en-US"] },
       numberOfRuns: 3,
       settings: {
         formFactor: "mobile",
         screenEmulation: { mobile: true, width: 360, height: 800, deviceScaleFactor: 2, disabled: false },
         throttlingMethod: "simulate",
         throttling: { rttMs: 150, throughputKbps: 1638.4, cpuSlowdownMultiplier: 4 },
-        chromeFlags: "--headless --lang=en-US",
+        disableStorageReset: true,
         locale: "en-US",
       },
     },

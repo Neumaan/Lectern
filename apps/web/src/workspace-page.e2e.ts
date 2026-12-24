@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../../../tests/playwright/workspace.ts";
 
 test("opens the workspace directly and after reload", async ({ page }) => {
   const response = await page.goto("/app");

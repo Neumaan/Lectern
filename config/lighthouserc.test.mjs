@@ -27,7 +27,9 @@ test("configures deterministic three-sample mobile collection for all routes", (
   });
   assert.equal(collect.settings.throttlingMethod, "simulate");
   assert.deepEqual(collect.settings.throttling, { rttMs: 150, throughputKbps: 1638.4, cpuSlowdownMultiplier: 4 });
-  assert.equal(collect.settings.chromeFlags, "--headless --lang=en-US");
+  assert.equal(collect.puppeteerScript, "config/lighthouse-workspace.cjs");
+  assert.deepEqual(collect.puppeteerLaunchOptions.args, ["--lang=en-US"]);
+  assert.equal(collect.settings.disableStorageReset, true);
   assert.equal(collect.settings.locale, "en-US");
   assert.deepEqual(
     collect.url.map((value) => new URL(value).pathname),
@@ -42,7 +44,7 @@ test("enforces route-specific performance, accessibility and SEO budgets", () =>
     [
       "^http://127\\.0\\.0\\.1:4321/$",
       "^http://127\\.0\\.0\\.1:4321/help/?$",
-      "^http://127\\.0\\.0\\.1:5173/app/?$",
+      "^http://127\\.0\\.0\\.2:5173/app/?$",
     ],
   );
   for (const url of collect.url) {

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../../../tests/playwright/workspace.ts";
 
 test("fits a phone viewport and exposes its links to keyboard users", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });

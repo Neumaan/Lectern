@@ -8,8 +8,14 @@ Status: ready-for-agent
 
 [Phase 5 · Browser and API behavior](../spec.md#browser-and-api-behavior) · [Decisions](../decisions.md)
 
-- [ ] Use the shared auth adapter and approved offline Clerk fake. Prove local and CI flows need no provider secret and hosted environments reject the fake.
-- [ ] Test initial navigation and refresh for known and unknown private paths before client scripts execute. Signed-out requests redirect only to /sign-in. Authenticated forbidden and missing pages share one generic 404.
-- [ ] Exercise the actual private request boundary with valid, missing and invalid sessions. Verify generic 401 or indistinguishable 404 responses as applicable. Keep public bootstrap accessible, enforce exact origins and isolate host cookies.
+- [x] Use the shared auth adapter and approved offline Clerk fake. Prove local and CI flows need no provider secret and hosted environments reject the fake.
+- [x] Test initial navigation and refresh for known and unknown private paths before client scripts execute. Signed-out requests redirect only to /sign-in. Authenticated forbidden and missing pages share one generic 404.
+- [x] Exercise the actual private request boundary with valid, missing and invalid sessions. Verify generic 401 or indistinguishable 404 responses as applicable. Keep public bootstrap accessible, enforce exact origins and isolate host cookies.
 
 ## Comments
+
+The built local stack uses `http://127.0.0.2:5173` for the workspace so its host cookie stays separate from the public site, API and guest viewer. The workspace checks the session through the Fastify private request interface before serving its HTML. The browser suite injects the approved Clerk fake at the provider seam and uses no provider credentials. Staging and production reject `AUTH_MODE=fake`.
+
+To select the Clerk adapter, set `AUTH_MODE=clerk` and configure `CLERK_ISSUER`, `CLERK_JWT_KEY` and `CLERK_SECRET_KEY` on the API. The adapter verifies the token and checks the session's active status. It returns only an access decision to the workspace. The approved SDK version is `@clerk/backend@3.41.0`; the patch to its shared dependency corrects declarations for the server-only installation.
+
+Email sign-in, Google sign-in and tester removal are covered by tickets 06–07. The workspace Worker deployment and real staging session verification are covered by tickets 14–15.

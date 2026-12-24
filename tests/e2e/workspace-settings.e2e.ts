@@ -1,10 +1,11 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
+import { expect, test } from "../playwright/workspace.ts";
 import { localStack as local } from "@acme/local-stack";
 import { defaultProductSettings, defaultPublicContent } from "@acme/config";
 import { z } from "zod";
 
 const api = `http://${local.host}:${local.ports.api}`;
-const web = `http://${local.host}:${local.ports.web}`;
+const web = `http://${local.workspaceHost}:${local.ports.web}`;
 const site = `http://${local.host}:${local.ports.site}`;
 
 const changedSettings = {

@@ -24,6 +24,12 @@ test("validates the operator readiness credential without echoing invalid values
   expect(() => loadApiEnv(invalid)).not.toThrow(invalid.READINESS_TOKEN);
 });
 
+test("requires the production adapter inputs when Clerk is selected", () => {
+  const env = { APP_PROFILE: "local", AUTH_MODE: "clerk" };
+  expect(() => loadApiEnv(env)).toThrow("CLERK_JWT_KEY, CLERK_SECRET_KEY, CLERK_ISSUER");
+  expect(loadApiEnv({ ...env, AUTH_MODE: "fake" }).clerk).toBeUndefined();
+});
+
 test.each(["staging", "production"])(
   "%s rejects development controls before reading database settings",
   (name) => {

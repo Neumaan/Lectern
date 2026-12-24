@@ -1,10 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../playwright/workspace.ts";
 import { localStack as local } from "@acme/local-stack";
 import "../../apps/site/guest/GuestUnavailable.e2e.ts";
 import "../../apps/site/src/worker.e2e.ts";
 
 const site = `http://${local.host}:${local.ports.site}`;
-const web = `http://${local.host}:${local.ports.web}`;
+const web = `http://${local.workspaceHost}:${local.ports.web}`;
 const api = `http://${local.host}:${local.ports.api}`;
 
 for (const [url, title] of [

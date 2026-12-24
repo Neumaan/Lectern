@@ -38,7 +38,7 @@ function stackOptions(dir: string, ports: { site: number; web: number; api: numb
 async function captureModeRun(mode: "dev" | "start") {
   const dir = stackWorkspace({
     site: echoServer("site", "/", ["APP_PROFILE", "PUBLIC_SITE_ORIGIN", "PUBLIC_WORKSPACE_URL"]),
-    web: echoServer("web", "/app", ["APP_PROFILE", "VITE_PUBLIC_SITE_ORIGIN", "VITE_API_ORIGIN"]),
+    web: echoServer("web", "/sign-in", ["APP_PROFILE", "VITE_PUBLIC_SITE_ORIGIN", "VITE_API_ORIGIN"]),
     api: echoServer("api", "/healthz", ["APP_PROFILE", "HOST", "PORT", "WORKSPACE_ORIGIN"]),
   });
   const ports = await allocateStackPorts();
@@ -100,7 +100,7 @@ test("retries non-200 readiness responses before marking the stack ready", async
 const port = Number(process.argv[process.argv.indexOf("--port") + 1]);
 let count = 0;
 createServer((_req, res) => { count += 1; res.writeHead(count === 1 ? 503 : 200); res.end("ok"); }).listen(port, "127.0.0.1");`;
-  const dir = stackWorkspace({ site: retrySite, web: httpReady("/app"), api: httpReady("/healthz") });
+  const dir = stackWorkspace({ site: retrySite, web: httpReady("/sign-in"), api: httpReady("/healthz") });
   const ports = await allocateStackPorts();
   const cancel = new AbortController();
   const ready = Promise.withResolvers<undefined>();
@@ -130,7 +130,7 @@ test("recovers from a timed-out readiness probe and propagates non-AbortError ca
 const port = Number(process.env.PORT);
 let count = 0;
 createServer((_req, res) => { count += 1; if (count > 1) { res.writeHead(200); res.end("ok"); } }).listen(port, "127.0.0.1");`;
-  const dir = stackWorkspace({ site: httpReady("/"), web: httpReady("/app"), api: slowFirst });
+  const dir = stackWorkspace({ site: httpReady("/"), web: httpReady("/sign-in"), api: slowFirst });
   const ports = await allocateStackPorts();
   const cancel = new AbortController();
   const ready = Promise.withResolvers<undefined>();
@@ -158,7 +158,7 @@ test("fails when an application misses the startup deadline and reports port bin
   const hungApi = `import { createServer } from "node:http";
 const port = Number(process.env.PORT);
 createServer(() => {}).listen(port, "127.0.0.1");`;
-  const dir = stackWorkspace({ site: httpReady("/"), web: httpReady("/app"), api: hungApi });
+  const dir = stackWorkspace({ site: httpReady("/"), web: httpReady("/sign-in"), api: hungApi });
   const ports = await allocateStackPorts();
   try {
     await expect(
@@ -196,7 +196,7 @@ test("handles pre-aborted cancellation, missing app directory, and signal listen
   expect(process.listenerCount("SIGINT")).toBe(beforeSigint);
   expect(process.listenerCount("SIGTERM")).toBe(beforeSigterm);
 
-  const dir = stackWorkspace({ site: httpReady("/"), web: httpReady("/app"), api: httpReady("/healthz") });
+  const dir = stackWorkspace({ site: httpReady("/"), web: httpReady("/sign-in"), api: httpReady("/healthz") });
   const ports = await allocateStackPorts();
   const cancel = new AbortController();
   const ready = Promise.withResolvers<undefined>();
@@ -241,7 +241,7 @@ test("rejects when app directory is missing and CLI validates mode usage", async
 });
 
 test("aborts the stack on a real SIGINT listener and removes signal listeners", async () => {
-  const dir = stackWorkspace({ site: httpReady("/"), web: httpReady("/app"), api: httpReady("/healthz") });
+  const dir = stackWorkspace({ site: httpReady("/"), web: httpReady("/sign-in"), api: httpReady("/healthz") });
   const ports = await allocateStackPorts();
   const before = process.listenerCount("SIGINT");
   const ready = Promise.withResolvers<undefined>();
@@ -259,7 +259,7 @@ test("aborts the stack on a real SIGINT listener and removes signal listeners", 
 }, 30_000);
 
 test("propagates cancellation during startup without marking the stack ready", async () => {
-  const dir = stackWorkspace({ site: httpReady("/"), web: httpReady("/app"), api: httpReady("/healthz") });
+  const dir = stackWorkspace({ site: httpReady("/"), web: httpReady("/sign-in"), api: httpReady("/healthz") });
   const ports = await allocateStackPorts();
   const cancel = new AbortController();
   let readyCalls = 0;

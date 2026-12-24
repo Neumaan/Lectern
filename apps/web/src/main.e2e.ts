@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../../../tests/playwright/workspace.ts";
 
 test("finds a way back from an unknown workspace route", async ({ page }) => {
   await page.goto("/app/missing");

@@ -35,15 +35,12 @@ export function loadApiEnv(env: NodeJS.ProcessEnv = process.env): {
   api: ApiEnv;
   database: AppDatabaseSettings;
   readinessToken: string | undefined;
+  clerk: { jwtKey: string; secretKey: string; issuer: string } | undefined;
 } {
   const api = parseApiEnv(env);
   const hosted = isHosted(env);
   const { READINESS_TOKEN } = readEnv(
     z.object({
-      AUTH_MODE: z
-        .enum(["clerk", "fake"])
-        .refine((mode) => !hosted || mode === "clerk")
-        .optional(),
       OPERATOR_HARNESS: z
         .enum(["false", "true"])
         .refine((value) => !hosted || value === "false")
@@ -55,6 +52,34 @@ export function loadApiEnv(env: NodeJS.ProcessEnv = process.env): {
     }),
     env,
   );
+  const clerk = loadClerkEnv(env, hosted);
   const database = parseAppDatabaseEnv(env, api.profile);
-  return { api, database, readinessToken: READINESS_TOKEN };
+  return {
+    api,
+    database,
+    readinessToken: READINESS_TOKEN,
+    clerk,
+  };
+}
+
+function loadClerkEnv(env: NodeJS.ProcessEnv, hosted: boolean) {
+  const { AUTH_MODE } = readEnv(
+    z.object({
+      AUTH_MODE: z
+        .enum(["clerk", "fake"])
+        .refine((mode) => !hosted || mode === "clerk")
+        .optional(),
+    }),
+    env,
+  );
+  if (AUTH_MODE !== "clerk") return undefined;
+  const config = readEnv(
+    z.object({
+      CLERK_JWT_KEY: z.string().includes("-----BEGIN PUBLIC KEY-----"),
+      CLERK_SECRET_KEY: z.string().min(1),
+      CLERK_ISSUER: httpOriginSchema.refine((origin) => origin.startsWith("https://")),
+    }),
+    env,
+  );
+  return { jwtKey: config.CLERK_JWT_KEY, secretKey: config.CLERK_SECRET_KEY, issuer: config.CLERK_ISSUER };
 }

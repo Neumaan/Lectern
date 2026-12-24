@@ -1,9 +1,10 @@
+import type { Locator, Page, Request, TestInfo } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 import { defaultProductSettings } from "@acme/config";
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test, type Locator, type Page, type Request, type TestInfo } from "@playwright/test";
+import { expect, test } from "../playwright/workspace.ts";
 import { appOrigin, uiRoutes } from "../../config/ui-routes.ts";
 
 test.use({ deviceScaleFactor: 1 });
@@ -227,9 +228,7 @@ test("workspace is noindex and the missing route offers a keyboard return", asyn
   await page.goto(`${origin}/app/missing`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page not found");
   await auditAxe(page);
-  for (const name of ["Skip to content", productName, "Public site", "Help", "Back to workspace"]) {
-    await tabTo(page, link(page, name));
-  }
+  await tabTo(page, link(page, "Back to workspace"));
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(`${origin}/app`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Workspace");

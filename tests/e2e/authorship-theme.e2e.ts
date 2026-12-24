@@ -1,8 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "../playwright/workspace.ts";
 import { localStack as local } from "@acme/local-stack";
 
 const site = `http://${local.host}:${local.ports.site}`;
-const web = `http://${local.host}:${local.ports.web}`;
+const web = `http://${local.workspaceHost}:${local.ports.web}`;
 
 async function readResolvedTokens(page: Page) {
   return page.evaluate(() => {

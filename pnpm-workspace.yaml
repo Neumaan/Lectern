@@ -30,6 +30,7 @@ permissions:
   "@tanstack/react-table":
     skills: false
 patchedDependencies:
+  "@clerk/shared@4.55.0": patches/@clerk__shared@4.55.0.patch
   "@electric-sql/pglite@0.6.4": patches/@electric-sql__pglite@0.6.4.patch
   "@reduxjs/toolkit@2.16.0": patches/@reduxjs__toolkit@2.16.0.patch
   drizzle-orm@0.45.4: patches/drizzle-orm@0.45.4.patch

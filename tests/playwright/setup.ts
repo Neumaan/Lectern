@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { defaultProductSettings } from "@acme/config";
 import { tenantIdSchema, userIdSchema } from "@acme/ids";
 import { localStack } from "@acme/local-stack";
+import { createWorkspaceAuth } from "@acme/auth";
+import { verifyClerkFixture } from "../fakes/clerk.ts";
 import { createApi } from "../../apps/api/src/index.ts";
 import { initializePublicCopy } from "../../apps/api/src/public-settings-store.ts";
 import { createMigratedPgliteDatabase } from "../fakes/runtime-config-harness.ts";
@@ -48,7 +50,8 @@ async function createBrowserApi(path: string, token: string) {
   const { host, ports } = localStack;
   const database = await createMigratedPgliteDatabase();
   return createApi(undefined, {
-    workspaceOrigin: `http://${host}:${ports.web}`,
+    workspaceOrigin: `http://${localStack.workspaceHost}:${ports.web}`,
+    verifyWorkspaceSession: createWorkspaceAuth(verifyClerkFixture),
     siteOrigin: `http://${host}:${ports.site}`,
     publicSettingsCopyFile: path,
     database,

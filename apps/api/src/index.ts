@@ -1,4 +1,5 @@
-import { FORBIDDEN_ORIGIN_MESSAGE, contract, publicErrorPayloadSchema } from "@acme/api-contract";
+import { contract } from "@acme/api-contract";
+import { createClerkWorkspaceAuth, type VerifyWorkspaceSession } from "@acme/auth";
 import {
   defaultProductSettings,
   portSchema,
@@ -42,6 +43,7 @@ import {
 } from "./error-handler.ts";
 import { loadApiEnv, loadPublicSettingsEnv } from "./env.ts";
 import { livenessPath, readinessHandler, readinessPath } from "./probes.ts";
+import { applyCors, isPrivateRequest, registerPrivateRoutes } from "./request-policy.ts";
 import {
   createFilePublicSettingsStore,
   createMemoryPublicSettingsStore,
@@ -70,6 +72,7 @@ export type ApiOptions = {
   operatorHarness?: LocalOperatorHarness;
   webhookHarness?: LocalWebhookHarness;
   eventStreamSource?: EventStateSource<unknown>;
+  verifyWorkspaceSession?: VerifyWorkspaceSession | undefined;
 };
 
 type SignalHost = {
@@ -112,29 +115,6 @@ function createRouter(store: PublicSettingsStore, extraRouter?: Record<string, A
   };
 }
 
-function applyCors(request: FastifyRequest, reply: FastifyReply, allowedOrigin: string) {
-  const origin = request.headers.origin;
-  if (typeof origin !== "string") return false;
-  if (origin !== allowedOrigin) {
-    const payload = publicErrorPayloadSchema.parse({
-      code: "FORBIDDEN",
-      message: FORBIDDEN_ORIGIN_MESSAGE,
-      requestId: request.id,
-    });
-    void reply.code(403).send(payload);
-    return true;
-  }
-  reply.header("access-control-allow-origin", allowedOrigin);
-  reply.header("vary", "origin");
-  reply.header("access-control-allow-methods", "GET, POST, OPTIONS");
-  reply.header("access-control-allow-headers", "content-type");
-  if (request.method === "OPTIONS") {
-    void reply.code(204).send();
-    return true;
-  }
-  return false;
-}
-
 function createRpcHandler(store: PublicSettingsStore, extraRouter?: Record<string, AnyRouter>) {
   return new RPCHandler<ApiRequestContext>(createRouter(store, extraRouter), {
     interceptors: [
@@ -155,11 +135,12 @@ function publicRequestHook(options: ApiOptions, handler: ReturnType<typeof creat
   return async (request: FastifyRequest, reply: FastifyReply) => {
     const path = request.url.split("?", 1)[0] ?? "";
     const route = request.routeOptions.url;
-    if (requiresNoStore(path, route)) reply.header("cache-control", "no-store");
+    const privateRequest = isPrivateRequest(path);
+    if (privateRequest || requiresNoStore(path, route)) reply.header("cache-control", "no-store");
     if (route === readinessPath) return undefined;
     const isPublicSitePath = publicSitePaths.has(path);
     const allowedOrigin = isPublicSitePath ? siteOrigin : workspaceOrigin;
-    if (applyCors(request, reply, allowedOrigin)) return reply;
+    if (applyCors(request, reply, allowedOrigin, privateRequest)) return reply;
     if (request.url.startsWith("/rpc/")) {
       const context: ApiRequestContext = { requestId: request.id, log: request.log };
       const { matched } = await handler.handle(request, reply, { prefix: "/rpc", context });
@@ -229,6 +210,7 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
   api.setErrorHandler((error, request, reply) => sendSanitizedFastifyError(error, request.id, request.log, reply));
   api.addHook("onRequest", publicRequestHook(options, createRpcHandler(store, options.extraRouter)));
   registerPublicRoutes(api, store);
+  registerPrivateRoutes(api, options.verifyWorkspaceSession);
   registerOptionalRoutes(api, store, options);
   api.get(livenessPath, () => ({ status: "ok" }));
   api.get(readinessPath, readinessHandler(options.database, options.readinessToken));
@@ -281,6 +263,13 @@ export async function start(api?: Api, env: NodeJS.ProcessEnv = process.env, sig
       siteOrigin: publicSettings.PUBLIC_SITE_ORIGIN,
       database: createDatabase(settings.database, undefined, logger),
       readinessToken: settings.readinessToken,
+      verifyWorkspaceSession:
+        settings.clerk &&
+        createClerkWorkspaceAuth({
+          ...settings.clerk,
+          workspaceOrigin: settings.api.workspaceOrigin,
+          onProviderFailure: () => logger.warn("Clerk session status unavailable"),
+        }),
     });
     await instance.listen({ host: settings.api.host, port: settings.api.port });
     bindShutdown(instance, signals);

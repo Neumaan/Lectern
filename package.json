@@ -66,6 +66,7 @@
   },
   "devDependencies": {
     "@acme/api-contract": "workspace:*",
+    "@acme/auth": "workspace:*",
     "@acme/config": "workspace:*",
     "@acme/db": "workspace:*",
     "@acme/ids": "workspace:*",

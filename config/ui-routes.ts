@@ -9,7 +9,7 @@ export const uiRoutes = [
 ] as const;
 
 export function appOrigin(app: keyof typeof local.ports) {
-  return `http://${local.host}:${local.ports[app]}`;
+  return `http://${app === "web" ? local.workspaceHost : local.host}:${local.ports[app]}`;
 }
 
 export function publishedRoutes(contentRoot = new URL("../apps/site/src/content/docs/", import.meta.url)) {

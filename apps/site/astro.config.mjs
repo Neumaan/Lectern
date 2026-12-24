@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { loadPublicSiteEnv } from "./src/env.ts";
 
 const settings = loadPublicSiteEnv();
-const workspaceDefault = `http://${local.host}:${local.ports.web}${APP_ROUTES.workspace}`;
+const workspaceDefault = `http://${local.workspaceHost}:${local.ports.web}${APP_ROUTES.workspace}`;
 
 export const starlightOptions = {
   title: settings.productSettings.appName,

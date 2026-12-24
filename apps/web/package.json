@@ -10,6 +10,7 @@
     "test:e2e": "pnpm --dir ../.. build && playwright test --config ../../playwright.config.ts apps/web"
   },
   "dependencies": {
+    "@acme/http": "workspace:*",
     "@acme/api-contract": "workspace:*",
     "@acme/config": "workspace:*",
     "@acme/ui": "workspace:*",

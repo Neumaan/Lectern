@@ -1,14 +1,12 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { get } from "node:http";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { SETTINGS_SCHEMA_VERSION, defaultProductSettings, publishedSettingsEnvelopeSchema } from "@acme/config";
 import { localStack as local } from "@acme/local-stack";
+import { childEnv } from "./stack-environment.ts";
 
 type StoppableChild = {
   pid?: number | undefined;
@@ -26,6 +24,7 @@ export type RunningApp = { name: AppName; child: StoppableChild; closed: Promise
 type StackSettings = {
   appsRoot: string;
   host: string;
+  workspaceHost: string;
   ports: Readonly<Record<AppName, number>>;
   startupDeadline: number;
   shutdownDeadline: number;
@@ -35,28 +34,11 @@ export type StackOptions = Partial<StackSettings> & { externalApi?: boolean };
 const defaults: StackSettings = {
   appsRoot: fileURLToPath(new URL("../../apps/", import.meta.url)),
   host: local.host,
+  workspaceHost: local.workspaceHost,
   ports: local.ports,
   startupDeadline: 40_000,
   shutdownDeadline: 5_000,
 };
-const defaultPublicCopyFile = join(tmpdir(), "slides-public-settings-copy.json");
-
-function ensureLocalPublicCopyFile(): string {
-  const configured = process.env["PUBLIC_SETTINGS_COPY_FILE"];
-  if (configured !== undefined) return configured;
-  if (!existsSync(defaultPublicCopyFile)) {
-    mkdirSync(dirname(defaultPublicCopyFile), { recursive: true });
-    const envelope = publishedSettingsEnvelopeSchema.parse({
-      schemaVersion: SETTINGS_SCHEMA_VERSION,
-      settingsVersion: 0,
-      settings: defaultProductSettings,
-      publishedAt: new Date().toISOString(),
-    });
-    writeFileSync(defaultPublicCopyFile, JSON.stringify(envelope, null, 2), "utf8");
-  }
-  return defaultPublicCopyFile;
-}
-
 function applications(mode: Mode): App[] {
   return [
     {
@@ -69,10 +51,14 @@ function applications(mode: Mode): App[] {
       name: "web",
       entry: "node_modules/vite/bin/vite.js",
       args: mode === "dev" ? ["dev"] : ["preview"],
-      route: "/app",
+      route: "/sign-in",
     },
     { name: "api", entry: mode === "dev" ? "src/index.ts" : "dist/index.mjs", args: [], route: "/healthz" },
   ];
+}
+
+function appHost(name: AppName, settings: StackSettings) {
+  return name === "web" ? settings.workspaceHost : settings.host;
 }
 
 function checkPort(name: AppName, signal: AbortSignal, settings: StackSettings) {
@@ -84,48 +70,22 @@ function checkPort(name: AppName, signal: AbortSignal, settings: StackSettings) 
       reject(new Error(`${name} cannot listen on port ${port}: ${reason}`, { cause: error }));
     });
     probe.once("close", resolve);
-    probe.listen({ host: settings.host, port, exclusive: true, signal }, () => probe.close());
+    probe.listen({ host: appHost(name, settings), port, exclusive: true, signal }, () => probe.close());
   });
 }
 
 function childArgs(app: App, settings: StackSettings) {
   if (app.name === "api") return [app.entry];
-  const args = [app.entry, ...app.args, "--host", settings.host, "--port", String(settings.ports[app.name])];
+  const args = [
+    app.entry,
+    ...app.args,
+    "--host",
+    appHost(app.name, settings),
+    "--port",
+    String(settings.ports[app.name]),
+  ];
   if (app.name === "web") args.push("--strictPort");
   return args;
-}
-
-function childEnv(app: App, settings: StackSettings): NodeJS.ProcessEnv {
-  const siteOrigin = `http://${settings.host}:${settings.ports.site}`;
-  const webOrigin = `http://${settings.host}:${settings.ports.web}`;
-  const apiOrigin = `http://${settings.host}:${settings.ports.api}`;
-  if (app.name === "api") {
-    return {
-      ...process.env,
-      APP_PROFILE: "local",
-      HOST: settings.host,
-      PORT: String(settings.ports.api),
-      WORKSPACE_ORIGIN: webOrigin,
-      PUBLIC_SITE_ORIGIN: siteOrigin,
-      PUBLIC_SETTINGS_COPY_FILE:
-        process.env["PRODUCT_SETTINGS_JSON"] === undefined ? ensureLocalPublicCopyFile() : undefined,
-    };
-  }
-  if (app.name === "web") {
-    return {
-      ...process.env,
-      APP_PROFILE: "local",
-      VITE_PUBLIC_SITE_ORIGIN: siteOrigin,
-      VITE_API_ORIGIN: apiOrigin,
-    };
-  }
-  return {
-    ...process.env,
-    APP_PROFILE: "local",
-    PUBLIC_SITE_ORIGIN: siteOrigin,
-    PUBLIC_API_ORIGIN: apiOrigin,
-    PUBLIC_WORKSPACE_URL: `${webOrigin}/app`,
-  };
 }
 
 function launch(app: App, controller: AbortController, settings: StackSettings): RunningApp {
@@ -155,7 +115,7 @@ function probeHttp(app: App, signal: AbortSignal, settings: StackSettings) {
   return new Promise<boolean>((resolve) => {
     const request = get(
       {
-        hostname: settings.host,
+        hostname: appHost(app.name, settings),
         port: settings.ports[app.name],
         path: app.route,
         signal,
@@ -190,7 +150,11 @@ async function waitClosed(closed: Promise<void>) {
 }
 
 export async function stop({ name, child, closed }: RunningApp, options: StackOptions = {}) {
-  const settings: StackSettings = { ...defaults, ...options };
+  const settings: StackSettings = {
+    ...defaults,
+    workspaceHost: options.host ?? defaults.workspaceHost,
+    ...options,
+  };
   if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
   const exited = waitClosed(closed);
   child.kill("SIGTERM");
@@ -253,7 +217,11 @@ export async function runStack(
   cancellation?: AbortSignal,
   options: StackOptions = {},
 ) {
-  const settings: StackSettings = { ...defaults, ...options };
+  const settings: StackSettings = {
+    ...defaults,
+    workspaceHost: options.host ?? defaults.workspaceHost,
+    ...options,
+  };
   const controller = new AbortController();
   const { signal } = controller;
   const unbind = bindSignals(controller, cancellation);

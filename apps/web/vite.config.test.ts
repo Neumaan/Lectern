@@ -3,13 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Plugin } from "vite";
-import configFunction, { visualizerOptions, workspaceHistoryPlugin } from "./vite.config.ts";
+import configFunction, { visualizerOptions } from "./vite.config.ts";
 
 afterEach(() => {
   vi.unstubAllEnvs();
 });
-
-type Request = { url?: string | undefined; method?: string | undefined; headers: { accept?: string } };
 
 function loadConfig(mode = "test") {
   return configFunction({
@@ -32,7 +30,7 @@ function isPlugin(candidate: unknown): candidate is Plugin {
 
 function workspacePlugin(config: ReturnType<typeof loadConfig>): Plugin {
   const plugin = config.plugins?.find(
-    (candidate) => isPlugin(candidate) && candidate.name === "slides-workspace-history",
+    (candidate) => isPlugin(candidate) && candidate.name === "slides-workspace-access",
   );
   if (!isPlugin(plugin)) throw new Error("Workspace plugin missing.");
   return plugin;
@@ -42,29 +40,6 @@ function installHook(plugin: Plugin, hook: "configureServer" | "configurePreview
   const handler = plugin[hook];
   if (typeof handler !== "function") throw new Error(`Expected ${hook} to be a function.`);
   Reflect.apply(handler, plugin, [server]);
-}
-
-function installWorkspaceMiddleware() {
-  vi.stubEnv("APP_PROFILE", "local");
-  const config = loadConfig();
-  const plugin = workspacePlugin(config);
-  const installed: unknown[] = [];
-  installHook(plugin, "configureServer", {
-    middlewares: {
-      use(handler: unknown) {
-        installed.push(handler);
-      },
-    },
-  });
-  expect(installed).toHaveLength(1);
-  const handler = installed[0];
-  if (typeof handler !== "function") throw new Error("Middleware was not registered.");
-  return (request: Request) => {
-    let next = 0;
-    Reflect.apply(handler, undefined, [request, {}, () => (next += 1)]);
-    expect(next).toBe(1);
-    return request.url;
-  };
 }
 
 test("builds the MPA configuration with the workspace history middleware and compiler plugins", () => {
@@ -87,9 +62,7 @@ test("builds the MPA configuration with the workspace history middleware and com
     Array.isArray(second) && second.some((plugin) => isPlugin(plugin) && plugin.name === "@tailwindcss/vite:scan"),
   ).toBe(true);
   expect(config.plugins?.[3]).toBe(false);
-  const plugin = config.plugins?.[2];
-  expect(plugin).toBe(workspaceHistoryPlugin);
-  expect(workspaceHistoryPlugin.name).toBe("slides-workspace-history");
+  expect(workspacePlugin(config).name).toBe("slides-workspace-access");
 });
 
 test("passes only public origins to a staged browser build", () => {
@@ -148,33 +121,6 @@ test.each([
   vi.stubEnv("APP_PROFILE", "local");
   vi.stubEnv("VITE_PUBLIC_SITE_ORIGIN", origin);
   expect(() => loadConfig()).toThrow("Invalid VITE_PUBLIC_SITE_ORIGIN. Must be an HTTP or HTTPS origin.");
-});
-
-test("workspace history rewrites /app and HTML document subpaths for GET and HEAD", () => {
-  const run = installWorkspaceMiddleware();
-  expect(run({ url: "/app", method: "GET", headers: {} })).toBe("/index.html");
-  expect(run({ url: "/app", method: "HEAD", headers: {} })).toBe("/index.html");
-  expect(run({ url: "/app/child?tab=1", method: "GET", headers: { accept: "text/html" } })).toBe("/index.html");
-  expect(run({ url: "/app/", method: "GET", headers: { accept: "text/html,application/xhtml+xml" } })).toBe(
-    "/index.html",
-  );
-  expect(run({ url: "/app/child#hash", method: "HEAD", headers: { accept: "text/html" } })).toBe("/index.html");
-});
-
-test("workspace history leaves non-GET/HEAD, asset, and non-workspace requests untouched", () => {
-  const run = installWorkspaceMiddleware();
-  expect(run({ url: "/app", method: "POST", headers: { accept: "text/html" } })).toBe("/app");
-  expect(run({ url: "/app", method: undefined, headers: { accept: "text/html" } })).toBe("/app");
-  expect(run({ url: "/app/child", method: "GET", headers: {} })).toBe("/app/child");
-  expect(run({ url: "/app/child", method: "GET", headers: { accept: "application/json" } })).toBe("/app/child");
-  expect(run({ url: "/help", method: "GET", headers: { accept: "text/html" } })).toBe("/help");
-  expect(run({ url: "/app/file.js", method: "GET", headers: { accept: "text/html" } })).toBe("/app/file.js");
-  expect(run({ url: "/app/file%2Ejs", method: "GET", headers: { accept: "text/html" } })).toBe("/app/file%2Ejs");
-  expect(run({ url: "/app/file%2ejs", method: "GET", headers: { accept: "text/html" } })).toBe("/app/file%2ejs");
-  expect(run({ url: "/appx", method: "GET", headers: { accept: "text/html" } })).toBe("/appx");
-  expect(run({ url: undefined, method: "GET", headers: { accept: "text/html" } })).toBe(undefined);
-  expect(run({ url: "http://%", method: "GET", headers: { accept: "text/html" } })).toBe("http://%");
-  expect(run({ url: "http://%", method: "GET", headers: {} })).toBe("http://%");
 });
 
 test("preview refuses to start without the workspace build and installs middleware when present", () => {

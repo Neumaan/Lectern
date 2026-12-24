@@ -9,6 +9,7 @@
     "start": "node dist/index.mjs"
   },
   "dependencies": {
+    "@acme/auth": "workspace:*",
     "@acme/api-contract": "workspace:*",
     "@acme/authz": "workspace:*",
     "@acme/config": "workspace:*",
