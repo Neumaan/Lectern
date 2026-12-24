@@ -50,8 +50,21 @@ Verify the full editing workflow, including publishing and downloads, on iPhone 
 
 ### Recovery rehearsal
 
-- Rehearse recovery of deployment access before relying on staging. Verify the recovery email can be reached independently of the Slides domain and test an MFA backup method. Keep the private account inventory outside the public repository.
-- Restore a staging backup from before a verified payment, an outstanding credit hold, a share revocation and a deck deletion. Keep checkout and AI paused until payments and holds reconcile. Before reopening guest access, verify the revoked link and deleted deck remain inaccessible. Check that reconciliation preserves valid purchases and creates no duplicate grants or charges.
+#### Phase 5 operator access
+
+The project owner rehearses loss of the primary MFA device before staging provisioning. Use the provider accounts intended for staging and verify access through their normal sign-in flows. [Phase 5 decisions](../.scratch/phase-5-environments-ci-and-staging/decisions.md#round-1-decisions)
+
+1. In the password manager, confirm the private inventory covers GitHub, Cloudflare, Render, Neon and Infisical. Confirm the stored backup methods and offline copies of recovery codes are accessible without the primary MFA device.
+2. Set the primary MFA device aside and open a fresh browser profile without existing sessions or saved sign-ins. In that profile, open the recovery mailbox and confirm it can receive a test message. Its address and access path must work independently of the Lectern domain and the unavailable device.
+3. Sign in to each provider in the fresh profile using the configured backup authentication method. For a federated login, verify the fallback at the identity provider in the same clean profile. Confirm access to the intended GitHub repository, Cloudflare account, Render workspace, Neon organization and Infisical organization or project with the role needed for staging. Opening a dashboard with an existing session or using an automation token does not count.
+4. Sign out of the rehearsal sessions. If you used a one-time code, update the private inventory and confirm usable codes remain in both the password manager and offline copy. Keep the primary sign-in method available for normal use.
+5. Record only the rehearsal date and overall result in the ticket. Record `Passed` only if the mailbox, private inventory, backups and all five provider checks succeed. Otherwise record `Blocked` and keep remediation details private. Leave staging provisioning blocked until a full pass is recorded. Route any additional cost or plan change to the project owner for approval before proceeding. [Recovery ticket](../.scratch/phase-5-environments-ci-and-staging/issues/02-operator-recovery.md)
+
+Follow each provider's sign-in prompts for the configured authentication method. See the account guidance for [GitHub](https://docs.github.com/en/authentication/securing-your-account-with-two-factor-authentication-2fa/recovering-your-account-if-you-lose-your-2fa-credentials), [Cloudflare](https://developers.cloudflare.com/fundamentals/user-profiles/2fa/), [Render](https://render.com/docs/login-settings) and [Neon](https://neon.com/docs/security/security-overview#secure-your-account-and-organization).
+
+#### Launch data recovery
+
+Restore a staging backup from before a verified payment, an outstanding credit hold, a share revocation and a deck deletion. Keep checkout and AI paused until payments and holds reconcile. Before reopening guest access, verify the revoked link and deleted deck remain inaccessible. Check that reconciliation preserves valid purchases and creates no duplicate grants or charges.
 
 ## Slides creation and editing checks
 
