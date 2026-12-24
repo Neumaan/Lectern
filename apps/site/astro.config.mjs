@@ -1,10 +1,11 @@
 import starlight from "@astrojs/starlight";
 import { defineConfig, envField } from "astro/config";
-import { APP_ROUTES, parseSiteEnv } from "@acme/config";
+import { APP_ROUTES } from "@acme/config";
 import { localStack as local } from "@acme/local-stack";
 import { fileURLToPath } from "node:url";
+import { loadPublicSiteEnv } from "./src/env.ts";
 
-const settings = parseSiteEnv(process.env);
+const settings = loadPublicSiteEnv();
 const workspaceDefault = `http://${local.host}:${local.ports.web}${APP_ROUTES.workspace}`;
 
 export const starlightOptions = {
@@ -17,7 +18,7 @@ export const starlightOptions = {
 };
 
 export default defineConfig({
-  ...(process.env["APP_ENVIRONMENT"] === "staging" ? {} : { site: settings.siteOrigin }),
+  ...(settings.staging ? {} : { site: settings.siteOrigin }),
   outDir: "./dist/public-site",
   prefetch: false,
   env: {

@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "astro";
+import { defaultProductSettings } from "@acme/config";
 import { afterEach, expect, test, vi } from "vitest";
 
 afterEach(() => {
@@ -97,4 +98,14 @@ test("validates PUBLIC_WORKSPACE_URL strictly as an HTTP(S) URL", async () => {
     vi.stubEnv("PUBLIC_WORKSPACE_URL", workspaceUrl);
     await expect(import("./astro.config.mjs")).rejects.toThrow("PUBLIC_WORKSPACE_URL");
   }
+});
+
+test("omits the canonical site that would generate a staging sitemap", async () => {
+  vi.stubEnv("APP_PROFILE", "production");
+  vi.stubEnv("APP_ENVIRONMENT", "staging");
+  vi.stubEnv("PUBLIC_SITE_ORIGIN", "https://staging.example.test");
+  vi.stubEnv("PUBLIC_WORKSPACE_URL", "https://app-staging.example.test/app");
+  vi.stubEnv("PRODUCT_SETTINGS_JSON", JSON.stringify(defaultProductSettings));
+  const { default: config } = await import("./astro.config.mjs");
+  expect(config.site).toBeUndefined();
 });
