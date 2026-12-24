@@ -10,7 +10,7 @@ test("the audit registry includes the published help content and workspace entry
   expect(uiRoutes.map(({ app, path }) => new URL(path, appOrigin(app)).pathname)).toEqual(["/", "/help", "/app"]);
   expect(uiRoutes.map(({ javascriptKiB }) => javascriptKiB)).toEqual([100, 100, 250]);
   expect(appOrigin("site")).toBe("http://127.0.0.1:4321");
-  expect(appOrigin("web")).toBe("http://127.0.0.1:5173");
+  expect(appOrigin("web")).toBe("http://workspace.localhost:5173");
 });
 
 test("rejects a registry with either the help or workspace entry removed", () => {

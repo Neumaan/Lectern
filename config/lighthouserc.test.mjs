@@ -27,7 +27,7 @@ test("configures deterministic three-sample mobile collection for all routes", (
   });
   assert.equal(collect.settings.throttlingMethod, "simulate");
   assert.deepEqual(collect.settings.throttling, { rttMs: 150, throughputKbps: 1638.4, cpuSlowdownMultiplier: 4 });
-  assert.equal(collect.puppeteerScript, "config/lighthouse-workspace.cjs");
+  assert.equal(collect.puppeteerScript, "tests/playwright/lighthouse-workspace.ts");
   assert.deepEqual(collect.puppeteerLaunchOptions.args, ["--lang=en-US"]);
   assert.equal(collect.settings.disableStorageReset, true);
   assert.equal(collect.settings.locale, "en-US");

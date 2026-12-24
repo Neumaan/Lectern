@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import { recordClerkCookies } from "../tests/fakes/clerk.ts";
-import installSession from "./lighthouse-workspace.cjs";
-import { appOrigin } from "./ui-routes.ts";
+import { recordClerkCookies } from "../fakes/clerk.ts";
+import installSession from "./lighthouse-workspace.ts";
+import { appOrigin } from "../../config/ui-routes.ts";
 
 test("sets an offline Lighthouse session on the workspace host only", async () => {
   const browser = recordClerkCookies();

@@ -20,7 +20,7 @@ module.exports = {
     collect: {
       url: uiRoutes.map(({ app, path }) => `${appOrigin(app)}${path}`),
       chromePath: chromium.executablePath(),
-      puppeteerScript: "config/lighthouse-workspace.cjs",
+      puppeteerScript: "tests/playwright/lighthouse-workspace.ts",
       puppeteerLaunchOptions: { args: ["--lang=en-US"] },
       numberOfRuns: 3,
       settings: {
