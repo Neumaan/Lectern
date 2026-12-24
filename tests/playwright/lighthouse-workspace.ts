@@ -27,4 +27,4 @@ async function installSession(browser: AuditBrowser, { url }: { url: string }) {
 }
 
 // Lighthouse CI loads this script through require().
-export { installSession as default, installSession as "module.exports" };
+export { installSession, installSession as "module.exports" };

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { recordClerkCookies } from "../fakes/clerk.ts";
-import installSession from "./lighthouse-workspace.ts";
+import { installSession } from "./lighthouse-workspace.ts";
 import { appOrigin } from "../../config/ui-routes.ts";
 
 test("sets an offline Lighthouse session on the workspace host only", async () => {
