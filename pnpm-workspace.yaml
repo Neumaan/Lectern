@@ -9,6 +9,7 @@ allowBuilds:
   "@ast-grep/cli": false
   "@swc/core": false
   esbuild: false
+  workerd: false
 
 overrides:
   "@astrojs/starlight>@astrojs/mdx": 8.1.6

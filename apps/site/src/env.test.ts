@@ -1,0 +1,20 @@
+import { defaultProductSettings } from "@acme/config";
+import { expect, test } from "vitest";
+import { loadSiteWorkerEnv } from "./env.ts";
+
+test("requires distinct HTTPS hosts in staging", () => {
+  const env = {
+    APP_ENVIRONMENT: "staging",
+    PUBLIC_SITE_ORIGIN: "https://staging.example.test",
+    PUBLIC_WORKSPACE_URL: "https://app-staging.example.test/app",
+    PRODUCT_SETTINGS_JSON: JSON.stringify(defaultProductSettings),
+  };
+  expect(loadSiteWorkerEnv({ ...env, PUBLIC_SHARE_ORIGIN: "https://share-staging.example.test" })).toEqual({
+    publicHost: "staging.example.test",
+    shareHost: "share-staging.example.test",
+    staging: true,
+  });
+  for (const origin of ["https://staging.example.test:4439", "http://share-staging.example.test"]) {
+    expect(() => loadSiteWorkerEnv({ ...env, PUBLIC_SHARE_ORIGIN: origin })).toThrow("PUBLIC_SHARE_ORIGIN");
+  }
+});

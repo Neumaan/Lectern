@@ -62,7 +62,7 @@ function applications(mode: Mode): App[] {
     {
       name: "site",
       entry: "node_modules/astro/bin/astro.mjs",
-      args: [mode === "dev" ? "dev" : "preview"],
+      args: mode === "dev" ? ["dev"] : ["preview", "--config", "astro.worker.config.mjs"],
       route: "/",
     },
     {

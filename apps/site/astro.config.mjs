@@ -17,7 +17,8 @@ export const starlightOptions = {
 };
 
 export default defineConfig({
-  site: settings.siteOrigin,
+  ...(process.env["APP_ENVIRONMENT"] === "staging" ? {} : { site: settings.siteOrigin }),
+  outDir: "./dist/public-site",
   prefetch: false,
   env: {
     schema: {

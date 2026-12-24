@@ -4,16 +4,18 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "astro build",
+    "build": "astro build && node prepare-worker.mjs && astro build --config astro.worker.config.mjs",
     "dev": "astro dev",
-    "start": "astro preview"
+    "start": "astro preview --config astro.worker.config.mjs"
   },
   "dependencies": {
     "@acme/config": "workspace:*",
     "@acme/http": "workspace:*",
     "@acme/local-stack": "workspace:*",
     "@acme/ui": "workspace:*",
+    "@astrojs/cloudflare": "15.0.0",
     "@astrojs/starlight": "0.43.3",
-    "astro": "7.5.2"
+    "astro": "7.5.2",
+    "cf": "1.4.0"
   }
 }

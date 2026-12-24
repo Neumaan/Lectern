@@ -84,7 +84,7 @@ test("dev and start modes pass expected flags, routes, and stdio streams", async
   expect(devRun.err).toContain("[api] api-err");
   const startRun = await captureModeRun("start");
   expect(startRun.out).toContain(
-    `[site] site-args=["preview","--host","127.0.0.1","--port","${startRun.ports.site}"]`,
+    `[site] site-args=["preview","--config","astro.worker.config.mjs","--host","127.0.0.1","--port","${startRun.ports.site}"]`,
   );
   expect(startRun.out).toContain(
     `[web] web-args=["preview","--host","127.0.0.1","--port","${startRun.ports.web}","--strictPort"]`,
