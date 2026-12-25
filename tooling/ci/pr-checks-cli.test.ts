@@ -4,18 +4,12 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 
 const script = fileURLToPath(new URL("./pr-checks.ts", import.meta.url));
-const folders: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(folders.splice(0).map((folder) => rm(folder, { recursive: true, force: true })));
-});
-
 async function run(command: string, extra: Record<string, string>) {
   const folder = await mkdtemp(join(tmpdir(), "slides-pr-checks-"));
-  folders.push(folder);
+  onTestFinished(() => rm(folder, { recursive: true, force: true }));
   const summary = join(folder, "summary.md");
   const base = Object.fromEntries(
     ["PATH", "Path", "SystemRoot"].flatMap((name) =>
