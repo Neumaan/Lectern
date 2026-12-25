@@ -14,3 +14,5 @@ On 2026-12-25, two candidates were not taken up. One was a `CODEOWNERS` entry fo
 Related: [Agent concurrency](agent-concurrency.md).
 
 On 2026-12-25, the commit hook for workflow files needed actionlint 1.7.12 and zizmor 1.33.1, which were not installed. The hook also uses gitleaks 8.30.1 and osv-scanner 2.7.0, which were already installed through winget. With the owner's approval, a subagent downloaded the two missing tools from their GitHub releases and checked them against release checksums, GitHub asset digests and a zizmor attestation. It kept them in its scratchpad only.
+
+On 2026-12-25, the Schemathesis merge found a second gap in the commit hook. Lint-staged runs oxfmt only on `apps`, `packages`, `tooling`, `tests` and `config`, while `pnpm check` also formats `.github`. A quoting difference in a workflow file got past the hook and failed `pnpm check`. This joined the accepted fix to make the commit hook agree with `pnpm check`.
