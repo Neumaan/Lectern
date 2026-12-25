@@ -52,6 +52,14 @@ To exercise staging, give the tenant-object bucket and the settings bucket separ
 
 A run makes at most 15 requests. Each request has a five-second deadline and is never retried. The report names only the synthetic Tenant and contains no signed URLs or credentials. Record only the date and result.
 
+### Public settings copy
+
+After a fresh checkout, run `APP_ENVIRONMENT=local pnpm settings:init` once before `pnpm dev` or `pnpm start`. It writes version 0 of the public settings copy to a file in the system temp folder, or to `PUBLIC_SETTINGS_COPY_FILE` when set. Until a copy exists, bootstrap returns the typed 503 while `/healthz` stays 200. A repeat logs `"status":"already_initialized"` and changes nothing.
+
+Staging and production keep the copy as `public-settings.json` in the private settings bucket. The API and `pnpm settings:init` read it from `PUBLIC_SETTINGS_R2_ENDPOINT`, `PUBLIC_SETTINGS_R2_BUCKET`, `PUBLIC_SETTINGS_R2_ACCESS_KEY_ID` and `PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY`. These are separate from the tenant-object bucket's variables. Hosted environments refuse a file target. Initialization writes with `If-None-Match: *`, so running it twice cannot overwrite the copy. Delivery replaces the copy only with `If-Match` on the ETag it last read.
+
+Offline checks run the same storage contract over the file adapter and over the R2 adapter against `tests/fakes/r2-bucket-server.ts`, which honors conditional writes and returns ETags as S3 does. Run `pnpm exec vitest run apps/api/src/public-copy-storage.test.ts apps/api/src/initialize-public-settings.test.ts`.
+
 ## Pull request checks
 
 The **Source quality** workflow runs on every pull request into `stage` or `main`. Each job runs on Linux and checks out the pull request head commit rather than GitHub's merge commit. The jobs are listed below. [Phase 5 checks](../.scratch/phase-5-environments-ci-and-staging/spec.md#checks-and-promotion)

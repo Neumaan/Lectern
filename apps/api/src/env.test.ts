@@ -1,7 +1,7 @@
 import { defaultProductSettings } from "@acme/config";
 import { resolve } from "node:path";
 import { expect, test } from "vitest";
-import { loadApiEnv, loadPublicSettingsEnv } from "./env.ts";
+import { loadApiEnv, loadPublicSettingsEnv, loadSettingsBucketEnv } from "./env.ts";
 
 test("loads local API and database settings using the resolved profile", () => {
   const loaded = loadApiEnv({ APP_PROFILE: "local" });
@@ -96,4 +96,31 @@ test("validates public settings env requires an absolute copy path and valid ori
   });
   expect(() => loadPublicSettingsEnv({ PUBLIC_SETTINGS_COPY_FILE: "relative/copy.json" })).toThrow();
   expect(() => loadPublicSettingsEnv({ PUBLIC_SITE_ORIGIN: "ftp://invalid.example" })).toThrow();
+});
+
+test("reads the private settings bucket binding from its own variables, all or none", () => {
+  const settingsBucket = {
+    PUBLIC_SETTINGS_R2_ENDPOINT: "https://acct.r2.cloudflarestorage.com/",
+    PUBLIC_SETTINGS_R2_BUCKET: "public-settings",
+    PUBLIC_SETTINGS_R2_ACCESS_KEY_ID: "settings-copy-key",
+    PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY: "settings-copy-secret",
+  };
+  const tenantBucket = {
+    TENANT_OBJECTS_R2_BUCKET: "tenant-objects",
+    TENANT_OBJECTS_R2_ACCESS_KEY_ID: "tenant-key",
+  };
+  expect(loadSettingsBucketEnv({ APP_ENVIRONMENT: "staging", ...settingsBucket, ...tenantBucket })).toEqual({
+    endpoint: "https://acct.r2.cloudflarestorage.com",
+    bucket: "public-settings",
+    credentials: { accessKeyId: "settings-copy-key", secretAccessKey: "settings-copy-secret" },
+  });
+  expect(loadSettingsBucketEnv({ APP_ENVIRONMENT: "staging", ...tenantBucket })).toBeUndefined();
+
+  const partial = { PUBLIC_SETTINGS_R2_BUCKET: "public-settings", PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY: "leaked" };
+  expect(() => loadSettingsBucketEnv(partial)).toThrow(
+    "Invalid configuration. Fields: PUBLIC_SETTINGS_R2_ENDPOINT, PUBLIC_SETTINGS_R2_ACCESS_KEY_ID",
+  );
+  expect(() => loadSettingsBucketEnv(partial)).not.toThrow("leaked");
+  const plainHttp = { ...settingsBucket, PUBLIC_SETTINGS_R2_ENDPOINT: "http://acct.r2.cloudflarestorage.com" };
+  expect(() => loadSettingsBucketEnv(plainHttp)).toThrow("Fields: PUBLIC_SETTINGS_R2_ENDPOINT");
 });

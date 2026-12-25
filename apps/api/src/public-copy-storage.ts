@@ -1,15 +1,26 @@
 import { createHash, randomUUID } from "node:crypto";
 import { link, mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { dirname, resolve as resolvePath } from "node:path";
+import {
+  createR2ConditionalObject,
+  type ConditionalObject,
+  type ConditionalWrite,
+  type R2ObjectStoreOptions,
+} from "@acme/storage";
 
 export type CopyObject = { readonly body: string; readonly etag: string };
-type WriteCondition = { readonly ifNoneMatch: "*" } | { readonly ifMatch: string };
+type WriteCondition = ConditionalWrite;
 
 /** Durable storage for the public copy. Writes are conditional, like R2 `If-None-Match` and `If-Match`. */
-export type PublicCopyStorage = {
-  get(): Promise<CopyObject | undefined>;
-  put(body: string, condition: WriteCondition): Promise<"written" | "precondition_failed">;
-};
+export type PublicCopyStorage = ConditionalObject;
+
+/** The one object in the private settings bucket that holds the public copy. */
+const PUBLIC_SETTINGS_COPY_KEY = "public-settings.json";
+
+/** Hosted storage: the copy in the private settings bucket, written with R2 conditional headers. */
+export function createR2CopyStorage(options: R2ObjectStoreOptions): PublicCopyStorage {
+  return createR2ConditionalObject({ ...options, key: PUBLIC_SETTINGS_COPY_KEY });
+}
 
 function isErrorCode(error: unknown, code: string): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === code;

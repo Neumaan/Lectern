@@ -22,7 +22,7 @@ const region = "auto";
 const operationLifetimeSeconds = 60;
 const loopbackHosts = new Set(["127.0.0.1", "[::1]", "localhost"]);
 
-const bindingSchema = z.object({
+export const objectBucketBindingSchema = z.object({
   endpoint: z
     .url()
     .refine((value) => {
@@ -38,7 +38,9 @@ export function parseObjectBucketBindings(input: { tenant: unknown; settings: un
   tenant: ObjectBucketBinding;
   settings: ObjectBucketBinding;
 } {
-  const result = z.object({ tenant: bindingSchema, settings: bindingSchema }).safeParse(input);
+  const result = z
+    .object({ tenant: objectBucketBindingSchema, settings: objectBucketBindingSchema })
+    .safeParse(input);
   if (!result.success) {
     const fields = result.error.issues.map((issue) => issue.path.join("."));
     throw new Error(`Invalid object bucket bindings. Fields: ${fields.join(", ")}`);
@@ -55,7 +57,7 @@ type StoreContext = { binding: ObjectBucketBinding; clock: () => number; deadlin
 function sign(
   context: StoreContext,
   method: PresignInput["method"],
-  key: ObjectKey,
+  key: string,
   expiresInSeconds: number,
 ): SignedAccess {
   const nowMs = context.clock();
@@ -80,8 +82,8 @@ function signFor(context: StoreContext, method: "GET" | "PUT", key: ObjectKey, e
 async function call(
   context: StoreContext,
   method: PresignInput["method"],
-  key: ObjectKey,
-  body?: Uint8Array,
+  key: string,
+  { body, headers }: { body?: Uint8Array; headers?: Readonly<Record<string, string>> } = {},
 ): Promise<RawResponse> {
   const result = await safeFetch(sign(context, method, key, operationLifetimeSeconds).url, {
     method,
@@ -89,22 +91,28 @@ async function call(
     deadlineMs: context.deadlineMs,
     maxAttempts: 1,
     ...(body === undefined ? {} : { body: new Uint8Array(body) }),
+    ...(headers === undefined ? {} : { headers }),
   });
   if (result.isErr()) throw result.error;
   return result.value;
 }
 
+const contextOf = (options: R2ObjectStoreOptions): StoreContext => ({
+  binding: options.binding,
+  clock: options.clock ?? Date.now,
+  deadlineMs: options.deadlineMs ?? 5_000,
+});
+
+const hasStatus = (error: unknown, statuses: readonly number[]) =>
+  error instanceof UpstreamFailure && statuses.includes(error.status ?? 0);
+
 export function createR2ObjectStore(options: R2ObjectStoreOptions): ObjectStore {
-  const context = {
-    binding: options.binding,
-    clock: options.clock ?? Date.now,
-    deadlineMs: options.deadlineMs ?? 5_000,
-  };
+  const context = contextOf(options);
   return {
     signRead: (key, expiresInMs) => signFor(context, "GET", key, expiresInMs),
     signWrite: (key, expiresInMs) => signFor(context, "PUT", key, expiresInMs),
     async put(key, bytes) {
-      await call(context, "PUT", key, bytes);
+      await call(context, "PUT", key, { body: bytes });
     },
     async delete(key) {
       await call(context, "DELETE", key);
@@ -114,7 +122,43 @@ export function createR2ObjectStore(options: R2ObjectStoreOptions): ObjectStore 
         const response = await call(context, "HEAD", key);
         return { sizeBytes: Number(response.headers.get("content-length") ?? "0") };
       } catch (error) {
-        if (error instanceof UpstreamFailure && error.status === 404) return undefined;
+        if (hasStatus(error, [404])) return undefined;
+        throw error;
+      }
+    },
+  };
+}
+
+export type ConditionalWrite = { readonly ifNoneMatch: "*" } | { readonly ifMatch: string };
+export type ConditionalObject = {
+  get(): Promise<{ readonly body: string; readonly etag: string } | undefined>;
+  put(body: string, condition: ConditionalWrite): Promise<"written" | "precondition_failed">;
+};
+
+// S3 conditional writes answer 412 on a mismatch, 404 for If-Match on a missing key and 409 for a
+// concurrent conditional write. Source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html
+const preconditionStatuses = [404, 409, 412] as const;
+
+/** One text object written only under `If-None-Match: *` or `If-Match: <etag>`. */
+export function createR2ConditionalObject(options: R2ObjectStoreOptions & { key: string }): ConditionalObject {
+  const context = contextOf(options);
+  return {
+    async get() {
+      try {
+        const response = await call(context, "GET", options.key);
+        return { body: new TextDecoder().decode(response.bytes), etag: response.headers.get("etag") ?? "" };
+      } catch (error) {
+        if (hasStatus(error, [404])) return undefined;
+        throw error;
+      }
+    },
+    async put(body, condition) {
+      const headers = "ifNoneMatch" in condition ? { "if-none-match": "*" } : { "if-match": condition.ifMatch };
+      try {
+        await call(context, "PUT", options.key, { body: new TextEncoder().encode(body), headers });
+        return "written";
+      } catch (error) {
+        if (hasStatus(error, preconditionStatuses)) return "precondition_failed";
         throw error;
       }
     },

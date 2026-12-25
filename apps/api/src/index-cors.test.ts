@@ -2,8 +2,11 @@ import { FORBIDDEN_ORIGIN_MESSAGE, VALIDATION_ERROR_MESSAGE } from "@acme/api-co
 import { localStack } from "@acme/local-stack";
 import { request as httpRequest } from "node:http";
 import { createServer } from "node:net";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { settingsCredentials, startFakeR2Bucket } from "../../../tests/fakes/r2-bucket-server.ts";
 import { createApi, start } from "./index.ts";
+import { initializePublicCopy } from "./public-settings-store.ts";
+import { createR2CopyStorage } from "./public-copy-storage.ts";
 
 const created: Array<{ close: () => Promise<unknown> }> = [];
 
@@ -192,6 +195,14 @@ function captureSignals() {
   };
 }
 
+function postBootstrap(port: number, origin: string) {
+  return sendLoopback(port, "/rpc/workspace/bootstrap", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin },
+    body: JSON.stringify({ json: {} }),
+  });
+}
+
 async function waitForClosed(port: number) {
   await vi.waitFor(
     async () => {
@@ -204,24 +215,22 @@ async function waitForClosed(port: number) {
   );
 }
 
+const productionEnv = {
+  APP_PROFILE: "production",
+  HOST: "127.0.0.1",
+  APP_DATABASE_URL: "postgresql://slides_app:unused@127.0.0.1:1/slides_test",
+  DB_CONNECT_TIMEOUT_MS: "250",
+  DB_IDLE_TIMEOUT_MS: "1000",
+  DB_STATEMENT_TIMEOUT_MS: "1000",
+  DB_MAX_CONNECTIONS: "1",
+};
+
 test("a production-profile start without a durable copy seeds nothing and reports bootstrap unavailable", async () => {
   const port = await freeLoopbackPort();
   const { listeners, signals } = captureSignals();
-  const origin = await startEnvApi(port, signals, {
-    APP_PROFILE: "production",
-    HOST: "127.0.0.1",
-    APP_DATABASE_URL: "postgresql://slides_app:unused@127.0.0.1:1/slides_test",
-    DB_CONNECT_TIMEOUT_MS: "250",
-    DB_IDLE_TIMEOUT_MS: "1000",
-    DB_STATEMENT_TIMEOUT_MS: "1000",
-    DB_MAX_CONNECTIONS: "1",
-  });
+  const origin = await startEnvApi(port, signals, productionEnv);
   try {
-    const bootstrap = await sendLoopback(port, "/rpc/workspace/bootstrap", {
-      method: "POST",
-      headers: { "content-type": "application/json", origin },
-      body: JSON.stringify({ json: {} }),
-    });
+    const bootstrap = await postBootstrap(port, origin);
     expect([bootstrap.status, bootstrap.body.includes("EnvApp")]).toEqual([503, false]);
     expect((await sendLoopback(port, "/healthz", { method: "GET" })).status).toBe(200);
   } finally {
@@ -235,17 +244,40 @@ test("starts a real server from environment settings and closes it on SIGINT", a
   const { listeners, signals } = captureSignals();
   const origin = await startEnvApi(port, signals);
   try {
-    const response = await sendLoopback(port, "/rpc/workspace/bootstrap", {
-      method: "POST",
-      headers: { "content-type": "application/json", origin },
-      body: JSON.stringify({ json: {} }),
-    });
+    const response = await postBootstrap(port, origin);
     expect(response.status).toBe(200);
     expect(response.allowOrigin).toBe(origin);
     expect(JSON.parse(response.body)).toEqual({
       json: { appName: "EnvApp", artifactTypes: [{ key: "env", label: "Env" }] },
     });
     expect([...listeners.keys()]).toEqual(["SIGINT", "SIGTERM"]);
+  } finally {
+    listeners.get("SIGINT")?.();
+    await waitForClosed(port);
+  }
+});
+
+test("a production-profile start serves bootstrap from the copy in the private settings bucket", async () => {
+  const { server, binding } = await startFakeR2Bucket("public-settings", settingsCredentials);
+  onTestFinished(() => server.close());
+  const copy = createR2CopyStorage({ binding });
+  const settings = { appName: "BucketApp", artifactTypes: [{ key: "r2", label: "R2", available: true }] };
+  await initializePublicCopy(copy, settings, "2026-12-25T09:00:00.000Z");
+  const port = await freeLoopbackPort();
+  const { listeners, signals } = captureSignals();
+  const origin = await startEnvApi(port, signals, {
+    ...productionEnv,
+    PUBLIC_SETTINGS_R2_ENDPOINT: binding.endpoint,
+    PUBLIC_SETTINGS_R2_BUCKET: binding.bucket,
+    PUBLIC_SETTINGS_R2_ACCESS_KEY_ID: settingsCredentials.accessKeyId,
+    PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY: settingsCredentials.secretAccessKey,
+  });
+  try {
+    const bootstrap = await postBootstrap(port, origin);
+    expect([bootstrap.status, JSON.parse(bootstrap.body)]).toEqual([
+      200,
+      { json: { appName: "BucketApp", artifactTypes: [{ key: "r2", label: "R2" }] } },
+    ]);
   } finally {
     listeners.get("SIGINT")?.();
     await waitForClosed(port);

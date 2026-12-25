@@ -41,11 +41,11 @@ import {
   toSanitizedOrpcError,
   type ApiRequestContext,
 } from "./error-handler.ts";
-import { loadApiEnv, loadPublicSettingsEnv } from "./env.ts";
+import { loadApiEnv, loadPublicSettingsEnv, loadSettingsBucketEnv } from "./env.ts";
 import { livenessPath, readinessHandler, readinessPath } from "./probes.ts";
 import { applyCors, isPrivateRequest, registerPrivateRoutes } from "./request-policy.ts";
 import {
-  createFilePublicSettingsStore,
+  createDurablePublicSettingsStore,
   createMemoryPublicSettingsStore,
   unconfiguredPublicSettingsStore,
   type PublicSettingsStore,
@@ -65,6 +65,7 @@ export type ApiOptions = {
   workspaceOrigin?: string;
   siteOrigin?: string | undefined;
   publicSettingsCopyFile?: string | undefined;
+  publicSettingsBucket?: ReturnType<typeof loadSettingsBucketEnv>;
   publicSettingsStore?: PublicSettingsStore;
   /** Serve only a durable copy. Without one, bootstrap is unavailable instead of using `productSettings`. */
   requireDurableCopy?: boolean;
@@ -158,9 +159,8 @@ function resolvePublicSettingsStore(
   logger: ReturnType<typeof createLogger>,
 ): PublicSettingsStore {
   if (options.publicSettingsStore !== undefined) return options.publicSettingsStore;
-  if (options.publicSettingsCopyFile !== undefined) {
-    return createFilePublicSettingsStore(options.publicSettingsCopyFile, logger);
-  }
+  const durable = createDurablePublicSettingsStore(options, logger);
+  if (durable !== undefined) return durable;
   if (options.requireDurableCopy === true) return unconfiguredPublicSettingsStore;
   return createMemoryPublicSettingsStore(options.productSettings ?? defaultProductSettings);
 }
@@ -275,6 +275,7 @@ export async function start(api?: Api, env: NodeJS.ProcessEnv = process.env, sig
       productSettings: settings.api.productSettings,
       requireDurableCopy: settings.api.profile !== "local",
       publicSettingsCopyFile: publicSettings.PUBLIC_SETTINGS_COPY_FILE,
+      publicSettingsBucket: loadSettingsBucketEnv(env),
       siteOrigin: publicSettings.PUBLIC_SITE_ORIGIN,
       database: createDatabase(settings.database, undefined, logger),
       readinessToken: settings.readinessToken,

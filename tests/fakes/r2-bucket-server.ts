@@ -1,4 +1,5 @@
 /// <reference types="node" />
+import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { presignObjectUrl, type ObjectBucketCredentials, type PresignInput } from "@acme/storage";
 import { createLocalHttpServerHarness } from "./local-http-server.ts";
@@ -57,9 +58,24 @@ function authorize(req: IncomingMessage, buckets: readonly FakeR2Bucket[], nowMs
   return { method, bucket, key: keyParts.join("/") };
 }
 
+// A single-part S3 ETag is the quoted MD5 of the body.
+const etagOf = (bytes: Uint8Array) => `"${createHash("md5").update(bytes).digest("hex")}"`;
+
+// S3 conditional writes: If-None-Match "*" needs no object; If-Match needs the current ETag, or 404 when absent.
+function preconditionStatus(existing: Uint8Array | undefined, req: IncomingMessage): number | undefined {
+  if (req.headers["if-none-match"] === "*" && existing !== undefined) return 412;
+  const ifMatch = req.headers["if-match"];
+  if (ifMatch === undefined) return undefined;
+  if (existing === undefined) return 404;
+  return ifMatch === etagOf(existing) ? undefined : 412;
+}
+
 async function serve(stored: Map<string, Uint8Array>, grant: Grant, req: IncomingMessage, res: ServerResponse) {
   if (grant.method === "PUT") {
-    stored.set(grant.key, await readBody(req));
+    const body = await readBody(req);
+    const refused = preconditionStatus(stored.get(grant.key), req);
+    if (refused !== undefined) return refused;
+    stored.set(grant.key, body);
     return 200;
   }
   if (grant.method === "DELETE") {
@@ -68,7 +84,7 @@ async function serve(stored: Map<string, Uint8Array>, grant: Grant, req: Incomin
   }
   const bytes = stored.get(grant.key);
   if (!bytes) return 404;
-  res.writeHead(200, { "content-length": String(bytes.byteLength) });
+  res.writeHead(200, { "content-length": String(bytes.byteLength), etag: etagOf(bytes) });
   res.end(grant.method === "GET" ? bytes : undefined);
   return 200;
 }
@@ -135,4 +151,14 @@ export function createFakeR2Server(options: ServerState["options"]) {
       state.failures.length = 0;
     },
   };
+}
+
+/** Fixed credentials for a fixture settings bucket. They are never real R2 credentials. */
+export const settingsCredentials = { accessKeyId: "settings-copy-key", secretAccessKey: "settings-copy-secret" };
+
+/** Starts a fake account with one bucket and returns the binding that addresses it. The caller closes it. */
+export async function startFakeR2Bucket(name: string, credentials: ObjectBucketCredentials) {
+  const server = createFakeR2Server({ now: Date.now, buckets: [{ name, credentials }] });
+  const endpoint = await server.start();
+  return { server, binding: { endpoint, bucket: name, credentials } };
 }

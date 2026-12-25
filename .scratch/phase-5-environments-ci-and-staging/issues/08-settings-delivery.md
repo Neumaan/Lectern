@@ -30,3 +30,4 @@ The public settings store now writes through a conditional copy storage interfac
 - No R2 adapter exists yet, so staging and production have no durable copy and bootstrap there returns the typed 503 until one lands. It must satisfy the contract in `apps/api/src/public-copy-storage.test.ts`. It needs SigV4 signing over `@acme/http` or an approved SDK, and ticket 09 needs the same client for tenant objects. [Ticket 13](13-migrate-staging.md) is blocked on it and on the init command gaining an R2 target.
 - Live initialization, repeat protection and restart recovery on the private R2 bucket belong to tickets [13](13-migrate-staging.md) and [15](15-live-proof.md).
 
+On 2026-12-25, [ticket 19](19-settings-in-r2.md) superseded the "No R2 adapter exists yet" note above. The R2 adapter now runs this ticket's storage contract, and `pnpm settings:init` writes to the R2 copy in hosted environments.

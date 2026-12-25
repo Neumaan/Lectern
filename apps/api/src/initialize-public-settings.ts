@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { parseProductSettingsEnv, resolveProfile } from "@acme/config";
 import { localStack } from "@acme/local-stack";
 import { createLogger } from "@acme/logger";
-import { loadPublicSettingsEnv } from "./env.ts";
+import { isHosted, loadPublicSettingsEnv, loadSettingsBucketEnv } from "./env.ts";
+import { createFileCopyStorage, createR2CopyStorage, type PublicCopyStorage } from "./public-copy-storage.ts";
 import { initializePublicCopy } from "./public-settings-store.ts";
 
 type InitLogger = {
@@ -11,10 +12,14 @@ type InitLogger = {
   error(bindings: object, message: string): void;
 };
 
-function resolveCopyFile(env: NodeJS.ProcessEnv): string {
+// Hosted environments keep the copy in the private settings bucket; local and CI keep it in a file.
+function resolveCopyStorage(env: NodeJS.ProcessEnv): PublicCopyStorage {
   const { PUBLIC_SETTINGS_COPY_FILE } = loadPublicSettingsEnv(env);
-  if (PUBLIC_SETTINGS_COPY_FILE !== undefined) return PUBLIC_SETTINGS_COPY_FILE;
-  if (resolveProfile(env) === "local") return join(tmpdir(), localStack.publicSettingsCopyName);
+  const settingsBucket = loadSettingsBucketEnv(env, isHosted(env));
+  if (settingsBucket !== undefined) return createR2CopyStorage({ binding: settingsBucket });
+  if (PUBLIC_SETTINGS_COPY_FILE !== undefined) return createFileCopyStorage(PUBLIC_SETTINGS_COPY_FILE);
+  if (resolveProfile(env) === "local")
+    return createFileCopyStorage(join(tmpdir(), localStack.publicSettingsCopyName));
   throw new Error("Invalid configuration. Fields: PUBLIC_SETTINGS_COPY_FILE");
 }
 
@@ -25,7 +30,7 @@ export async function runPublicSettingsInit(
   now: () => Date = () => new Date(),
 ): Promise<number> {
   try {
-    const target = resolveCopyFile(env);
+    const target = resolveCopyStorage(env);
     const result = await initializePublicCopy(target, parseProductSettingsEnv(env), now().toISOString());
     if (result.status === "initialized") {
       logger.info({ status: result.status, settingsVersion: 0 }, "Public settings copy initialized");
@@ -34,7 +39,8 @@ export async function runPublicSettingsInit(
     }
     return 0;
   } catch (error) {
-    const reason = error instanceof Error ? error.message : "Unknown error";
+    // Typed provider failures carry no message; their name says which failure it was.
+    const reason = error instanceof Error ? error.message || error.name : "Unknown error";
     logger.error({}, `Public settings initialization failed: ${reason}`);
     return 1;
   }

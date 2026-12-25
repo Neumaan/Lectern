@@ -8,6 +8,7 @@ import {
   type ObjectBucketBinding,
   type ObjectKey,
 } from "@acme/storage";
+import { loadSettingsBucketEnv } from "../../apps/api/src/env.ts";
 
 // Every exercise request has a fixed deadline and no retry, so a full run makes at most this many calls.
 export const MAX_EXERCISE_REQUESTS = 15;
@@ -130,18 +131,18 @@ export async function runPrivateObjectExercise(input: ExerciseInput): Promise<Ex
   return failedStep === undefined ? { passed: true, cleanedUp } : { passed: false, failedStep, cleanedUp };
 }
 
+// The settings binding comes from the API's own env module, so both read the same variable names.
 export function readExerciseBindings(env: NodeJS.ProcessEnv) {
-  const binding = (prefix: string) => ({
-    endpoint: env[`${prefix}_ENDPOINT`],
-    bucket: env[`${prefix}_BUCKET`],
-    credentials: {
-      accessKeyId: env[`${prefix}_ACCESS_KEY_ID`],
-      secretAccessKey: env[`${prefix}_SECRET_ACCESS_KEY`],
-    },
-  });
   return parseObjectBucketBindings({
-    tenant: binding("TENANT_OBJECTS_R2"),
-    settings: binding("PUBLIC_SETTINGS_R2"),
+    tenant: {
+      endpoint: env["TENANT_OBJECTS_R2_ENDPOINT"],
+      bucket: env["TENANT_OBJECTS_R2_BUCKET"],
+      credentials: {
+        accessKeyId: env["TENANT_OBJECTS_R2_ACCESS_KEY_ID"],
+        secretAccessKey: env["TENANT_OBJECTS_R2_SECRET_ACCESS_KEY"],
+      },
+    },
+    settings: loadSettingsBucketEnv(env),
   });
 }
 

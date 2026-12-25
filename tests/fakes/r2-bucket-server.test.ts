@@ -48,3 +48,32 @@ test("injects one failure after the requested number of matching successes", asy
   expect([await status(url, "PUT"), await status(url, "PUT"), await status(url, "PUT")]).toEqual([200, 500, 200]);
   expect(server.requests.map((request) => request.status)).toEqual([200, 500, 200]);
 });
+
+// R2 conditional writes follow S3: https://developers.cloudflare.com/r2/api/s3/api/
+// and https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html
+test("honors If-None-Match and If-Match on writes and returns the stored ETag on reads", async () => {
+  await server.start();
+  const put = async (body: number, headers: Record<string, string>) => {
+    const result = await safeFetch(sign("PUT", "/fixture-bucket/copy"), {
+      method: "PUT",
+      raw: true,
+      maxAttempts: 1,
+      headers,
+      body: new Uint8Array([body]),
+    });
+    return result.isOk() ? result.value.status : result.error._tag === "UpstreamFailure" ? result.error.status : 0;
+  };
+  const etag = async () => {
+    const result = await safeFetch(sign("GET", "/fixture-bucket/copy"), { raw: true, maxAttempts: 1 });
+    return result.isOk() ? result.value.headers.get("etag") : undefined;
+  };
+  expect(await put(1, { "if-match": '"absent"' })).toBe(404);
+  expect(await put(1, { "if-none-match": "*" })).toBe(200);
+  expect(await put(2, { "if-none-match": "*" })).toBe(412);
+  const first = await etag();
+  expect(first).toBe('"55a54008ad1ba589aa210d2629c1df41"');
+  expect(await put(3, { "if-match": '"stale"' })).toBe(412);
+  expect(await put(3, { "if-match": first ?? "" })).toBe(200);
+  expect(await put(4, { "if-match": first ?? "" })).toBe(412);
+  expect(await etag()).toBe('"8666683506aacd900bbd5a74ac4edf68"');
+});
