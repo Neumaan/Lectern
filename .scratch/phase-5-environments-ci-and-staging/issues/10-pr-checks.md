@@ -38,3 +38,5 @@ Status: ready-for-agent
 - Uploading Playwright traces on failure, which needs a reviewed pin of `actions/upload-artifact`.
 
 The repository uses SHA-256 object IDs. The revision check accepts 40- and 64-character IDs, but the hosted run must confirm what GitHub reports.
+
+On 2026-12-25, the project owner approved the workflow change, and it was merged into `stage` at `511e032`. On the merged tree, `pnpm check` (673 tests), `pnpm knip`, `pnpm dup`, `pnpm deps:check` and `APP_ENVIRONMENT=ci pnpm test:e2e` (37 passed) passed locally. `pnpm workflows:check` did not run, because actionlint and zizmor are not installed here. The boxes stay open until a real GitHub run shows the new jobs passing, a failing job blocking **Required checks**, and promotion to `main` being rejected from any branch other than `stage`.
