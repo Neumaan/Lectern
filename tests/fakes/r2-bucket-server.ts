@@ -5,7 +5,7 @@ import { createLocalHttpServerHarness } from "./local-http-server.ts";
 
 // An S3-compatible stand-in for one R2 account: every request must carry a valid, unexpired
 // query signature from the credentials of the bucket it addresses, as R2 bucket-scoped tokens require.
-export type FakeR2Bucket = { name: string; credentials: ObjectBucketCredentials };
+type FakeR2Bucket = { name: string; credentials: ObjectBucketCredentials };
 type Method = PresignInput["method"];
 type Grant = { method: Method; bucket: FakeR2Bucket; key: string };
 
