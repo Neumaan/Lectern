@@ -1,4 +1,4 @@
-import type { EmailChallenge } from "@acme/auth-browser";
+import type { EmailChallenge, GoogleSignIn, GoogleSignInProblem } from "@acme/auth-browser";
 import { Alert, Button, Input, Label } from "@acme/ui";
 import { useEffect, useRef, useState } from "react";
 import type { RefObject, SubmitEvent } from "react";
@@ -11,10 +11,15 @@ const problems = {
   incorrect: { title: "That code is incorrect", body: "Check the code in your email and try again." },
   expired: { title: "That code has expired", body: "Send a new code to continue." },
   unavailable: { title: "Sign-in is unavailable", body: "Try again in a moment." },
+  "google-not-approved": {
+    title: "This Google account can't sign in",
+    body: "Choose an approved Google account or ask the owner for access.",
+  },
+  cancelled: { title: "Google sign-in was cancelled", body: "Try again or use an email code." },
 } as const;
 
 type Problem = keyof typeof problems;
-type Pending = "send" | "verify" | "resend" | "finish";
+type Pending = "send" | "verify" | "resend" | "finish" | "google";
 type Step = { name: "email" } | { name: "code"; email: string };
 
 function textField(form: HTMLFormElement, name: string) {
@@ -37,9 +42,9 @@ type Outcome = Problem | "signed-in" | undefined;
 type FieldError = { "aria-describedby"?: string; "aria-invalid"?: boolean };
 
 /** Runs one request at a time. A second submission while one is pending does nothing. */
-function useSignInRequests() {
+function useSignInRequests(initialProblem: Problem | undefined) {
   const [pending, setPending] = useState<Pending>();
-  const [problem, setProblem] = useState<Problem>();
+  const [problem, setProblem] = useState(initialProblem);
   const [resent, setResent] = useState(false);
   const inFlight = useRef(false);
 
@@ -178,15 +183,42 @@ function useSignInFocus(step: Step, problem: Problem | undefined, pending: Pendi
   return { email, code, resend };
 }
 
-export function SignInForm({
-  challenge,
-  onSignedIn,
+function GoogleAction({
+  start,
+  requests,
 }: {
-  challenge: EmailChallenge;
-  onSignedIn: (sessionToken: string) => Promise<boolean>;
+  start: GoogleSignIn["start"] | undefined;
+  requests: ReturnType<typeof useSignInRequests>;
 }) {
+  if (!start) return null;
+  return (
+    <Button
+      className="mt-3"
+      disabled={requests.pending !== undefined}
+      type="button"
+      variant="outline"
+      onClick={() => {
+        void requests.run("google", async () => {
+          const result = await start();
+          return result === "redirecting" ? "signed-in" : result;
+        });
+      }}
+    >
+      {requests.pending === "google" ? "Opening Google…" : "Continue with Google"}
+    </Button>
+  );
+}
+
+type SignInFormProps = {
+  challenge: EmailChallenge;
+  startGoogle?: GoogleSignIn["start"];
+  initialProblem?: GoogleSignInProblem;
+  onSignedIn: (sessionToken: string) => Promise<boolean>;
+};
+
+export function SignInForm({ challenge, startGoogle, initialProblem, onSignedIn }: SignInFormProps) {
   const [step, setStep] = useState<Step>({ name: "email" });
-  const requests = useSignInRequests();
+  const requests = useSignInRequests(initialProblem);
   const focus = useSignInFocus(step, requests.problem, requests.pending);
   const handlers = signInHandlers({ challenge, onSignedIn, requests, setStep });
   const busy = requests.pending !== undefined;
@@ -196,7 +228,12 @@ export function SignInForm({
 
   if (step.name === "email") {
     const sending = requests.pending === "send";
-    return <EmailStep {...shared} field={focus.email} onSubmit={handlers.sendCode} sending={sending} />;
+    return (
+      <>
+        <EmailStep {...shared} field={focus.email} onSubmit={handlers.sendCode} sending={sending} />
+        <GoogleAction start={startGoogle} requests={requests} />
+      </>
+    );
   }
   const actions = {
     busy,

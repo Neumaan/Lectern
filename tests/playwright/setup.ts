@@ -11,6 +11,7 @@ import { clerkFixture } from "../fakes/clerk.ts";
 import { createApi } from "../../apps/api/src/index.ts";
 import { initializePublicCopy } from "../../apps/api/src/public-settings-store.ts";
 import { createMigratedPgliteDatabase } from "../fakes/runtime-config-harness.ts";
+import { z } from "zod";
 
 type StackStarter = (mode: "dev" | "start", ready: () => void, cancellation?: AbortSignal) => Promise<void>;
 
@@ -50,10 +51,10 @@ async function createBrowserApi(path: string, token: string) {
   const { host, ports } = localStack;
   const database = await createMigratedPgliteDatabase();
   const workspaceOrigin = `http://${localStack.workspaceHost}:${ports.web}`;
-  const { options, provider } = clerkFixture(workspaceOrigin);
-  return createApi(undefined, {
+  const clerk = clerkFixture(workspaceOrigin);
+  const api = createApi(undefined, {
     workspaceOrigin,
-    workspaceAuth: createClerkWorkspaceAuth(options, provider),
+    workspaceAuth: createClerkWorkspaceAuth(clerk.options, clerk.provider),
     siteOrigin: `http://${host}:${ports.site}`,
     publicSettingsCopyFile: path,
     database,
@@ -70,6 +71,15 @@ async function createBrowserApi(path: string, token: string) {
           : undefined,
     },
   });
+  const sessionStatus = z.enum(["active", "revoked", "unavailable"]);
+  api.post("/__fixture/clerk/session", async (request, reply) => {
+    if (request.headers.authorization !== `Bearer ${token}`) return reply.code(404).send();
+    const status = sessionStatus.safeParse(request.body);
+    if (!status.success) return reply.code(400).send();
+    clerk.setSessionStatus(status.data);
+    return reply.code(204).send();
+  });
+  return api;
 }
 
 async function startOfflineStack(environment: string | undefined) {

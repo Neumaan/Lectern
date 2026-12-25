@@ -1,4 +1,4 @@
-import { createClerkEmailChallenge } from "@acme/auth-browser";
+import { createClerkSignIn, type GoogleSignInProblem } from "@acme/auth-browser";
 import { APP_ROUTES } from "@acme/config";
 import { safeFetch } from "@acme/http";
 import { StrictMode } from "react";
@@ -23,16 +23,39 @@ async function startWorkspaceSession(sessionToken: string) {
   return true;
 }
 
-const root = document.getElementById("root");
-if (!root) throw new Error("Sign-in root element is missing.");
-createRoot(root).render(
-  <StrictMode>
+const rootElement = document.getElementById("root");
+if (!rootElement) throw new Error("Sign-in root element is missing.");
+const root = createRoot(rootElement);
+const callbackUrl = new URL(APP_ROUTES.googleSignInCallback, window.location.origin).href;
+const { email, google } = createClerkSignIn(__CLERK_PUBLISHABLE_KEY__, callbackUrl);
+
+function renderSignIn(problem?: GoogleSignInProblem) {
+  root.render(
+    <StrictMode>
+      <WorkspaceScreen heading="Sign in">
+        <p>Approved testers can sign in with an email code or Google.</p>
+        <SignInForm
+          challenge={email}
+          startGoogle={() => google.start()}
+          {...(problem === undefined ? {} : { initialProblem: problem })}
+          onSignedIn={startWorkspaceSession}
+        />
+      </WorkspaceScreen>
+    </StrictMode>,
+  );
+}
+
+async function finishGoogleSignIn() {
+  root.render(
     <WorkspaceScreen heading="Sign in">
-      <p>Approved testers receive a one-time code by email.</p>
-      <SignInForm
-        challenge={createClerkEmailChallenge(__CLERK_PUBLISHABLE_KEY__)}
-        onSignedIn={startWorkspaceSession}
-      />
-    </WorkspaceScreen>
-  </StrictMode>,
-);
+      <output>Completing Google sign-in…</output>
+    </WorkspaceScreen>,
+  );
+  const result = await google.complete();
+  if (result.kind === "signed-in" && (await startWorkspaceSession(result.sessionToken))) return;
+  window.history.replaceState(null, "", "/sign-in");
+  renderSignIn(result.kind === "signed-in" ? "unavailable" : result.kind);
+}
+
+if (window.location.pathname === APP_ROUTES.googleSignInCallback) void finishGoogleSignIn();
+else renderSignIn();

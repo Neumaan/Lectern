@@ -10,7 +10,7 @@ export const fixtureCodes = { valid: "424242", expired: "111111" } as const;
 export const unreachableTester = "unreachable@lectern.test";
 
 type FixtureRequest = { method: string; pathname: string; form: URLSearchParams };
-type FixtureResponse = { status: number; json: unknown };
+type FixtureResponse = { status: number; json: unknown; location?: string };
 
 const created = 1_798_000_000_000;
 const never = 4_102_444_800_000;
@@ -61,7 +61,14 @@ function environment() {
   };
 }
 
-type FixtureState = { workspaceOrigin: string; signedIn: boolean };
+type GoogleOutcome = "approved" | "unapproved" | "cancelled" | "failed" | "unavailable";
+type FixtureState = {
+  workspaceOrigin: string;
+  signedIn: boolean;
+  googleCallback?: string;
+  google: GoogleOutcome;
+  removed?: boolean;
+};
 
 const verification = (status: string) => ({
   object: "verification",
@@ -161,10 +168,53 @@ function signInStep(state: FixtureState, status: string) {
   return envelope(state, attempt, attempt);
 }
 
+function googleStep(state: FixtureState, status: string, verificationStatus: string, code?: string) {
+  const attempt = {
+    ...signInJson(status),
+    first_factor_verification: {
+      ...verification(verificationStatus),
+      strategy: "oauth_google",
+      error: code === undefined ? null : { code, message: code, long_message: code, meta: {} },
+      external_verification_redirect_url: `${clerkFrontendApiOrigin}/fixture/google`,
+    },
+  };
+  return envelope(state, attempt, attempt);
+}
+
+function googleResult(state: FixtureState): FixtureResponse {
+  switch (state.google) {
+    case "approved":
+      return googleStep(state, "complete", "verified");
+    case "unapproved":
+      return googleStep(state, "needs_first_factor", "transferable", "external_account_not_found");
+    case "cancelled":
+      return googleStep(state, "needs_first_factor", "failed", "oauth_access_denied");
+    case "failed":
+      return googleStep(state, "needs_first_factor", "failed", "oauth_callback_failed");
+    case "unavailable":
+      return providerError(503, "internal_clerk_error");
+  }
+}
+
+function returnFromGoogle(state: FixtureState): FixtureResponse {
+  if (!state.googleCallback) return providerError(404, "resource_not_found");
+  state.signedIn = state.google === "approved";
+  const callback = new URL(state.googleCallback);
+  callback.searchParams.set("redirect_url", "https://evil.example/app");
+  callback.searchParams.set("returnTo", "/app/library");
+  return { status: 302, json: null, location: callback.href };
+}
+
 function startSignIn(state: FixtureState, form: URLSearchParams) {
+  if (form.get("strategy") === "oauth_google") {
+    const callback = form.get("redirect_url");
+    if (callback !== `${state.workspaceOrigin}/sign-in/google`) return providerError(422, "invalid_redirect_url");
+    state.googleCallback = callback;
+    return googleStep(state, "needs_first_factor", "unverified");
+  }
   const email = form.get("identifier") ?? "";
   if (email === unreachableTester) return providerError(503, "internal_clerk_error");
-  if (email !== approvedTester || form.get("strategy") !== "email_code") {
+  if (state.removed || email !== approvedTester || form.get("strategy") !== "email_code") {
     return providerError(422, "form_identifier_not_found");
   }
   return signInStep(state, "needs_first_factor");
@@ -185,9 +235,11 @@ function fixtureRoutes(state: FixtureState): Record<string, (request: FixtureReq
     "GET /v1/environment": () => ({ status: 200, json: environment() }),
     "GET /v1/client": () => ({
       status: 200,
-      json: { response: state.signedIn ? clientJson(state, null) : null, client: null },
+      json: { response: restoredClient(state), client: null },
     }),
     [signIns]: ({ form }) => startSignIn(state, form),
+    "GET /fixture/google": () => returnFromGoogle(state),
+    "GET /v1/client/sign_ins/sia_fixture": () => googleResult(state),
     [`${signIns}/sia_fixture/prepare_first_factor`]: () => signInStep(state, "needs_first_factor"),
     [`${signIns}/sia_fixture/attempt_first_factor`]: ({ form }) => attemptCode(state, form),
     "POST /v1/client/sessions/sess_fixture/touch": () => envelope(state, sessionJson(state)),
@@ -195,12 +247,25 @@ function fixtureRoutes(state: FixtureState): Record<string, (request: FixtureReq
   };
 }
 
+function restoredClient(state: FixtureState) {
+  if (state.googleCallback) return clientJson(state, signInJson("needs_first_factor"));
+  return state.signedIn ? clientJson(state, null) : null;
+}
+
 /** A deterministic Clerk Frontend API for one approved tester. It never creates a sign-up. */
 export function createClerkFrontendApi(workspaceOrigin: string) {
   const calls: string[] = [];
-  const routes = fixtureRoutes({ workspaceOrigin, signedIn: false });
+  const state: FixtureState = { workspaceOrigin, signedIn: false, google: "approved" };
+  const routes = fixtureRoutes(state);
   return {
     calls,
+    useGoogleOutcome(outcome: GoogleOutcome) {
+      state.google = outcome;
+    },
+    removeTester() {
+      state.removed = true;
+      state.google = "unapproved";
+    },
     handle(request: FixtureRequest): FixtureResponse {
       const route = `${request.method} ${request.pathname}`;
       calls.push(route);

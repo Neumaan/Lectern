@@ -4,6 +4,7 @@ export const APP_ROUTES = {
   home: "/",
   help: "/help",
   workspace: "/app",
+  googleSignInCallback: "/sign-in/google",
 } as const;
 
 export type PublicSiteRoute = typeof APP_ROUTES.home | typeof APP_ROUTES.help;

@@ -42,7 +42,11 @@ async function clerkSessionApi<T>(
   json?: Record<string, unknown>,
 ) {
   const result = await safeFetch(`https://api.clerk.com/v1/sessions/${path}`, {
-    headers: { authorization: `Bearer ${options.secretKey}` },
+    headers: {
+      authorization: `Bearer ${options.secretKey}`,
+      // The live lookup must see revocations even while a session token is still valid.
+      ...(json === undefined ? { "cache-control": "no-cache, no-store" } : {}),
+    },
     schema,
     deadlineMs: 1500,
     maxAttempts: 1,

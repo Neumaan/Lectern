@@ -43,19 +43,129 @@ test("requires Clerk claims for the workspace and an active session for the same
 
 function recordClerkRequests(responses: Response[]) {
   const harness = createFetchHarness();
-  const requests: { url: string; method: string; body: unknown; authorization: string | null }[] = [];
+  const requests: {
+    url: string;
+    method: string;
+    body: unknown;
+    authorization: string | null;
+    cacheControl: string | null;
+  }[] = [];
   harness.respondWith(async (input, init) => {
     const request = new Request(input, init);
     requests.push({
       url: request.url,
       method: request.method,
-      body: await request.json(),
+      body: request.body === null ? undefined : await request.json(),
       authorization: request.headers.get("authorization"),
+      cacheControl: request.headers.get("cache-control"),
     });
     return responses.shift() ?? new Response("", { status: 500 });
   });
   return { harness, requests };
 }
+
+function createAuthWithClerkBackend(
+  verify: ReturnType<typeof clerkFixture>["provider"]["verify"],
+  onProviderFailure: () => void = () => {
+    throw new Error("Unexpected Clerk failure");
+  },
+) {
+  const { options } = clerkFixture(origin);
+  const provider = createClerkSessionProvider({
+    ...options,
+    jwtKey: "test-public-key",
+    secretKey: "test-secret-key",
+    onInvalidToken() {},
+    onProviderFailure,
+  });
+  return createClerkWorkspaceAuth(options, { ...provider, verify });
+}
+
+test("verifies fresh Clerk session status when previously accepted credentials are replayed after revocation", async () => {
+  const { browserToken, workspaceToken, provider } = clerkFixture(origin);
+  const active = { status: "active", user_id: "user_fixture" };
+  const revoked = { ...active, status: "revoked" };
+  const { harness, requests } = recordClerkRequests([
+    Response.json(active),
+    Response.json({ jwt: workspaceToken }),
+    Response.json(active),
+    Response.json(revoked),
+    Response.json(revoked),
+  ]);
+  const auth = createAuthWithClerkBackend((token) => provider.verify(token));
+  const browser = `Bearer ${browserToken}`;
+  const workspace = `Bearer ${workspaceToken}`;
+  harness.install();
+  try {
+    expect(await auth.exchange(browser)).toEqual({ token: workspaceToken, maxAgeSeconds: 28_800 });
+    expect(await auth.verify(workspace)).toBe(true);
+    expect(await auth.verify(workspace)).toBe(false);
+    expect(await auth.exchange(browser)).toBeUndefined();
+  } finally {
+    harness.restore();
+  }
+
+  const lookup = {
+    url: "https://api.clerk.com/v1/sessions/sess_fixture",
+    method: "GET",
+    body: undefined,
+    authorization: "Bearer test-secret-key",
+    cacheControl: "no-cache, no-store",
+  };
+  expect(requests.filter((request) => request.method === "GET")).toEqual([lookup, lookup, lookup, lookup]);
+});
+
+test("reapproval requires a new session and leaves pre-ban credentials revoked", async () => {
+  const original = clerkFixture(origin);
+  const fresh = clerkFixture(origin, "unavailable", "reapproved");
+  const auth = createClerkWorkspaceAuth(original.options, {
+    async verify(token) {
+      return (await original.provider.verify(token)) ?? fresh.provider.verify(token);
+    },
+    async session(id) {
+      return (await original.provider.session(id)) ?? fresh.provider.session(id);
+    },
+    mint: (id, expiresInSeconds) => fresh.provider.mint(id, expiresInSeconds),
+  });
+  const originalBrowser = `Bearer ${original.browserToken}`;
+  const originalWorkspace = `Bearer ${original.workspaceToken}`;
+  expect(await auth.verify(originalWorkspace)).toBe(true);
+
+  original.setSessionStatus("revoked");
+  expect(await auth.verify(originalWorkspace)).toBe(false);
+  fresh.setSessionStatus("active");
+  expect(await auth.exchange(`Bearer ${fresh.browserToken}`)).toEqual({
+    token: fresh.workspaceToken,
+    maxAgeSeconds: 28_800,
+  });
+  expect(await auth.verify(`Bearer ${fresh.workspaceToken}`)).toBe(true);
+  expect(await auth.verify(originalWorkspace)).toBe(false);
+  expect(await auth.exchange(originalBrowser)).toBeUndefined();
+});
+
+test("Clerk unavailability denies verification and exchange even for a previously active session", async () => {
+  const { browserToken, workspaceToken, provider } = clerkFixture(origin);
+  const { harness, requests } = recordClerkRequests([
+    Response.json({ status: "active", user_id: "user_fixture" }),
+    new Response("", { status: 503 }),
+    new Response("", { status: 503 }),
+  ]);
+  const failures: string[] = [];
+  const auth = createAuthWithClerkBackend(
+    (token) => provider.verify(token),
+    () => failures.push("session"),
+  );
+  harness.install();
+  try {
+    expect(await auth.verify(`Bearer ${workspaceToken}`)).toBe(true);
+    expect(await auth.verify(`Bearer ${workspaceToken}`)).toBe(false);
+    expect(await auth.exchange(`Bearer ${browserToken}`)).toBeUndefined();
+  } finally {
+    harness.restore();
+  }
+  expect(requests.map((request) => request.method)).toEqual(["GET", "GET", "GET"]);
+  expect(failures).toEqual(["session", "session"]);
+});
 
 test("mints the workspace session through the Clerk Backend API without retrying", async () => {
   const { harness, requests } = recordClerkRequests([
@@ -82,6 +192,7 @@ test("mints the workspace session through the Clerk Backend API without retrying
     method: "POST",
     body: { expires_in_seconds: 28_800 },
     authorization: "Bearer test-secret-key",
+    cacheControl: null,
   };
   expect(requests).toEqual([mint, mint]);
   expect(failures).toEqual(["mint"]);

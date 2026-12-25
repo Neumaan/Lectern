@@ -8,8 +8,12 @@ Status: ready-for-agent
 
 [Phase 5 · Browser and API behavior](../spec.md#browser-and-api-behavior) · [Decisions](../decisions.md)
 
-- [ ] Test approved, unapproved, cancelled and failed Google callbacks through the provider adapter. Prevent internal destination disclosure and always land on /app on success.
-- [ ] Remove an active tester and replay existing email and Google sessions. Verify protected browser navigation, private API access and re-registration fail until reapproval.
-- [ ] Test provider unavailability without granting access. Document operator removal, revocation and reapproval with no exposed provider identifiers.
+- [x] Test approved, unapproved, cancelled and failed Google callbacks through the provider adapter. Prevent internal destination disclosure and always land on /app on success.
+- [x] Remove an active tester and replay existing email and Google sessions. Verify protected browser navigation, private API access and re-registration fail until reapproval.
+- [x] Test provider unavailability without granting access. Document operator removal, revocation and reapproval with no exposed provider identifiers.
 
 ## Comments
+
+The offline built stack exercises the real Clerk browser SDK against the approved fixture. The adapter starts Google sign-in with a fixed workspace callback, completes the returned Google attempt only, and reuses the email session handoff. Tests cover success, refusal, cancellation, provider failures, injected return destinations, and replays of both methods' workspace sessions after removal. The server provider tests cover a fresh session lookup and a fresh session after reapproval.
+
+The [tester removal procedure](../../../docs/testing.md#remove-or-reapprove-a-tester) uses Clerk bans to end live sessions and prevent further sign-in. [Ticket 15](15-live-proof.md) owns proof of both methods and removal with real staging identities.

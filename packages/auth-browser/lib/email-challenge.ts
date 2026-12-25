@@ -34,14 +34,14 @@ const providerErrorSchema = z.object({ errors: z.array(z.object({ code: z.string
 const notApproved = new Set(["form_identifier_not_found", "not_allowed_access", "identifier_not_allowed_access"]);
 const needsNewCode = new Set(["verification_expired", "verification_failed"]);
 
-function providerError(error: unknown) {
+export function providerError(error: unknown) {
   const parsed = providerErrorSchema.safeParse(error);
   return parsed.success ? parsed.data.errors[0]?.code : undefined;
 }
 
 /** Loads the provider client once, and again after a failed load. */
-function cachedClient(load: () => Promise<EmailChallengeClient>) {
-  let loading: Promise<EmailChallengeClient> | undefined;
+export function cachedClient<T>(load: () => Promise<T>) {
+  let loading: Promise<T> | undefined;
   return async () => {
     loading ??= load();
     try {
@@ -63,7 +63,10 @@ async function deliver(send: () => Promise<unknown>): Promise<EmailCodeDelivery>
   }
 }
 
-async function activate(clerk: EmailChallengeClient, session: string): Promise<EmailCodeVerification> {
+export async function activate(
+  clerk: EmailChallengeClient,
+  session: string,
+): Promise<{ kind: "signed-in"; sessionToken: string } | { kind: "unavailable" }> {
   await clerk.setActive({ session });
   const sessionToken = await clerk.session?.getToken();
   return sessionToken ? { kind: "signed-in", sessionToken } : { kind: "unavailable" };

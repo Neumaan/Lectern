@@ -50,7 +50,7 @@ function navigate(
   response: ServerResponse,
   next: Next,
 ) {
-  if (path === "/sign-in") {
+  if (path === "/sign-in" || path === APP_ROUTES.googleSignInCallback) {
     if (signedIn) redirect(response, APP_ROUTES.workspace);
     else serveDocument(request, "/sign-in.html", next);
     return;

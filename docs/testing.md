@@ -22,13 +22,19 @@ Automated sign-in checks need no Clerk credentials. They run Clerk's browser cli
 
 To try sign-in by hand, use a Clerk development instance kept only for local work. Never use the staging instance or the owner's main account.
 
-1. In that instance, turn on email verification codes, set sign-up to restricted mode and add your address to the allowlist.
+1. In that instance, enable email verification codes and Google, use Invite-only access and have the owner create a user for each approved tester. Use the workspace origin and the fixed `/sign-in/google` return path for the development instance's redirect configuration. For Google, use the account with the same verified address as the approved Clerk user.
 2. Build the stack with the instance's publishable key: `VITE_CLERK_PUBLISHABLE_KEY=<pk_test_...> pnpm build:local`.
 3. Start it with `AUTH_MODE=clerk` and the instance's `CLERK_ISSUER`, `CLERK_JWT_KEY` and `CLERK_SECRET_KEY` from your local secret store: `pnpm start`.
-4. Open `http://workspace.localhost:5173/sign-in`. Check that an address that is not on the allowlist is refused, that a wrong code shows an error, that a new code can be sent, and that the correct code opens `/app`.
+4. Open `http://workspace.localhost:5173/sign-in`. Check that an unapproved address is refused, a wrong code shows an error, a new code can be sent, and the correct code opens `/app`. In a fresh browser profile, follow Google sign-in and confirm it also opens `/app`. Try an unapproved Google account and a cancelled consent prompt and confirm that each returns to sign-in with retry available.
 5. Refresh `/app` and confirm that the workspace stays open. Visit `/sign-in` again and confirm that it returns you to `/app`.
 
 Record only the date and result. Keep the keys out of the repository and logs.
+
+### Remove or reapprove a tester
+
+1. In the dedicated Clerk development instance, open **Users**, find the tester by their approved email address, and choose **Ban**. Revoke any outstanding signup invitation for that tester. The ban ends active sessions and blocks both sign-in methods. Use Invite-only access to restrict new registration. [Clerk access restrictions](https://clerk.com/docs/guides/secure/restricting-access) · [Clerk user management](https://clerk.com/docs/guides/dashboard/user-profile)
+2. Refresh `/app` in each browser that held a session and confirm it redirects to `/sign-in`. Replay the previous credential against the private API and confirm a generic 401. Try both sign-in methods again and confirm the tester stays signed out.
+3. When the owner approves the tester again, choose **Unban** for the same user. Confirm a fresh sign-in works through each method and the old credentials still fail. Record the date and result only.
 
 Run compatible data-layer checks on pull requests with PGlite. Run a container using the production Postgres version on nightly runs and pull requests that need compatibility checks. Keep routine CI and local database checks off hosted Neon compute. Run Neon-specific checks in isolated staging with test data. [Neon compute budget](../.scratch/phase-3-database-and-storage/decisions.md#neon-free-compute-budget)
 

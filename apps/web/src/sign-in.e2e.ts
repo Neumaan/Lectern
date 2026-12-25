@@ -1,4 +1,5 @@
 import { workspaceSessionCookie } from "@acme/auth";
+import { privateSessionPath } from "@acme/api-contract";
 import { localStack as local } from "@acme/local-stack";
 import { expect, test as base, type BrowserContext, type Page } from "@playwright/test";
 import { approvedClerkToken } from "../../../tests/fakes/clerk.ts";
@@ -9,9 +10,13 @@ import {
   fixtureCodes,
   unreachableTester,
 } from "../../../tests/fakes/clerk-frontend-api.ts";
-import { workspaceOrigin } from "../../../tests/playwright/workspace.ts";
+import { setClerkSessionStatus, workspaceOrigin } from "../../../tests/playwright/workspace.ts";
 
 type FrontendApi = ReturnType<typeof createClerkFrontendApi> & { hold(route: string): () => void };
+
+function expectNoRegistration(frontendApi: FrontendApi) {
+  expect(frontendApi.calls.filter((call) => call.includes("sign_ups"))).toEqual([]);
+}
 
 async function routeFrontendApi(context: BrowserContext): Promise<FrontendApi> {
   const api = createClerkFrontendApi(workspaceOrigin);
@@ -32,6 +37,8 @@ async function routeFrontendApi(context: BrowserContext): Promise<FrontendApi> {
       pathname,
       form: new URLSearchParams(request.postData() ?? ""),
     });
+    if (response.location)
+      return route.fulfill({ status: response.status, headers: { location: response.location } });
     return route.fulfill({ status: response.status, headers: cors, json: response.json });
   });
   return Object.assign(api, {
@@ -103,7 +110,7 @@ async function expectIsolatedSession(context: BrowserContext, frontendApi: Front
   ];
   expect((await context.cookies(publicHosts)).map(({ name }) => name)).not.toContain(workspaceSessionCookie);
   expect(frontendApi.calls.filter((call) => call === "POST /v1/client/sign_ins")).toHaveLength(1);
-  expect(frontendApi.calls.filter((call) => call.includes("sign_ups"))).toEqual([]);
+  expectNoRegistration(frontendApi);
 }
 
 test("an approved tester signs in with an email code, always lands on /app and keeps the session", async ({
@@ -151,7 +158,7 @@ test("an unapproved email is refused without registration and the provider can f
   await requestCode(page, unreachableTester);
   await expect(page.getByRole("alert")).toHaveText("Sign-in is unavailableTry again in a moment.");
   await expect(page).toHaveURL(`${workspaceOrigin}/sign-in`);
-  expect(frontendApi.calls.filter((call) => call.includes("sign_ups"))).toEqual([]);
+  expectNoRegistration(frontendApi);
   expect((await page.goto("/app"))?.url()).toBe(`${workspaceOrigin}/sign-in`);
 });
 
@@ -168,3 +175,73 @@ test("repeated submissions while a code is being sent start one challenge", asyn
   await expect(page.getByLabel("Verification code")).toBeFocused();
   expect(frontendApi.calls.filter((call) => call === "POST /v1/client/sign_ins")).toHaveLength(1);
 });
+
+test("an approved tester signs in with Google and lands on /app", async ({ page, context, frontendApi }) => {
+  await page.goto("/app/library?private=1");
+  await expect(page).toHaveURL(`${workspaceOrigin}/sign-in`);
+  await page.goto("/sign-in?returnTo=%2Fapp%2Flibrary&redirect_url=https%3A%2F%2Fevil.example");
+  await page.getByRole("button", { name: "Continue with Google" }).click({ timeout: 2000 });
+  await expect(page).toHaveURL(`${workspaceOrigin}/app`);
+  await expect(page.getByRole("heading", { name: "Workspace", exact: true })).toBeVisible();
+  await expectIsolatedSession(context, frontendApi);
+});
+
+for (const [outcome, message] of [
+  ["unapproved", "This Google account can't sign in"],
+  ["cancelled", "Google sign-in was cancelled"],
+  ["failed", "Sign-in is unavailable"],
+  ["unavailable", "Sign-in is unavailable"],
+] as const) {
+  test(`Google sign-in reports ${outcome} and leaves the workspace closed`, async ({
+    page,
+    context,
+    frontendApi,
+  }) => {
+    frontendApi.useGoogleOutcome(outcome);
+    await page.goto("/sign-in");
+    await page.getByRole("button", { name: "Continue with Google" }).click();
+    await expect(page.getByRole("alert")).toContainText(message);
+    await expect(page).toHaveURL(`${workspaceOrigin}/sign-in`);
+    await expect(page.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
+    expect((await context.cookies(workspaceOrigin)).map(({ name }) => name)).not.toContain(workspaceSessionCookie);
+    expectNoRegistration(frontendApi);
+    expect((await page.goto("/app"))?.url()).toBe(`${workspaceOrigin}/sign-in`);
+  });
+}
+
+for (const method of ["email", "Google"] as const) {
+  test(`an existing ${method} session loses workspace and API access after tester removal`, async ({
+    page,
+    request,
+    frontendApi,
+  }) => {
+    const apiOrigin = `http://${local.host}:${local.ports.api}`;
+    const privateRequest = () =>
+      request.get(`${apiOrigin}${privateSessionPath}`, {
+        headers: { authorization: `Bearer ${approvedClerkToken}` },
+      });
+    const signIn = async () => {
+      if (method === "Google") return page.getByRole("button", { name: "Continue with Google" }).click();
+      await requestCode(page, approvedTester);
+    };
+    await page.goto("/sign-in");
+    await signIn();
+    if (method === "email") await enterCode(page, fixtureCodes.valid);
+    await expect(page).toHaveURL(`${workspaceOrigin}/app`);
+    expect((await privateRequest()).status()).toBe(204);
+    try {
+      await setClerkSessionStatus(request, "unavailable");
+      expect((await privateRequest()).status()).toBe(401);
+      await setClerkSessionStatus(request, "revoked");
+      frontendApi.removeTester();
+      await page.reload();
+      await expect(page).toHaveURL(`${workspaceOrigin}/sign-in`);
+      expect((await privateRequest()).status()).toBe(401);
+      await signIn();
+      await expect(page.getByRole("alert")).toContainText("can't sign in");
+      expectNoRegistration(frontendApi);
+    } finally {
+      await setClerkSessionStatus(request, "active");
+    }
+  });
+}
