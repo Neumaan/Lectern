@@ -62,11 +62,32 @@ The **Source quality** workflow runs on every pull request into `stage` or `main
 | Source quality | Secret and advisory scans, workflow lint, formatting, lint, typecheck, quality rules, Knip, duplication, dependency rules and the generated OpenAPI artifact. |
 | Unit and data tests | `pnpm test:quality`, including the PGlite data-layer tests and the ast-grep rule tests. |
 | Built browser smoke | `pnpm test:e2e` with `APP_ENVIRONMENT=ci`: a local build of the site, the workspace and the API, the offline Clerk fixture, PGlite and the Astro Worker cache checks. |
+| Compatibility checks | Starts Postgres 18 and runs `pnpm db:squawk` and `pnpm db:verify:pg` when the pull request changes a database-sensitive file. Otherwise it records why nothing was selected. See [compatibility and nightly checks](#compatibility-and-nightly-checks). |
 | Required checks | Passes only when every other job succeeded. A failure, cancellation or skip blocks it. |
 
 Every job except **Promotion branch** writes the tested revision to its job summary. It fails if the checked-out commit differs from the pull request head. It also runs `node tooling/ci/pr-checks.ts offline`, which fails if the job environment holds a provider setting (Clerk, Infisical, Cloudflare, Render, Neon, R2, Sentry, Brevo, PostHog, Langfuse, Upstash or Dodo), `AUTH_MODE`, `READINESS_TOKEN`, a hosted `APP_ENVIRONMENT` or any value that points at a `neon.tech` host. The failure message lists variable names only. The workflow grants `contents: read`, references no repository secrets and uses no deployment environment. `tooling/ci/pr-workflow.test.ts` enforces these properties.
 
-The Vitest suite runs with no `APP_ENVIRONMENT`, as it does in the pre-push hook. Its configuration tests set their own environments, and Knip fails when `APP_ENVIRONMENT=ci` is set. A production-profile `pnpm build` needs hosted public origins, so pull requests build only with the local profile. Ticket 11 owns Postgres 18, Schemathesis and the OpenAPI baseline comparison. Add Workers binding tests to the browser smoke as each binding lands.
+The Vitest suite runs with no `APP_ENVIRONMENT`, as it does in the pre-push hook. Its configuration tests set their own environments, and Knip fails when `APP_ENVIRONMENT=ci` is set. A production-profile `pnpm build` needs hosted public origins, so pull requests build only with the local profile. Add Workers binding tests to the browser smoke as each binding lands.
+
+### Compatibility and nightly checks
+
+`node tooling/ci/pr-checks.ts select` compares the pull request head with its merge base and writes the selection and the reason for each file to the job summary. Markdown files never select a suite. The rules live in `tooling/ci/change-selection.ts`.
+
+| Class | Selects Postgres 18 when a change touches |
+|---|---|
+| Migration | `packages/db/migrations/` or the test fixture migrations |
+| Database code | Any other file in `packages/db/` |
+| Test infrastructure | `tooling/db/`, the PGlite and stalled-Postgres fakes, the selection rules or a workflow |
+| Database dependency | A `package.json`, `pnpm-workspace.yaml` or `pnpm-lock.yaml` line that names `pg`, a `pg-*` package, Drizzle, PGlite or `@acme/db` |
+| Configuration | `packages/config/`, or source that reads a database URL or `DB_*` setting |
+| Tenant isolation | Source or SQL that mentions `tenant_id` or row-level security |
+| Persistence | Source that imports `@acme/db`, judged by its old content when the file is deleted |
+
+An API change touches `apps/api/`, `packages/api-contract/`, `packages/config/`, `tooling/openapi/` or the reviewed baseline. The selection report lists API changes for the reviewer, but no pull request job runs Schemathesis yet, because no Schemathesis version is approved and pinned in the repository.
+
+`tooling/openapi/baseline.test.ts` runs in every `pnpm check` and every pull request. It fails when the generated internal contract differs from [`docs/api/openapi-internal-baseline.json`](api/openapi-internal-baseline.json) and lists each added, removed or changed operation and component. Any change to the contract therefore needs a reviewed update of that file in the same pull request. The check reports differences. It does not grade whether they break clients.
+
+The **Nightly checks** workflow runs at 20:30 UTC, which is 02:00 Asia/Kolkata, and on manual request from the Actions tab. Its plan job reads this workflow's earlier runs for the same commit with the read-only job token. A scheduled run skips only when an earlier scheduled or manual run of that commit completed successfully. Failed, cancelled, timed-out and unfinished runs leave the commit to run again. A manual run always runs. When the plan runs, the nightly starts Postgres 18 for `pnpm db:squawk` and `pnpm db:verify:pg`, compares the OpenAPI baseline, and runs `pnpm test:e2e` and `pnpm test:ui` for the full browser regression, axe accessibility and Lighthouse. A missed or failed nightly is recovered by the next scheduled run or by running the workflow manually. The visual baselines in `tests/e2e/ui.e2e.ts-snapshots/` are Windows captures, so the visual comparisons fail on the Linux runner until reviewed Linux captures are committed beside them.
 
 ### GitHub Free enforcement limitation
 
