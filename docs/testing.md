@@ -93,10 +93,9 @@ The Vitest suite runs with no `APP_ENVIRONMENT`, as it does in the pre-push hook
 
 An API change touches `apps/api/`, `packages/api-contract/`, `packages/config/`, `tooling/openapi/` or the reviewed baseline. For an API change, the job sets `api=true` and runs Schemathesis 4.36.5 against the built API, started on `127.0.0.1:3000` with `APP_PROFILE=local`. It never targets a hosted service.
 
-The job installs Schemathesis into a virtual environment with `pip install --require-hashes --only-binary :all: -r tooling/openapi/schemathesis/requirements.txt`. That file pins all 28 packages by hash for Linux x86-64 and CPython 3.12. The run is bounded to 50 examples an operation, a five-second request timeout, deterministic generation and a 10-minute step timeout. It has two exclusions:
+The job installs Schemathesis into a virtual environment with `pip install --require-hashes --only-binary :all: -r tooling/openapi/schemathesis/requirements.txt`. That file pins all 28 packages by hash for Linux x86-64 and CPython 3.12. The run is bounded to 50 examples an operation, a five-second request timeout, deterministic generation and a 10-minute step timeout. It skips `^/internal/`, because the built API registers the operator routes only under the local operator harness. `apps/api/src/config-routes.test.ts` covers them.
 
-- It skips `^/internal/`, because the built API registers the operator routes only under the local operator harness. `apps/api/src/config-routes.test.ts` covers them.
-- It skips the `unsupported_method` check, because the oRPC handler answers every HTTP method on `/rpc/workspace/*`. That finding is recorded in [ticket 11](../.scratch/phase-5-environments-ci-and-staging/issues/11-scheduled-coverage.md#comments).
+Every check runs, `unsupported_method` included. Each `/rpc/workspace/*` path accepts only the method the workspace client sends, which is GET. Any other method gets 405 with `Allow: GET` before the procedure runs. A CORS preflight from the workspace origin still gets 204. `apps/api/src/rpc-routes.test.ts` covers this. [Ticket 20](../.scratch/phase-5-environments-ci-and-staging/issues/20-rpc-methods.md)
 
 `tooling/ci/pr-workflow.test.ts` and `tooling/openapi/schemathesis/requirements.test.ts` fail if a workflow stops using the hash-locked install or the pinned version. To change the version, edit `requirements.in` and regenerate the lock from the repository root with `uv pip compile tooling/openapi/schemathesis/requirements.in --python-version 3.12 --python-platform x86_64-manylinux_2_28 --generate-hashes --no-build -o tooling/openapi/schemathesis/requirements.txt`. A new version needs owner approval.
 
@@ -118,7 +117,7 @@ node tooling/openapi/generate-openapi.ts
 pnpm --filter @acme/api build
 APP_PROFILE=local HOST=127.0.0.1 PORT=3000 node apps/api/dist/index.mjs
 schemathesis run packages/api-contract/dist/openapi-internal.json --url http://127.0.0.1:3000 \
-  --exclude-path-regex '^/internal/' --exclude-checks unsupported_method \
+  --exclude-path-regex '^/internal/' \
   --max-examples 50 --request-timeout 5 --generation-deterministic
 ```
 

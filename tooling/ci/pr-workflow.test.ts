@@ -93,7 +93,6 @@ const schemathesisSteps = [
     '          "$RUNNER_TEMP/schemathesis/bin/schemathesis" run packages/api-contract/dist/openapi-internal.json',
     "          --url http://127.0.0.1:3000",
     "          --exclude-path-regex '^/internal/'",
-    "          --exclude-checks unsupported_method",
     "          --max-examples 50",
     "          --request-timeout 5",
     "          --generation-deterministic\n",
@@ -106,6 +105,7 @@ function expectSchemathesis(job: string | undefined) {
   expect(job).toContain('          APP_PROFILE: local\n          HOST: 127.0.0.1\n          PORT: "3000"\n');
   expect(job?.match(/pip" install /gu)).toHaveLength(1);
   expect(job).not.toMatch(/\b(?:uvx?|pipx)\b|schemathesis==/u);
+  expect(job).not.toMatch(/--exclude-checks|unsupported_method/u);
 }
 
 test("API changes run hash-locked Schemathesis against a disposable local API", () => {
