@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { SETTINGS_SCHEMA_VERSION } from "@acme/config";
 import { createDatabase, parseAppDatabaseEnv } from "@acme/db";
 import { expect, test } from "vitest";
+import { z } from "zod";
 import { createApi } from "./index.ts";
 import { initializePublicCopy } from "./public-settings-store.ts";
 
@@ -154,6 +155,40 @@ test("recovers initialized durable public settings after API restart with Postgr
       });
     } finally {
       await restarted.close();
+    }
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+const bootstrapBodySchema = z.object({
+  json: z.object({ appName: z.string().optional(), code: z.string().optional() }),
+});
+
+test("keeps warm bootstrap through a corrupt copy, fails cold after restart and recovers after repair", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "slides-warm-cold-"));
+  const path = join(folder, "public-copy.json");
+  const bootstrapName = async (api: ReturnType<typeof createApi>) => {
+    const response = await api.inject("/rpc/workspace/bootstrap");
+    const body = bootstrapBodySchema.parse(response.json());
+    return [response.statusCode, body.json.appName ?? body.json.code];
+  };
+  try {
+    await writeFile(path, JSON.stringify({ ...revisedEnvelope, settings: updatedProduct }));
+    const warm = createApi(undefined, { publicSettingsCopyFile: path });
+    expect(await bootstrapName(warm)).toEqual([200, "Updated"]);
+    await writeFile(path, "{corrupt");
+    expect(await bootstrapName(warm)).toEqual([200, "Updated"]);
+    await warm.close();
+
+    const cold = createApi(undefined, { publicSettingsCopyFile: path });
+    try {
+      expect(await bootstrapName(cold)).toEqual([503, "SERVICE_UNAVAILABLE"]);
+      expect((await cold.inject("/healthz")).statusCode).toBe(200);
+      await writeFile(path, JSON.stringify(revisedEnvelope));
+      expect(await bootstrapName(cold)).toEqual([200, "Revised"]);
+    } finally {
+      await cold.close();
     }
   } finally {
     await rm(folder, { recursive: true, force: true });

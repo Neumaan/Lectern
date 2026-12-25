@@ -156,7 +156,7 @@ function resolvePublicSettingsStore(
 ): PublicSettingsStore {
   if (options.publicSettingsStore !== undefined) return options.publicSettingsStore;
   if (options.publicSettingsCopyFile !== undefined) {
-    return createFilePublicSettingsStore(options.publicSettingsCopyFile, undefined, logger);
+    return createFilePublicSettingsStore(options.publicSettingsCopyFile, logger);
   }
   return createMemoryPublicSettingsStore(options.productSettings ?? defaultProductSettings);
 }
