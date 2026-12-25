@@ -79,6 +79,65 @@ test("the compatibility job runs Postgres 18 only for selected changes", () => {
   expect(conditional).toHaveLength(3);
 });
 
+const schemathesisSteps = [
+  '          python3 -m venv "$RUNNER_TEMP/schemathesis"\n',
+  [
+    '          "$RUNNER_TEMP/schemathesis/bin/pip" install --disable-pip-version-check --no-input --timeout 60 \\',
+    "            --require-hashes --only-binary :all: -r tooling/openapi/schemathesis/requirements.txt\n",
+  ].join("\n"),
+  "          node tooling/openapi/generate-openapi.ts\n",
+  "          pnpm --filter @acme/api build\n",
+  '          nohup node apps/api/dist/index.mjs > "$RUNNER_TEMP/api.log" 2>&1 &\n',
+  "          timeout 60 bash -c 'until curl --silent --fail --max-time 2 http://127.0.0.1:3000/healthz > /dev/null; do sleep 1; done'\n",
+  [
+    '          "$RUNNER_TEMP/schemathesis/bin/schemathesis" run packages/api-contract/dist/openapi-internal.json',
+    "          --url http://127.0.0.1:3000",
+    "          --exclude-path-regex '^/internal/'",
+    "          --exclude-checks unsupported_method",
+    "          --max-examples 50",
+    "          --request-timeout 5",
+    "          --generation-deterministic\n",
+  ].join("\n"),
+];
+
+function expectSchemathesis(job: string | undefined) {
+  for (const step of schemathesisSteps) expect(job).toContain(step);
+  expect(job).toMatch(/Run Schemathesis against the disposable API\n(?: {8}if: .+\n)? {8}timeout-minutes: 10\n/u);
+  expect(job).toContain('          APP_PROFILE: local\n          HOST: 127.0.0.1\n          PORT: "3000"\n');
+  expect(job?.match(/pip" install /gu)).toHaveLength(1);
+  expect(job).not.toMatch(/\b(?:uvx?|pipx)\b|schemathesis==/u);
+}
+
+test("API changes run hash-locked Schemathesis against a disposable local API", () => {
+  const { compatibility } = jobs(pullRequest);
+  expectSchemathesis(compatibility);
+  expect(compatibility?.match(/ {8}if: steps\.select\.outputs\.api == 'true'\n/gu)).toHaveLength(4);
+  const nightlyContract = jobs(nightly)["compatibility"];
+  expectSchemathesis(nightlyContract);
+  expect(nightlyContract).not.toMatch(/^ {8}if: /mu);
+});
+
+const setupPython = "- uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0\n";
+const lockInstall = "-r tooling/openapi/schemathesis/requirements.txt\n";
+
+test("every job that installs the Schemathesis lock first sets up Python 3.12", () => {
+  const installing = readdirSync(folder).flatMap((file) =>
+    Object.entries(jobs(readFileSync(new URL(file, folder), "utf8")))
+      .filter(([, block]) => block.includes(lockInstall))
+      .map(([name, block]) => [`${file} ${name}`, block] as const),
+  );
+  expect(installing.map(([name]) => name)).toEqual(["complexity.yml compatibility", "nightly.yml compatibility"]);
+  for (const [name, block] of installing) {
+    const setup = block.indexOf(setupPython);
+    expect(setup, name).toBeGreaterThan(-1);
+    expect(block.indexOf(setupPython, setup + 1), name).toBe(-1);
+    expect(block.slice(setup + setupPython.length), name).toMatch(
+      /^(?: {8}if: steps\.select\.outputs\.api == 'true'\n)? {8}with:\n {10}python-version: '3\.12'\n {6}- /u,
+    );
+    expect(setup, name).toBeLessThan(block.indexOf('python3 -m venv "$RUNNER_TEMP/schemathesis"'));
+  }
+});
+
 test("the nightly runs at 02:00 Asia/Kolkata, on request, and skips only by the plan's decision", () => {
   const cron = /^ {4}- cron: "(\d+) (\d+) \* \* \*"$/mu.exec(nightly);
   const at = new Date(Date.UTC(2026, 11, 25, Number(cron?.[2]), Number(cron?.[1])));
@@ -108,4 +167,16 @@ test("the nightly runs at 02:00 Asia/Kolkata, on request, and skips only by the 
   expect(compatibility).toContain("run: pnpm exec vitest run tooling/openapi/baseline.test.ts\n");
   expect(browser).toContain("run: pnpm test:e2e\n");
   expect(browser).toContain("run: pnpm test:ui\n");
+});
+
+test("Dependabot holds @swc/core at the pinned release that loads on Windows", () => {
+  const dependabot = readFileSync(new URL("../dependabot.yml", folder), "utf8");
+  const pinned = /"@swc\/core": "(\d+\.\d+\.\d+)"/u.exec(
+    readFileSync(new URL("../../package.json", folder), "utf8"),
+  );
+  expect(pinned?.[1]).toBe("1.16.2");
+  const npm = dependabot.slice(dependabot.indexOf("  - package-ecosystem: npm\n"));
+  expect(npm).toContain('    ignore:\n      - dependency-name: "@swc/core"\n        versions: [">1.16.2"]\n');
+  expect(npm).toMatch(/swc#12442/u);
+  expect(npm).toContain("docs/archive/research/stack-audit.md");
 });

@@ -96,10 +96,10 @@ test("the select command compares the pull request with its merge base and sets 
     status: 0,
     output: `${report}\n`,
     summary: `${report}\n`,
-    outputs: "postgres=true\n",
+    outputs: "postgres=true\napi=true\n",
   });
   const unrelated = await run("select", { BASE_SHA: base, HEAD_SHA: base }, repo);
-  expect(unrelated.outputs).toBe("postgres=false\n");
+  expect(unrelated.outputs).toBe("postgres=false\napi=false\n");
   expect(unrelated.output).toBe(
     `Compatibility selection for ${base} against ${base}.\nPostgres 18: not selected\nAPI changes: not selected\n`,
   );
