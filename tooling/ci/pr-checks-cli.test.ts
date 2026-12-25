@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { expect, onTestFinished, test } from "vitest";
 
 const script = fileURLToPath(new URL("./pr-checks.ts", import.meta.url));
-async function run(command: string, extra: Record<string, string>, cwd = process.cwd()) {
+async function run(command: string, extra: Record<string, string>, cwd = process.cwd(), args: string[] = []) {
   const folder = await mkdtemp(join(tmpdir(), "slides-pr-checks-"));
   onTestFinished(() => rm(folder, { recursive: true, force: true }));
   const summary = join(folder, "summary.md");
@@ -17,7 +17,7 @@ async function run(command: string, extra: Record<string, string>, cwd = process
       process.env[name] === undefined ? [] : [[name, process.env[name]]],
     ),
   );
-  const result = spawnSync(process.execPath, [script, command], {
+  const result = spawnSync(process.execPath, [script, command, ...args], {
     cwd,
     env: { ...base, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output, ...extra },
     encoding: "utf8",
@@ -52,7 +52,7 @@ test("the revision and verdict commands record the checked-out head in the job s
   const verdict = await run("verdict", { HEAD_SHA: head, NEEDS_JSON: needs });
   expect(verdict.status).toBe(1);
   expect(verdict.summary).toBe(`Required checks failed for ${head}.\n- browser: failure\n`);
-  expect((await run("unknown", {})).output).toBe("Use offline, revision, verdict, select or nightly.\n");
+  expect((await run("unknown", {})).output).toBe("Use offline, revision, verdict, select, size or nightly.\n");
 });
 
 async function fixtureRepository() {
@@ -126,4 +126,86 @@ test("the nightly command reads run history and tells later jobs whether to run"
   expect((await run("nightly", { ...env, EVENT_NAME: "schedule" })).outputs).toBe("run=true\n");
   await writeFile(history, "{}");
   expect((await run("nightly", { ...env, EVENT_NAME: "schedule" })).status).not.toBe(0);
+});
+
+async function branchRepository() {
+  const fixture = await fixtureRepository();
+  await fixture.write("apps/api/src/store.ts", "one\ntwo\nthree\n");
+  fixture.git("add", ".");
+  fixture.git("commit", "-qm", "Base");
+  fixture.git("branch", "-M", "stage");
+  fixture.git("checkout", "-qb", "feature");
+  return { ...fixture, base: fixture.git("rev-parse", "HEAD") };
+}
+
+test("the size command counts lines changed since the merge base with stage and lists the largest files", async () => {
+  const { repo, git, write, base } = await branchRepository();
+  await write("apps/api/src/store.ts", "one\n2\nthree\n");
+  await write("apps/web/src/screen.tsx", "a\nb\nc\nd\n");
+  git("add", ".");
+  git("commit", "-qm", "Feature");
+  git("checkout", "-q", "stage");
+  await write("packages/later.ts", "x\n".repeat(900));
+  git("add", ".");
+  git("commit", "-qm", "Later stage work");
+  git("checkout", "-q", "feature");
+  const report = [
+    `Changed lines against stage at ${base}: 6 of 400 allowed.`,
+    "Largest files:",
+    "- apps/web/src/screen.tsx: 4",
+    "- apps/api/src/store.ts: 2",
+  ].join("\n");
+  expect(await run("size", {}, repo)).toEqual({
+    status: 0,
+    output: `${report}\n`,
+    summary: `${report}\n`,
+    outputs: "",
+  });
+});
+
+test("the size command leaves out the lockfile, the OpenAPI baseline and files marked as generated", async () => {
+  const { repo, git, write, base } = await branchRepository();
+  await write(".gitattributes", "* text=auto eol=lf\nvendor/*.txt linguist-generated=true\n");
+  await write("pnpm-lock.yaml", "lock\n".repeat(500));
+  await write("docs/api/openapi-internal-baseline.json", "{}\n".repeat(500));
+  await write("vendor/requirements.txt", "pin\n".repeat(500));
+  await write("vendor/notes.md", "kept\n");
+  git("add", ".");
+  git("commit", "-qm", "Generated files");
+  const report = [
+    `Changed lines against stage at ${base}: 3 of 400 allowed.`,
+    "Largest files:",
+    "- .gitattributes: 2",
+    "- vendor/notes.md: 1",
+    "Generated files left out: docs/api/openapi-internal-baseline.json, pnpm-lock.yaml, vendor/requirements.txt.",
+  ].join("\n");
+  expect((await run("size", {}, repo)).output).toBe(`${report}\n`);
+});
+
+test("the size command fails above 400 changed lines and measures against a ref given as an argument", async () => {
+  const { repo, git, write, base } = await branchRepository();
+  await write("apps/api/src/large.ts", "x\n".repeat(400));
+  git("add", ".");
+  git("commit", "-qm", "Exactly at the limit");
+  const atLimit = git("rev-parse", "HEAD");
+  expect((await run("size", {}, repo)).status).toBe(0);
+  await write("apps/api/src/extra.ts", "y\n");
+  git("add", ".");
+  git("commit", "-qm", "Over the limit");
+  const over = await run("size", {}, repo);
+  expect(over.status).toBe(1);
+  expect(over.output).toBe(
+    [
+      `Changed lines against stage at ${base}: 401 of 400 allowed.`,
+      "Largest files:",
+      "- apps/api/src/large.ts: 400",
+      "- apps/api/src/extra.ts: 1",
+      "",
+    ].join("\n"),
+  );
+  const fromRef = await run("size", {}, repo, [atLimit]);
+  expect(fromRef).toEqual(expect.objectContaining({ status: 0 }));
+  expect(fromRef.output).toBe(
+    `Changed lines against ${atLimit} at ${atLimit}: 1 of 400 allowed.\nLargest files:\n- apps/api/src/extra.ts: 1\n`,
+  );
 });

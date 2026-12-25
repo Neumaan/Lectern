@@ -34,6 +34,7 @@
     "test:quality": "vitest run --maxWorkers=4 --exclude=**/.stryker-tmp/** && ast-grep test --skip-snapshot-tests",
     "test:coverage": "vitest run --maxWorkers=4 --exclude=**/.stryker-tmp/** --coverage --coverage.reporter=json --coverage.include={tooling,apps,packages,config}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs} --coverage.include=playwright.config.ts --coverage.include=tests/playwright/setup.ts --coverage.exclude=**/*.{test,spec,e2e}.* --coverage.exclude=**/{node_modules,dist,coverage,vendor,.astro,.turbo}/** --coverage.exclude=**/*.d.{ts,mts,cts}",
     "test:mutation": "stryker run",
+    "pr:size": "node tooling/ci/pr-checks.ts size",
     "verify:local": "node tooling/evidence/local-evidence.ts --verify",
     "knip": "node --input-type=module -e \"import { spawnSync } from 'node:child_process'; const r = spawnSync(process.execPath, ['node_modules/knip/bin/knip.js', '--no-progress'], { stdio: 'inherit', env: { ...process.env, APP_PROFILE: process.env.APP_PROFILE ?? 'local', KNIP_DISABLE_RAW_TRANSFER: '1' } }); process.exit(r.status ?? 1);\"",
     "db:up": "docker compose -f tooling/db/compose.yaml up -d",
