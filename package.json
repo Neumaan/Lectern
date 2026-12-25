@@ -69,6 +69,7 @@
     "@acme/auth": "workspace:*",
     "@acme/config": "workspace:*",
     "@acme/db": "workspace:*",
+    "@acme/http": "workspace:*",
     "@acme/ids": "workspace:*",
     "@acme/local-stack": "workspace:*",
     "@acme/storage": "workspace:*",

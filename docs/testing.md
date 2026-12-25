@@ -40,6 +40,18 @@ Run compatible data-layer checks on pull requests with PGlite. Run a container u
 
 Routine CI uses approved fakes at third-party boundaries. When a critical integration changes, verify its fake against a provider sandbox where one is available. When a provider sandbox is unavailable, verify the fake against the documented contract and record authenticated behavior that still needs live verification. Render is the available hosted environment. Live checks use approved development credentials and test data.
 
+### Private tenant objects
+
+Offline checks run the public `@acme/storage` contract over the R2 adapter against the bucket fixture in `tests/fakes/r2-bucket-server.ts`. The fixture accepts only an unexpired query signature from the credentials of the bucket it addresses, like a bucket-scoped R2 token. The signer is pinned to the published Signature Version 4 example. Tests use fixed keys and an injected clock to cover write, readback, replacement under a new key, signed URL expiry, the 24-hour processing copy, deletion, denied callers and the settings credentials. Run `pnpm exec vitest run packages/storage tests/fakes/r2-bucket-server.test.ts tooling/staging`.
+
+To exercise staging, give the tenant-object bucket and the settings bucket separate R2 API tokens, each limited to its own bucket. Load both from the staging environment in Infisical. Never use production credentials.
+
+1. Set `TENANT_OBJECTS_R2_ENDPOINT`, `TENANT_OBJECTS_R2_BUCKET`, `TENANT_OBJECTS_R2_ACCESS_KEY_ID` and `TENANT_OBJECTS_R2_SECRET_ACCESS_KEY`, and the matching `PUBLIC_SETTINGS_R2_*` values. The endpoint is the account's S3 endpoint, `https://<account-id>.r2.cloudflarestorage.com`. The exercise refuses to start when both bindings share a bucket or an access key.
+2. Run `node tooling/staging/private-objects.ts`. Under a fresh synthetic Tenant, it writes and reads back an object through signed URLs. It then confirms that unsigned reads, reads signed with the settings token and expired signed reads are refused. Next, it replaces the object under a new key, confirms the old key no longer serves, and deletes the replacement.
+3. Expect `"passed":true` and `"cleanedUp":true` with exit code 0. A failure names the failed step. The exercise deletes both synthetic keys after both success and failure, and reports `"cleanedUp":false` if any key remains. In that case, delete the objects under the reported `tenantId` prefix by hand.
+
+A run makes at most 15 requests. Each request has a five-second deadline and is never retried. The report names only the synthetic Tenant and contains no signed URLs or credentials. Record only the date and result.
+
 ## Access and billing checks
 
 - Exercise the access rules at the API and database boundaries. Verify accounts cannot access each other's decks, uploads, exports, billing or credits. Verify valid view and comment grants, denied actions under view-only grants, and denial after revocation. Verify Postgres row-level security using the application role.
