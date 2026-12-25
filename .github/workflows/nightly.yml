@@ -90,6 +90,9 @@ jobs:
           APP_PROFILE: local
       - name: Compare generated OpenAPI with the reviewed baseline
         run: pnpm exec vitest run tooling/openapi/baseline.test.ts
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
       - name: Install Schemathesis from the hash-locked requirements
         shell: bash
         run: |
