@@ -10,6 +10,32 @@ Status: ready-for-agent
 
 - [ ] Obtain human workflow review. Demonstrate selection for every database-sensitive class, API-only changes, combined changes and unrelated changes. Verify generated OpenAPI against the reviewed baseline.
 - [ ] Run real Postgres 18 isolation and Schemathesis against a disposable stack. Run both with full browser, Lighthouse and accessibility checks nightly at 02:00 Asia/Kolkata.
-- [ ] Use controlled history and time to prove only successful unchanged nightlies skip. Failed, cancelled and incomplete runs retry. Manual requests override skipping.
+- [x] Use controlled history and time to prove only successful unchanged nightlies skip. Failed, cancelled and incomplete runs retry. Manual requests override skipping.
 
 ## Comments
+
+### 2026-12-25 — Selection, nightly plan and OpenAPI baseline drafted, awaiting human review and a hosted run
+
+**Committed on branch `t3/scheduled-coverage-checks` (not merged, not pushed).**
+
+- `tooling/ci/change-selection.ts` sorts changed files into the database-sensitive classes from the spec: migration, database code, test infrastructure, database dependency, configuration, tenant isolation and persistence. It also flags API changes. `node tooling/ci/pr-checks.ts select` diffs the pull request head against its merge base, reads deleted files from the base, writes each reason to the job summary and sets `postgres=true|false` as a step output. Markdown never selects a suite. Content rules are textual, so a test that quotes `@acme/db` or a database URL also selects Postgres. That errs toward running it.
+- `tooling/ci/nightly.ts` and `node tooling/ci/pr-checks.ts nightly` decide from this workflow's run history whether the scheduled nightly may skip the revision. Only an earlier completed, successful `schedule` or `workflow_dispatch` run of the same commit skips it. Failed, cancelled, timed-out, startup-failure, queued and in-progress runs, other revisions, other events and the current run do not. `workflow_dispatch` always runs. An injected clock names the Asia/Kolkata nightly the run belongs to.
+- `tooling/openapi/baseline.ts` and `baseline.test.ts` compare the generated internal contract with `docs/api/openapi-internal-baseline.json`. They list each added, removed or changed operation and component, and they run in every `pnpm check` and pull request. Against the Phase 4 baseline, the current contract differs only by `added GET /private/session`, `added POST /private/session/exchange` and `added components.securitySchemes.WorkspaceSession`. The new baseline records that contract and needs review. It reports differences but does not grade them as breaking. That needs oasdiff, which is not pinned.
+- Protected workflow drafts that need human review: `.github/workflows/complexity.yml` gains **Compatibility checks**. It always runs and joins **Required checks**. Its Postgres 18 steps (`pnpm db:up --wait`, `pnpm db:squawk`, `pnpm db:verify:pg`) run only when selection says so. The new `.github/workflows/nightly.yml` runs on cron `30 20 * * *` (02:00 Asia/Kolkata) and on `workflow_dispatch`. Its plan job uses `actions: read` and the job token to call `gh api …/actions/workflows/nightly.yml/runs?head_sha=…` with a 60-second timeout. The Postgres 18 plus OpenAPI baseline job and the browser job (`pnpm test:e2e` and `pnpm test:ui`: axe, Lighthouse and visual comparisons) run only when the plan says to. `tooling/ci/pr-workflow.test.ts` pins this structure and checks that the cron is 02:00 in Asia/Kolkata. `docs/testing.md#compatibility-and-nightly-checks` documents the classes and the nightly rules.
+
+**Verified locally on Windows (Node 26.15.1, pnpm 12.29.0).**
+
+- Each new test failed first, against a missing module, missing baseline file or missing workflow, and passed after the change. The unit tests cover each class, a deleted persistence file, API-only, combined and unrelated changes, and unrelated lockfile bumps. Nightly tests use a controlled history and clock.
+- On this repository's history, `select` selected nothing for `715be95` (web only). For `cb72190` (Phase 4) it selected both suites and named the migration, database code, configuration, dependency, persistence and test infrastructure files.
+- On a throwaway `postgres:18` (18.7) container initialized with `tooling/db/init-db.sql`, `pnpm db:squawk` found 0 issues in 5 files. `APP_PROFILE=local pnpm db:verify:pg` passed 4/4 with no database URLs set, as the drafted step runs it. `docker compose up` offers `--wait`. The workflows parse as strict YAML.
+- `pnpm check`, `pnpm knip`, `pnpm dup` (0 clones), `pnpm deps:check` and `pnpm typecheck` passed. The built stack is unchanged, so `pnpm test:e2e` was not rerun. `pnpm workflows:check` did not run because actionlint and zizmor are not on PATH.
+
+**Not done here.**
+
+- The workflow drafts and their test and doc changes are left uncommitted in the worktree. The pre-commit hook runs actionlint and zizmor on `.github/workflows/*.yml`, neither is installed here, and hooks are not skipped. Commit them once the pinned tools are available.
+- Human review of both workflow files and of the new OpenAPI baseline.
+- A hosted run must show: a database-sensitive pull request starting Postgres 18 and an unrelated one recording "not selected"; the nightly firing at 20:30 UTC; a second scheduled run of an already passed commit skipping; a failed or cancelled one retrying; a manual dispatch running anyway; and GitHub returning this repository's object IDs in `head_sha`.
+- Schemathesis on API changes and nightly. No Schemathesis version is pinned, and adding the pip package needs owner approval. The selection already reports API changes.
+- `pnpm test:ui` visual comparisons need reviewed Linux captures. `tests/e2e/ui.e2e.ts-snapshots/` holds only Windows captures, so the first hosted nightly browser job will fail on them.
+
+The third box is ticked: the controlled history and clock tests prove skip, retry and manual override. The first two need human review and hosted runs.
