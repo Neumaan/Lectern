@@ -132,7 +132,7 @@ test("every job that installs the Schemathesis lock first sets up Python 3.12", 
     expect(setup, name).toBeGreaterThan(-1);
     expect(block.indexOf(setupPython, setup + 1), name).toBe(-1);
     expect(block.slice(setup + setupPython.length), name).toMatch(
-      /^(?: {8}if: steps\.select\.outputs\.api == 'true'\n)? {8}with:\n {10}python-version: '3\.12'\n {6}- /u,
+      /^(?: {8}if: steps\.select\.outputs\.api == 'true'\n)? {8}with:\n {10}python-version: "3\.12"\n {6}- /u,
     );
     expect(setup, name).toBeLessThan(block.indexOf('python3 -m venv "$RUNNER_TEMP/schemathesis"'));
   }
