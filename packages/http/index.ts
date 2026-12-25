@@ -16,5 +16,7 @@ export {
   type SafeFetchBaseOptions,
   type SafeFetchEmptyOptions,
   type SafeFetchJsonOptions,
+  type RawResponse,
   type SafeFetchOptions,
+  type SafeFetchRawOptions,
 } from "./lib/safe-fetch.ts";

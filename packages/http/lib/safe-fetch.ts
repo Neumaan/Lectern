@@ -29,9 +29,10 @@ export type HttpError =
   | UpstreamFailure;
 
 export type SafeFetchBaseOptions = {
-  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  method?: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
   headers?: Readonly<Record<string, string>>;
   json?: unknown;
+  body?: Uint8Array<ArrayBuffer>;
   signal?: AbortSignal;
   deadlineMs?: number;
   maxAttempts?: number;
@@ -40,9 +41,11 @@ export type SafeFetchBaseOptions = {
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 };
 
-export type SafeFetchJsonOptions<T> = SafeFetchBaseOptions & { schema: z.ZodType<T>; empty?: false };
-export type SafeFetchEmptyOptions = SafeFetchBaseOptions & { empty: true; schema?: undefined };
-export type SafeFetchOptions<T> = SafeFetchJsonOptions<T> | SafeFetchEmptyOptions;
+export type SafeFetchJsonOptions<T> = SafeFetchBaseOptions & { schema: z.ZodType<T>; empty?: false; raw?: false };
+export type SafeFetchEmptyOptions = SafeFetchBaseOptions & { empty: true; schema?: undefined; raw?: false };
+export type SafeFetchRawOptions = SafeFetchBaseOptions & { raw: true; empty?: undefined; schema?: undefined };
+export type SafeFetchOptions<T> = SafeFetchJsonOptions<T> | SafeFetchEmptyOptions | SafeFetchRawOptions;
+export type RawResponse = { status: number; headers: Headers; bytes: Uint8Array };
 
 type RetryState<T> = {
   method: string;
@@ -124,7 +127,11 @@ async function parseResponse<T>(
   response: Response,
   options: SafeFetchOptions<T>,
   deadlineSignal: AbortSignal,
-): Promise<AppResult<T | undefined, HttpError>> {
+): Promise<AppResult<T | RawResponse | undefined, HttpError>> {
+  if (options.raw === true) {
+    const bytes = new Uint8Array(await raceDeadline(response.arrayBuffer(), deadlineSignal));
+    return Result.ok({ status: response.status, headers: response.headers, bytes });
+  }
   if (options.empty === true) {
     return response.status === 204
       ? Result.ok(undefined)
@@ -151,6 +158,7 @@ function buildRequestOptions<T>(state: RetryState<T>, remainingMs: number, attem
     signal: attemptSignal,
     ...(state.options.headers === undefined ? {} : { headers: state.options.headers }),
     ...(state.options.json === undefined ? {} : { json: state.options.json }),
+    ...(state.options.body === undefined ? {} : { body: state.options.body }),
   };
 }
 
@@ -184,7 +192,7 @@ async function handleFailure<T>(
   attempt: number,
   state: RetryState<T>,
   timeoutController: AbortController,
-): Promise<AppResult<T | undefined, HttpError> | undefined> {
+): Promise<AppResult<T | RawResponse | undefined, HttpError> | undefined> {
   const callerSignal = state.options.signal;
   const mapped = mapFailure(error, state.deadlineMs, state.now(), {
     callerAborted: callerSignal?.aborted === true,
@@ -209,7 +217,7 @@ async function runAttempt<T>(
   url: string,
   attempt: number,
   state: RetryState<T>,
-): Promise<AppResult<T | undefined, HttpError> | undefined> {
+): Promise<AppResult<T | RawResponse | undefined, HttpError> | undefined> {
   const callerSignal = state.options.signal;
   if (callerSignal?.aborted) return Result.err(new CancelledFailure({ code: "CANCELLED" }));
   const remainingMs = state.deadlineAt - state.now();
@@ -234,6 +242,10 @@ export async function safeFetch(
   url: string,
   options: SafeFetchEmptyOptions,
 ): Promise<AppResult<undefined, HttpError>>;
+export async function safeFetch(
+  url: string,
+  options: SafeFetchRawOptions,
+): Promise<AppResult<RawResponse, HttpError>>;
 export async function safeFetch<T>(
   url: string,
   options: SafeFetchJsonOptions<T>,
@@ -241,7 +253,7 @@ export async function safeFetch<T>(
 export async function safeFetch<T>(
   url: string,
   options: SafeFetchOptions<T>,
-): Promise<AppResult<T | undefined, HttpError>> {
+): Promise<AppResult<T | RawResponse | undefined, HttpError>> {
   const state = createRetryState(options);
   for (let attempt = 1; attempt <= state.maxAttempts; attempt += 1) {
     const outcome = await runAttempt(url, attempt, state);

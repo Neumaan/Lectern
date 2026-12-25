@@ -132,3 +132,27 @@ test("honors maxAttempts bounds and handles zero attempts", async () => {
   expect(zero.isErr() && zero.error._tag === "TimeoutFailure" ? zero.error.deadlineMs : -1).toBe(1_234);
   expect(calls).toBe(0);
 });
+
+test("sends binary bodies and returns raw status, headers and bytes for object requests", async () => {
+  const seen: { method: string; bytes: number[] }[] = [];
+  const base = await server.start((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => {
+      seen.push({ method: req.method ?? "", bytes: [...Buffer.concat(chunks)] });
+      res.writeHead(200, { "content-length": "3", etag: '"v1"' });
+      res.end(req.method === "HEAD" ? undefined : Buffer.from([7, 8, 9]));
+    });
+  });
+  const put = await safeFetch(`${base}/object`, { method: "PUT", body: new Uint8Array([1, 2]), raw: true });
+  const head = await safeFetch(`${base}/object`, { method: "HEAD", raw: true });
+  expect(put.isOk() ? [put.value.status, [...put.value.bytes]] : undefined).toEqual([200, [7, 8, 9]]);
+  expect(head.isOk() ? [head.value.headers.get("etag"), head.value.bytes.byteLength] : undefined).toEqual([
+    '"v1"',
+    0,
+  ]);
+  expect(seen).toEqual([
+    { method: "PUT", bytes: [1, 2] },
+    { method: "HEAD", bytes: [] },
+  ]);
+});
