@@ -131,12 +131,13 @@ async function freeLoopbackPort() {
 async function startEnvApi(
   port: number,
   signals: { once(event: "SIGINT" | "SIGTERM", listener: () => void): void },
+  extraEnv: NodeJS.ProcessEnv = { APP_PROFILE: "local" },
 ) {
   const origin = "http://env-origin.example";
   await start(
     undefined,
     {
-      APP_PROFILE: "local",
+      ...extraEnv,
       PORT: String(port),
       WORKSPACE_ORIGIN: origin,
       PRODUCT_SETTINGS_JSON: JSON.stringify({
@@ -179,14 +180,59 @@ function sendLoopback(
   });
 }
 
-test("starts a real server from environment settings and closes it on SIGINT", async () => {
-  const port = await freeLoopbackPort();
+function captureSignals() {
   const listeners = new Map<string, () => void>();
-  const signals = {
-    once(event: "SIGINT" | "SIGTERM", listener: () => void) {
-      listeners.set(event, listener);
+  return {
+    listeners,
+    signals: {
+      once(event: "SIGINT" | "SIGTERM", listener: () => void) {
+        listeners.set(event, listener);
+      },
     },
   };
+}
+
+async function waitForClosed(port: number) {
+  await vi.waitFor(
+    async () => {
+      const outcome = await sendLoopback(port, "/healthz", { method: "GET" })
+        .then(() => "open")
+        .catch(() => "closed");
+      expect(outcome).toBe("closed");
+    },
+    { timeout: 3_000, interval: 20 },
+  );
+}
+
+test("a production-profile start without a durable copy seeds nothing and reports bootstrap unavailable", async () => {
+  const port = await freeLoopbackPort();
+  const { listeners, signals } = captureSignals();
+  const origin = await startEnvApi(port, signals, {
+    APP_PROFILE: "production",
+    HOST: "127.0.0.1",
+    APP_DATABASE_URL: "postgresql://slides_app:unused@127.0.0.1:1/slides_test",
+    DB_CONNECT_TIMEOUT_MS: "250",
+    DB_IDLE_TIMEOUT_MS: "1000",
+    DB_STATEMENT_TIMEOUT_MS: "1000",
+    DB_MAX_CONNECTIONS: "1",
+  });
+  try {
+    const bootstrap = await sendLoopback(port, "/rpc/workspace/bootstrap", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin },
+      body: JSON.stringify({ json: {} }),
+    });
+    expect([bootstrap.status, bootstrap.body.includes("EnvApp")]).toEqual([503, false]);
+    expect((await sendLoopback(port, "/healthz", { method: "GET" })).status).toBe(200);
+  } finally {
+    listeners.get("SIGINT")?.();
+    await waitForClosed(port);
+  }
+});
+
+test("starts a real server from environment settings and closes it on SIGINT", async () => {
+  const port = await freeLoopbackPort();
+  const { listeners, signals } = captureSignals();
   const origin = await startEnvApi(port, signals);
   try {
     const response = await sendLoopback(port, "/rpc/workspace/bootstrap", {
@@ -202,14 +248,6 @@ test("starts a real server from environment settings and closes it on SIGINT", a
     expect([...listeners.keys()]).toEqual(["SIGINT", "SIGTERM"]);
   } finally {
     listeners.get("SIGINT")?.();
-    await vi.waitFor(
-      async () => {
-        const outcome = await sendLoopback(port, "/healthz", { method: "GET" })
-          .then(() => "open")
-          .catch(() => "closed");
-        expect(outcome).toBe("closed");
-      },
-      { timeout: 3_000, interval: 20 },
-    );
+    await waitForClosed(port);
   }
 });

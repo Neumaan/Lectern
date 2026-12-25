@@ -1,8 +1,6 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { SETTINGS_SCHEMA_VERSION, defaultProductSettings, publishedSettingsEnvelopeSchema } from "@acme/config";
-import type { localStack } from "@acme/local-stack";
+import { join } from "node:path";
+import { localStack } from "@acme/local-stack";
 
 type AppName = keyof typeof localStack.ports;
 type EnvironmentSettings = {
@@ -10,22 +8,10 @@ type EnvironmentSettings = {
   workspaceHost: string;
   ports: Readonly<Record<AppName, number>>;
 };
-const defaultPublicCopyFile = join(tmpdir(), "slides-public-settings-copy.json");
 
-function ensureLocalPublicCopyFile(): string {
-  const configured = process.env["PUBLIC_SETTINGS_COPY_FILE"];
-  if (configured !== undefined) return configured;
-  if (!existsSync(defaultPublicCopyFile)) {
-    mkdirSync(dirname(defaultPublicCopyFile), { recursive: true });
-    const envelope = publishedSettingsEnvelopeSchema.parse({
-      schemaVersion: SETTINGS_SCHEMA_VERSION,
-      settingsVersion: 0,
-      settings: defaultProductSettings,
-      publishedAt: new Date().toISOString(),
-    });
-    writeFileSync(defaultPublicCopyFile, JSON.stringify(envelope, null, 2), "utf8");
-  }
-  return defaultPublicCopyFile;
+/** Only `pnpm settings:init` creates the copy; starting the stack never seeds it. */
+function localPublicCopyFile(): string {
+  return process.env["PUBLIC_SETTINGS_COPY_FILE"] ?? join(tmpdir(), localStack.publicSettingsCopyName);
 }
 
 export function childEnv(app: { name: AppName }, settings: EnvironmentSettings): NodeJS.ProcessEnv {
@@ -41,7 +27,7 @@ export function childEnv(app: { name: AppName }, settings: EnvironmentSettings):
       WORKSPACE_ORIGIN: webOrigin,
       PUBLIC_SITE_ORIGIN: siteOrigin,
       PUBLIC_SETTINGS_COPY_FILE:
-        process.env["PRODUCT_SETTINGS_JSON"] === undefined ? ensureLocalPublicCopyFile() : undefined,
+        process.env["PRODUCT_SETTINGS_JSON"] === undefined ? localPublicCopyFile() : undefined,
     };
   }
   if (app.name === "web") {

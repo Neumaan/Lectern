@@ -47,6 +47,7 @@ import { applyCors, isPrivateRequest, registerPrivateRoutes } from "./request-po
 import {
   createFilePublicSettingsStore,
   createMemoryPublicSettingsStore,
+  unconfiguredPublicSettingsStore,
   type PublicSettingsStore,
 } from "./public-settings-store.ts";
 import { createRuntimeSettingsService } from "./runtime-settings-service.ts";
@@ -65,6 +66,8 @@ export type ApiOptions = {
   siteOrigin?: string | undefined;
   publicSettingsCopyFile?: string | undefined;
   publicSettingsStore?: PublicSettingsStore;
+  /** Serve only a durable copy. Without one, bootstrap is unavailable instead of using `productSettings`. */
+  requireDurableCopy?: boolean;
   productSettings?: ProductSettings;
   extraRouter?: Record<string, AnyRouter>;
   database?: Database;
@@ -156,8 +159,9 @@ function resolvePublicSettingsStore(
 ): PublicSettingsStore {
   if (options.publicSettingsStore !== undefined) return options.publicSettingsStore;
   if (options.publicSettingsCopyFile !== undefined) {
-    return createFilePublicSettingsStore(options.publicSettingsCopyFile, undefined, logger);
+    return createFilePublicSettingsStore(options.publicSettingsCopyFile, logger);
   }
+  if (options.requireDurableCopy === true) return unconfiguredPublicSettingsStore;
   return createMemoryPublicSettingsStore(options.productSettings ?? defaultProductSettings);
 }
 
@@ -269,6 +273,7 @@ export async function start(api?: Api, env: NodeJS.ProcessEnv = process.env, sig
     instance ??= createApi(logger, {
       workspaceOrigin: settings.api.workspaceOrigin,
       productSettings: settings.api.productSettings,
+      requireDurableCopy: settings.api.profile !== "local",
       publicSettingsCopyFile: publicSettings.PUBLIC_SETTINGS_COPY_FILE,
       siteOrigin: publicSettings.PUBLIC_SITE_ORIGIN,
       database: createDatabase(settings.database, undefined, logger),

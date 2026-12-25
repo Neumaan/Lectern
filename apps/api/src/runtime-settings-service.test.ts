@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ConfigActor } from "@acme/authz";
@@ -8,7 +8,12 @@ import { ForbiddenFailure } from "@acme/errors";
 import { tenantIdSchema, userIdSchema } from "@acme/ids";
 import { afterEach, expect, test } from "vitest";
 import { createMigratedPgliteDatabase } from "../../../tests/fakes/runtime-config-harness.ts";
-import { createFilePublicSettingsStore, initializePublicCopy } from "./public-settings-store.ts";
+import {
+  createFilePublicSettingsStore,
+  createPublicSettingsStore,
+  initializePublicCopy,
+} from "./public-settings-store.ts";
+import { createFileCopyStorage } from "./public-copy-storage.ts";
 import { createRuntimeSettingsService } from "./runtime-settings-service.ts";
 
 const tenantId = tenantIdSchema.parse("0199f0c0-0000-7000-8000-0000000000a1");
@@ -41,9 +46,11 @@ async function setupServiceEnv() {
 
 function createToggleableStore(filePath: string) {
   let failWrites = true;
-  const store = createFilePublicSettingsStore(filePath, async (path, value) => {
-    if (failWrites) throw new Error("storage offline");
-    await createFilePublicSettingsStore(path).deliver(publishedSettingsEnvelopeSchema.parse(value));
+  const storage = createFileCopyStorage(filePath);
+  const store = createPublicSettingsStore({
+    get: () => storage.get(),
+    put: (body, condition) =>
+      failWrites ? Promise.reject(new Error("storage offline")) : storage.put(body, condition),
   });
   return {
     store,
@@ -194,4 +201,38 @@ test("repairs pending delivery explicitly, denies reviewer rollback, and reconci
   const reconciled = await service.rollback(operator, rollbackInput);
   expect([reconciled.status, reconciled.replayed, reconciled.resultingVersion]).toEqual(["delivered", true, 3]);
   expect((await store.read()).settings.appName).toBe("PendingOne");
+}, 30_000);
+
+test("repairs an invalidated copy from Postgres without duplicating history and refuses a conflicting copy", async () => {
+  const { filePath, database } = await setupServiceEnv();
+  const service = createRuntimeSettingsService({ database, publicCopy: createFilePublicSettingsStore(filePath) });
+  const operator = staff(["config:history", "config:publish"]);
+  await service.publish(operator, {
+    expectedVersion: 0,
+    idempotencyKey: "repair-history-1",
+    settings: { appName: "Published", artifactTypes: [{ key: "slides", label: "Decks", available: true }] },
+  });
+  await writeFile(filePath, "{invalidated", "utf8");
+
+  expect(await service.repairDelivery(operator, {})).toEqual({
+    status: "delivered",
+    targetVersion: 1,
+    activeVersion: 1,
+    skippedAsStale: false,
+  });
+  const history = await service.getHistory(operator);
+  expect([history.activeVersion, history.versions.length, history.audit.length]).toEqual([1, 1, 1]);
+  expect((await createFilePublicSettingsStore(filePath).read()).settings.appName).toBe("Published");
+
+  const forged = {
+    ...publishedSettingsEnvelopeSchema.parse(JSON.parse(await readFile(filePath, "utf8"))),
+    settings: { appName: "Forged", artifactTypes: [{ key: "slides", label: "Decks", available: true }] },
+  };
+  await writeFile(filePath, JSON.stringify(forged), "utf8");
+  expect(await service.repairDelivery(operator, {})).toMatchObject({
+    status: "pending_delivery",
+    targetVersion: 1,
+  });
+  expect((await createFilePublicSettingsStore(filePath).read()).settings.appName).toBe("Forged");
+  expect((await service.getHistory(operator)).versions).toHaveLength(1);
 }, 30_000);

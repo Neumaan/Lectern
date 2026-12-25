@@ -1,6 +1,4 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
-import { dirname } from "node:path";
+import { createFileCopyStorage, type CopyObject, type PublicCopyStorage } from "./public-copy-storage.ts";
 import {
   SETTINGS_SCHEMA_VERSION,
   productSettingsSchema,
@@ -17,12 +15,19 @@ function errorCodeOf(error: unknown): string {
   return error instanceof Error ? error.name : "UNKNOWN_ERROR";
 }
 
+type UnavailableReason = "MISSING_COPY" | "INVALID_COPY" | "UNREADABLE_COPY";
+const unavailableMessages: Record<UnavailableReason, string> = {
+  MISSING_COPY: "Public settings copy is missing.",
+  INVALID_COPY: "Public settings copy is invalid.",
+  UNREADABLE_COPY: "Public settings copy could not be read.",
+};
+
 export class PublicSettingsUnavailableError extends Error {
   readonly code = "SERVICE_UNAVAILABLE" as const;
-  readonly reason: "MISSING_COPY" | "INVALID_COPY";
+  readonly reason: UnavailableReason;
 
-  constructor(reason: "MISSING_COPY" | "INVALID_COPY") {
-    super(reason === "MISSING_COPY" ? "Public settings copy is missing." : "Public settings copy is invalid.");
+  constructor(reason: UnavailableReason) {
+    super(unavailableMessages[reason]);
     this.name = "PublicSettingsUnavailableError";
     this.reason = reason;
   }
@@ -37,96 +42,169 @@ export type PublicSettingsStore = {
   deliver(envelope: PublishedSettingsEnvelope): Promise<DeliveryResult>;
 };
 
-async function atomicWriteJson(filePath: string, value: unknown): Promise<void> {
-  await mkdir(dirname(filePath), { recursive: true });
-  const tempPath = `${filePath}.${randomUUID()}.tmp`;
-  const handle = await open(tempPath, "w", 0o600);
-  try {
-    await handle.writeFile(JSON.stringify(value, null, 2), "utf8");
-    await handle.sync();
-  } catch (error) {
-    await handle.close();
-    await rm(tempPath, { force: true });
-    throw error;
-  }
-  await handle.close();
-  try {
-    await rename(tempPath, filePath);
-  } catch (error) {
-    await rm(tempPath, { force: true });
-    throw error;
-  }
-}
-
-function isFileMissing(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
-}
-
-async function readValidatedPublicCopy(filePath: string): Promise<PublishedSettingsEnvelope> {
-  let raw: string;
-  try {
-    raw = await readFile(filePath, "utf8");
-  } catch (error) {
-    throw new PublicSettingsUnavailableError(isFileMissing(error) ? "MISSING_COPY" : "INVALID_COPY");
-  }
+function parseCopy(body: string): PublishedSettingsEnvelope | undefined {
   let parsedJson: unknown;
   try {
-    parsedJson = JSON.parse(raw);
+    parsedJson = JSON.parse(body);
   } catch {
-    throw new PublicSettingsUnavailableError("INVALID_COPY");
+    return undefined;
   }
   const envelope = publishedSettingsEnvelopeSchema.safeParse(parsedJson);
-  if (!envelope.success) throw new PublicSettingsUnavailableError("INVALID_COPY");
-  return envelope.data;
+  return envelope.success ? envelope.data : undefined;
 }
 
+const serializeCopy = (envelope: PublishedSettingsEnvelope) => JSON.stringify(envelope, null, 2);
+
+export type InitializeResult =
+  | { readonly status: "initialized"; readonly activeVersion: 0 }
+  | { readonly status: "already_initialized" };
+
+/** Explicit fresh setup. Creates the copy only when absent and never replaces an existing one. */
 export async function initializePublicCopy(
-  filePath: string,
+  target: string | PublicCopyStorage,
   settings: ProductSettings,
-  publishedAt: string = new Date().toISOString(),
-): Promise<PublishedSettingsEnvelope> {
-  const validSettings = productSettingsSchema.parse(settings);
+  publishedAt: string,
+): Promise<InitializeResult> {
+  const storage = typeof target === "string" ? createFileCopyStorage(target) : target;
   const envelope = publishedSettingsEnvelopeSchema.parse({
     schemaVersion: SETTINGS_SCHEMA_VERSION,
     settingsVersion: 0,
-    settings: validSettings,
+    settings: productSettingsSchema.parse(settings),
     publishedAt,
   });
-  await atomicWriteJson(filePath, envelope);
+  const outcome = await storage.put(serializeCopy(envelope), { ifNoneMatch: "*" });
+  return outcome === "written" ? { status: "initialized", activeVersion: 0 } : { status: "already_initialized" };
+}
+
+const pending: DeliveryResult = { status: "pending_delivery" };
+const delivered = (activeVersion: number, skippedAsStale: boolean): DeliveryResult => ({
+  status: "delivered",
+  activeVersion,
+  skippedAsStale,
+});
+
+type VersionMemory = {
+  remember(envelope: PublishedSettingsEnvelope): PublishedSettingsEnvelope;
+  last(): PublishedSettingsEnvelope | undefined;
+};
+
+function createVersionMemory(logger: StoreLogger): VersionMemory {
+  let lastValid: PublishedSettingsEnvelope | undefined;
+  return {
+    remember(envelope) {
+      if (lastValid === undefined || envelope.settingsVersion >= lastValid.settingsVersion) lastValid = envelope;
+      else logger.error({ errCode: "OLDER_COPY" }, "Ignoring public settings copy older than the served version");
+      return lastValid;
+    },
+    last: () => lastValid,
+  };
+}
+
+async function readDurableCopy(storage: PublicCopyStorage): Promise<PublishedSettingsEnvelope> {
+  let object: CopyObject | undefined;
+  try {
+    object = await storage.get();
+  } catch {
+    throw new PublicSettingsUnavailableError("UNREADABLE_COPY");
+  }
+  if (object === undefined) throw new PublicSettingsUnavailableError("MISSING_COPY");
+  const envelope = parseCopy(object.body);
+  if (envelope === undefined) throw new PublicSettingsUnavailableError("INVALID_COPY");
   return envelope;
+}
+
+/** Settles delivery against a valid copy at the same or a newer version. Lower versions need a write. */
+function settleAgainstCopy(
+  current: PublishedSettingsEnvelope | undefined,
+  candidate: PublishedSettingsEnvelope,
+  logger: StoreLogger,
+): DeliveryResult | undefined {
+  if (current === undefined || current.settingsVersion < candidate.settingsVersion) return undefined;
+  if (current.settingsVersion > candidate.settingsVersion || serializeCopy(current) === serializeCopy(candidate)) {
+    return delivered(current.settingsVersion, true);
+  }
+  logger.error({ errCode: "CONFLICTING_COPY" }, "Public settings copy holds different content for this version");
+  return pending;
+}
+
+type DeliveryContext = { storage: PublicCopyStorage; memory: VersionMemory; logger: StoreLogger };
+
+async function attemptDelivery(
+  context: DeliveryContext,
+  candidate: PublishedSettingsEnvelope,
+): Promise<DeliveryResult | undefined> {
+  const object = await context.storage.get();
+  const current = object === undefined ? undefined : parseCopy(object.body);
+  const settled = settleAgainstCopy(current, candidate, context.logger);
+  if (settled !== undefined) {
+    if (current !== undefined && settled.status === "delivered") context.memory.remember(current);
+    return settled;
+  }
+  if (object !== undefined && current === undefined) {
+    context.logger.error({ errCode: "INVALID_COPY" }, "Replacing unreadable public settings copy");
+  }
+  const condition = object === undefined ? { ifNoneMatch: "*" as const } : { ifMatch: object.etag };
+  if ((await context.storage.put(serializeCopy(candidate), condition)) !== "written") return undefined;
+  context.memory.remember(candidate);
+  return delivered(candidate.settingsVersion, false);
+}
+
+async function deliverConditionally(
+  context: DeliveryContext,
+  envelope: PublishedSettingsEnvelope,
+  maxAttempts: number,
+): Promise<DeliveryResult> {
+  const validated = publishedSettingsEnvelopeSchema.safeParse(envelope);
+  if (!validated.success) return pending;
+  try {
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const result = await attemptDelivery(context, validated.data);
+      if (result !== undefined) return result;
+    }
+    context.logger.error({ errCode: "CONTENDED_COPY" }, "Public settings copy kept changing; leaving pending");
+  } catch (error) {
+    context.logger.error({ errCode: errorCodeOf(error) }, "Public settings copy delivery failed; leaving pending");
+  }
+  return pending;
+}
+
+/**
+ * Serves the durable copy, falling back to the last valid copy in memory once one was read.
+ * Delivery uses conditional writes, re-reads after contention and never lowers the version.
+ */
+export function createPublicSettingsStore(
+  storage: PublicCopyStorage,
+  logger: StoreLogger = createLogger(),
+  maxAttempts = 3,
+): PublicSettingsStore {
+  const context: DeliveryContext = { storage, memory: createVersionMemory(logger), logger };
+  return {
+    async read() {
+      try {
+        return context.memory.remember(await readDurableCopy(storage));
+      } catch (error) {
+        const lastValid = context.memory.last();
+        if (lastValid === undefined || !(error instanceof PublicSettingsUnavailableError)) throw error;
+        logger.error({ errCode: error.reason }, "Serving last valid public settings from memory");
+        return lastValid;
+      }
+    },
+    deliver: (envelope) => deliverConditionally(context, envelope, maxAttempts),
+  };
 }
 
 export function createFilePublicSettingsStore(
   filePath: string,
-  writeFile: (path: string, value: unknown) => Promise<void> = atomicWriteJson,
   logger: StoreLogger = createLogger(),
 ): PublicSettingsStore {
-  return {
-    read: () => readValidatedPublicCopy(filePath),
-    async deliver(envelope) {
-      const validated = publishedSettingsEnvelopeSchema.safeParse(envelope);
-      if (!validated.success) return { status: "pending_delivery" };
-      let currentVersion = -1;
-      try {
-        currentVersion = (await readValidatedPublicCopy(filePath)).settingsVersion;
-      } catch (error) {
-        if (!(error instanceof PublicSettingsUnavailableError && error.reason === "MISSING_COPY")) {
-          logger.error({ errCode: errorCodeOf(error) }, "Replacing unreadable public settings copy");
-        }
-      }
-      if (currentVersion >= validated.data.settingsVersion) {
-        return { status: "delivered", activeVersion: currentVersion, skippedAsStale: true };
-      }
-      try {
-        await writeFile(filePath, validated.data);
-        return { status: "delivered", activeVersion: validated.data.settingsVersion, skippedAsStale: false };
-      } catch (error) {
-        logger.error({ errCode: errorCodeOf(error) }, "Public settings copy delivery failed; leaving pending");
-        return { status: "pending_delivery" };
-      }
-    },
-  };
+  return createPublicSettingsStore(createFileCopyStorage(filePath), logger);
 }
+
+/** Used when no durable copy is configured outside the local profile. Nothing is seeded. */
+export const unconfiguredPublicSettingsStore: PublicSettingsStore = {
+  read: () => Promise.reject(new PublicSettingsUnavailableError("MISSING_COPY")),
+  deliver: () => Promise.resolve(pending),
+};
 
 export function createMemoryPublicSettingsStore(initial: ProductSettings): PublicSettingsStore {
   let current: PublishedSettingsEnvelope = {
