@@ -52,6 +52,38 @@ To exercise staging, give the tenant-object bucket and the settings bucket separ
 
 A run makes at most 15 requests. Each request has a five-second deadline and is never retried. The report names only the synthetic Tenant and contains no signed URLs or credentials. Record only the date and result.
 
+## Pull request checks
+
+The **Source quality** workflow runs on every pull request into `stage` or `main`. Each job runs on Linux and checks out the pull request head commit rather than GitHub's merge commit. The jobs are listed below. [Phase 5 checks](../.scratch/phase-5-environments-ci-and-staging/spec.md#checks-and-promotion)
+
+| Job | Runs |
+|---|---|
+| Promotion branch | For a pull request into `main`, rejects any head other than this repository's `stage` branch. |
+| Source quality | Secret and advisory scans, workflow lint, formatting, lint, typecheck, quality rules, Knip, duplication, dependency rules and the generated OpenAPI artifact. |
+| Unit and data tests | `pnpm test:quality`, including the PGlite data-layer tests and the ast-grep rule tests. |
+| Built browser smoke | `pnpm test:e2e` with `APP_ENVIRONMENT=ci`: a local build of the site, the workspace and the API, the offline Clerk fixture, PGlite and the Astro Worker cache checks. |
+| Required checks | Passes only when every other job succeeded. A failure, cancellation or skip blocks it. |
+
+Every job except **Promotion branch** writes the tested revision to its job summary. It fails if the checked-out commit differs from the pull request head. It also runs `node tooling/ci/pr-checks.ts offline`, which fails if the job environment holds a provider setting (Clerk, Infisical, Cloudflare, Render, Neon, R2, Sentry, Brevo, PostHog, Langfuse, Upstash or Dodo), `AUTH_MODE`, `READINESS_TOKEN`, a hosted `APP_ENVIRONMENT` or any value that points at a `neon.tech` host. The failure message lists variable names only. The workflow grants `contents: read`, references no repository secrets and uses no deployment environment. `tooling/ci/pr-workflow.test.ts` enforces these properties.
+
+The Vitest suite runs with no `APP_ENVIRONMENT`, as it does in the pre-push hook. Its configuration tests set their own environments, and Knip fails when `APP_ENVIRONMENT=ci` is set. A production-profile `pnpm build` needs hosted public origins, so pull requests build only with the local profile. Ticket 11 owns Postgres 18, Schemathesis and the OpenAPI baseline comparison. Add Workers binding tests to the browser smoke as each binding lands.
+
+### GitHub Free enforcement limitation
+
+The private repository uses GitHub Free, which has no rulesets or branch protection for private repositories. GitHub therefore shows the checks above but does not stop a merge when they fail or are still pending. It also cannot block a direct push to `main` from a client without the local hook. The project accepts this limitation for Phase 5. [Phase 5 decisions Q16–Q17](../.scratch/phase-5-environments-ci-and-staging/decisions.md#round-2-decisions)
+
+Until a plan supports enforcement, the project owner checks these before merging any pull request:
+
+1. **Required checks** passed, and its summary names the same commit as the pull request head.
+2. For a promotion, the head is this repository's `stage` branch, **Promotion branch** passed, and the local evidence below is attached for that commit.
+3. No check is pending, cancelled or skipped.
+
+When enforcement becomes available, add a ruleset for `main` and `stage` that requires **Promotion branch**, **Source quality** and **Required checks**, has an empty bypass list, and blocks force pushes and deletion. [Branch and merge policy](../.scratch/phase-1-monorepo-and-quality-baseline/spec.md#branch-and-merge-policy)
+
+### Promotion evidence
+
+Hosted CI does not run mutation testing or diff coverage. Before opening the `stage` to `main` pull request, run `pnpm verify:local origin/main` on the exact `stage` commit. Attach the tested commit and base, full Stryker results, changed-file mutation results with any surviving mutants explained, and diff branch coverage. The owner checks that the attached commit matches the pull request head before merging.
+
 ## Access and billing checks
 
 - Exercise the access rules at the API and database boundaries. Verify accounts cannot access each other's decks, uploads, exports, billing or credits. Verify valid view and comment grants, denied actions under view-only grants, and denial after revocation. Verify Postgres row-level security using the application role.
