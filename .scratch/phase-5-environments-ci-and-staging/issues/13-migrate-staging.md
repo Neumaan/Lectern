@@ -13,3 +13,5 @@ Status: ready-for-agent
 - [ ] Verify startup from the synced environment without a live Infisical dependency. Capture only sanitized role, migration and version outcomes.
 
 ## Comments
+
+On 2026-12-25, ticket 19 merged at `0c1839c`. Its R2 settings copy sends `If-None-Match: *` and `If-Match` as unsigned headers on a presigned URL, and only the approved fake has checked those conditions. Against the real settings bucket, verify that a second create returns 412, that a replace with a stale ETag returns 412, and that neither one overwrites the copy. [Ticket 19](19-settings-in-r2.md)
