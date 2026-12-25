@@ -4,7 +4,7 @@ Status: ready-for-agent
 
 **What to build** — An operator can bring fresh staging online once and safely repeat the release preparation.
 
-**Blocked by** — [08 Recover public settings across restarts](08-settings-delivery.md), [12 Prepare isolated staging services](12-staging-providers.md)
+**Blocked by** — [08 Recover public settings across restarts](08-settings-delivery.md), [12 Prepare isolated staging services](12-staging-providers.md), [19 Deliver public settings through R2](19-settings-in-r2.md)
 
 [Phase 5 · Release and recovery](../spec.md#release-and-recovery) · [Decisions](../decisions.md)
 

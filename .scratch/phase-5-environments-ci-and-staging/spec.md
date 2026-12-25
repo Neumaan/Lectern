@@ -158,6 +158,7 @@ Start with 01, 02 and 10. A ticket becomes actionable when all listed blockers a
 - [16 Prove idle Neon and observable failures](issues/16-idle-and-monitoring.md)
 - [17 Restore a compatible release and redeploy](issues/17-rollback.md)
 - [18 Verify and record Phase 5 acceptance](issues/18-phase-gate.md)
+- [19 Deliver public settings through R2](issues/19-settings-in-r2.md)
 
 ## Phase work
 
