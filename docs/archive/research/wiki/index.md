@@ -13,3 +13,4 @@
 ## Working agreements
 
 - [Agent concurrency](agent-concurrency.md) records the December 25 decision to run implementer subagents one at a time because of the 8 GB memory limit.
+- [Agent tooling retro](agent-tooling-retro.md) records the December 25 retro on ticket 09 and the four tooling changes the owner accepted.
