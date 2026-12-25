@@ -85,7 +85,11 @@ function selectOutcome(env: NodeJS.ProcessEnv): Outcome {
     ...suiteLines("Postgres 18", postgres),
     ...suiteLines("API changes", api),
   ].join("\n");
-  return { passed: true, report, outputs: { postgres: String(postgres.length > 0) } };
+  return {
+    passed: true,
+    report,
+    outputs: { postgres: String(postgres.length > 0), api: String(api.length > 0) },
+  };
 }
 
 function nightlyOutcome(env: NodeJS.ProcessEnv): Outcome {

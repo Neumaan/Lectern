@@ -90,6 +90,35 @@ jobs:
           APP_PROFILE: local
       - name: Compare generated OpenAPI with the reviewed baseline
         run: pnpm exec vitest run tooling/openapi/baseline.test.ts
+      - name: Install Schemathesis from the hash-locked requirements
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/schemathesis"
+          "$RUNNER_TEMP/schemathesis/bin/pip" install --disable-pip-version-check --no-input --timeout 60 \
+            --require-hashes --only-binary :all: -r tooling/openapi/schemathesis/requirements.txt
+      - name: Start the disposable API
+        shell: bash
+        env:
+          APP_PROFILE: local
+          HOST: 127.0.0.1
+          PORT: "3000"
+        run: |
+          node tooling/openapi/generate-openapi.ts
+          pnpm --filter @acme/api build
+          nohup node apps/api/dist/index.mjs > "$RUNNER_TEMP/api.log" 2>&1 &
+          timeout 60 bash -c 'until curl --silent --fail --max-time 2 http://127.0.0.1:3000/healthz > /dev/null; do sleep 1; done'
+      # /internal/ routes exist only with the local operator harness, which the built API never enables.
+      # unsupported_method is excluded because oRPC answers every method on /rpc/workspace/*; see ticket 11.
+      - name: Run Schemathesis against the disposable API
+        timeout-minutes: 10
+        run: >-
+          "$RUNNER_TEMP/schemathesis/bin/schemathesis" run packages/api-contract/dist/openapi-internal.json
+          --url http://127.0.0.1:3000
+          --exclude-path-regex '^/internal/'
+          --exclude-checks unsupported_method
+          --max-examples 50
+          --request-timeout 5
+          --generation-deterministic
   browser:
     name: Full browser regression, Lighthouse and accessibility
     needs: plan

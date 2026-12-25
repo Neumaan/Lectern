@@ -62,7 +62,7 @@ The **Source quality** workflow runs on every pull request into `stage` or `main
 | Source quality | Secret and advisory scans, workflow lint, formatting, lint, typecheck, quality rules, Knip, duplication, dependency rules and the generated OpenAPI artifact. |
 | Unit and data tests | `pnpm test:quality`, including the PGlite data-layer tests and the ast-grep rule tests. |
 | Built browser smoke | `pnpm test:e2e` with `APP_ENVIRONMENT=ci`: a local build of the site, the workspace and the API, the offline Clerk fixture, PGlite and the Astro Worker cache checks. |
-| Compatibility checks | Starts Postgres 18 and runs `pnpm db:squawk` and `pnpm db:verify:pg` when the pull request changes a database-sensitive file. Otherwise it records why nothing was selected. See [compatibility and nightly checks](#compatibility-and-nightly-checks). |
+| Compatibility checks | Starts Postgres 18 and runs `pnpm db:squawk` and `pnpm db:verify:pg` when the pull request changes a database-sensitive file. Runs Schemathesis against a disposable local API when it changes the API. Otherwise it records why nothing was selected. See [compatibility and nightly checks](#compatibility-and-nightly-checks). |
 | Required checks | Passes only when every other job succeeded. A failure, cancellation or skip blocks it. |
 
 Every job except **Promotion branch** writes the tested revision to its job summary. It fails if the checked-out commit differs from the pull request head. It also runs `node tooling/ci/pr-checks.ts offline`, which fails if the job environment holds a provider setting (Clerk, Infisical, Cloudflare, Render, Neon, R2, Sentry, Brevo, PostHog, Langfuse, Upstash or Dodo), `AUTH_MODE`, `READINESS_TOKEN`, a hosted `APP_ENVIRONMENT` or any value that points at a `neon.tech` host. The failure message lists variable names only. The workflow grants `contents: read`, references no repository secrets and uses no deployment environment. `tooling/ci/pr-workflow.test.ts` enforces these properties.
@@ -83,11 +83,42 @@ The Vitest suite runs with no `APP_ENVIRONMENT`, as it does in the pre-push hook
 | Tenant isolation | Source or SQL that mentions `tenant_id` or row-level security |
 | Persistence | Source that imports `@acme/db`, judged by its old content when the file is deleted |
 
-An API change touches `apps/api/`, `packages/api-contract/`, `packages/config/`, `tooling/openapi/` or the reviewed baseline. The selection report lists API changes for the reviewer, but no pull request job runs Schemathesis yet, because no Schemathesis version is approved and pinned in the repository.
+An API change touches `apps/api/`, `packages/api-contract/`, `packages/config/`, `tooling/openapi/` or the reviewed baseline. For an API change, the job sets `api=true` and runs Schemathesis 4.36.5 against the built API, started on `127.0.0.1:3000` with `APP_PROFILE=local`. It never targets a hosted service.
+
+The job installs Schemathesis into a virtual environment with `pip install --require-hashes --only-binary :all: -r tooling/openapi/schemathesis/requirements.txt`. That file pins all 28 packages by hash for Linux x86-64 and CPython 3.12. The run is bounded to 50 examples an operation, a five-second request timeout, deterministic generation and a 10-minute step timeout. It has two exclusions:
+
+- It skips `^/internal/`, because the built API registers the operator routes only under the local operator harness. `apps/api/src/config-routes.test.ts` covers them.
+- It skips the `unsupported_method` check, because the oRPC handler answers every HTTP method on `/rpc/workspace/*`. That finding is recorded in [ticket 11](../.scratch/phase-5-environments-ci-and-staging/issues/11-scheduled-coverage.md#comments).
+
+`tooling/ci/pr-workflow.test.ts` and `tooling/openapi/schemathesis/requirements.test.ts` fail if a workflow stops using the hash-locked install or the pinned version. To change the version, edit `requirements.in` and regenerate the lock from the repository root with `uv pip compile tooling/openapi/schemathesis/requirements.in --python-version 3.12 --python-platform x86_64-manylinux_2_28 --generate-hashes --no-build -o tooling/openapi/schemathesis/requirements.txt`. A new version needs owner approval.
+
+#### Run Schemathesis locally
+
+Use Python 3.11 or later. On Linux x86-64, install the committed lock:
+
+```bash
+python3 -m venv .venv-schemathesis
+.venv-schemathesis/bin/pip install --require-hashes --only-binary :all: -r tooling/openapi/schemathesis/requirements.txt
+```
+
+The lock holds Linux wheels only. On Windows or macOS, resolve the same pin for your platform into a file outside the repository, then install that file the same way. For example, on Windows run `uv pip compile tooling/openapi/schemathesis/requirements.in --python-platform x86_64-pc-windows-msvc --generate-hashes --no-build -o <scratch>/requirements.txt`.
+
+Then generate the contract, build and start the API, and run the CI command from a second terminal:
+
+```bash
+node tooling/openapi/generate-openapi.ts
+pnpm --filter @acme/api build
+APP_PROFILE=local HOST=127.0.0.1 PORT=3000 node apps/api/dist/index.mjs
+schemathesis run packages/api-contract/dist/openapi-internal.json --url http://127.0.0.1:3000 \
+  --exclude-path-regex '^/internal/' --exclude-checks unsupported_method \
+  --max-examples 50 --request-timeout 5 --generation-deterministic
+```
+
+In Git Bash, set `MSYS_NO_PATHCONV=1`, or Bash rewrites `'^/internal/'` into a Windows path and the exclusion matches nothing. Expect 7 of 12 operations tested and no failures. The two `/private/session` operations warn that they returned only 401, because the run has no session.
 
 `tooling/openapi/baseline.test.ts` runs in every `pnpm check` and every pull request. It fails when the generated internal contract differs from [`docs/api/openapi-internal-baseline.json`](api/openapi-internal-baseline.json) and lists each added, removed or changed operation and component. Any change to the contract therefore needs a reviewed update of that file in the same pull request. The check reports differences. It does not grade whether they break clients.
 
-The **Nightly checks** workflow runs at 20:30 UTC, which is 02:00 Asia/Kolkata, and on manual request from the Actions tab. Its plan job reads this workflow's earlier runs for the same commit with the read-only job token. A scheduled run skips only when an earlier scheduled or manual run of that commit completed successfully. Failed, cancelled, timed-out and unfinished runs leave the commit to run again. A manual run always runs. When the plan runs, the nightly starts Postgres 18 for `pnpm db:squawk` and `pnpm db:verify:pg`, compares the OpenAPI baseline, and runs `pnpm test:e2e` and `pnpm test:ui` for the full browser regression, axe accessibility and Lighthouse. A missed or failed nightly is recovered by the next scheduled run or by running the workflow manually. The visual baselines in `tests/e2e/ui.e2e.ts-snapshots/` are Windows captures, so the visual comparisons fail on the Linux runner until reviewed Linux captures are committed beside them.
+The **Nightly checks** workflow runs at 20:30 UTC, which is 02:00 Asia/Kolkata, and on manual request from the Actions tab. Its plan job reads this workflow's earlier runs for the same commit with the read-only job token. A scheduled run skips only when an earlier scheduled or manual run of that commit completed successfully. Failed, cancelled, timed-out and unfinished runs leave the commit to run again. A manual run always runs. When the plan runs, the nightly starts Postgres 18 for `pnpm db:squawk` and `pnpm db:verify:pg`, compares the OpenAPI baseline, runs the same Schemathesis check against a disposable local API, and runs `pnpm test:e2e` and `pnpm test:ui` for the full browser regression, axe accessibility and Lighthouse. A missed or failed nightly is recovered by the next scheduled run or by running the workflow manually. The visual baselines in `tests/e2e/ui.e2e.ts-snapshots/` are Windows captures, so the visual comparisons fail on the Linux runner until reviewed Linux captures are committed beside them.
 
 ### GitHub Free enforcement limitation
 

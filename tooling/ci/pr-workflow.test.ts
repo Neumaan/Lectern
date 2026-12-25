@@ -79,6 +79,44 @@ test("the compatibility job runs Postgres 18 only for selected changes", () => {
   expect(conditional).toHaveLength(3);
 });
 
+const schemathesisSteps = [
+  '          python3 -m venv "$RUNNER_TEMP/schemathesis"\n',
+  [
+    '          "$RUNNER_TEMP/schemathesis/bin/pip" install --disable-pip-version-check --no-input --timeout 60 \\',
+    "            --require-hashes --only-binary :all: -r tooling/openapi/schemathesis/requirements.txt\n",
+  ].join("\n"),
+  "          node tooling/openapi/generate-openapi.ts\n",
+  "          pnpm --filter @acme/api build\n",
+  '          nohup node apps/api/dist/index.mjs > "$RUNNER_TEMP/api.log" 2>&1 &\n',
+  "          timeout 60 bash -c 'until curl --silent --fail --max-time 2 http://127.0.0.1:3000/healthz > /dev/null; do sleep 1; done'\n",
+  [
+    '          "$RUNNER_TEMP/schemathesis/bin/schemathesis" run packages/api-contract/dist/openapi-internal.json',
+    "          --url http://127.0.0.1:3000",
+    "          --exclude-path-regex '^/internal/'",
+    "          --exclude-checks unsupported_method",
+    "          --max-examples 50",
+    "          --request-timeout 5",
+    "          --generation-deterministic\n",
+  ].join("\n"),
+];
+
+function expectSchemathesis(job: string | undefined) {
+  for (const step of schemathesisSteps) expect(job).toContain(step);
+  expect(job).toMatch(/Run Schemathesis against the disposable API\n(?: {8}if: .+\n)? {8}timeout-minutes: 10\n/u);
+  expect(job).toContain('          APP_PROFILE: local\n          HOST: 127.0.0.1\n          PORT: "3000"\n');
+  expect(job?.match(/pip" install /gu)).toHaveLength(1);
+  expect(job).not.toMatch(/\b(?:uvx?|pipx)\b|schemathesis==|setup-python/u);
+}
+
+test("API changes run hash-locked Schemathesis against a disposable local API", () => {
+  const { compatibility } = jobs(pullRequest);
+  expectSchemathesis(compatibility);
+  expect(compatibility?.match(/ {8}if: steps\.select\.outputs\.api == 'true'\n/gu)).toHaveLength(3);
+  const nightlyContract = jobs(nightly)["compatibility"];
+  expectSchemathesis(nightlyContract);
+  expect(nightlyContract).not.toMatch(/^ {8}if: /mu);
+});
+
 test("the nightly runs at 02:00 Asia/Kolkata, on request, and skips only by the plan's decision", () => {
   const cron = /^ {4}- cron: "(\d+) (\d+) \* \* \*"$/mu.exec(nightly);
   const at = new Date(Date.UTC(2026, 11, 25, Number(cron?.[2]), Number(cron?.[1])));

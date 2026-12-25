@@ -12,3 +12,7 @@ dist/
 playwright-report/
 test-results/
 *.tsbuildinfo
+
+# Schemathesis crash cache and the local virtual environment from docs/testing.md
+.schemathesis/
+.venv-schemathesis/
