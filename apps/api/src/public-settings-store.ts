@@ -1,4 +1,10 @@
-import { createFileCopyStorage, type CopyObject, type PublicCopyStorage } from "./public-copy-storage.ts";
+import type { ObjectBucketBinding } from "@acme/storage";
+import {
+  createFileCopyStorage,
+  createR2CopyStorage,
+  type CopyObject,
+  type PublicCopyStorage,
+} from "./public-copy-storage.ts";
 import {
   SETTINGS_SCHEMA_VERSION,
   productSettingsSchema,
@@ -198,6 +204,18 @@ export function createFilePublicSettingsStore(
   logger: StoreLogger = createLogger(),
 ): PublicSettingsStore {
   return createPublicSettingsStore(createFileCopyStorage(filePath), logger);
+}
+
+/** The configured durable copy: the private settings bucket when bound, else a file. */
+export function createDurablePublicSettingsStore(
+  target: { publicSettingsBucket?: ObjectBucketBinding | undefined; publicSettingsCopyFile?: string | undefined },
+  logger: StoreLogger = createLogger(),
+): PublicSettingsStore | undefined {
+  if (target.publicSettingsBucket !== undefined) {
+    return createPublicSettingsStore(createR2CopyStorage({ binding: target.publicSettingsBucket }), logger);
+  }
+  if (target.publicSettingsCopyFile === undefined) return undefined;
+  return createFilePublicSettingsStore(target.publicSettingsCopyFile, logger);
 }
 
 /** Used when no durable copy is configured outside the local profile. Nothing is seeded. */

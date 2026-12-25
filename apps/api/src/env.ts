@@ -1,9 +1,10 @@
 import { parseAppDatabaseEnv, type AppDatabaseSettings } from "@acme/db";
 import { httpOriginSchema, parseApiEnv, type ApiEnv } from "@acme/config";
+import { objectBucketBindingSchema, type ObjectBucketBinding } from "@acme/storage";
 import { z } from "zod";
 import { isAbsolute } from "node:path";
 
-function isHosted(env: NodeJS.ProcessEnv): boolean {
+export function isHosted(env: NodeJS.ProcessEnv): boolean {
   return env["APP_ENVIRONMENT"] === "staging" || env["APP_ENVIRONMENT"] === "production";
 }
 
@@ -29,6 +30,28 @@ export function loadPublicSettingsEnv(env: NodeJS.ProcessEnv) {
     }),
     env,
   );
+}
+
+const settingsBucketEnvSchema = z.object({
+  PUBLIC_SETTINGS_R2_ENDPOINT: objectBucketBindingSchema.shape.endpoint,
+  PUBLIC_SETTINGS_R2_BUCKET: objectBucketBindingSchema.shape.bucket,
+  PUBLIC_SETTINGS_R2_ACCESS_KEY_ID: z.string().min(1),
+  PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY: z.string().min(1),
+});
+
+/** The private settings bucket. Its variables and credentials are separate from the tenant-object bucket's. */
+export function loadSettingsBucketEnv(env: NodeJS.ProcessEnv, required = false): ObjectBucketBinding | undefined {
+  const unset = Object.keys(settingsBucketEnvSchema.shape).every((name) => env[name] === undefined);
+  if (unset && !required) return undefined;
+  const parsed = readEnv(settingsBucketEnvSchema, env);
+  return {
+    endpoint: parsed.PUBLIC_SETTINGS_R2_ENDPOINT,
+    bucket: parsed.PUBLIC_SETTINGS_R2_BUCKET,
+    credentials: {
+      accessKeyId: parsed.PUBLIC_SETTINGS_R2_ACCESS_KEY_ID,
+      secretAccessKey: parsed.PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY,
+    },
+  };
 }
 
 export function loadApiEnv(env: NodeJS.ProcessEnv = process.env): {
