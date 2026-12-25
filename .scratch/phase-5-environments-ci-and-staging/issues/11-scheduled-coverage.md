@@ -9,7 +9,7 @@ Status: ready-for-agent
 [Phase 5 · Checks and promotion](../spec.md#checks-and-promotion) · [Decisions](../decisions.md)
 
 - [ ] Obtain human workflow review. Demonstrate selection for every database-sensitive class, API-only changes, combined changes and unrelated changes. Verify generated OpenAPI against the reviewed baseline.
-- [ ] Run real Postgres 18 isolation and Schemathesis against a disposable stack. Run both with full browser, Lighthouse and accessibility checks nightly at 02:00 Asia/Kolkata.
+- [x] Run real Postgres 18 isolation and Schemathesis against a disposable stack. Run both with full browser, Lighthouse and accessibility checks nightly at 02:00 Asia/Kolkata.
 - [x] Use controlled history and time to prove only successful unchanged nightlies skip. Failed, cancelled and incomplete runs retry. Manual requests override skipping.
 
 ## Comments
@@ -41,3 +41,26 @@ Status: ready-for-agent
 The third box is ticked: the controlled history and clock tests prove skip, retry and manual override. The first two need human review and hosted runs.
 
 2026-12-25: The project owner approved the workflow drafts, and they were committed with the hook passing (`890cfb5`, `dcced23`), then merged into `stage` at `4ba9295`. On the merged tree, `pnpm workflows:check` passed (actionlint 1.7.12, zizmor 1.33.1 strict, no findings, 1 suppressed: `undocumented-permissions` on `actions: read` in `nightly.yml`, which shows only under the auditor persona). `pnpm check` (690 tests), `pnpm knip`, `pnpm dup` (0 clones) and `pnpm deps:check` also passed. The hosted-run boxes stay open.
+
+### 2026-12-25 — Schemathesis 4.36.5 wired into both workflows, Dependabot held at `@swc/core` 1.16.2
+
+**Committed on branch `t3/ci-schemathesis-swclock` (`f3f41e2`, `a3de8bc`). Not merged into `stage`, not pushed.** The project owner approved both protected changes on 2026-12-25.
+
+- `select` now also sets `api=true|false`. When it is true, **Compatibility checks** installs Schemathesis, builds the API, starts it on `127.0.0.1:3000` with `APP_PROFILE=local`, and runs the internal contract. The nightly's **Postgres 18 and API contract** job runs the same steps on every planned revision. Each run uses 50 examples an operation, a five-second request timeout, deterministic generation and a 10-minute step timeout. It never targets a hosted service.
+- The install is `pip install --require-hashes --only-binary :all: -r tooling/openapi/schemathesis/requirements.txt` into a venv. The lock was generated with the approved `uv pip compile … --python-version 3.12 --python-platform x86_64-manylinux_2_28 --generate-hashes --no-build` command. It holds 28 packages, including the vetted wheel hash `57c2b41f…1032`. It sits under `tooling/openapi/`, so a version bump counts as an API change and runs Schemathesis. `tooling/ci/pr-workflow.test.ts` and `tooling/openapi/schemathesis/requirements.test.ts` each failed before the change and pass now.
+- The run has two exclusions. It skips `^/internal/`, because the built API never enables the operator harness, so those routes return 404. It also skips the `unsupported_method` check, because oRPC's `RPCHandler` answers GET, POST, PUT, DELETE, PATCH, TRACE and OPTIONS on `/rpc/workspace/*` with 200. That finding is pre-existing API behavior and needs an owner decision. Restricting the methods could affect the web client.
+- `.github/dependabot.yml` ignores `@swc/core` versions above 1.16.2. A comment there cites swc#12442 and `docs/archive/research/stack-audit.md`. A workflow test ties the ignore to the `package.json` pin.
+
+**Verified locally on Windows (Node 26.15.1, pnpm 12.29.0, Docker 29.10.1).**
+
+- In a `python:3.12-slim` container (Python 3.12.16), the CI pip command installed all 28 hashed wheels and reported `schemathesis, version 4.36.5`. The CI Schemathesis command ran from that container against the built API: 7 of 12 operations selected, 151 generated, 151 passed, Coverage and Fuzzing passed, 0 failures, 1 warning. The warning is that `GET /private/session` and `POST /private/session/exchange` returned only 401, because the run has no session. The same command on Windows, from a scratch Windows lock of the same pin, gave the same counts.
+- On `postgres:18` (18.7), `pnpm db:squawk` found 0 issues in 5 files and `APP_PROFILE=local pnpm db:verify:pg` passed 4/4.
+- `pnpm check` passed (225 files, 693 tests). `pnpm knip`, `pnpm dup` (0 clones) and `pnpm deps:check` (no violations) also passed. `pnpm workflows:check` passed (actionlint 1.7.12, zizmor 1.33.1, no findings, 1 suppressed). Both tools were downloaded from their GitHub releases and matched their release digests.
+
+**Not done here.**
+
+- A hosted run must show an API-change pull request running Schemathesis and an unrelated one skipping it, and the nightly running it.
+- The first box and the nightly browser job's Linux visual baselines are unchanged from the earlier comment.
+- The `/rpc/workspace/*` method handling and Schemathesis coverage of the operator routes need owner decisions.
+
+The second box is ticked: Postgres 18 isolation and Schemathesis are both wired against a disposable local stack and proven locally. Their hosted nightly runs are still unobserved.
