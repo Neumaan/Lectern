@@ -38,8 +38,12 @@ export {
 } from "./lib/service.ts";
 export { presignObjectUrl, type ObjectBucketCredentials, type PresignInput } from "./lib/r2-signing.ts";
 export {
+  createR2ConditionalObject,
   createR2ObjectStore,
+  objectBucketBindingSchema,
   parseObjectBucketBindings,
+  type ConditionalObject,
+  type ConditionalWrite,
   type ObjectBucketBinding,
   type R2ObjectStoreOptions,
 } from "./lib/r2-store.ts";
