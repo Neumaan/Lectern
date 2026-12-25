@@ -16,6 +16,20 @@ Use an approved Clerk fake in `tests/fakes/` for offline automated checks. Use a
 
 For both known and unknown private workspace paths, verify that signed-out navigation lands on exactly `/sign-in` without a return URL. Complete each sign-in method and assert that the browser opens `/app`, including when a return URL was supplied. Compare signed-in requests for inaccessible and missing resources. Both must show the same generic 404 page. For private APIs, assert a generic 401 without a valid session and identical 404 error details for inaccessible and missing resources with a valid session. Test the separate operator probe policy independently.
 
+### Manual local sign-in
+
+Automated sign-in checks need no Clerk credentials. They run Clerk's browser client against the offline Frontend API fixture in `tests/fakes/clerk-frontend-api.ts`, which the local publishable key names, and verify sessions through the offline fixture in `tests/fakes/clerk.ts`.
+
+To try sign-in by hand, use a Clerk development instance kept only for local work. Never use the staging instance or the owner's main account.
+
+1. In that instance, turn on email verification codes, set sign-up to restricted mode and add your address to the allowlist.
+2. Build the stack with the instance's publishable key: `VITE_CLERK_PUBLISHABLE_KEY=<pk_test_...> pnpm build:local`.
+3. Start it with `AUTH_MODE=clerk` and the instance's `CLERK_ISSUER`, `CLERK_JWT_KEY` and `CLERK_SECRET_KEY` from your local secret store: `pnpm start`.
+4. Open `http://workspace.localhost:5173/sign-in`. Check that an address that is not on the allowlist is refused, that a wrong code shows an error, that a new code can be sent, and that the correct code opens `/app`.
+5. Refresh `/app` and confirm that the workspace stays open. Visit `/sign-in` again and confirm that it returns you to `/app`.
+
+Record only the date and result. Keep the keys out of the repository and logs.
+
 Run compatible data-layer checks on pull requests with PGlite. Run a container using the production Postgres version on nightly runs and pull requests that need compatibility checks. Keep routine CI and local database checks off hosted Neon compute. Run Neon-specific checks in isolated staging with test data. [Neon compute budget](../.scratch/phase-3-database-and-storage/decisions.md#neon-free-compute-budget)
 
 Routine CI uses approved fakes at third-party boundaries. When a critical integration changes, verify its fake against a provider sandbox where one is available. When a provider sandbox is unavailable, verify the fake against the documented contract and record authenticated behavior that still needs live verification. Render is the available hosted environment. Live checks use approved development credentials and test data.

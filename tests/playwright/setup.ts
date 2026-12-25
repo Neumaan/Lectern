@@ -53,7 +53,7 @@ async function createBrowserApi(path: string, token: string) {
   const { options, provider } = clerkFixture(workspaceOrigin);
   return createApi(undefined, {
     workspaceOrigin,
-    verifyWorkspaceSession: createClerkWorkspaceAuth(options, provider),
+    workspaceAuth: createClerkWorkspaceAuth(options, provider),
     siteOrigin: `http://${host}:${ports.site}`,
     publicSettingsCopyFile: path,
     database,

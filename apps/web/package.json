@@ -10,10 +10,11 @@
     "test:e2e": "pnpm --dir ../.. build && playwright test --config ../../playwright.config.ts apps/web"
   },
   "dependencies": {
-    "@acme/http": "workspace:*",
     "@acme/api-contract": "workspace:*",
     "@acme/auth": "workspace:*",
+    "@acme/auth-browser": "workspace:*",
     "@acme/config": "workspace:*",
+    "@acme/http": "workspace:*",
     "@acme/ui": "workspace:*",
     "@orpc/tanstack-query": "1.17.4",
     "@tanstack/react-query": "5.108.9",

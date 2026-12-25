@@ -1,5 +1,5 @@
 import { contract } from "@acme/api-contract";
-import { createClerkSessionProvider, createClerkWorkspaceAuth, type VerifyWorkspaceSession } from "@acme/auth";
+import { createClerkSessionProvider, createClerkWorkspaceAuth, type WorkspaceAuth } from "@acme/auth";
 import {
   defaultProductSettings,
   portSchema,
@@ -72,7 +72,7 @@ export type ApiOptions = {
   operatorHarness?: LocalOperatorHarness;
   webhookHarness?: LocalWebhookHarness;
   eventStreamSource?: EventStateSource<unknown>;
-  verifyWorkspaceSession?: VerifyWorkspaceSession | undefined;
+  workspaceAuth?: WorkspaceAuth | undefined;
 };
 
 type SignalHost = {
@@ -210,7 +210,7 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
   api.setErrorHandler((error, request, reply) => sendSanitizedFastifyError(error, request.id, request.log, reply));
   api.addHook("onRequest", publicRequestHook(options, createRpcHandler(store, options.extraRouter)));
   registerPublicRoutes(api, store);
-  registerPrivateRoutes(api, options.verifyWorkspaceSession);
+  registerPrivateRoutes(api, options.workspaceAuth);
   registerOptionalRoutes(api, store, options);
   api.get(livenessPath, () => ({ status: "ok" }));
   api.get(readinessPath, readinessHandler(options.database, options.readinessToken));
@@ -256,7 +256,7 @@ function configureWorkspaceAuth(settings: ReturnType<typeof loadApiEnv>, logger:
   const provider = createClerkSessionProvider({
     ...options,
     onInvalidToken: () => logger.debug("Clerk rejected the session token"),
-    onProviderFailure: () => logger.warn("Clerk session status unavailable"),
+    onProviderFailure: () => logger.warn("Clerk session service unavailable"),
   });
   return createClerkWorkspaceAuth(options, provider);
 }
@@ -273,7 +273,7 @@ export async function start(api?: Api, env: NodeJS.ProcessEnv = process.env, sig
       siteOrigin: publicSettings.PUBLIC_SITE_ORIGIN,
       database: createDatabase(settings.database, undefined, logger),
       readinessToken: settings.readinessToken,
-      verifyWorkspaceSession: configureWorkspaceAuth(settings, logger),
+      workspaceAuth: configureWorkspaceAuth(settings, logger),
     });
     await instance.listen({ host: settings.api.host, port: settings.api.port });
     bindShutdown(instance, signals);

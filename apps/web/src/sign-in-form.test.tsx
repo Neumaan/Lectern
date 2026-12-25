@@ -1,0 +1,159 @@
+// @vitest-environment jsdom
+import type { EmailChallenge, EmailCodeDelivery, EmailCodeVerification } from "@acme/auth-browser";
+import { screen } from "@testing-library/dom";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { afterEach, expect, test } from "vitest";
+import { SignInForm } from "./sign-in-form.tsx";
+
+afterEach(cleanup);
+
+function scriptedChallenge(script: {
+  start?: EmailCodeDelivery[];
+  verify?: EmailCodeVerification[];
+  resend?: EmailCodeDelivery[];
+}) {
+  const calls: string[] = [];
+  const next = <T,>(queue: T[] | undefined, fallback: T) => Promise.resolve(queue?.shift() ?? fallback);
+  const challenge: EmailChallenge = {
+    start(email) {
+      calls.push(`start:${email}`);
+      return next(script.start, "code-sent");
+    },
+    resend() {
+      calls.push("resend");
+      return next(script.resend, "code-sent");
+    },
+    verify(code) {
+      calls.push(`verify:${code}`);
+      return next(script.verify, { kind: "incorrect" });
+    },
+  };
+  return { challenge, calls };
+}
+
+async function submit(label: string, value: string) {
+  const field = screen.getByLabelText(label);
+  fireEvent.change(field, { target: { value } });
+  const form = field.closest("form");
+  if (form === null) throw new Error("The field is not inside a form.");
+  await act(() => {
+    fireEvent.submit(form);
+    return Promise.resolve();
+  });
+}
+
+async function click(name: string) {
+  await act(() => {
+    fireEvent.click(screen.getByRole("button", { name }));
+    return Promise.resolve();
+  });
+}
+
+function problem() {
+  return screen.getByRole("alert").textContent;
+}
+
+test("rejects an unapproved email with an accessible error and keeps focus on the field", async () => {
+  const { challenge, calls } = scriptedChallenge({ start: ["not-approved", "unavailable"] });
+  render(<SignInForm challenge={challenge} onSignedIn={() => Promise.resolve(true)} />);
+  const email = screen.getByLabelText("Email address");
+  expect(document.activeElement).toBe(email);
+  expect(email.getAttribute("type")).toBe("email");
+
+  await submit("Email address", "  someone@lectern.test ");
+  expect(problem()).toBe(
+    "This email can't sign inOnly approved testers can sign in. Check the address or ask the owner for access.",
+  );
+  expect(email.getAttribute("aria-invalid")).toBe("true");
+  expect(email.getAttribute("aria-describedby")).toBe("sign-in-problem");
+  expect(document.activeElement).toBe(email);
+
+  await submit("Email address", "tester@lectern.test");
+  expect(problem()).toBe("Sign-in is unavailableTry again in a moment.");
+  expect(calls).toEqual(["start:someone@lectern.test", "start:tester@lectern.test"]);
+});
+
+function renderSignIn(verify: EmailCodeVerification[]) {
+  const scripted = scriptedChallenge({ verify });
+  const signedIn: string[] = [];
+  const onSignedIn = (token: string) => {
+    signedIn.push(token);
+    return Promise.resolve(true);
+  };
+  render(<SignInForm challenge={scripted.challenge} onSignedIn={onSignedIn} />);
+  return { calls: scripted.calls, signedIn };
+}
+
+test("moves through incorrect, expired and resent code states with focus on the next action", async () => {
+  const { calls } = renderSignIn([{ kind: "incorrect" }, { kind: "expired" }]);
+  await submit("Email address", "tester@lectern.test");
+  const code = screen.getByLabelText("Verification code");
+  expect(screen.getByText("Enter the 6-digit code sent to tester@lectern.test.")).not.toBeNull();
+  expect(document.activeElement).toBe(code);
+  expect(code.getAttribute("autocomplete")).toBe("one-time-code");
+
+  await submit("Verification code", "000000");
+  expect(problem()).toBe("That code is incorrectCheck the code in your email and try again.");
+  expect(document.activeElement).toBe(code);
+
+  await submit("Verification code", "111111");
+  expect(problem()).toBe("That code has expiredSend a new code to continue.");
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Send a new code" }));
+
+  await click("Send a new code");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("status").textContent).toBe("We sent a new code.Codes expire after a few minutes.");
+  expect(calls).toEqual(["start:tester@lectern.test", "verify:000000", "verify:111111", "resend"]);
+});
+
+test("a verified code hands over the session and keeps the form locked while the workspace opens", async () => {
+  const { calls, signedIn } = renderSignIn([{ kind: "signed-in", sessionToken: "browser-session" }]);
+  await submit("Email address", "tester@lectern.test");
+  await submit("Verification code", "424242");
+  expect(signedIn).toEqual(["browser-session"]);
+  expect(screen.getByRole("button", { name: "Verifying…" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByLabelText("Verification code").hasAttribute("disabled")).toBe(true);
+  expect(calls).toEqual(["start:tester@lectern.test", "verify:424242"]);
+});
+
+test("a repeated submission while a request is pending sends one challenge", async () => {
+  let deliver: (delivery: EmailCodeDelivery) => void = () => undefined;
+  const calls: string[] = [];
+  const challenge: EmailChallenge = {
+    start(email) {
+      calls.push(email);
+      return new Promise((resolve) => {
+        deliver = resolve;
+      });
+    },
+    resend: () => Promise.resolve("code-sent"),
+    verify: () => Promise.resolve({ kind: "incorrect" }),
+  };
+  render(<SignInForm challenge={challenge} onSignedIn={() => Promise.resolve(true)} />);
+  fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "tester@lectern.test" } });
+  const form = screen.getByLabelText("Email address").closest("form");
+  if (form === null) throw new Error("The email field is not inside a form.");
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+  expect(calls).toEqual(["tester@lectern.test"]);
+  expect(screen.getByRole("button", { name: "Sending code…" }).hasAttribute("disabled")).toBe(true);
+  expect(form.getAttribute("aria-busy")).toBe("true");
+  await act(() => {
+    deliver("code-sent");
+    return Promise.resolve();
+  });
+  expect(screen.getByLabelText("Verification code")).not.toBeNull();
+});
+
+test("a workspace session that cannot start reports sign-in as unavailable and allows a retry", async () => {
+  const { challenge } = scriptedChallenge({ verify: [{ kind: "signed-in", sessionToken: "browser-session" }] });
+  render(<SignInForm challenge={challenge} onSignedIn={() => Promise.resolve(false)} />);
+  await submit("Email address", "tester@lectern.test");
+  await submit("Verification code", "424242");
+  expect(problem()).toBe("Sign-in is unavailableTry again in a moment.");
+  expect(screen.getByRole("button", { name: "Verify code" }).hasAttribute("disabled")).toBe(false);
+
+  await click("Use a different email");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByLabelText("Email address"));
+});

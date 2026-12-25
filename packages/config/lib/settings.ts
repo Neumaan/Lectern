@@ -8,7 +8,14 @@ import {
   type PublicContent,
 } from "./content.ts";
 import { featuresOverridesSchema, mergeFeatures, type PublicFeatures } from "./features.ts";
-import { deploymentUrl, resolveProfile, type EnvRecord, type Profile } from "./deployment-settings.ts";
+import {
+  clerkPublishableKeySchema,
+  deploymentUrl,
+  offlineClerkPublishableKey,
+  resolveProfile,
+  type EnvRecord,
+  type Profile,
+} from "./deployment-settings.ts";
 import { localizationOverridesSchema, mergeLocalization, type PublicLocalization } from "./locales.ts";
 import { authorshipModeSchema, authorshipThemeSchema, defaultAuthorshipTheme, themeModeSchema } from "./ui.ts";
 
@@ -255,6 +262,7 @@ export type WebEnv = {
   profile: Profile;
   publicSiteOrigin: string;
   apiOrigin: string;
+  clerkPublishableKey: string;
 };
 
 export function parseWebEnv(env: EnvRecord): WebEnv {
@@ -275,5 +283,13 @@ export function parseWebEnv(env: EnvRecord): WebEnv {
     schema: deploymentUrl(env, httpOriginSchema),
     invalidDetail: "Must be an HTTP or HTTPS origin.",
   });
-  return { profile, publicSiteOrigin, apiOrigin };
+  const clerkPublishableKey = parseProfileSetting({
+    name: "VITE_CLERK_PUBLISHABLE_KEY",
+    raw: env["VITE_CLERK_PUBLISHABLE_KEY"],
+    localFallback: offlineClerkPublishableKey,
+    profile,
+    schema: clerkPublishableKeySchema(env),
+    invalidDetail: "Supply the publishable key of the environment's Clerk instance.",
+  });
+  return { profile, publicSiteOrigin, apiOrigin, clerkPublishableKey };
 }

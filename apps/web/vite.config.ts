@@ -37,6 +37,15 @@ export default defineConfig(({ mode }) => {
     define: {
       __PUBLIC_SITE_ORIGIN__: JSON.stringify(webEnv.publicSiteOrigin),
       __API_ORIGIN__: JSON.stringify(webEnv.apiOrigin),
+      __CLERK_PUBLISHABLE_KEY__: JSON.stringify(webEnv.clerkPublishableKey),
+    },
+    build: {
+      rolldownOptions: {
+        input: {
+          workspace: resolve(import.meta.dirname, "index.html"),
+          signIn: resolve(import.meta.dirname, "sign-in.html"),
+        },
+      },
     },
     plugins: [
       react({ compiler: true }),

@@ -1,0 +1,13 @@
+{
+  "name": "@acme/auth-browser",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "dependencies": {
+    "@clerk/clerk-js": "6.50.6",
+    "zod": "4.6.7"
+  }
+}

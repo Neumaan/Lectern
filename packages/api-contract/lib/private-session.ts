@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const privateSessionPath = "/private/session";
+export const privateSessionExchangePath = "/private/session/exchange";
 export const privateAccessErrors = {
   unauthorized: { code: "UNAUTHORIZED", message: "Authentication required." },
   unavailable: { code: "NOT_FOUND", message: "Page not found." },
@@ -11,6 +12,20 @@ export const privateAuthorizationErrorSchema = z.strictObject({
   message: z.literal(privateAccessErrors.unauthorized.message),
 });
 
+export const privateSessionGrantSchema = z.strictObject({
+  token: z.string().min(1),
+  maxAgeSeconds: z.number().int().positive(),
+});
+
+const unauthorizedResponse = {
+  description: "Authentication required",
+  content: {
+    "application/json": {
+      schema: z.toJSONSchema(privateAuthorizationErrorSchema, { target: "openapi-3.0" }),
+    },
+  },
+};
+
 export function privateSessionOpenApiPaths(): Record<string, unknown> {
   return {
     [privateSessionPath]: {
@@ -19,18 +34,29 @@ export function privateSessionOpenApiPaths(): Record<string, unknown> {
         security: [{ WorkspaceSession: [] }],
         responses: {
           "204": { description: "Active session" },
-          "401": {
-            description: "Authentication required",
-            content: {
-              "application/json": {
-                schema: z.toJSONSchema(privateAuthorizationErrorSchema, { target: "openapi-3.0" }),
-              },
-            },
-          },
+          "401": unauthorizedResponse,
           "403": {
             description: "Origin is not allowed",
             content: { "application/json": { schema: { $ref: "#/components/schemas/PublicErrorPayload" } } },
           },
+        },
+      },
+    },
+    [privateSessionExchangePath]: {
+      post: {
+        summary: "Exchange a fresh browser session for a workspace session",
+        description:
+          "Called by the workspace server only. Requests that carry a browser origin get the generic 404.",
+        security: [{ WorkspaceSession: [] }],
+        responses: {
+          "200": {
+            description: "Workspace session for the host cookie",
+            content: {
+              "application/json": { schema: z.toJSONSchema(privateSessionGrantSchema, { target: "openapi-3.0" }) },
+            },
+          },
+          "401": unauthorizedResponse,
+          "404": { description: "Page not found" },
         },
       },
     },

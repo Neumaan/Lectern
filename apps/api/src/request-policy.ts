@@ -1,10 +1,11 @@
 import {
   FORBIDDEN_ORIGIN_MESSAGE,
   privateAccessErrors,
+  privateSessionExchangePath,
   privateSessionPath,
   publicErrorPayloadSchema,
 } from "@acme/api-contract";
-import type { VerifyWorkspaceSession } from "@acme/auth";
+import type { WorkspaceAuth } from "@acme/auth";
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest, RawServerDefault } from "fastify";
 
 export function applyCors(
@@ -43,11 +44,11 @@ export function isPrivateRequest(path: string): boolean {
 
 export function registerPrivateRoutes<TLogger extends FastifyBaseLogger>(
   api: FastifyInstance<RawServerDefault, FastifyRequest["raw"], FastifyReply["raw"], TLogger>,
-  verify?: VerifyWorkspaceSession,
+  auth?: WorkspaceAuth,
 ) {
   async function guard(request: FastifyRequest, reply: FastifyReply) {
     reply.header("cache-control", "no-store");
-    if (verify === undefined || !(await verify(request.headers.authorization))) {
+    if (auth === undefined || !(await auth.verify(request.headers.authorization))) {
       return reply.code(401).send(privateAccessErrors.unauthorized);
     }
     return undefined;
@@ -56,6 +57,12 @@ export function registerPrivateRoutes<TLogger extends FastifyBaseLogger>(
   api.get(privateSessionPath, { onRequest: guard }, async (_request, reply) => reply.code(204).send());
   const missing = async (_request: FastifyRequest, reply: FastifyReply) =>
     reply.code(404).send(privateAccessErrors.unavailable);
+  api.post(privateSessionExchangePath, { onRequest: guard }, async (request, reply) => {
+    // Only the workspace server may hold the long-lived session, so browser calls look like any missing route.
+    if (request.headers.origin !== undefined) return missing(request, reply);
+    const grant = await auth?.exchange(request.headers.authorization);
+    return grant ? reply.send(grant) : reply.code(401).send(privateAccessErrors.unauthorized);
+  });
   api.all("/private", { onRequest: guard }, missing);
   api.all(`${privatePrefix}*`, { onRequest: guard }, missing);
 }

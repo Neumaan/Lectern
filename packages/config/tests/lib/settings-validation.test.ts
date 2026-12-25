@@ -163,6 +163,7 @@ test("resolves web environments with exact local defaults and validation message
     profile: "local",
     publicSiteOrigin: "http://127.0.0.1:4321",
     apiOrigin: "http://127.0.0.1:3000",
+    clerkPublishableKey: `pk_test_${btoa("clerk.lectern.test$")}`,
   });
   expect(
     parseWebEnv({
@@ -174,6 +175,7 @@ test("resolves web environments with exact local defaults and validation message
     profile: "local",
     publicSiteOrigin: "https://site.example",
     apiOrigin: "https://api.example",
+    clerkPublishableKey: `pk_test_${btoa("clerk.lectern.test$")}`,
   });
   expect(() => parseWebEnv({ APP_PROFILE: "local", VITE_PUBLIC_SITE_ORIGIN: "ftp://bad.example" })).toThrow(
     "Invalid VITE_PUBLIC_SITE_ORIGIN. Must be an HTTP or HTTPS origin.",
@@ -187,4 +189,7 @@ test("resolves web environments with exact local defaults and validation message
   expect(() =>
     parseWebEnv({ VITE_PUBLIC_SITE_ORIGIN: "ftp://bad.example", VITE_API_ORIGIN: "https://api.example" }),
   ).toThrow("Invalid VITE_PUBLIC_SITE_ORIGIN. Must be an HTTP or HTTPS origin.");
+  expect(() =>
+    parseWebEnv({ VITE_PUBLIC_SITE_ORIGIN: "https://site.example", VITE_API_ORIGIN: "https://api.example" }),
+  ).toThrow("Invalid VITE_CLERK_PUBLISHABLE_KEY. Required in production profile.");
 });

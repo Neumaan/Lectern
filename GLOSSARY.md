@@ -103,3 +103,11 @@ Model consumption confirmed by the provider for an approved billable AI action, 
 **Published settings version**
 
 An immutable set of Lectern operating settings recorded when an operator publishes a change or restores earlier settings. The active **Published settings version** supplies settings for new work, and work already in progress keeps the version it started with.
+
+**Approved tester**
+
+A person the owner has allowed to sign in to a pre-launch environment. Sign-in never registers anyone else, and removing approval ends existing access.
+
+**Workspace session**
+
+The signed-in state that opens the workspace. Lectern creates it on the workspace host after the identity provider verifies a sign-in, and checks it against the identity provider's session on every private request.

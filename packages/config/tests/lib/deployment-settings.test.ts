@@ -39,3 +39,21 @@ test("rejects insecure staging URLs at each app configuration boundary", () => {
     }),
   ).toThrow("Invalid VITE_API_ORIGIN");
 });
+
+test("the browser build gets the offline Clerk key locally and a real publishable key when hosted", () => {
+  const offline = parseWebEnv({ APP_PROFILE: "local" }).clerkPublishableKey;
+  expect(offline).toBe(`pk_test_${btoa("clerk.lectern.test$")}`);
+  const hosted = {
+    APP_ENVIRONMENT: "staging",
+    VITE_PUBLIC_SITE_ORIGIN: "https://site.example.test",
+    VITE_API_ORIGIN: "https://api.example.test",
+  };
+  const stagingKey = `pk_test_${btoa("clerk.staging.example.test$")}`;
+  expect(parseWebEnv({ ...hosted, VITE_CLERK_PUBLISHABLE_KEY: stagingKey }).clerkPublishableKey).toBe(stagingKey);
+  for (const key of [undefined, offline, "sk_test_secret", `pk_test_${btoa("clerk.example.test")}`]) {
+    expect(() => parseWebEnv({ ...hosted, VITE_CLERK_PUBLISHABLE_KEY: key })).toThrow(
+      "Invalid VITE_CLERK_PUBLISHABLE_KEY",
+    );
+  }
+  expect(() => parseWebEnv({ ...hosted, VITE_CLERK_PUBLISHABLE_KEY: "sk_test_secret" })).not.toThrow("sk_test");
+});

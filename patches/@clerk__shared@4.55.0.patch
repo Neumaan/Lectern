@@ -1,3 +1,23 @@
+diff --git a/dist/moduleManager.d.mts b/dist/moduleManager.d.mts
+index f06ef593018685c646e6cc427799bf78b599ebf037d3a5107246b8691c00db93..b7cd3de4a2a8b9cc1ccd46915fe99a831f27d8a1097c251dcf8384257d0fabd4 100644
+--- a/dist/moduleManager.d.mts
++++ b/dist/moduleManager.d.mts
+@@ -1,10 +1,10 @@
+ //#region src/moduleManager.d.ts
+ type ImportableModuleToTypeMap = {
+-  '@zxcvbn-ts/core': typeof import('@zxcvbn-ts/core');
+-  '@zxcvbn-ts/language-common': typeof import('@zxcvbn-ts/language-common');
+-  '@base-org/account': typeof import('@base-org/account');
+-  '@coinbase/wallet-sdk': typeof import('@coinbase/wallet-sdk');
+-  '@stripe/stripe-js': typeof import('@stripe/stripe-js');
++  '@zxcvbn-ts/core': unknown;
++  '@zxcvbn-ts/language-common': unknown;
++  '@base-org/account': unknown;
++  '@coinbase/wallet-sdk': unknown;
++  '@stripe/stripe-js': unknown;
+ };
+ type ImportableModule = keyof ImportableModuleToTypeMap;
+ interface ModuleManager {
 diff --git a/dist/moduleManager.d.ts b/dist/moduleManager.d.ts
 index 550d90020959dd5cddf40025ed66b16ed16bfa7fbf54d0b647466015fa7d0d40..c8ed999982845b2c01a0eaf53440f7b5c065d998f069bbffa166f48cbad6adce 100644
 --- a/dist/moduleManager.d.ts
@@ -18,6 +38,19 @@ index 550d90020959dd5cddf40025ed66b16ed16bfa7fbf54d0b647466015fa7d0d40..c8ed9999
  };
  type ImportableModule = keyof ImportableModuleToTypeMap;
  interface ModuleManager {
+diff --git a/dist/types/clerk.d.mts b/dist/types/clerk.d.mts
+index 96ee32b57f89ba1909e1094295f091d3efb8f5ba55f70bea50c539de5f04b1b4..203b86694c53f457008568be85a342755ce851721474f99cb4885ee0e7fe96e5 100644
+--- a/dist/types/clerk.d.mts
++++ b/dist/types/clerk.d.mts
+@@ -45,7 +45,7 @@ declare global {
+  * Defaults to `any` in @clerk/shared.
+  * Becomes fully typed when a framework package augments ClerkAppearanceRegistry with Theme.
+  */
+-type ClerkAppearanceTheme = ClerkAppearanceRegistry['theme'];
++type ClerkAppearanceTheme = ClerkAppearanceRegistry extends { theme: infer Theme } ? Theme : unknown;
+ type __experimental_CheckoutStatus = 'needs_initialization' | 'needs_confirmation' | 'completed';
+ type __experimental_CheckoutCacheState = Readonly<{
+   isStarting: boolean;
 diff --git a/dist/types/clerk.d.ts b/dist/types/clerk.d.ts
 index e0dc6c63c73b4b1266747e8052b30491537cc54fa7386ca58b7b5b4a2bd8ece0..4cebfc668a81ed4b07b1344ca4aeaefe08664dee8bc42f72be042c7f51861f41 100644
 --- a/dist/types/clerk.d.ts
@@ -31,6 +64,19 @@ index e0dc6c63c73b4b1266747e8052b30491537cc54fa7386ca58b7b5b4a2bd8ece0..4cebfc66
  type __experimental_CheckoutStatus = 'needs_initialization' | 'needs_confirmation' | 'completed';
  type __experimental_CheckoutCacheState = Readonly<{
    isStarting: boolean;
+diff --git a/dist/types/errors.d.mts b/dist/types/errors.d.mts
+index b386969bb7f9c8d0475c680b5a34cf1802aad0b5395a7ce9b06fccd910dcbacb..ad675f35912016179ff92fa999dfdc2db13b0d6ff03295d6e764a1a03fa74a29 100644
+--- a/dist/types/errors.d.mts
++++ b/dist/types/errors.d.mts
+@@ -51,7 +51,7 @@ interface ClerkAPIError {
+   /**
+    * A more detailed message that describes the error.
+    */
+-  longMessage?: string;
++  longMessage?: string | undefined;
+   /**
+    * Additional information about the error.
+    */
 diff --git a/dist/types/errors.d.ts b/dist/types/errors.d.ts
 index d2c6ee3926108e4e455136621b7d98165a2162c65c45ca9772f2aa819d12db7a..6b675b670820dccb5eb55a544ed27ca8e0bc5bd2613dda5fc6621d105295867d 100644
 --- a/dist/types/errors.d.ts

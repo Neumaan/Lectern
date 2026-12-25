@@ -44,5 +44,7 @@ export {
 export {
   privateAccessErrors,
   privateAuthorizationErrorSchema,
+  privateSessionExchangePath,
+  privateSessionGrantSchema,
   privateSessionPath,
 } from "./lib/private-session.ts";

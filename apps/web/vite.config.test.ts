@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Plugin } from "vite";
 import configFunction, { visualizerOptions } from "./vite.config.ts";
@@ -42,6 +42,8 @@ function installHook(plugin: Plugin, hook: "configureServer" | "configurePreview
   Reflect.apply(handler, plugin, [server]);
 }
 
+const stagingClerkKey = `pk_test_${btoa("clerk.staging.example.test$")}`;
+
 test("builds the MPA configuration with the workspace history middleware and compiler plugins", () => {
   vi.stubEnv("APP_PROFILE", "local");
   vi.stubEnv("VITE_PUBLIC_SITE_ORIGIN", undefined);
@@ -51,6 +53,11 @@ test("builds the MPA configuration with the workspace history middleware and com
   expect(config.define).toEqual({
     __PUBLIC_SITE_ORIGIN__: '"http://127.0.0.1:4321"',
     __API_ORIGIN__: '"http://127.0.0.1:3000"',
+    __CLERK_PUBLISHABLE_KEY__: JSON.stringify(`pk_test_${btoa("clerk.lectern.test$")}`),
+  });
+  expect(config.build?.rolldownOptions?.input).toEqual({
+    workspace: resolve(import.meta.dirname, "index.html"),
+    signIn: resolve(import.meta.dirname, "sign-in.html"),
   });
   expect(config.plugins).toHaveLength(4);
   const first = config.plugins?.[0];
@@ -70,12 +77,14 @@ test("passes only public origins to a staged browser build", () => {
   vi.stubEnv("APP_PROFILE", undefined);
   vi.stubEnv("VITE_PUBLIC_SITE_ORIGIN", "https://staging.example.test");
   vi.stubEnv("VITE_API_ORIGIN", "https://api-staging.example.test");
+  vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", stagingClerkKey);
   vi.stubEnv("APP_DATABASE_URL", "test-only-server-value");
   vi.stubEnv("VITE_UNRELATED_VALUE", "test-only-unused-value");
   expect(loadConfig()).toMatchObject({ envPrefix: [] });
   expect(loadConfig().define).toEqual({
     __PUBLIC_SITE_ORIGIN__: '"https://staging.example.test"',
     __API_ORIGIN__: '"https://api-staging.example.test"',
+    __CLERK_PUBLISHABLE_KEY__: JSON.stringify(stagingClerkKey),
   });
   vi.stubEnv("VITE_API_ORIGIN", "http://api-staging.example.test");
   expect(() => loadConfig()).toThrow("Invalid VITE_API_ORIGIN");
@@ -88,6 +97,7 @@ test("normalizes a configured public site origin and adds the analyzer for analy
   expect(standard.define).toEqual({
     __PUBLIC_SITE_ORIGIN__: '"https://slides.example"',
     __API_ORIGIN__: '"http://127.0.0.1:3000"',
+    __CLERK_PUBLISHABLE_KEY__: JSON.stringify(`pk_test_${btoa("clerk.lectern.test$")}`),
   });
   expect(standard.plugins).toHaveLength(4);
   expect(standard.plugins?.[3]).toBe(false);
@@ -97,6 +107,7 @@ test("normalizes a configured public site origin and adds the analyzer for analy
   expect(analyze.define).toEqual({
     __PUBLIC_SITE_ORIGIN__: '"http://localhost:8080"',
     __API_ORIGIN__: '"http://127.0.0.1:3000"',
+    __CLERK_PUBLISHABLE_KEY__: JSON.stringify(`pk_test_${btoa("clerk.lectern.test$")}`),
   });
   expect(analyze.plugins).toHaveLength(4);
   expect(Object.getOwnPropertyDescriptor(analyze.plugins?.[3], "name")?.value).toBe("visualizer");

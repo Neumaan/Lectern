@@ -1,0 +1,13 @@
+diff --git a/dist/types/index.d.ts b/dist/types/index.d.ts
+index 5208d5990928d89841c712d950b08a470793ad43ba54e196bf3f6fa1a374ca84..231bc9d7aabbfd62c1baa51832bce06f9982fc85d1c57c7e23b322370759bc39 100644
+--- a/dist/types/index.d.ts
++++ b/dist/types/index.d.ts
+@@ -1,4 +1,4 @@
+-import { Clerk } from './core/clerk';
++import type { HeadlessBrowserClerkConstructor } from '@clerk/shared/types';
+ export { ClerkAPIResponseError, ClerkRuntimeError, EmailLinkError, EmailLinkErrorCode, EmailLinkErrorCodeStatus, isClerkAPIResponseError, isClerkRuntimeError, isEmailLinkError, isKnownError, isMetamaskError, isUserLockedError, type MetamaskError, } from '@clerk/shared/error';
+-export { Clerk };
+-//# sourceMappingURL=index.d.ts.map
+\ No newline at end of file
++/** The bundled class declarations do not satisfy their own interfaces under exactOptionalPropertyTypes. */
++export declare const Clerk: HeadlessBrowserClerkConstructor;

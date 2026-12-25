@@ -8,6 +8,8 @@ verifyDepsBeforeRun: error
 allowBuilds:
   "@ast-grep/cli": false
   "@swc/core": false
+  browser-tabs-lock: false
+  core-js: false
   esbuild: false
   workerd: false
 
@@ -30,6 +32,7 @@ permissions:
   "@tanstack/react-table":
     skills: false
 patchedDependencies:
+  "@clerk/clerk-js@6.50.6": patches/@clerk__clerk-js@6.50.6.patch
   "@clerk/shared@4.55.0": patches/@clerk__shared@4.55.0.patch
   "@electric-sql/pglite@0.6.4": patches/@electric-sql__pglite@0.6.4.patch
   "@reduxjs/toolkit@2.16.0": patches/@reduxjs__toolkit@2.16.0.patch
