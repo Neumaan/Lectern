@@ -37,6 +37,7 @@ export { generateInternalOpenApiDocument, generateOpenApiDocument } from "./lib/
 export {
   contract,
   createApiClient,
+  workspaceRpcMethods,
   type ApiClient,
   type ApiClientOptions,
   type ApiContract,

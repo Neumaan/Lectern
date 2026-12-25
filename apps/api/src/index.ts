@@ -1,4 +1,4 @@
-import { contract } from "@acme/api-contract";
+import { contract, workspaceRpcMethods } from "@acme/api-contract";
 import { createClerkSessionProvider, createClerkWorkspaceAuth, type WorkspaceAuth } from "@acme/auth";
 import {
   defaultProductSettings,
@@ -50,6 +50,7 @@ import {
   unconfiguredPublicSettingsStore,
   type PublicSettingsStore,
 } from "./public-settings-store.ts";
+import { handleRpcRequest } from "./rpc-routes.ts";
 import { createRuntimeSettingsService } from "./runtime-settings-service.ts";
 import { registerWebhookRoutes, type LocalWebhookHarness } from "./webhook-routes.ts";
 
@@ -89,12 +90,7 @@ const publicSitePaths = new Set([
   publicFeaturesPath,
   publicLocalizationPath,
 ]);
-const noStorePaths = new Set([
-  ...publicSitePaths,
-  ...Object.keys(contract.workspace).map((name) => `/rpc/workspace/${name}`),
-  livenessPath,
-  readinessPath,
-]);
+const noStorePaths = new Set([...publicSitePaths, ...workspaceRpcMethods.keys(), livenessPath, readinessPath]);
 
 function requiresNoStore(path: string, matchedRoute: string | undefined) {
   return noStorePaths.has(path) || (matchedRoute !== undefined && noStorePaths.has(matchedRoute));
@@ -145,11 +141,7 @@ function publicRequestHook(options: ApiOptions, handler: ReturnType<typeof creat
     const isPublicSitePath = publicSitePaths.has(path);
     const allowedOrigin = isPublicSitePath ? siteOrigin : workspaceOrigin;
     if (applyCors(request, reply, allowedOrigin, privateRequest)) return reply;
-    if (request.url.startsWith("/rpc/")) {
-      const context: ApiRequestContext = { requestId: request.id, log: request.log };
-      const { matched } = await handler.handle(request, reply, { prefix: "/rpc", context });
-      if (matched) return reply;
-    }
+    if (request.url.startsWith("/rpc/") && (await handleRpcRequest(handler, path, request, reply))) return reply;
     return undefined;
   };
 }

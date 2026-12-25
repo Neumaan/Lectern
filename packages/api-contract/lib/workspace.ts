@@ -42,6 +42,17 @@ export const contract = {
 };
 
 export type ApiContract = typeof contract;
+
+const rpcMethod = inferRPCMethodFromContractRouter(contract);
+
+/** The HTTP method the client link sends to each `/rpc/workspace/*` path. The server accepts only that method. */
+export const workspaceRpcMethods: ReadonlyMap<string, string> = new Map(
+  Object.keys(contract.workspace).map((name) => [
+    `/rpc/workspace/${name}`,
+    rpcMethod(undefined, ["workspace", name]),
+  ]),
+);
+
 export type ApiClient = ContractRouterClient<ApiContract>;
 
 export type ApiClientOptions = {
@@ -52,7 +63,7 @@ export type ApiClientOptions = {
 export function createApiClient(options: ApiClientOptions): ApiClient {
   const linkOptions: RPCLinkOptions<Record<never, never>> = {
     url: `${options.apiOrigin.replace(/\/$/u, "")}/rpc`,
-    method: inferRPCMethodFromContractRouter(contract),
+    method: rpcMethod,
   };
   if (options.transport !== undefined) {
     linkOptions.fetch = options.transport;

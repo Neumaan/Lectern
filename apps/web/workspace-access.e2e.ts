@@ -94,7 +94,7 @@ test("requests at the private API distinguish valid sessions from invalid sessio
   expect(denied.status()).toBe(404);
   expect(missing.status()).toBe(404);
   expect(await denied.json()).toEqual(await missing.json());
-  const bootstrap = await request.post(api + "/rpc/workspace/bootstrap", { data: { json: {} } });
+  const bootstrap = await request.get(api + "/rpc/workspace/bootstrap");
   expect(bootstrap.status()).toBe(200);
   expect(await bootstrap.json()).toMatchObject({ json: { appName: "Lectern" } });
 });

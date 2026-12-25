@@ -61,10 +61,9 @@ test("serves requests without origin, reports missing RPC routes, and sanitizes 
   const missingRpc = await api.inject({ method: "POST", url: "/rpc/unknown/route", payload: "{}" });
   expect(missingRpc.statusCode).toBe(404);
   const malformed = await api.inject({
-    method: "POST",
-    url: "/rpc/workspace/bootstrap",
-    headers: { "content-type": "application/json", "x-request-id": "bad-json-1" },
-    payload: "{",
+    method: "GET",
+    url: "/rpc/workspace/bootstrap?data=%7B",
+    headers: { "x-request-id": "bad-json-1" },
   });
   expect(malformed.statusCode).toBe(400);
   expect(malformed.json()).toEqual({
@@ -85,12 +84,7 @@ test("serves requests without origin, reports missing RPC routes, and sanitizes 
 test("projects default settings through the workspace bootstrap RPC", async () => {
   const api = track(createApi());
   const origin = `http://${localStack.host}:${localStack.ports.web}`;
-  const response = await api.inject({
-    method: "POST",
-    url: "/rpc/workspace/bootstrap",
-    headers: { "content-type": "application/json", origin },
-    payload: JSON.stringify({ json: {} }),
-  });
+  const response = await api.inject({ method: "GET", url: "/rpc/workspace/bootstrap", headers: { origin } });
   expect(response.statusCode).toBe(200);
   expect(response.headers["access-control-allow-origin"]).toBe(origin);
   expect(response.json()).toEqual({
@@ -110,12 +104,7 @@ test("projects injected product settings with available artifacts only", async (
       },
     }),
   );
-  const response = await api.inject({
-    method: "POST",
-    url: "/rpc/workspace/bootstrap",
-    headers: { "content-type": "application/json" },
-    payload: JSON.stringify({ json: {} }),
-  });
+  const response = await api.inject({ method: "GET", url: "/rpc/workspace/bootstrap" });
   expect(response.statusCode).toBe(200);
   expect(response.json()).toEqual({
     json: { appName: "Custom", artifactTypes: [{ key: "decks", label: "Decks" }] },
@@ -195,12 +184,8 @@ function captureSignals() {
   };
 }
 
-function postBootstrap(port: number, origin: string) {
-  return sendLoopback(port, "/rpc/workspace/bootstrap", {
-    method: "POST",
-    headers: { "content-type": "application/json", origin },
-    body: JSON.stringify({ json: {} }),
-  });
+function getBootstrap(port: number, origin: string) {
+  return sendLoopback(port, "/rpc/workspace/bootstrap", { method: "GET", headers: { origin } });
 }
 
 async function waitForClosed(port: number) {
@@ -230,7 +215,7 @@ test("a production-profile start without a durable copy seeds nothing and report
   const { listeners, signals } = captureSignals();
   const origin = await startEnvApi(port, signals, productionEnv);
   try {
-    const bootstrap = await postBootstrap(port, origin);
+    const bootstrap = await getBootstrap(port, origin);
     expect([bootstrap.status, bootstrap.body.includes("EnvApp")]).toEqual([503, false]);
     expect((await sendLoopback(port, "/healthz", { method: "GET" })).status).toBe(200);
   } finally {
@@ -244,7 +229,7 @@ test("starts a real server from environment settings and closes it on SIGINT", a
   const { listeners, signals } = captureSignals();
   const origin = await startEnvApi(port, signals);
   try {
-    const response = await postBootstrap(port, origin);
+    const response = await getBootstrap(port, origin);
     expect(response.status).toBe(200);
     expect(response.allowOrigin).toBe(origin);
     expect(JSON.parse(response.body)).toEqual({
@@ -273,7 +258,7 @@ test("a production-profile start serves bootstrap from the copy in the private s
     PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY: settingsCredentials.secretAccessKey,
   });
   try {
-    const bootstrap = await postBootstrap(port, origin);
+    const bootstrap = await getBootstrap(port, origin);
     expect([bootstrap.status, JSON.parse(bootstrap.body)]).toEqual([
       200,
       { json: { appName: "BucketApp", artifactTypes: [{ key: "r2", label: "R2" }] } },
