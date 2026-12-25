@@ -14,3 +14,8 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # @swc/core 1.16.22 and 1.16.31 refuse to load their native binding on Windows with
+    # ERR_SWC_NATIVE_CACHE (swc#12442). Keep 1.16.2, as docs/archive/research/stack-audit.md records.
+    ignore:
+      - dependency-name: "@swc/core"
+        versions: [">1.16.2"]

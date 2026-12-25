@@ -147,3 +147,15 @@ test("the nightly runs at 02:00 Asia/Kolkata, on request, and skips only by the 
   expect(browser).toContain("run: pnpm test:e2e\n");
   expect(browser).toContain("run: pnpm test:ui\n");
 });
+
+test("Dependabot holds @swc/core at the pinned release that loads on Windows", () => {
+  const dependabot = readFileSync(new URL("../dependabot.yml", folder), "utf8");
+  const pinned = /"@swc\/core": "(\d+\.\d+\.\d+)"/u.exec(
+    readFileSync(new URL("../../package.json", folder), "utf8"),
+  );
+  expect(pinned?.[1]).toBe("1.16.2");
+  const npm = dependabot.slice(dependabot.indexOf("  - package-ecosystem: npm\n"));
+  expect(npm).toContain('    ignore:\n      - dependency-name: "@swc/core"\n        versions: [">1.16.2"]\n');
+  expect(npm).toMatch(/swc#12442/u);
+  expect(npm).toContain("docs/archive/research/stack-audit.md");
+});
