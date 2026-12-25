@@ -39,3 +39,5 @@ Status: ready-for-agent
 - `pnpm test:ui` visual comparisons need reviewed Linux captures. `tests/e2e/ui.e2e.ts-snapshots/` holds only Windows captures, so the first hosted nightly browser job will fail on them.
 
 The third box is ticked: the controlled history and clock tests prove skip, retry and manual override. The first two need human review and hosted runs.
+
+2026-12-25: The project owner approved the workflow drafts, and they were committed with the hook passing (`890cfb5`, `dcced23`), then merged into `stage` at `4ba9295`. On the merged tree, `pnpm workflows:check` passed (actionlint 1.7.12, zizmor 1.33.1 strict, no findings, 1 suppressed: `undocumented-permissions` on `actions: read` in `nightly.yml`, which shows only under the auditor persona). `pnpm check` (690 tests), `pnpm knip`, `pnpm dup` (0 clones) and `pnpm deps:check` also passed. The hosted-run boxes stay open.
