@@ -159,6 +159,7 @@ Start with 01, 02 and 10. A ticket becomes actionable when all listed blockers a
 - [17 Restore a compatible release and redeploy](issues/17-rollback.md)
 - [18 Verify and record Phase 5 acceptance](issues/18-phase-gate.md)
 - [19 Deliver public settings through R2](issues/19-settings-in-r2.md)
+- [20 Refuse unsupported methods on workspace RPC routes](issues/20-rpc-methods.md)
 
 ## Phase work
 
