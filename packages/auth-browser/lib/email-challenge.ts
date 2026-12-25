@@ -31,7 +31,12 @@ export type EmailChallengeClient = {
 };
 
 const providerErrorSchema = z.object({ errors: z.array(z.object({ code: z.string() })).min(1) });
-const notApproved = new Set(["form_identifier_not_found", "not_allowed_access", "identifier_not_allowed_access"]);
+const notApproved = new Set([
+  "form_identifier_not_found",
+  "not_allowed_access",
+  "identifier_not_allowed_access",
+  "user_banned",
+]);
 const needsNewCode = new Set(["verification_expired", "verification_failed"]);
 
 export function providerError(error: unknown) {

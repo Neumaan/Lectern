@@ -33,7 +33,7 @@ export type GoogleClient = EmailChallengeClient & {
 function googleProblem(code: string | undefined): GoogleSignInProblem {
   if (code === "oauth_access_denied") return "cancelled";
   if (
-    ["external_account_not_found", "not_allowed_access", "identifier_not_allowed_access", "user_locked"].includes(
+    ["external_account_not_found", "not_allowed_access", "identifier_not_allowed_access", "user_banned"].includes(
       code ?? "",
     )
   ) {

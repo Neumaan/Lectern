@@ -42,7 +42,7 @@
 - **Q48.** Use an approved Clerk fake for offline automated tests and a separate Clerk development instance for manual local integration checks. Hosted environments must reject test authentication. Verify real Clerk sessions in staging.
 - **Q49–Q50.** Lectern owns the custom sign-in interface. Clerk handles email verification codes and Google sign-in through `@acme/auth`. Prove both methods in staging.
 - **Q51.** Unauthorized visitors must see no private workspace content or internal destination details. Do not expose a requested destination through sign-in parameters, errors or page metadata.
-- **Q52.** Removing a tester revokes existing sessions and blocks access and re-registration until the owner approves the tester again.
+- **Q52.** Removing a tester revokes existing sessions and blocks access and re-registration until the owner approves the tester again. Use Invite-only access in the dedicated Clerk instance. The owner creates approved tester users, bans removed testers and unbans them on reapproval. [Operator procedure](../../docs/testing.md#remove-or-reapprove-a-tester) · [Ticket 07](issues/07-google-and-removal.md)
 
 ### Round 5 decisions
 

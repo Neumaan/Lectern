@@ -19,7 +19,7 @@ const problems = {
 } as const;
 
 type Problem = keyof typeof problems;
-type Pending = "send" | "verify" | "resend" | "finish" | "google";
+type Pending = "send" | "verify" | "resend" | "google";
 type Step = { name: "email" } | { name: "code"; email: string };
 
 function textField(form: HTMLFormElement, name: string) {
@@ -38,39 +38,47 @@ function SignInProblem({ problem }: { problem: Problem | undefined }) {
   );
 }
 
-type Outcome = Problem | "signed-in" | undefined;
+type Outcome = Problem | "navigating" | undefined;
 type FieldError = { "aria-describedby"?: string; "aria-invalid"?: boolean };
 
-/** Runs one request at a time. A second submission while one is pending does nothing. */
 function useSignInRequests(initialProblem: Problem | undefined) {
   const [pending, setPending] = useState<Pending>();
-  const [problem, setProblem] = useState(initialProblem);
+  const [feedback, setFeedback] = useState<{ request: Pending; problem: Problem } | undefined>(
+    initialProblem === undefined ? undefined : { request: "google", problem: initialProblem },
+  );
   const [resent, setResent] = useState(false);
   const inFlight = useRef(false);
+  const reset = () => {
+    setFeedback(undefined);
+    setResent(false);
+  };
 
   async function run(kind: Pending, task: () => Promise<Outcome>) {
     if (inFlight.current) return;
     inFlight.current = true;
     setPending(kind);
-    setProblem(undefined);
-    setResent(false);
+    reset();
     let outcome: Outcome = "unavailable";
     try {
       outcome = await task();
     } finally {
-      // A signed-in tester stays locked while the browser opens the workspace.
-      if (outcome !== "signed-in") {
+      // Keep the form locked while the browser changes pages.
+      if (outcome !== "navigating") {
         inFlight.current = false;
         setPending(undefined);
-        setProblem(outcome);
+        setFeedback(outcome === undefined ? undefined : { request: kind, problem: outcome });
       }
     }
   }
-  const reset = () => {
-    setProblem(undefined);
-    setResent(false);
+  return {
+    pending,
+    problem: feedback?.problem,
+    googleProblem: feedback?.request === "google",
+    resent,
+    setResent,
+    run,
+    reset,
   };
-  return { pending, setPending, problem, resent, setResent, run, reset };
 }
 
 function EmailStep(props: {
@@ -140,7 +148,6 @@ type CodeStepProps = {
 };
 
 function CodeStep(props: CodeStepProps) {
-  const verifying = props.pending === "verify" || props.pending === "finish";
   return (
     <form aria-busy={props.busy} className="mt-6 grid max-w-sm gap-3" onSubmit={props.onSubmit}>
       <SignInProblem problem={props.problem} />
@@ -164,43 +171,46 @@ function CodeStep(props: CodeStepProps) {
         {...props.fieldError}
       />
       <Button disabled={props.busy} type="submit">
-        {verifying ? "Verifying…" : "Verify code"}
+        {props.pending === "verify" ? "Verifying…" : "Verify code"}
       </Button>
       <CodeActions {...props.actions} />
     </form>
   );
 }
 
-function useSignInFocus(step: Step, problem: Problem | undefined, pending: Pending | undefined) {
+function useSignInFocus(step: Step, { problem, pending, googleProblem }: ReturnType<typeof useSignInRequests>) {
   const email = useRef<HTMLInputElement>(null);
   const code = useRef<HTMLInputElement>(null);
   const resend = useRef<HTMLButtonElement>(null);
+  const google = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (pending !== undefined) return;
-    if (problem === "expired") resend.current?.focus();
+    if (googleProblem) google.current?.focus();
+    else if (problem === "expired") resend.current?.focus();
     else (step.name === "code" ? code : email).current?.focus();
-  }, [step, problem, pending]);
-  return { email, code, resend };
+  }, [step, problem, pending, googleProblem]);
+  return { email, code, resend, google };
 }
 
-function GoogleAction({
-  start,
-  requests,
-}: {
+function GoogleAction(props: {
   start: GoogleSignIn["start"] | undefined;
   requests: ReturnType<typeof useSignInRequests>;
+  button: RefObject<HTMLButtonElement | null>;
 }) {
+  const { start, requests, button } = props;
   if (!start) return null;
   return (
     <Button
+      aria-describedby={requests.googleProblem ? "sign-in-problem" : undefined}
       className="mt-3"
       disabled={requests.pending !== undefined}
+      ref={button}
       type="button"
       variant="outline"
       onClick={() => {
         void requests.run("google", async () => {
           const result = await start();
-          return result === "redirecting" ? "signed-in" : result;
+          return result === "redirecting" ? "navigating" : result;
         });
       }}
     >
@@ -219,11 +229,13 @@ type SignInFormProps = {
 export function SignInForm({ challenge, startGoogle, initialProblem, onSignedIn }: SignInFormProps) {
   const [step, setStep] = useState<Step>({ name: "email" });
   const requests = useSignInRequests(initialProblem);
-  const focus = useSignInFocus(step, requests.problem, requests.pending);
+  const focus = useSignInFocus(step, requests);
   const handlers = signInHandlers({ challenge, onSignedIn, requests, setStep });
   const busy = requests.pending !== undefined;
   const fieldError: FieldError =
-    requests.problem === undefined ? {} : { "aria-describedby": "sign-in-problem", "aria-invalid": true };
+    requests.problem === undefined || requests.googleProblem
+      ? {}
+      : { "aria-describedby": "sign-in-problem", "aria-invalid": true };
   const shared = { busy, problem: requests.problem, fieldError };
 
   if (step.name === "email") {
@@ -231,7 +243,7 @@ export function SignInForm({ challenge, startGoogle, initialProblem, onSignedIn 
     return (
       <>
         <EmailStep {...shared} field={focus.email} onSubmit={handlers.sendCode} sending={sending} />
-        <GoogleAction start={startGoogle} requests={requests} />
+        <GoogleAction start={startGoogle} requests={requests} button={focus.google} />
       </>
     );
   }
@@ -246,9 +258,7 @@ export function SignInForm({ challenge, startGoogle, initialProblem, onSignedIn 
   return <CodeStep {...codeProps} actions={actions} field={focus.code} onSubmit={handlers.verifyCode} />;
 }
 
-type SignInContext = {
-  challenge: EmailChallenge;
-  onSignedIn: (sessionToken: string) => Promise<boolean>;
+type SignInContext = Pick<SignInFormProps, "challenge" | "onSignedIn"> & {
   requests: ReturnType<typeof useSignInRequests>;
   setStep: (step: Step) => void;
 };
@@ -271,8 +281,7 @@ function signInHandlers({ challenge, onSignedIn, requests, setStep }: SignInCont
       void requests.run("verify", async () => {
         const result = await challenge.verify(code);
         if (result.kind !== "signed-in") return result.kind;
-        requests.setPending("finish");
-        return (await onSignedIn(result.sessionToken)) ? "signed-in" : "unavailable";
+        return (await onSignedIn(result.sessionToken)) ? "navigating" : "unavailable";
       });
     },
     resendCode: () => {

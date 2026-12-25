@@ -1,5 +1,5 @@
 import { createClerkSignIn, type GoogleSignInProblem } from "@acme/auth-browser";
-import { APP_ROUTES } from "@acme/config";
+import { APP_ROUTES, GOOGLE_SIGN_IN_CALLBACK_PATH } from "@acme/config";
 import { safeFetch } from "@acme/http";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -26,7 +26,7 @@ async function startWorkspaceSession(sessionToken: string) {
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Sign-in root element is missing.");
 const root = createRoot(rootElement);
-const callbackUrl = new URL(APP_ROUTES.googleSignInCallback, window.location.origin).href;
+const callbackUrl = new URL(GOOGLE_SIGN_IN_CALLBACK_PATH, window.location.origin).href;
 const { email, google } = createClerkSignIn(__CLERK_PUBLISHABLE_KEY__, callbackUrl);
 
 function renderSignIn(problem?: GoogleSignInProblem) {
@@ -57,5 +57,5 @@ async function finishGoogleSignIn() {
   renderSignIn(result.kind === "signed-in" ? "unavailable" : result.kind);
 }
 
-if (window.location.pathname === APP_ROUTES.googleSignInCallback) void finishGoogleSignIn();
+if (window.location.pathname === GOOGLE_SIGN_IN_CALLBACK_PATH) void finishGoogleSignIn();
 else renderSignIn();

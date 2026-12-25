@@ -182,6 +182,7 @@ function googleStep(state: FixtureState, status: string, verificationStatus: str
 }
 
 function googleResult(state: FixtureState): FixtureResponse {
+  if (state.removed) return googleStep(state, "needs_first_factor", "failed", "user_banned");
   switch (state.google) {
     case "approved":
       return googleStep(state, "complete", "verified");
@@ -198,7 +199,7 @@ function googleResult(state: FixtureState): FixtureResponse {
 
 function returnFromGoogle(state: FixtureState): FixtureResponse {
   if (!state.googleCallback) return providerError(404, "resource_not_found");
-  state.signedIn = state.google === "approved";
+  state.signedIn = !state.removed && state.google === "approved";
   const callback = new URL(state.googleCallback);
   callback.searchParams.set("redirect_url", "https://evil.example/app");
   callback.searchParams.set("returnTo", "/app/library");
@@ -214,7 +215,8 @@ function startSignIn(state: FixtureState, form: URLSearchParams) {
   }
   const email = form.get("identifier") ?? "";
   if (email === unreachableTester) return providerError(503, "internal_clerk_error");
-  if (state.removed || email !== approvedTester || form.get("strategy") !== "email_code") {
+  if (state.removed) return providerError(403, "user_banned");
+  if (email !== approvedTester || form.get("strategy") !== "email_code") {
     return providerError(422, "form_identifier_not_found");
   }
   return signInStep(state, "needs_first_factor");
@@ -264,7 +266,6 @@ export function createClerkFrontendApi(workspaceOrigin: string) {
     },
     removeTester() {
       state.removed = true;
-      state.google = "unapproved";
     },
     handle(request: FixtureRequest): FixtureResponse {
       const route = `${request.method} ${request.pathname}`;

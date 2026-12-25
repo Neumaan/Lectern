@@ -16,4 +16,6 @@ Status: ready-for-agent
 
 The offline built stack exercises the real Clerk browser SDK against the approved fixture. The adapter starts Google sign-in with a fixed workspace callback, completes the returned Google attempt only, and reuses the email session handoff. Tests cover success, refusal, cancellation, provider failures, injected return destinations, and replays of both methods' workspace sessions after removal. The server provider tests cover a fresh session lookup and a fresh session after reapproval.
 
-The [tester removal procedure](../../../docs/testing.md#remove-or-reapprove-a-tester) uses Clerk bans to end live sessions and prevent further sign-in. [Ticket 15](15-live-proof.md) owns proof of both methods and removal with real staging identities.
+All 37 built-stack Playwright tests passed. The browser adapter applies a five-second deadline per Clerk Frontend API request through the pinned SDK's request hook. The existing lazy-loaded Clerk chunk still emits Vite's size warning.
+
+The [tester removal procedure](../../../docs/testing.md#remove-or-reapprove-a-tester) uses Clerk bans to end live sessions and prevent further sign-in. [Ticket 15](15-live-proof.md) owns verification of the real Google callback, consent cancellation and removal with live staging identities.

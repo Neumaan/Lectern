@@ -202,7 +202,9 @@ for (const [outcome, message] of [
     await page.getByRole("button", { name: "Continue with Google" }).click();
     await expect(page.getByRole("alert")).toContainText(message);
     await expect(page).toHaveURL(`${workspaceOrigin}/sign-in`);
-    await expect(page.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
+    const retry = page.getByRole("button", { name: "Continue with Google" });
+    await expect(retry).toBeFocused();
+    await expect(retry).toHaveAttribute("aria-describedby", "sign-in-problem");
     expect((await context.cookies(workspaceOrigin)).map(({ name }) => name)).not.toContain(workspaceSessionCookie);
     expectNoRegistration(frontendApi);
     expect((await page.goto("/app"))?.url()).toBe(`${workspaceOrigin}/sign-in`);
@@ -212,14 +214,11 @@ for (const [outcome, message] of [
 for (const method of ["email", "Google"] as const) {
   test(`an existing ${method} session loses workspace and API access after tester removal`, async ({
     page,
+    context,
     request,
     frontendApi,
   }) => {
     const apiOrigin = `http://${local.host}:${local.ports.api}`;
-    const privateRequest = () =>
-      request.get(`${apiOrigin}${privateSessionPath}`, {
-        headers: { authorization: `Bearer ${approvedClerkToken}` },
-      });
     const signIn = async () => {
       if (method === "Google") return page.getByRole("button", { name: "Continue with Google" }).click();
       await requestCode(page, approvedTester);
@@ -228,14 +227,20 @@ for (const method of ["email", "Google"] as const) {
     await signIn();
     if (method === "email") await enterCode(page, fixtureCodes.valid);
     await expect(page).toHaveURL(`${workspaceOrigin}/app`);
+    const session = (await context.cookies(workspaceOrigin)).find(({ name }) => name === workspaceSessionCookie);
+    const privateRequest = () =>
+      request.get(`${apiOrigin}${privateSessionPath}`, {
+        headers: { authorization: `Bearer ${session?.value}` },
+      });
     expect((await privateRequest()).status()).toBe(204);
     try {
       await setClerkSessionStatus(request, "unavailable");
       expect((await privateRequest()).status()).toBe(401);
-      await setClerkSessionStatus(request, "revoked");
-      frontendApi.removeTester();
       await page.reload();
       await expect(page).toHaveURL(`${workspaceOrigin}/sign-in`);
+      await setClerkSessionStatus(request, "revoked");
+      frontendApi.removeTester();
+      expect((await page.goto("/app"))?.url()).toBe(`${workspaceOrigin}/sign-in`);
       expect((await privateRequest()).status()).toBe(401);
       await signIn();
       await expect(page.getByRole("alert")).toContainText("can't sign in");

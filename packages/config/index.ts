@@ -38,6 +38,7 @@ export {
 } from "./lib/locales.ts";
 export {
   APP_ROUTES,
+  GOOGLE_SIGN_IN_CALLBACK_PATH,
   PUBLIC_SITE_ROUTE_METADATA,
   publicSiteHref,
   publicSiteRouteSchema,
