@@ -200,6 +200,12 @@ export function createFilePublicSettingsStore(
   return createPublicSettingsStore(createFileCopyStorage(filePath), logger);
 }
 
+/** Used when no durable copy is configured outside the local profile. Nothing is seeded. */
+export const unconfiguredPublicSettingsStore: PublicSettingsStore = {
+  read: () => Promise.reject(new PublicSettingsUnavailableError("MISSING_COPY")),
+  deliver: () => Promise.resolve(pending),
+};
+
 export function createMemoryPublicSettingsStore(initial: ProductSettings): PublicSettingsStore {
   let current: PublishedSettingsEnvelope = {
     schemaVersion: SETTINGS_SCHEMA_VERSION,
