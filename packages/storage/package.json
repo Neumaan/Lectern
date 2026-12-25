@@ -9,6 +9,7 @@
   "dependencies": {
     "@acme/authz": "workspace:*",
     "@acme/errors": "workspace:*",
+    "@acme/http": "workspace:*",
     "@acme/ids": "workspace:*",
     "@acme/logger": "workspace:*",
     "zod": "4.6.7"

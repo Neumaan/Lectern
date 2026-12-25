@@ -36,3 +36,10 @@ export {
   type StorageService,
   type StorageServiceOptions,
 } from "./lib/service.ts";
+export { presignObjectUrl, type ObjectBucketCredentials, type PresignInput } from "./lib/r2-signing.ts";
+export {
+  createR2ObjectStore,
+  parseObjectBucketBindings,
+  type ObjectBucketBinding,
+  type R2ObjectStoreOptions,
+} from "./lib/r2-store.ts";

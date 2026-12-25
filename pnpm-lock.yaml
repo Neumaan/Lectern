@@ -213,6 +213,9 @@ importers:
       '@acme/db':
         specifier: workspace:*
         version: link:packages/db
+      '@acme/http':
+        specifier: workspace:*
+        version: link:packages/http
       '@acme/ids':
         specifier: workspace:*
         version: link:packages/ids
@@ -622,6 +625,9 @@ importers:
       '@acme/errors':
         specifier: workspace:*
         version: link:../errors
+      '@acme/http':
+        specifier: workspace:*
+        version: link:../http
       '@acme/ids':
         specifier: workspace:*
         version: link:../ids
