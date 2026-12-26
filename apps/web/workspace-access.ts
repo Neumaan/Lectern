@@ -143,7 +143,7 @@ async function notFoundPage(guard: WorkspaceGuard) {
 
 const htmlEntities: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 
-function escapeHtml(text: string) {
+export function escapeHtml(text: string) {
   return text.replace(/[&<>"]/gu, (character) => htmlEntities[character] ?? character);
 }
 

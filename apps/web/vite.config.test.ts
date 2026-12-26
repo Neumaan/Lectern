@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
@@ -62,7 +62,7 @@ test("builds the MPA configuration with the workspace history middleware and com
     workspace: resolve(import.meta.dirname, "index.html"),
     signIn: resolve(import.meta.dirname, "sign-in.html"),
   });
-  expect(config.plugins).toHaveLength(4);
+  expect(config.plugins).toHaveLength(5);
   const first = config.plugins?.[0];
   const second = config.plugins?.[1];
   expect(
@@ -71,7 +71,7 @@ test("builds the MPA configuration with the workspace history middleware and com
   expect(
     Array.isArray(second) && second.some((plugin) => isPlugin(plugin) && plugin.name === "@tailwindcss/vite:scan"),
   ).toBe(true);
-  expect(config.plugins?.[3]).toBe(false);
+  expect(config.plugins?.[4]).toBe(false);
   expect(workspacePlugin(config).name).toBe("slides-workspace-access");
 });
 
@@ -104,8 +104,8 @@ test("normalizes a configured public site origin and adds the analyzer for analy
     __CLERK_PUBLISHABLE_KEY__: JSON.stringify(`pk_test_${btoa("clerk.lectern.test$")}`),
     __SIGN_IN_HANDOFF_DEADLINE_MS__: "5000",
   });
-  expect(standard.plugins).toHaveLength(4);
-  expect(standard.plugins?.[3]).toBe(false);
+  expect(standard.plugins).toHaveLength(5);
+  expect(standard.plugins?.[4]).toBe(false);
 
   vi.stubEnv("VITE_PUBLIC_SITE_ORIGIN", "http://localhost:8080");
   const analyze = loadConfig("analyze");
@@ -115,8 +115,8 @@ test("normalizes a configured public site origin and adds the analyzer for analy
     __CLERK_PUBLISHABLE_KEY__: JSON.stringify(`pk_test_${btoa("clerk.lectern.test$")}`),
     __SIGN_IN_HANDOFF_DEADLINE_MS__: "5000",
   });
-  expect(analyze.plugins).toHaveLength(4);
-  expect(Object.getOwnPropertyDescriptor(analyze.plugins?.[3], "name")?.value).toBe("visualizer");
+  expect(analyze.plugins).toHaveLength(5);
+  expect(Object.getOwnPropertyDescriptor(analyze.plugins?.[4], "name")?.value).toBe("visualizer");
   expect(visualizerOptions).toEqual({
     filename: "../../reports/bundle/workspace.html",
     gzipSize: true,
@@ -179,4 +179,38 @@ test("gives the sign-in hand-off the deployment's workspace access deadline", ()
   expect(loadConfig().define).toMatchObject({ __SIGN_IN_HANDOFF_DEADLINE_MS__: "7000" });
   vi.stubEnv("SIGN_IN_SESSION_DEADLINE_MS", "60000");
   expect(() => loadConfig()).toThrow("Invalid SIGN_IN_SESSION_DEADLINE_MS. Supply an integer from 500 to 30000.");
+});
+
+function transformShell(config: ReturnType<typeof loadConfig>, html: string, document: string) {
+  const hook = namedPlugin(config, "slides-workspace-shell").transformIndexHtml;
+  if (typeof hook !== "object" || hook === null || !("handler" in hook)) throw new Error("Expected an HTML hook.");
+  const filename = resolve(import.meta.dirname, document);
+  return String(Reflect.apply(hook.handler, undefined, [html, { filename, path: `/${document}` }]));
+}
+
+function shellHtml(config: ReturnType<typeof loadConfig>, document: string) {
+  return transformShell(config, readFileSync(resolve(import.meta.dirname, document), "utf8"), document);
+}
+
+test("builds the HTML shells with the default locale, direction, titles and sign-in notice", () => {
+  vi.stubEnv("APP_PROFILE", "local");
+  const config = loadConfig();
+  const workspace = shellHtml(config, "index.html");
+  expect(workspace).toContain('<html lang="en-US" dir="ltr">');
+  expect(workspace).toContain("<title>Workspace | Lectern</title>");
+  expect(workspace).not.toContain("%SHELL_");
+  const signIn = shellHtml(config, "sign-in.html");
+  expect(signIn).toContain('<html lang="en-US" dir="ltr">');
+  expect(signIn).toContain("<title>Sign in | Lectern</title>");
+  expect(signIn).toContain(
+    "<noscript>Sign-in needs JavaScript. Turn it on in your browser, then reload this page.</noscript>",
+  );
+  expect(signIn).not.toContain("%SHELL_");
+});
+
+test("refuses an HTML shell that names an unknown shell value", () => {
+  vi.stubEnv("APP_PROFILE", "local");
+  expect(() => transformShell(loadConfig(), "<title>%SHELL_TYPO%</title>", "extra.html")).toThrow(
+    "extra.html uses the unknown shell value %SHELL_TYPO%.",
+  );
 });

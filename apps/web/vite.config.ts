@@ -1,12 +1,21 @@
 import { existsSync } from "node:fs";
-import { resolve } from "node:path";
-import { limitsFor, parseLimitsEnv, parseWebEnv, type ConsumerLimits } from "@acme/config";
+import { basename, resolve } from "node:path";
+import {
+  defaultLocalization,
+  defaultProductSettings,
+  defaultPublicContent,
+  formatCopy,
+  limitsFor,
+  parseLimitsEnv,
+  parseWebEnv,
+  type ConsumerLimits,
+} from "@acme/config";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { visualizer } from "rollup-plugin-visualizer";
 import { defineConfig, loadEnv } from "vite";
 import type { Plugin } from "vite";
-import { guardWorkspace, shellDocuments } from "./workspace-access.ts";
+import { escapeHtml, guardWorkspace, shellDocuments } from "./workspace-access.ts";
 
 export const visualizerOptions = {
   filename: "../../reports/bundle/workspace.html",
@@ -41,6 +50,39 @@ function workspaceAccessPlugin({ apiOrigin, limits }: WorkspaceAccess): Plugin {
   };
 }
 
+function shellTitle(heading: string) {
+  const { appName } = defaultProductSettings;
+  return escapeHtml(formatCopy(defaultPublicContent.copy.titleTemplate, { heading, appName }));
+}
+
+/**
+ * Writes the default locale and copy into the HTML shells. The page replaces them with the published values
+ * once it loads; these cover the first paint and visitors without JavaScript.
+ */
+function workspaceShellPlugin(): Plugin {
+  const { copy, signIn } = defaultPublicContent;
+  const values: Readonly<Record<string, string>> = {
+    SHELL_LANG: escapeHtml(defaultLocalization.locale),
+    SHELL_DIR: defaultLocalization.direction,
+    SHELL_WORKSPACE_TITLE: shellTitle(copy.workspaceHeading),
+    SHELL_SIGN_IN_TITLE: shellTitle(signIn.heading),
+    SHELL_SIGN_IN_NOSCRIPT: escapeHtml(signIn.noscriptMessage),
+  };
+  return {
+    name: "slides-workspace-shell",
+    transformIndexHtml: {
+      order: "pre",
+      handler(html, { filename }) {
+        return html.replace(/%(SHELL_[A-Z_]+)%/gu, (token, name: string) => {
+          const value = values[name];
+          if (value === undefined) throw new Error(`${basename(filename)} uses the unknown shell value ${token}.`);
+          return value;
+        });
+      },
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), ["VITE_", "APP_PROFILE", "APP_ENVIRONMENT", ...workspaceAccessEnv]);
   const webEnv = parseWebEnv(env);
@@ -66,6 +108,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react({ compiler: true }),
       tailwindcss(),
+      workspaceShellPlugin(),
       workspaceAccessPlugin({ apiOrigin: webEnv.apiOrigin, limits }),
       mode === "analyze" && visualizer(visualizerOptions),
     ],
