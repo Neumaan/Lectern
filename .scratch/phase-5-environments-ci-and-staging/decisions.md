@@ -94,3 +94,17 @@ Langfuse remains optional. When enabled at launch, use the [Langfuse Cloud Hobby
 ### Consequences
 
 Configure sampling, bounded buffering and timeouts so a telemetry outage does not block generation. Export timing, status and usage metadata by default. Raw prompts, uploaded content and generated text require a separately configured redaction policy. D-025 keeps the authoritative billing ledger in Postgres. The Langfuse server and its storage run outside the Slides and converter processes. Instrumentation and trace buffering in the Slides process still need measurement.
+
+## D-036 — Provider budgets never exceed the process HTTP budget
+
+- **Grade:** C — confirmed in the WS-4 config contract review
+- **Evidence:** [ADR 0011](../../docs/adr/0011-config-contract-ownership.md); [config audit](config-audit.md)
+- **Status:** accepted
+
+### Decision
+
+A provider deadline or attempt count (`CLERK_*`, `R2_*`, `RENDER_*` or `INFISICAL_*`) must not exceed the matching process HTTP budget (`HTTP_DEADLINE_MS` or `HTTP_MAX_ATTEMPTS`). `parseOutboundEnv` in `@acme/config` reads both together and throws `ProviderBudgetError` when one does, naming both env vars. The API and the staging operator tooling call it at startup, so the process refuses to start rather than quietly lowering the provider value.
+
+### Consequences
+
+An operator who raises a provider budget must raise the HTTP budget in the same change. Server packages still apply `narrowBudget` to each call, but with a validated configuration it never changes the provider value. Non-idempotent calls keep a single attempt whatever the configured budget allows.
