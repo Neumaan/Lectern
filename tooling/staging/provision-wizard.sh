@@ -19,6 +19,9 @@ declared() {
     process.stdout.write(String(process.argv[1].split(".").reduce((v, k) => v[k], d)));' "$1"
 }
 
+# fact NAME prints a value owned by a workspace package, e.g. fact appRole. See wizard-facts.ts.
+fact() { node tooling/staging/wizard-facts.ts "$1"; }
+
 # host LABEL_KEY prints a staging host on the base domain, e.g. host workspace.
 host() { printf '%s.%s' "$(declared "hostLabels.$1")" "$STAGING_BASE_DOMAIN"; }
 
@@ -105,11 +108,11 @@ stage "Neon: isolated staging database"
 paid_gate "Neon project on the Free plan."
 open_url "https://console.neon.tech"
 step "Create a project for Lectern staging in AWS US East 1 (N. Virginia). Load synthetic data only."
-step "Roles → add ${BOLD}slides_migrator${RESET} for migrations and ${BOLD}slides_app${RESET} for the API runtime."
-step "Connect → role slides_app, Connection pooling ON → copy the pooled connection string."
-infisical_add APP_DATABASE_URL "the pooled slides_app string (its host ends in $(declared neon.poolerSuffix)$(declared neon.hostSuffix))"
-step "Connect → role slides_migrator, Connection pooling OFF → copy the direct connection string."
-infisical_add MIGRATION_DATABASE_URL "the direct slides_migrator string"
+step "Roles → add ${BOLD}$(fact migratorRole)${RESET} for migrations and ${BOLD}$(fact appRole)${RESET} for the API runtime."
+step "Connect → role $(fact appRole), Connection pooling ON → copy the pooled connection string."
+infisical_add APP_DATABASE_URL "the pooled $(fact appRole) string (its host ends in $(declared neon.poolerSuffix)$(declared neon.hostSuffix))"
+step "Connect → role $(fact migratorRole), Connection pooling OFF → copy the direct connection string."
+infisical_add MIGRATION_DATABASE_URL "the direct $(fact migratorRole) string"
 step "From the direct string, copy the host (ep-…$(declared neon.hostSuffix)) and the database name."
 ask NEON_STAGING_HOST "Direct Neon host:"
 ask NEON_STAGING_DATABASE "Database name:"
@@ -122,7 +125,7 @@ step "Create a separate application for Lectern staging. Use its Development ins
 step "Never reuse the local-testing instance or the owner's main Clerk account."
 step "Enable email verification codes and Google. Set sign-up to Invite-only (Restrictions)."
 step "Create a user for each approved tester."
-step "Redirects: allow https://$(host workspace) with the return path /sign-in/google."
+step "Redirects: allow https://$(host workspace) with the return path $(fact googleCallbackPath)."
 note "Clerk's redirect settings move between releases. Follow docs/testing.md#manual-local-sign-in."
 step "API keys → copy the Frontend API URL and the Publishable key (pk_test_…)."
 ask CLERK_STAGING_ISSUER "Frontend API URL (https://….clerk.accounts.dev):"
