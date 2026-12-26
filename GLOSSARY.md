@@ -111,3 +111,11 @@ A person the owner has allowed to sign in to a pre-launch environment. Sign-in n
 **Workspace session**
 
 The signed-in state that opens the workspace. Lectern creates it on the workspace host after the identity provider verifies a sign-in, and checks it against the identity provider's session on every private request.
+
+**Release identity**
+
+The full commit SHA a deployed surface was built from, reported on its responses. A release qualifies only when every surface reports the candidate's identity. It is unrelated to an **Artifact**'s saved or published revisions.
+
+**Compatible predecessor**
+
+The release every surface served when a candidate was admitted, recorded so rollback can restore it. It must be an earlier commit on the release branch whose required checks passed. Without one, a failed release stops for review instead of rolling back.
