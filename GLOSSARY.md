@@ -104,6 +104,14 @@ Model consumption confirmed by the provider for an approved billable AI action, 
 
 An immutable set of Lectern operating settings recorded when an operator publishes a change or restores earlier settings. The active **Published settings version** supplies settings for new work, and work already in progress keeps the version it started with.
 
+**Runtime setting**
+
+A setting an operator changes by publishing a new **Published settings version**, without a redeploy, such as copy, features, theme or a business limit. Each setting is either a **Runtime setting** or a **Deployment setting**, never both.
+
+**Deployment setting**
+
+A setting fixed for one environment and changed only by a redeploy, such as an origin, a call deadline or the **Workspace session** lifetime.
+
 **Approved tester**
 
 A person the owner has allowed to sign in to a pre-launch environment. Sign-in never registers anyone else, and removing approval ends existing access.

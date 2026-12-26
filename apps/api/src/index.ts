@@ -3,13 +3,13 @@ import { createClerkSessionProvider, createClerkWorkspaceAuth, type WorkspaceAut
 import {
   defaultProductSettings,
   portSchema,
+  projectPublicBranding,
   projectPublicContent,
   projectPublicFeatures,
   projectPublicLocalization,
   projectPublicSettings,
   projectPublicTheme,
   publicBrandingPath,
-  publicBrandingSchema,
   publicContentPath,
   publicContentSchema,
   publicFeaturesPath,
@@ -163,7 +163,7 @@ function registerPublicRoutes(
 ) {
   api.get(publicBrandingPath, async () => {
     const { settings } = await store.read();
-    return publicBrandingSchema.parse({ appName: settings.appName, ...projectPublicTheme(settings) });
+    return projectPublicBranding(settings);
   });
   api.get(publicContentPath, async () => {
     const { settings } = await store.read();

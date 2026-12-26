@@ -18,6 +18,8 @@ test("validates localization defaults, overrides, and invalid tags", () => {
     currency: "USD",
     timeZone: "UTC",
     defaultArtifactLanguage: "en-US",
+    dateStyle: "medium",
+    timeStyle: "short",
   });
   expect(mergeLocalization({ locale: "ar", direction: "rtl", currency: "EUR" })).toEqual({
     locale: "ar",
@@ -25,6 +27,8 @@ test("validates localization defaults, overrides, and invalid tags", () => {
     currency: "EUR",
     timeZone: "UTC",
     defaultArtifactLanguage: "en-US",
+    dateStyle: "medium",
+    timeStyle: "short",
   });
   expect(
     projectPublicLocalization({
@@ -38,6 +42,8 @@ test("validates localization defaults, overrides, and invalid tags", () => {
     currency: "USD",
     timeZone: "Asia/Tokyo",
     defaultArtifactLanguage: "en-US",
+    dateStyle: "medium",
+    timeStyle: "short",
   });
   expect(() => publicLocalizationSchema.parse({ ...defaultLocalization, locale: "bad_locale!" })).toThrow();
   expect(() => publicLocalizationSchema.parse({ ...defaultLocalization, currency: "ZZZ" })).toThrow();

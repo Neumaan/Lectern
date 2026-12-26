@@ -4,9 +4,12 @@ export const APP_ROUTES = {
   home: "/",
   help: "/help",
   workspace: "/app",
+  signIn: "/sign-in",
 } as const;
 
 export const GOOGLE_SIGN_IN_CALLBACK_PATH = "/sign-in/google";
+/** The workspace server route that turns a verified sign-in into a workspace session cookie. */
+export const SIGN_IN_SESSION_PATH = "/sign-in/session";
 
 export type PublicSiteRoute = typeof APP_ROUTES.home | typeof APP_ROUTES.help;
 

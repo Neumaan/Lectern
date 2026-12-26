@@ -95,7 +95,7 @@ test("resolves local and production API environments with exact validation messa
     profile: "local",
     host: "127.0.0.2",
     port: 4001,
-    workspaceOrigin: "http://127.0.0.1:5173",
+    workspaceOrigin: "http://workspace.localhost:5173",
     productSettings: defaultProductSettings,
   });
   expect(
@@ -129,7 +129,7 @@ test("resolves site environments with exact defaults and validation messages", (
   expect(parseSiteEnv({ APP_PROFILE: "local" })).toEqual({
     profile: "local",
     siteOrigin: "http://127.0.0.1:4321",
-    workspaceUrl: "http://127.0.0.1:5173/app",
+    workspaceUrl: "http://workspace.localhost:5173/app",
     productSettings: defaultProductSettings,
   });
   expect(
