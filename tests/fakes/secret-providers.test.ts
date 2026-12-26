@@ -1,0 +1,56 @@
+import { safeFetch } from "@acme/http";
+import { afterEach, expect, test } from "vitest";
+import { createFakeSecretProviders } from "./secret-providers.ts";
+
+const fake = createFakeSecretProviders({
+  identity: { clientId: "client", clientSecret: "client-secret" },
+  project: { id: "project", environment: "staging", secretPath: "/" },
+  secrets: { READINESS_TOKEN: { value: "synthetic", updatedAt: "2026-12-01T00:00:00.000Z" } },
+  render: { apiKey: "render-key", serviceId: "srv-fake", env: { A: "1", B: "2", C: "3" }, pageSize: 2 },
+});
+afterEach(() => fake.close());
+
+type Init = { method?: "POST" | "PUT"; json?: unknown; headers?: Record<string, string>; raw: true };
+
+async function status(url: string, options: Init = { raw: true }): Promise<number> {
+  const result = await safeFetch(url, { ...options, raw: true, maxAttempts: 1 });
+  return result.isOk() ? result.value.status : result.error._tag === "UpstreamFailure" ? result.error.status : 0;
+}
+
+test("issues an Infisical token only to the identity and lists only the scoped environment", async () => {
+  const origin = await fake.start();
+  const login = `${origin}/infisical/v1/auth/universal-auth/login`;
+  expect(
+    await status(login, { method: "POST", json: { clientId: "client", clientSecret: "wrong" }, raw: true }),
+  ).toBe(401);
+  expect(
+    await status(login, {
+      method: "POST",
+      json: { clientId: "client", clientSecret: "client-secret" },
+      raw: true,
+    }),
+  ).toBe(200);
+  const auth = { authorization: "Bearer fake-infisical-access-token" };
+  const list = `${origin}/infisical/v3/secrets/raw?workspaceId=project&secretPath=%2F&environment=`;
+  expect(await status(`${list}staging`, { headers: auth, raw: true })).toBe(200);
+  expect(await status(`${list}production`, { headers: auth, raw: true })).toBe(403);
+  expect(await status(`${list}staging`, { raw: true })).toBe(401);
+});
+
+test("pages Render env vars by cursor and updates one key", async () => {
+  const origin = await fake.start();
+  const headers = { authorization: "Bearer render-key" };
+  const base = `${origin}/render/services/srv-fake/env-vars`;
+  const page = await safeFetch(`${base}?cursor=B`, { headers, raw: true, maxAttempts: 1 });
+  expect(page.isOk() && JSON.parse(new TextDecoder().decode(page.value.bytes))).toEqual([
+    { envVar: { key: "C", value: "3" }, cursor: "C" },
+  ]);
+  expect(await status(`${base}/D`, { method: "PUT", json: { value: "4" }, headers, raw: true })).toBe(200);
+  expect(fake.renderEnv.get("D")).toBe("4");
+  expect(await status(base, { raw: true })).toBe(401);
+  expect(fake.requests.slice(-3).map(({ method, status: code }) => `${method} ${code}`)).toEqual([
+    "GET 200",
+    "PUT 200",
+    "GET 401",
+  ]);
+});

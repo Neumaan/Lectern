@@ -1,0 +1,80 @@
+import { afterEach, expect, test } from "vitest";
+import { createFakeSecretProviders } from "../../tests/fakes/secret-providers.ts";
+import { createInfisicalSource, createRenderEnv, ProviderFailure } from "./secret-providers.ts";
+
+const identity = { clientId: "identity-client", clientSecret: "identity-client-secret" };
+const fake = createFakeSecretProviders({
+  identity,
+  project: { id: "project-1", environment: "staging", secretPath: "/" },
+  secrets: {
+    READINESS_TOKEN: { value: "synthetic-readiness", updatedAt: "2026-12-01T00:00:00.000Z" },
+    CLERK_SECRET_KEY: { value: "synthetic-clerk", updatedAt: "2026-09-01T00:00:00.000Z" },
+  },
+  render: { apiKey: "render-api-key", serviceId: "srv-staging", env: { A: "1", B: "2", C: "3" }, pageSize: 2 },
+});
+afterEach(() => fake.close());
+
+function infisical(origin: string, clientSecret = identity.clientSecret) {
+  return createInfisicalSource({
+    baseUrl: `${origin}/infisical`,
+    ...identity,
+    clientSecret,
+    projectId: "project-1",
+    environment: "staging",
+    secretPath: "/",
+    deadlineMs: 1_000,
+  });
+}
+
+const render = (origin: string, apiKey = "render-api-key") =>
+  createRenderEnv({
+    baseUrl: `${origin}/render`,
+    apiKey,
+    serviceId: "srv-staging",
+    deadlineMs: 1_000,
+    pageSize: 2,
+  });
+
+test("lists Infisical names and update times without values, and reads only requested values", async () => {
+  const source = infisical(await fake.start());
+  const listed = await source.list();
+  expect(listed).toEqual([
+    { name: "READINESS_TOKEN", updatedAt: "2026-12-01T00:00:00.000Z" },
+    { name: "CLERK_SECRET_KEY", updatedAt: "2026-09-01T00:00:00.000Z" },
+  ]);
+  expect(JSON.stringify(listed)).not.toContain("synthetic");
+  expect([...(await source.values(["READINESS_TOKEN"])).entries()]).toEqual([
+    ["READINESS_TOKEN", "synthetic-readiness"],
+  ]);
+  expect(fake.requests.filter(({ path }) => path.endsWith("/login"))).toHaveLength(1);
+});
+
+test("reports a failed login by step and type without the credential", async () => {
+  const failure = await infisical(await fake.start(), "wrong-secret")
+    .list()
+    .catch((error: unknown) => error);
+  expect(failure).toBeInstanceOf(ProviderFailure);
+  expect(failure instanceof ProviderFailure && [failure.step, failure.message]).toEqual([
+    "infisical-login",
+    "infisical-login failed: UpstreamFailure",
+  ]);
+});
+
+test("pages through every Render variable name and sets one by key", async () => {
+  const env = render(await fake.start());
+  expect(await env.names()).toEqual(["A", "B", "C"]);
+  await env.write("READINESS_TOKEN", "synthetic-readiness");
+  expect(fake.renderEnv.get("READINESS_TOKEN")).toBe("synthetic-readiness");
+  expect(fake.requests.slice(-3).map(({ method, status }) => `${method} ${status}`)).toEqual([
+    "GET 200",
+    "GET 200",
+    "PUT 200",
+  ]);
+});
+
+test("refuses a Render key without access", async () => {
+  const failure = await render(await fake.start(), "other-key")
+    .names()
+    .catch((error: unknown) => error);
+  expect(failure instanceof ProviderFailure && failure.step).toBe("render-list");
+});
