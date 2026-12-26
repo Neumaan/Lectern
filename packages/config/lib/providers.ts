@@ -1,7 +1,7 @@
 import { z } from "zod";
 import providerDefaults from "../defaults/providers.json" with { type: "json" };
 import { isHosted, type EnvRecord } from "./deployment-settings.ts";
-import { limitEnvName, parseBoundedIntEnv } from "./limits.ts";
+import { limitEnvName, limitsFor, parseBoundedIntEnv, parseLimitsEnv, type ConsumerLimits } from "./limits.ts";
 
 /** Reviewed ceilings for provider call budgets. GET calls retry up to `maxAttempts`; other methods never retry. */
 const providerBounds = {
@@ -83,4 +83,35 @@ export function parseProvidersEnv(env: EnvRecord): ProvidersConfig {
     render: readService(env, "render"),
     infisical: readService(env, "infisical"),
   };
+}
+
+/** A provider budget above the process HTTP budget. The process refuses to start rather than clamp it. */
+export class ProviderBudgetError extends Error {
+  readonly code = "PROVIDER_BUDGET_EXCEEDS_HTTP_BUDGET";
+  readonly providerVariable: string;
+  readonly httpVariable: string;
+  constructor(providerVariable: string, httpVariable: string) {
+    super(`Invalid ${providerVariable}. It must not exceed ${httpVariable}, the process HTTP budget.`);
+    this.name = "ProviderBudgetError";
+    this.providerVariable = providerVariable;
+    this.httpVariable = httpVariable;
+  }
+}
+
+/**
+ * The process HTTP budget and every provider's settings for one environment. A provider deadline or attempt
+ * count above the HTTP budget is a configuration error (phase 5 decision D-036), never silently lowered.
+ */
+export function parseOutboundEnv(env: EnvRecord): { http: ConsumerLimits["http"]; providers: ProvidersConfig } {
+  const http = limitsFor("http", parseLimitsEnv(env));
+  const providers = parseProvidersEnv(env);
+  for (const [provider, budget] of Object.entries(providers)) {
+    for (const option of ["deadlineMs", "maxAttempts"] as const) {
+      if (budget[option] > http[option]) {
+        const name = limitEnvName(option);
+        throw new ProviderBudgetError(`${provider.toUpperCase()}_${name}`, `HTTP_${name}`);
+      }
+    }
+  }
+  return { http, providers };
 }

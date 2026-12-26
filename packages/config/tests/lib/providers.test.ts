@@ -1,5 +1,12 @@
 import { expect, test } from "vitest";
-import { defaultProviders, parseProvidersEnv } from "../../index.ts";
+import {
+  defaultLimits,
+  defaultProviders,
+  limitsFor,
+  parseOutboundEnv,
+  parseProvidersEnv,
+  ProviderBudgetError,
+} from "../../index.ts";
 
 test("declares each provider's endpoint and call budget", () => {
   expect(defaultProviders).toEqual({
@@ -55,4 +62,34 @@ test("requires HTTPS provider endpoints in hosted environments", () => {
     parseProvidersEnv({ APP_ENVIRONMENT: "production", CLERK_API_BASE_URL: "https://api.clerk.com/v1" }).clerk
       .apiBaseUrl,
   ).toBe("https://api.clerk.com/v1");
+});
+
+test("reads the process HTTP budget and every provider budget together", () => {
+  expect(parseOutboundEnv({})).toEqual({ http: limitsFor("http", defaultLimits), providers: defaultProviders });
+  expect(
+    parseOutboundEnv({ HTTP_DEADLINE_MS: "9000", CLERK_DEADLINE_MS: "9000" }).providers.clerk.deadlineMs,
+  ).toBe(9000);
+});
+
+test.each([
+  ["CLERK_DEADLINE_MS", { CLERK_DEADLINE_MS: "9000" }, "HTTP_DEADLINE_MS"],
+  ["R2_DEADLINE_MS", { R2_DEADLINE_MS: "4000", HTTP_DEADLINE_MS: "3000" }, "HTTP_DEADLINE_MS"],
+  ["CLERK_MAX_ATTEMPTS", { CLERK_MAX_ATTEMPTS: "2", HTTP_MAX_ATTEMPTS: "1" }, "HTTP_MAX_ATTEMPTS"],
+  ["RENDER_MAX_ATTEMPTS", { HTTP_MAX_ATTEMPTS: "2" }, "HTTP_MAX_ATTEMPTS"],
+  ["INFISICAL_DEADLINE_MS", { INFISICAL_DEADLINE_MS: "20000" }, "HTTP_DEADLINE_MS"],
+])("rejects %s above the process HTTP budget instead of clamping it", (providerVariable, env, httpVariable) => {
+  const failure = (() => {
+    try {
+      return parseOutboundEnv(env);
+    } catch (error) {
+      return error;
+    }
+  })();
+  expect(failure).toBeInstanceOf(ProviderBudgetError);
+  expect(failure).toMatchObject({
+    code: "PROVIDER_BUDGET_EXCEEDS_HTTP_BUDGET",
+    providerVariable,
+    httpVariable,
+    message: `Invalid ${providerVariable}. It must not exceed ${httpVariable}, the process HTTP budget.`,
+  });
 });

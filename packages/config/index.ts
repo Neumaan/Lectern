@@ -74,7 +74,13 @@ export {
   type PublicLocalization,
   type TextDirection,
 } from "./lib/locales.ts";
-export { defaultProviders, parseProvidersEnv, type ProvidersConfig } from "./lib/providers.ts";
+export {
+  defaultProviders,
+  parseOutboundEnv,
+  parseProvidersEnv,
+  ProviderBudgetError,
+  type ProvidersConfig,
+} from "./lib/providers.ts";
 export {
   APP_ROUTES,
   GOOGLE_SIGN_IN_CALLBACK_PATH,
