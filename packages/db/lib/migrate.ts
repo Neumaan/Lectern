@@ -4,9 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Profile } from "@acme/config";
 import { ValidationFailure } from "@acme/errors";
-import { createLogger } from "@acme/logger";
-import { Pool, type QueryResultRow } from "pg";
-import type { DatabaseSettings } from "./settings.ts";
+import type { QueryResultRow } from "pg";
 
 export type Migration = {
   readonly name: string;
@@ -23,7 +21,7 @@ export type MigrationFollowUp = {
 export type MigrationExecutor = {
   inTransaction(sql: string, values?: readonly unknown[], followUp?: MigrationFollowUp): Promise<void>;
   outsideTransaction(sql: string): Promise<void>;
-  query<T extends QueryResultRow>(sql: string): Promise<readonly T[]>;
+  query<T extends QueryResultRow>(sql: string, values?: readonly unknown[]): Promise<readonly T[]>;
   close(): Promise<void>;
 };
 
@@ -160,60 +158,4 @@ export async function runMigrations(
     applied.push(migration.name);
   }
   return { applied, skipped, concurrent };
-}
-
-async function runClientTransaction(
-  context: { pool: Pool; logger: ReturnType<typeof createLogger> },
-  sql: string,
-  values?: readonly unknown[],
-  followUp?: MigrationFollowUp,
-): Promise<void> {
-  const client = await context.pool.connect();
-  let destroy = false;
-  try {
-    await client.query("BEGIN");
-    await (values === undefined ? client.query(sql) : client.query(sql, [...values]));
-    if (followUp !== undefined) await client.query(followUp.sql, [...followUp.values]);
-    await client.query("COMMIT");
-  } catch (error) {
-    try {
-      await client.query("ROLLBACK");
-    } catch {
-      destroy = true;
-      context.logger.error("Migration transaction rollback failed");
-    }
-    throw error;
-  } finally {
-    client.release(destroy);
-  }
-}
-
-export function createPgMigrationExecutor(settings: DatabaseSettings, logger = createLogger()): MigrationExecutor {
-  const pool = new Pool({
-    connectionString: settings.migrationUrl,
-    connectionTimeoutMillis: settings.connectTimeoutMs,
-    idleTimeoutMillis: settings.idleTimeoutMs,
-    statement_timeout: settings.statementTimeoutMs,
-    max: 1,
-  });
-  pool.on("error", () => {
-    logger.error("Migration pool idle client error");
-  });
-  return {
-    inTransaction: (sql, values, followUp) => runClientTransaction({ pool, logger }, sql, values, followUp),
-    async outsideTransaction(sql) {
-      const client = await pool.connect();
-      try {
-        for (const statement of splitSqlStatements(sql)) {
-          await client.query(statement);
-        }
-      } finally {
-        client.release();
-      }
-    },
-    async query<T extends QueryResultRow>(sql: string): Promise<readonly T[]> {
-      return (await pool.query<T>(sql)).rows;
-    },
-    close: () => pool.end(),
-  };
 }

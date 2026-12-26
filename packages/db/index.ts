@@ -9,6 +9,7 @@ export {
 } from "./lib/database.ts";
 export {
   ConfigConflictFailure,
+  MigrationSessionFailure,
   StaleWriteFailure,
   UnknownCommitOutcomeFailure,
   WebhookConflictFailure,
@@ -31,8 +32,8 @@ export {
   type RollbackConfigInput,
 } from "./lib/runtime-config.ts";
 export { toAuditRecord, toEnvelope, toVersionRecord, versionRowSchema } from "./lib/runtime-config-store.ts";
+export { createPgMigrationExecutor } from "./lib/migration-executor.ts";
 export {
-  createPgMigrationExecutor,
   loadMigrations,
   loadWorkspaceMigrations,
   runMigrations,

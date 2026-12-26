@@ -18,3 +18,9 @@ export class WebhookConflictFailure extends TaggedError("WebhookConflictFailure"
   readonly code: "CONFLICT";
   readonly reason: "WEBHOOK_PAYLOAD_MISMATCH";
 }> {}
+
+/** The migration session broke, so the run stopped instead of continuing on a session without the lock. */
+export class MigrationSessionFailure extends TaggedError("MigrationSessionFailure")<{
+  readonly code: "MIGRATION_SESSION_LOST";
+  readonly reason: "CONNECTION_LOST" | "ROLLBACK_FAILED";
+}> {}

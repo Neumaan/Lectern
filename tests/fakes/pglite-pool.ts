@@ -88,8 +88,11 @@ export function createPgliteMigrationExecutor(): { db: PGlite; executor: Migrati
     async outsideTransaction(sql) {
       await db.exec(sql);
     },
-    async query<T extends Record<string, unknown>>(sql: string): Promise<readonly T[]> {
-      return (await db.query<T>(sql)).rows;
+    async query<T extends Record<string, unknown>>(
+      sql: string,
+      values?: readonly unknown[],
+    ): Promise<readonly T[]> {
+      return (await (values === undefined ? db.query<T>(sql) : db.query<T>(sql, [...values]))).rows;
     },
     close: () => db.close(),
   };

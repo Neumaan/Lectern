@@ -46,7 +46,8 @@ async function migratedHarness() {
     async outsideTransaction(sql) {
       await harness.pool.query(sql);
     },
-    query: <T extends Record<string, unknown>>(sql: string) => harness.query<T>(sql),
+    query: <T extends Record<string, unknown>>(sql: string, values?: readonly unknown[]) =>
+      harness.query<T>(sql, values),
     close: () => harness.close(),
   };
   const migrations = await loadMigrations(["packages/db/migrations", "packages/db/tests/fixtures/migrations"]);

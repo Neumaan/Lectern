@@ -13,7 +13,7 @@ export async function createMigratedPgliteDatabase(): Promise<Database> {
         await harness.query("COMMIT");
       },
       outsideTransaction: (sql) => harness.query(sql).then(() => undefined),
-      query: (sql) => harness.query(sql),
+      query: (sql, values) => harness.query(sql, values),
       close: () => Promise.resolve(),
     },
     migrations,
