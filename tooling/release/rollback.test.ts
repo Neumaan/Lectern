@@ -64,6 +64,10 @@ test.each<[string, SmokeFinding]>([
   ["a missing noindex header", { category: "indexing", ...home }],
   ["a home page without a fingerprinted asset", { category: "asset", ...home }],
   ["a probe answering a wrong non-5xx status", { category: "status", ...home, expected: 200, observed: 404 }],
+  [
+    "a probe answering 499, just below the 5xx range",
+    { category: "status", ...home, expected: 200, observed: 499 },
+  ],
 ])("treats %s as caused by the new release and reverts", (_case, finding) => {
   expect(decideRollback(input({ smoke: report([finding]) }))).toMatchObject({ action: "revert", release });
 });
@@ -71,6 +75,7 @@ test.each<[string, SmokeFinding]>([
 test.each<[string, SmokeFinding]>([
   ["an unreachable host", { category: "unreachable", ...home }],
   ["a probe answering 5xx", { category: "status", ...home, expected: 200, observed: 502 }],
+  ["a probe answering exactly 500", { category: "status", ...home, expected: 200, observed: 500 }],
   ["a plain-HTTP origin", { category: "https", surface: "site" }],
   [
     "a surface serving another release",
