@@ -1,0 +1,10 @@
+id: reference-directive
+valid:
+  - /// <reference lib="dom" />
+  - // <reference types="node" />
+  - const reference = "/// <reference types='node' />";
+invalid:
+  - /// <reference types="node" />
+  - ///<reference path="./globals.d.ts" />
+  - /// <reference no-default-lib="true" />
+  - /// <reference types="vite/client" lib="dom" />

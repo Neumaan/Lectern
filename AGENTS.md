@@ -10,7 +10,10 @@ The [Phase 1 implementation status](.scratch/phase-1-monorepo-and-quality-baseli
 
 ```bash
 pnpm install --frozen-lockfile    # never run plain "pnpm install" or "pnpm add" without asking
+pnpm install --lockfile-only --offline  # allowed unasked only to add a workspace:* link to an existing repo package
 pnpm check                        # format, lint, deps, quality, all Vitest/ast-grep tests, typecheck
+pnpm check:changed                # format, lint, quality and affected Vitest tests for files changed against stage
+pnpm pr:size                      # non-generated lines changed against stage; fails over the PR size limit
 pnpm test:e2e                     # real stack, no mocks of our own code
 pnpm knip                         # unused code and dependencies
 pnpm dup                          # duplicate code
