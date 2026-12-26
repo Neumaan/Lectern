@@ -124,80 +124,102 @@ async function activate({ adapters, policy, log }: Context, target: DeployTarget
   return { ...base, attempts: policy.activationAttempts, outcome: "failed", failure } satisfies Activation;
 }
 
+// One run's context: every caught failure goes through `fail`, which records and logs it by kind.
+type StepRun = Context & { fail(entry: StepFailure): void };
+
+type Probe<T> = {
+  readonly step: StepFailure["step"];
+  readonly ms: number;
+  readonly call: (signal: AbortSignal) => Promise<unknown>;
+  readonly parse: (raw: unknown) => T;
+};
+
+async function probe<T>(run: StepRun, { step, ms, call, parse }: Probe<T>): Promise<T | undefined> {
+  let raw: unknown;
+  try {
+    raw = await withDeadline(ms, call);
+  } catch (error) {
+    run.fail({ step, failure: failureOf(error) });
+    return undefined;
+  }
+  try {
+    return parse(raw);
+  } catch {
+    run.fail({ step, failure: "invalid-response" });
+    return undefined;
+  }
+}
+
+const readVersions = (run: StepRun) =>
+  probe(run, {
+    step: "versions",
+    ms: run.policy.versionsTimeoutMs,
+    call: (signal) => run.adapters.readVersions(signal),
+    parse: (raw) => versionStateSchema.parse(raw),
+  });
+
+// Activates each target in turn and stops at the first that fails, recording the rest as `skipped`.
+async function activateAll(run: Context, release: string) {
+  const activations: Activation[] = [];
+  let failed = false;
+  for (const target of deployTargets) {
+    const activation: Activation = failed
+      ? { target, provider: providerOf[target], release, attempts: 0, outcome: "skipped" }
+      : await activate(run, target, release);
+    failed ||= activation.outcome === "failed";
+    activations.push(activation);
+  }
+  return { activations, failed };
+}
+
+// Runs smoke against `release` and keeps the report only if it checked that release.
+async function smokeOf(run: StepRun, release: string): Promise<SmokeReport | undefined> {
+  const report = await probe(run, {
+    step: "smoke",
+    ms: run.policy.smokeTimeoutMs,
+    call: (signal) => run.adapters.smoke({ release, signal }),
+    parse: parseSmokeReport,
+  });
+  if (report === undefined || report.candidate === release) return report;
+  run.fail({ step: "smoke", failure: "unmatched-smoke" });
+  return undefined;
+}
+
+/**
+ * Activates `release` on each target in turn and stops at the first that fails, recording the rest as `skipped`.
+ * Runs smoke and reads versions only if all three serve it.
+ */
+async function deploy(run: StepRun, release: string) {
+  const { activations, failed } = await activateAll(run, release);
+  if (failed) return { activations, smoke: undefined, identities: unobserved, versions: undefined };
+  const report = await smokeOf(run, release);
+  return {
+    activations,
+    smoke: report === undefined ? undefined : summarizeSmoke(report),
+    identities: report === undefined ? unobserved : sanitizeIdentities(report.identities),
+    versions: await readVersions(run),
+  };
+}
+
 /**
  * One run's provider steps. A failure becomes a typed entry in `stepFailures`, never the provider's message, so the
  * evidence file cannot carry tokens, hosts or raw responses.
  */
 export function createSteps(adapters: ReleaseAdapters, policy: RollbackPolicy, log: RollbackLog) {
   const stepFailures: StepFailure[] = [];
-  const fail = (entry: StepFailure) => {
-    stepFailures.push(entry);
-    log.warn(entry, failedStep);
+  const run: StepRun = {
+    adapters,
+    policy,
+    log,
+    fail(entry) {
+      stepFailures.push(entry);
+      log.warn(entry, failedStep);
+    },
   };
-  async function probe<T>(
-    step: StepFailure["step"],
-    ms: number,
-    call: (signal: AbortSignal) => Promise<unknown>,
-    parse: (raw: unknown) => T,
-  ): Promise<T | undefined> {
-    let raw: unknown;
-    try {
-      raw = await withDeadline(ms, call);
-    } catch (error) {
-      fail({ step, failure: failureOf(error) });
-      return undefined;
-    }
-    try {
-      return parse(raw);
-    } catch {
-      fail({ step, failure: "invalid-response" });
-      return undefined;
-    }
-  }
-
-  const versions = () =>
-    probe(
-      "versions",
-      policy.versionsTimeoutMs,
-      (signal) => adapters.readVersions(signal),
-      (raw) => versionStateSchema.parse(raw),
-    );
   return {
     stepFailures,
-    versions,
-    /**
-     * Activates `release` on each target in turn and stops at the first that fails, recording the rest as
-     * `skipped`. Runs smoke and reads versions only if all three serve it.
-     */
-    async deploy(release: string) {
-      const activations: Activation[] = [];
-      let failed = false;
-      for (const target of deployTargets) {
-        const activation: Activation = failed
-          ? { target, provider: providerOf[target], release, attempts: 0, outcome: "skipped" }
-          : await activate({ adapters, policy, log }, target, release);
-        failed ||= activation.outcome === "failed";
-        activations.push(activation);
-      }
-      if (failed) {
-        return { activations, smoke: undefined, identities: unobserved, versions: undefined };
-      }
-      const reported = await probe(
-        "smoke",
-        policy.smokeTimeoutMs,
-        (signal) => adapters.smoke({ release, signal }),
-        parseSmokeReport,
-      );
-      const matches = reported?.candidate === release;
-      if (reported !== undefined && !matches) fail({ step: "smoke", failure: "unmatched-smoke" });
-      const report = matches ? reported : undefined;
-      return {
-        activations,
-        smoke: report === undefined ? undefined : summarizeSmoke(report),
-        identities: report === undefined ? unobserved : sanitizeIdentities(report.identities),
-        versions: await versions(),
-      };
-    },
+    versions: () => readVersions(run),
+    deploy: (release: string) => deploy(run, release),
   };
 }
 

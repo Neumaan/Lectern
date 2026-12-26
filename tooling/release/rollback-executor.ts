@@ -61,6 +61,16 @@ type Run = {
   record(steps: Steps, draft: EvidenceDraftBase): Promise<string>;
 };
 
+// Ends a recovery run: writes its evidence with the decision as the result.
+async function concluded(
+  run: Run,
+  steps: Steps,
+  decision: RollbackDecision,
+  draft: Omit<EvidenceDraftBase, "result">,
+) {
+  return { decision, evidenceFile: await run.record(steps, { ...draft, result: resultOf(decision) }) };
+}
+
 async function recover(run: Run, input: RecoveryInput) {
   const steps = createSteps(run.adapters, run.policy, run.log);
   const shared = {
@@ -73,37 +83,19 @@ async function recover(run: Run, input: RecoveryInput) {
   const parsedBefore = versionStateSchema.safeParse(input.before);
   if (!parsedBefore.success) {
     // Without the versions from before the candidate, no comparison can show that nothing went back.
-    const decision = { action: "stop", reason: "invalid-versions" } as const;
-    const draft = {
-      ...shared,
-      versions: {},
-      activations: [],
-      result: decision.reason,
-    } satisfies EvidenceDraftBase;
-    return { decision, evidenceFile: await run.record(steps, draft) };
+    const invalid = { action: "stop", reason: "invalid-versions" } as const;
+    return concluded(run, steps, invalid, { ...shared, versions: {}, activations: [] });
   }
   const before = parsedBefore.data;
   const after = await steps.versions();
   const decisionInput = { ...input, versions: { before, after } };
   const first = decideRollback(decisionInput);
   if (first.action !== "revert") {
-    const draft = {
-      ...shared,
-      versions: { before, after },
-      activations: [],
-      result: resultOf(first),
-    };
-    return { decision: first, evidenceFile: await run.record(steps, draft) };
+    return concluded(run, steps, first, { ...shared, versions: { before, after }, activations: [] });
   }
   const { versions: restored, ...observed } = await steps.deploy(first.release);
   const decision = decideRollback({ ...decisionInput, restore: { ...observed, versions: restored } });
-  const draft = {
-    ...shared,
-    ...observed,
-    versions: { before, after, restored },
-    result: resultOf(decision),
-  };
-  return { decision, evidenceFile: await run.record(steps, draft) };
+  return concluded(run, steps, decision, { ...shared, ...observed, versions: { before, after, restored } });
 }
 
 // Serves the intended candidate again after a rehearsal and checks it like any release. It never reverts.
