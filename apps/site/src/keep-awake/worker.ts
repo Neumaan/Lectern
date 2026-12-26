@@ -26,8 +26,8 @@ export function createKeepAwakeWorker({ now }: { now: () => number }) {
       const startedAt = now();
       const result = await safeFetch(`${config.targetOrigin}${livenessPath}`, {
         raw: true,
-        deadlineMs: config.timeoutMs,
-        maxAttempts: 1,
+        deadlineMs: config.deadlineMs,
+        maxAttempts: config.maxAttempts,
       });
       if (result.isErr()) {
         throw new Error(`Keep-awake ping failed: ${describeFailure(result.error)} after ${now() - startedAt} ms.`);

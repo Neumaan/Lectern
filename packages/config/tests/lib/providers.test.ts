@@ -5,6 +5,7 @@ test("declares each provider's endpoint and call budget", () => {
   expect(defaultProviders).toEqual({
     clerk: { apiBaseUrl: "https://api.clerk.com/v1", deadlineMs: 1500, maxAttempts: 1 },
     r2: { deadlineMs: 5000, maxAttempts: 1 },
+    keepAwake: { deadlineMs: 10_000, maxAttempts: 1 },
   });
 });
 
@@ -21,6 +22,20 @@ test("lets environments tune provider settings within their bounds", () => {
     "Invalid R2_DEADLINE_MS. Supply an integer from 500 to 60000.",
   );
   expect(() => parseProvidersEnv({ CLERK_MAX_ATTEMPTS: "4" })).toThrow("Invalid CLERK_MAX_ATTEMPTS.");
+});
+
+test("bounds the keep-awake ping to one attempt within a 30-second deadline", () => {
+  expect(parseProvidersEnv({ KEEP_AWAKE_DEADLINE_MS: "100", KEEP_AWAKE_MAX_ATTEMPTS: "1" }).keepAwake).toEqual({
+    deadlineMs: 100,
+    maxAttempts: 1,
+  });
+  expect(() => parseProvidersEnv({ KEEP_AWAKE_DEADLINE_MS: "30001" })).toThrow(
+    "Invalid KEEP_AWAKE_DEADLINE_MS. Supply an integer from 100 to 30000.",
+  );
+  expect(() => parseProvidersEnv({ KEEP_AWAKE_DEADLINE_MS: "1e4" })).toThrow("Invalid KEEP_AWAKE_DEADLINE_MS.");
+  expect(() => parseProvidersEnv({ KEEP_AWAKE_MAX_ATTEMPTS: "2" })).toThrow(
+    "Invalid KEEP_AWAKE_MAX_ATTEMPTS. Supply an integer from 1 to 1.",
+  );
 });
 
 test("requires HTTPS provider endpoints in hosted environments", () => {

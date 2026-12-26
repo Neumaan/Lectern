@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { afterEach, expect, test } from "vitest";
+import { defaultLimits, defaultProviders, parseLimitsEnv, parseProvidersEnv } from "@acme/config";
 import { createLocalHttpServerHarness } from "../../../../tests/fakes/local-http-server.ts";
 import keepAwake, { createKeepAwakeWorker } from "./worker.ts";
 
 const server = createLocalHttpServerHarness();
 const schedule = { cron: "*/5 * * * *", scheduledTime: 0 };
-const budget = { RENDER_MONTHLY_INSTANCE_HOURS: "750", RENDER_IDLE_SUSPEND_MINUTES: "15" };
+const local = { APP_ENVIRONMENT: "local" };
 const secretBody = "fixture-body-that-must-not-be-logged";
 
 type Seen = { method: string | undefined; url: string | undefined; authorization: string | undefined };
@@ -47,7 +48,7 @@ test("each run sends one unauthenticated GET to liveness and never to readiness"
   const api = await startApi((res) =>
     res.writeHead(200, { "content-type": "application/json" }).end('{"status":"ok"}'),
   );
-  const env = { KEEP_AWAKE_TARGET_ORIGIN: api.origin, KEEP_AWAKE_TIMEOUT_MS: "2000", ...budget };
+  const env = { KEEP_AWAKE_TARGET_ORIGIN: api.origin, KEEP_AWAKE_DEADLINE_MS: "2000", ...local };
 
   await expect(keepAwake.scheduled(schedule, env)).resolves.toBeUndefined();
 
@@ -56,7 +57,7 @@ test("each run sends one unauthenticated GET to liveness and never to readiness"
 
 test("a failed liveness response reports only its category, status class and duration", async () => {
   const api = await startApi((res) => res.writeHead(503).end(secretBody));
-  const env = { KEEP_AWAKE_TARGET_ORIGIN: api.origin, KEEP_AWAKE_TIMEOUT_MS: "2000", ...budget };
+  const env = { KEEP_AWAKE_TARGET_ORIGIN: api.origin, KEEP_AWAKE_DEADLINE_MS: "2000", ...local };
   const worker = createKeepAwakeWorker({ now: steppingClock(1_000, 1_240) });
 
   await expect(worker.scheduled(schedule, env)).rejects.toThrow(
@@ -67,7 +68,7 @@ test("a failed liveness response reports only its category, status class and dur
 
 test("a stalled API is abandoned at the configured timeout without a retry", async () => {
   const api = await startApi(() => undefined);
-  const env = { KEEP_AWAKE_TARGET_ORIGIN: api.origin, KEEP_AWAKE_TIMEOUT_MS: "100", ...budget };
+  const env = { KEEP_AWAKE_TARGET_ORIGIN: api.origin, KEEP_AWAKE_DEADLINE_MS: "100", ...local };
   const worker = createKeepAwakeWorker({ now: steppingClock(5_000, 5_100) });
 
   await expect(worker.scheduled(schedule, env)).rejects.toThrow(
@@ -79,7 +80,7 @@ test("a stalled API is abandoned at the configured timeout without a retry", asy
 test("an unreachable API reports a connection failure without its address", async () => {
   const api = await startApi((res) => res.end());
   await server.close();
-  const env = { KEEP_AWAKE_TARGET_ORIGIN: api.origin, KEEP_AWAKE_TIMEOUT_MS: "2000", ...budget };
+  const env = { KEEP_AWAKE_TARGET_ORIGIN: api.origin, KEEP_AWAKE_DEADLINE_MS: "2000", ...local };
   const worker = createKeepAwakeWorker({ now: steppingClock(0, 7) });
 
   await expect(worker.scheduled(schedule, env)).rejects.toThrow(
@@ -91,39 +92,52 @@ test("invalid configuration is refused before any request", async () => {
   const api = await startApi((res) => res.end());
   const env = {
     KEEP_AWAKE_TARGET_ORIGIN: `${api.origin}/?token=fixture-token`,
-    KEEP_AWAKE_TIMEOUT_MS: "2000",
-    ...budget,
+    KEEP_AWAKE_DEADLINE_MS: "2000",
+    ...local,
   };
 
   await expect(keepAwake.scheduled(schedule, env)).rejects.toThrow(
-    /^Invalid keep-awake configuration\. Fields: KEEP_AWAKE_TARGET_ORIGIN\.$/u,
+    /^Invalid KEEP_AWAKE_TARGET_ORIGIN\. Supply an HTTP or HTTPS URL without credentials, query or fragment\.$/u,
   );
+  await expect(
+    keepAwake.scheduled(schedule, { ...env, KEEP_AWAKE_TARGET_ORIGIN: api.origin, KEEP_AWAKE_MAX_ATTEMPTS: "3" }),
+  ).rejects.toThrow("Invalid KEEP_AWAKE_MAX_ATTEMPTS. Supply an integer from 1 to 1.");
   await expect(
     keepAwake.scheduled({ cron: "0 * * * *", scheduledTime: 0 }, { ...env, KEEP_AWAKE_TARGET_ORIGIN: api.origin }),
   ).rejects.toThrow("Unsupported keep-awake schedule.");
   expect(api.seen).toEqual([]);
 });
 
+test("the shipped vars are hosted overrides that match the config defaults", () => {
+  const { APP_ENVIRONMENT, ...overrides } = stringVars(readShippedConfig());
+  expect(APP_ENVIRONMENT).toBe("staging");
+  expect(Object.keys(overrides).sort()).toEqual([
+    "KEEP_AWAKE_DEADLINE_MS",
+    "RENDER_IDLE_SUSPEND_MINUTES",
+    "RENDER_MONTHLY_INSTANCE_HOURS",
+  ]);
+  expect(parseProvidersEnv(overrides)).toEqual(defaultProviders);
+  expect(parseLimitsEnv(overrides)).toEqual(defaultLimits);
+});
+
 test("the shipped Cron Trigger runs every five minutes and its settings fit the Render budget", async () => {
   const shipped = readShippedConfig();
   expect(shipped).toMatchObject({ main: "./worker.ts", triggers: { crons: ["*/5 * * * *"] } });
   const vars = stringVars(shipped);
-  expect(Object.keys(vars).sort()).toEqual([
-    "KEEP_AWAKE_TIMEOUT_MS",
-    "RENDER_IDLE_SUSPEND_MINUTES",
-    "RENDER_MONTHLY_INSTANCE_HOURS",
-  ]);
   const api = await startApi((res) => res.writeHead(200).end());
 
-  await expect(keepAwake.scheduled(schedule, { ...vars, KEEP_AWAKE_TARGET_ORIGIN: api.origin })).resolves.toBe(
-    undefined,
+  await expect(keepAwake.scheduled(schedule, { ...vars, KEEP_AWAKE_TARGET_ORIGIN: api.origin })).rejects.toThrow(
+    "Invalid KEEP_AWAKE_TARGET_ORIGIN. Supply an HTTPS URL without credentials, query or fragment.",
   );
+  await expect(
+    keepAwake.scheduled(schedule, { ...vars, ...local, KEEP_AWAKE_TARGET_ORIGIN: api.origin }),
+  ).resolves.toBeUndefined();
   expect(api.seen).toHaveLength(1);
 });
 
 test("a schedule that lets the API sleep still pings but reports the budget miss", async () => {
   const api = await startApi((res) => res.writeHead(200).end());
-  const env = { KEEP_AWAKE_TARGET_ORIGIN: api.origin, KEEP_AWAKE_TIMEOUT_MS: "2000", ...budget };
+  const env = { KEEP_AWAKE_TARGET_ORIGIN: api.origin, KEEP_AWAKE_DEADLINE_MS: "2000", ...local };
 
   await expect(keepAwake.scheduled({ cron: "*/20 * * * *", scheduledTime: 0 }, env)).rejects.toThrow(
     "Keep-awake schedule does not fit the Render budget: every 20 min against a 15 min idle suspension, 744 of 750 hours.",

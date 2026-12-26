@@ -7,6 +7,8 @@ import { limitEnvName, parseBoundedIntEnv } from "./limits.ts";
 const providerBounds = {
   clerk: { deadlineMs: { min: 100, max: 10_000 }, maxAttempts: { min: 1, max: 3 } },
   r2: { deadlineMs: { min: 500, max: 60_000 }, maxAttempts: { min: 1, max: 3 } },
+  /** The keep-awake Worker's liveness ping. A retry would hide a missed run, so it never retries. */
+  keepAwake: { deadlineMs: { min: 100, max: 30_000 }, maxAttempts: { min: 1, max: 1 } },
 } as const;
 
 type BudgetBounds = (typeof providerBounds)[keyof typeof providerBounds];
@@ -34,6 +36,7 @@ const providersSchema = z
   .object({
     clerk: budgetSchema(providerBounds.clerk).extend({ apiBaseUrl: endpointSchema }).strict(),
     r2: budgetSchema(providerBounds.r2),
+    keepAwake: budgetSchema(providerBounds.keepAwake),
   })
   .strict();
 
@@ -44,18 +47,19 @@ export const defaultProviders: ProvidersConfig = providersSchema.parse(providerD
 function readBudget<P extends keyof typeof providerBounds>(env: EnvRecord, provider: P) {
   const budget = { ...defaultProviders[provider] };
   for (const option of ["deadlineMs", "maxAttempts"] as const) {
-    const name = `${provider.toUpperCase()}_${limitEnvName(option)}`;
+    const name = `${limitEnvName(provider)}_${limitEnvName(option)}`;
     const raw = env[name];
     if (raw !== undefined) budget[option] = parseBoundedIntEnv(name, raw, providerBounds[provider][option]);
   }
   return budget;
 }
 
-function readEndpoint(env: EnvRecord, name: string, fallback: string): string {
+/** Reads an endpoint env var, HTTPS-only in hosted environments. Without a fallback the var is required. */
+export function readEndpoint(env: EnvRecord, name: string, fallback?: string): string {
   const raw = env[name];
-  if (raw === undefined) return fallback;
+  if (raw === undefined && fallback !== undefined) return fallback;
   const hosted = isHosted(env);
-  if (!isEndpoint(raw, hosted)) {
+  if (raw === undefined || !isEndpoint(raw, hosted)) {
     const scheme = hosted ? "an HTTPS" : "an HTTP or HTTPS";
     throw new Error(`Invalid ${name}. Supply ${scheme} URL without credentials, query or fragment.`);
   }
@@ -70,5 +74,6 @@ export function parseProvidersEnv(env: EnvRecord): ProvidersConfig {
       apiBaseUrl: readEndpoint(env, "CLERK_API_BASE_URL", defaultProviders.clerk.apiBaseUrl),
     },
     r2: readBudget(env, "r2"),
+    keepAwake: readBudget(env, "keepAwake"),
   };
 }

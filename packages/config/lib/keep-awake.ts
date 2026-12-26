@@ -1,41 +1,31 @@
-import { z } from "zod";
-import type { EnvRecord } from "./deployment-settings.ts";
-import { httpOriginSchema } from "./settings.ts";
+import { resolveProfile, type EnvRecord } from "./deployment-settings.ts";
+import { limitsFor, parseLimitsEnv, type ConsumerLimits } from "./limits.ts";
+import { parseProvidersEnv, readEndpoint, type ProvidersConfig } from "./providers.ts";
 
-const loopbackHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
-const boundedInteger = (max: number) => z.coerce.number().int().min(1).max(max);
+const targetName = "KEEP_AWAKE_TARGET_ORIGIN";
 
-const keepAwakeEnvSchema = z.object({
-  KEEP_AWAKE_TARGET_ORIGIN: httpOriginSchema.refine((origin) => {
-    const url = new URL(origin);
-    return url.protocol === "https:" || loopbackHosts.has(url.hostname);
-  }),
-  KEEP_AWAKE_TIMEOUT_MS: boundedInteger(30_000),
-  RENDER_MONTHLY_INSTANCE_HOURS: boundedInteger(10_000),
-  RENDER_IDLE_SUSPEND_MINUTES: boundedInteger(1_440),
-});
-
-export type KeepAwakeEnv = {
-  /** The API origin. It is HTTPS unless it is a loopback host, and carries no path, query or credentials. */
+export type KeepAwakeEnv = ProvidersConfig["keepAwake"] & {
+  /** The API origin, HTTPS in hosted environments, with no path, query or credentials. */
   targetOrigin: string;
-  timeoutMs: number;
-  /** The Render workspace allowance the API draws on, and how long Render waits before suspending it. */
-  renderBudget: { monthlyInstanceHours: number; idleSuspendMinutes: number };
+  renderBudget: ConsumerLimits["renderBudget"];
 };
 
-/** Reads the keep-awake Worker's bindings. A refusal names the fields, never their values. */
+/**
+ * Reads the keep-awake Worker's bindings. The ping budget comes from the `keepAwake` provider entry
+ * and the Render budget from `limits.json`, each within its reviewed bounds. `APP_ENVIRONMENT` is
+ * required, so a hosted Worker can never fall back to accepting a plain HTTP target. A refusal names
+ * the setting, never its value.
+ */
 export function parseKeepAwakeEnv(env: EnvRecord): KeepAwakeEnv {
-  const parsed = keepAwakeEnvSchema.safeParse(env);
-  if (!parsed.success) {
-    const fields = [...new Set(parsed.error.issues.map((issue) => issue.path.join(".")))];
-    throw new Error(`Invalid keep-awake configuration. Fields: ${fields.join(", ")}.`);
-  }
+  if (env["APP_ENVIRONMENT"] === undefined)
+    throw new Error("Invalid APP_ENVIRONMENT. Supply local, ci, staging or production.");
+  resolveProfile(env);
+  const targetOrigin = readEndpoint(env, targetName);
+  if (new URL(targetOrigin).pathname !== "/")
+    throw new Error(`Invalid ${targetName}. Supply an origin without a path.`);
   return {
-    targetOrigin: parsed.data.KEEP_AWAKE_TARGET_ORIGIN,
-    timeoutMs: parsed.data.KEEP_AWAKE_TIMEOUT_MS,
-    renderBudget: {
-      monthlyInstanceHours: parsed.data.RENDER_MONTHLY_INSTANCE_HOURS,
-      idleSuspendMinutes: parsed.data.RENDER_IDLE_SUSPEND_MINUTES,
-    },
+    targetOrigin,
+    ...parseProvidersEnv(env).keepAwake,
+    renderBudget: limitsFor("renderBudget", parseLimitsEnv(env)),
   };
 }

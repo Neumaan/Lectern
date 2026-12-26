@@ -1,4 +1,5 @@
 {
   "clerk": { "apiBaseUrl": "https://api.clerk.com/v1", "deadlineMs": 1500, "maxAttempts": 1 },
-  "r2": { "deadlineMs": 5000, "maxAttempts": 1 }
+  "r2": { "deadlineMs": 5000, "maxAttempts": 1 },
+  "keepAwake": { "deadlineMs": 10000, "maxAttempts": 1 }
 }

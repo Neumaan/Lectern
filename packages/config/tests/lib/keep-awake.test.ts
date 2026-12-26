@@ -1,42 +1,61 @@
 import { expect, test } from "vitest";
 import { parseKeepAwakeEnv } from "../../index.ts";
 
-const valid = {
-  KEEP_AWAKE_TARGET_ORIGIN: "https://api-staging.example.test",
-  KEEP_AWAKE_TIMEOUT_MS: "10000",
-  RENDER_MONTHLY_INSTANCE_HOURS: "750",
-  RENDER_IDLE_SUSPEND_MINUTES: "15",
-};
+const staging = { APP_ENVIRONMENT: "staging", KEEP_AWAKE_TARGET_ORIGIN: "https://api-staging.example.test" };
 
-test("reads the liveness target, timeout and Render budget", () => {
-  expect(parseKeepAwakeEnv(valid)).toEqual({
+test("reads the liveness target and takes the ping budget and Render budget from their config owners", () => {
+  expect(parseKeepAwakeEnv(staging)).toEqual({
     targetOrigin: "https://api-staging.example.test",
-    timeoutMs: 10_000,
+    deadlineMs: 10_000,
+    maxAttempts: 1,
     renderBudget: { monthlyInstanceHours: 750, idleSuspendMinutes: 15 },
   });
-  expect(parseKeepAwakeEnv({ ...valid, KEEP_AWAKE_TARGET_ORIGIN: "http://127.0.0.1:3000" }).targetOrigin).toBe(
-    "http://127.0.0.1:3000",
-  );
+  expect(
+    parseKeepAwakeEnv({
+      ...staging,
+      KEEP_AWAKE_TARGET_ORIGIN: "https://api-staging.example.test/",
+      KEEP_AWAKE_DEADLINE_MS: "2500",
+      RENDER_MONTHLY_INSTANCE_HOURS: "800",
+      RENDER_IDLE_SUSPEND_MINUTES: "20",
+    }),
+  ).toEqual({
+    targetOrigin: "https://api-staging.example.test",
+    deadlineMs: 2500,
+    maxAttempts: 1,
+    renderBudget: { monthlyInstanceHours: 800, idleSuspendMinutes: 20 },
+  });
+});
+
+test("allows a plain HTTP target only outside hosted environments", () => {
+  const local = { APP_ENVIRONMENT: "local", KEEP_AWAKE_TARGET_ORIGIN: "http://127.0.0.1:3000" };
+  expect(parseKeepAwakeEnv(local).targetOrigin).toBe("http://127.0.0.1:3000");
+  for (const APP_ENVIRONMENT of ["staging", "production"]) {
+    expect(() => parseKeepAwakeEnv({ ...local, APP_ENVIRONMENT })).toThrow(
+      new Error("Invalid KEEP_AWAKE_TARGET_ORIGIN. Supply an HTTPS URL without credentials, query or fragment."),
+    );
+  }
 });
 
 test.each([
-  ["KEEP_AWAKE_TARGET_ORIGIN", "http://api-staging.example.test"],
-  ["KEEP_AWAKE_TARGET_ORIGIN", "https://api-staging.example.test/readyz"],
-  ["KEEP_AWAKE_TARGET_ORIGIN", "https://api-staging.example.test/?token=private-token-value"],
   ["KEEP_AWAKE_TARGET_ORIGIN", "https://operator:private-token-value@api-staging.example.test"],
-  ["KEEP_AWAKE_TIMEOUT_MS", "0"],
-  ["KEEP_AWAKE_TIMEOUT_MS", "30001"],
-  ["KEEP_AWAKE_TIMEOUT_MS", "2.5"],
-  ["RENDER_MONTHLY_INSTANCE_HOURS", "0"],
-  ["RENDER_IDLE_SUSPEND_MINUTES", "-1"],
-])("refuses %s=%s and names only the field", (name, value) => {
-  expect(() => parseKeepAwakeEnv({ ...valid, [name]: value })).toThrow(
-    new Error(`Invalid keep-awake configuration. Fields: ${name}.`),
-  );
+  ["KEEP_AWAKE_TARGET_ORIGIN", "https://api-staging.example.test/?token=private-token-value"],
+  ["KEEP_AWAKE_TARGET_ORIGIN", "https://api-staging.example.test/readyz"],
+  ["KEEP_AWAKE_DEADLINE_MS", "1e4"],
+  ["KEEP_AWAKE_DEADLINE_MS", "30001"],
+  ["KEEP_AWAKE_MAX_ATTEMPTS", "3"],
+  ["RENDER_MONTHLY_INSTANCE_HOURS", "1e4"],
+  ["RENDER_IDLE_SUSPEND_MINUTES", "0"],
+])("refuses %s=%s and names only the setting", (name, value) => {
+  expect(() => parseKeepAwakeEnv({ ...staging, [name]: value })).toThrow(new RegExp(`^Invalid ${name}\\.`, "u"));
+  expect(() => parseKeepAwakeEnv({ ...staging, [name]: value })).not.toThrow("private-token-value");
 });
 
-test("names every missing field", () => {
-  expect(() => parseKeepAwakeEnv({})).toThrow(
-    "Fields: KEEP_AWAKE_TARGET_ORIGIN, KEEP_AWAKE_TIMEOUT_MS, RENDER_MONTHLY_INSTANCE_HOURS, RENDER_IDLE_SUSPEND_MINUTES.",
+test("requires the target and the environment marker that decides whether HTTPS is required", () => {
+  expect(() => parseKeepAwakeEnv({ APP_ENVIRONMENT: "staging" })).toThrow(
+    "Invalid KEEP_AWAKE_TARGET_ORIGIN. Supply an HTTPS URL without credentials, query or fragment.",
   );
+  expect(() => parseKeepAwakeEnv({ KEEP_AWAKE_TARGET_ORIGIN: "http://api-staging.example.test" })).toThrow(
+    "Invalid APP_ENVIRONMENT. Supply local, ci, staging or production.",
+  );
+  expect(() => parseKeepAwakeEnv({ ...staging, APP_ENVIRONMENT: "prod" })).toThrow("Invalid APP_ENVIRONMENT.");
 });
