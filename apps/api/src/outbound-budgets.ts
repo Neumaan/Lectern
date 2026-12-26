@@ -1,17 +1,16 @@
-import { limitsFor, parseLimitsEnv, parseProvidersEnv } from "@acme/config";
+import { limitsFor, parseLimitsEnv, parseOutboundEnv } from "@acme/config";
 
 /**
  * The budgets the API hands to `@acme/auth` and `@acme/storage`, read once from the environment.
- * Each provider's deadline and attempts narrow the process HTTP budget inside `@acme/http`.
+ * Throws `ProviderBudgetError` when a provider budget exceeds the process HTTP budget, so the API never starts
+ * with a budget that would be silently lowered.
  */
 export function loadOutboundBudgets(env: NodeJS.ProcessEnv) {
-  const limits = parseLimitsEnv(env);
-  const providers = parseProvidersEnv(env);
-  const http = limitsFor("http", limits);
+  const { http, providers } = parseOutboundEnv(env);
   return {
     clerk: { ...providers.clerk, http },
     r2: { ...providers.r2, http },
-    workspaceSession: limitsFor("workspaceSession", limits),
+    workspaceSession: limitsFor("workspaceSession", parseLimitsEnv(env)),
   };
 }
 

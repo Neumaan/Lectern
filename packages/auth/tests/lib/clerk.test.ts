@@ -271,3 +271,22 @@ test("retries a session lookup within the Clerk budget and never retries a mint"
   expect(requests.map((request) => request.method)).toEqual(["GET", "GET", "POST"]);
   expect(failures).toEqual(["clerk"]);
 });
+
+test("gives up on a Clerk lookup at the Clerk deadline", async () => {
+  const harness = createFetchHarness();
+  harness.respondWith(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return Response.json({ status: "active", user_id: "user_fixture" });
+  });
+  const failures: string[] = [];
+  const provider = providerWithBudget({ deadlineMs: 50, maxAttempts: 1 }, () => failures.push("clerk"));
+  harness.install();
+  const started = Date.now();
+  try {
+    expect(await provider.session("sess_fixture")).toBeUndefined();
+  } finally {
+    harness.restore();
+  }
+  expect(Date.now() - started).toBeLessThan(250);
+  expect(failures).toEqual(["clerk"]);
+});

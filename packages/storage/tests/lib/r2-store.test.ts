@@ -1,6 +1,7 @@
 import { safeFetch } from "@acme/http";
 import { tenantIdSchema } from "@acme/ids";
 import { afterEach, expect, test } from "vitest";
+import { createLocalHttpServerHarness } from "../../../../tests/fakes/local-http-server.ts";
 import { createFakeR2Server } from "../../../../tests/fakes/r2-bucket-server.ts";
 import {
   allocateObjectKey,
@@ -135,4 +136,35 @@ test("retries a read within the R2 budget and gives a conditional write one atte
     "GET 503",
     "GET 200",
   ]);
+});
+
+test("reads within the R2 attempts even when the process budget allows more", async () => {
+  const endpoint = await server.start();
+  const binding = { endpoint, bucket: "public-settings", credentials: settingsCredentials };
+  const copy = createR2ConditionalObject({ ...r2, maxAttempts: 1, binding, clock, key: "public-settings.json" });
+  expect(await copy.put("{}", { ifNoneMatch: "*" })).toBe("written");
+  server.failNext("GET", 503);
+  await expect(copy.get()).rejects.toMatchObject({ code: "UPSTREAM_ERROR", status: 503 });
+  expect(server.requests.filter((request) => request.method === "GET")).toHaveLength(1);
+});
+
+test("gives up on an R2 call at the R2 deadline", async () => {
+  const slow = createLocalHttpServerHarness();
+  const endpoint = await slow.start((_req, res) => {
+    setTimeout(() => {
+      res.writeHead(200, { "content-length": "0" });
+      res.end();
+    }, 300);
+  });
+  try {
+    const store = createR2ObjectStore({
+      ...r2,
+      deadlineMs: 50,
+      binding: { endpoint, bucket: "tenant-objects", credentials: tenantCredentials },
+      clock,
+    });
+    await expect(store.head(keyA)).rejects.toMatchObject({ code: "TIMEOUT", deadlineMs: 50 });
+  } finally {
+    await slow.close();
+  }
 });

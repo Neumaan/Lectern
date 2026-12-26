@@ -75,16 +75,17 @@ function browserSessionToken(): string {
   return `${unsigned}.${createSign("RSA-SHA256").update(unsigned).sign(keys.privateKey).toString("base64url")}`;
 }
 
-/** A Clerk Backend API that fails the first session lookup with 503 and records what is minted. */
-async function startClerkApi() {
+/** A Clerk Backend API whose first session lookup fails with 503 or answers late, and that records what is minted. */
+async function startClerkApi(firstLookup: "unavailable" | "slow") {
   const calls: string[] = [];
   const minted: unknown[] = [];
   const base = await clerkApi.start((req, res) => {
     calls.push(`${req.method ?? ""} ${req.url ?? ""}`);
-    void readRequestBody(req).then((body) => {
+    void readRequestBody(req).then(async (body) => {
       if (req.method === "POST") minted.push(JSON.parse(body));
-      const unavailable = req.method === "GET" && calls.filter((call) => call.startsWith("GET")).length === 1;
-      res.writeHead(unavailable ? 503 : 200, { "content-type": "application/json" });
+      const first = req.method === "GET" && calls.filter((call) => call.startsWith("GET")).length === 1;
+      if (first && firstLookup === "slow") await new Promise((resolve) => setTimeout(resolve, 400));
+      res.writeHead(first && firstLookup === "unavailable" ? 503 : 200, { "content-type": "application/json" });
       res.end(
         JSON.stringify(
           req.method === "POST"
@@ -98,22 +99,32 @@ async function startClerkApi() {
   return { base, calls, minted };
 }
 
+const unavailable = "unavailable";
 test.each([
-  ["limits.json and providers.json defaults", {}, { status: 401, maxAgeSeconds: [], lookups: 1 }],
+  ["limits.json and providers.json defaults", unavailable, {}, { status: 401, maxAgeSeconds: [], lookups: 1 }],
   // The route guard looks the session up (503, then 200) and the exchange looks it up again.
-  ["a longer Clerk budget", { CLERK_MAX_ATTEMPTS: "2" }, { status: 200, maxAgeSeconds: [28_800], lookups: 3 }],
+  [
+    "a longer Clerk budget",
+    unavailable,
+    { CLERK_MAX_ATTEMPTS: "2" },
+    { status: 200, maxAgeSeconds: [28_800], lookups: 3 },
+  ],
   [
     "a longer Clerk budget and a shorter session lifetime",
+    unavailable,
     { CLERK_MAX_ATTEMPTS: "2", HTTP_BASE_BACKOFF_MS: "10", WORKSPACE_SESSION_LIFETIME_SECONDS: "3600" },
     { status: 200, maxAgeSeconds: [3_600], lookups: 3 },
   ],
+  // A 400 ms answer fits the 1500 ms providers.json deadline and misses a 200 ms one.
+  ["the providers.json Clerk deadline", "slow", {}, { status: 200, maxAgeSeconds: [28_800], lookups: 2 }],
   [
-    "a process HTTP budget that caps the Clerk budget",
-    { CLERK_MAX_ATTEMPTS: "2", HTTP_MAX_ATTEMPTS: "1" },
+    "a shorter Clerk deadline",
+    "slow",
+    { CLERK_DEADLINE_MS: "200" },
     { status: 401, maxAgeSeconds: [], lookups: 1 },
   ],
-] as const)("the API calls Clerk with %s", async (_label, overrides, expected) => {
-  const clerk = await startClerkApi();
+] as const)("the API calls Clerk with %s", async (_label, firstLookup, overrides, expected) => {
+  const clerk = await startClerkApi(firstLookup);
   const api = await startApi({
     AUTH_MODE: "clerk",
     CLERK_JWT_KEY: keys.publicKey.export({ type: "spki", format: "pem" }).toString(),
@@ -135,6 +146,30 @@ test.each([
   expect(clerk.calls.filter((line) => line.startsWith("GET"))).toEqual(
     Array.from({ length: expected.lookups }, () => "GET /v1/sessions/sess_budget"),
   );
+});
+
+test("the API refuses to start when a provider budget exceeds the process HTTP budget", async () => {
+  const errors: string[] = [];
+  const listened: unknown[] = [];
+  const api = {
+    listen: (options: unknown) => Promise.resolve(listened.push(options)),
+    close: () => Promise.resolve(),
+    log: { error: (message: string) => void errors.push(message) },
+  };
+  try {
+    await start(
+      api,
+      { APP_PROFILE: "local", CLERK_MAX_ATTEMPTS: "2", HTTP_MAX_ATTEMPTS: "1" },
+      { once: () => {} },
+    );
+    expect(listened).toEqual([]);
+    expect(errors).toEqual([
+      "Invalid CLERK_MAX_ATTEMPTS. It must not exceed HTTP_MAX_ATTEMPTS, the process HTTP budget.",
+    ]);
+    expect(process.exitCode).toBe(1);
+  } finally {
+    process.exitCode = undefined;
+  }
 });
 
 test.each([
