@@ -60,7 +60,7 @@ export const smokeFindingSchema = z.discriminatedUnion("category", [
 ]);
 export type SmokeFinding = z.infer<typeof smokeFindingSchema>;
 
-export const smokeReportSchema = z.strictObject({
+const smokeReportSchema = z.strictObject({
   candidate: z.string(),
   /** True only when `findings` is empty. */
   qualified: z.boolean(),

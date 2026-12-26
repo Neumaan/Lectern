@@ -39,7 +39,7 @@ export const gateRefusalReasons = [
 ] as const;
 
 /** `message` is a sanitized sentence for the job summary. */
-export type GateRefusal = { reason: (typeof gateRefusalReasons)[number]; message: string };
+type GateRefusal = { reason: (typeof gateRefusalReasons)[number]; message: string };
 
 export type GateDecision = {
   verdict: (typeof gateVerdicts)[number];
