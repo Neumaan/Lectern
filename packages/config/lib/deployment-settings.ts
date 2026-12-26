@@ -1,6 +1,7 @@
 import { createEnv } from "@t3-oss/env-core";
 import { z } from "zod";
 import { localStack } from "@acme/local-stack";
+import { decodeClerkPublishableKey } from "./clerk-key.ts";
 import { defaultProductSettings, productSettingsSchema, type ProductSettings } from "./settings.ts";
 import { localOrigins } from "./site.ts";
 
@@ -39,19 +40,11 @@ function deploymentUrl<T extends string>(env: EnvRecord, schema: z.ZodType<T>): 
 /** Points the browser at the offline Clerk Frontend API fixture. Hosted builds reject it. */
 const offlineClerkPublishableKey = `pk_test_${btoa("clerk.lectern.test$")}`;
 
-function publishesFrontendApi(key: string) {
-  try {
-    return atob(key.slice("pk_test_".length)).endsWith("$");
-  } catch {
-    return false;
-  }
-}
-
 function clerkPublishableKeySchema(env: EnvRecord) {
   return z
     .string()
     .regex(/^pk_(?:test|live)_[A-Za-z0-9+/]+={0,2}$/u)
-    .refine(publishesFrontendApi)
+    .refine((key) => decodeClerkPublishableKey(key) !== undefined)
     .refine((key) => !isHosted(env) || key !== offlineClerkPublishableKey);
 }
 
