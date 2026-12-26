@@ -119,3 +119,36 @@ test("keeps readiness unavailable when no operator credential is configured", as
     await api.close();
   }
 });
+
+test("reports the release identity on liveness and every other response without database work", async () => {
+  const endpoint = await createStalledPostgres("startup");
+  const database = createDatabase({
+    ...parseAppDatabaseEnv({ APP_PROFILE: "local" }),
+    appUrl: endpoint.url,
+    connectTimeoutMs: 200,
+  });
+  const release = "5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e";
+  const api = createApi(undefined, { database, readinessToken, release });
+  try {
+    const liveness = await api.inject("/healthz");
+    expect(liveness.statusCode).toBe(200);
+    expect(liveness.headers["x-release-identity"]).toBe(release);
+    const missing = await api.inject("/internal/config/history");
+    expect(missing.statusCode).toBe(404);
+    expect(missing.headers["x-release-identity"]).toBe(release);
+    expect((await api.inject("/readyz")).headers["x-release-identity"]).toBe(release);
+    expect(endpoint.connectionCount()).toBe(0);
+  } finally {
+    await endpoint.close();
+    await api.close();
+  }
+});
+
+test("omits the release identity when the build has none", async () => {
+  const api = createApi();
+  try {
+    expect((await api.inject("/healthz")).headers["x-release-identity"]).toBeUndefined();
+  } finally {
+    await api.close();
+  }
+});

@@ -2,5 +2,7 @@
   "helpPage": true,
   "publicSiteLink": true,
   "artifactCatalog": true,
-  "themeSync": true
+  "themeSync": true,
+  "emailCodeSignIn": true,
+  "googleSignIn": true
 }

@@ -96,7 +96,10 @@ test("publishes over HTTP, rejects stale writes, and serves history to reviewers
     200,
     expect.objectContaining({ status: "delivered", resultingVersion: 1 }),
   ]);
-  expect((await api.inject("/public/branding")).json()).toEqual({ appName: "LiveBrand" });
+  expect((await api.inject("/public/branding")).json()).toEqual({
+    appName: "LiveBrand",
+    faviconUrl: "/favicon.png",
+  });
   expect((await api.inject("/public/content")).json()).toMatchObject({ copy: { homeLead: "Dynamic lead copy." } });
 
   const stale = await postPublish(api, "publisher", {
