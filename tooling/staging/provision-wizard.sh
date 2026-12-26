@@ -80,7 +80,7 @@ ask STAGING_BASE_DOMAIN "Base domain (for example example.com, without https://)
 ask CLOUDFLARE_ACCOUNT_ID "Cloudflare Account ID:"
 write_env STAGING_BASE_DOMAIN "$STAGING_BASE_DOMAIN"
 write_env CLOUDFLARE_ACCOUNT_ID "$CLOUDFLARE_ACCOUNT_ID"
-note "Staging hosts: $(host site), $(host share), $(host workspace), $(host api)."
+note "Staging hosts: $(host site), $(host guest), $(host workspace), $(host api)."
 
 stage "Cloudflare: two private R2 buckets"
 paid_gate "R2 asks for a payment method. Usage beyond the free allowance is billed."

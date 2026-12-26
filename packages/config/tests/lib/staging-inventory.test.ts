@@ -24,11 +24,12 @@ test("derives the four staging hosts and origins from the base domain", () => {
   const inventory = parseStagingInventory(inputs);
   expect(inventory.hosts).toEqual({
     site: "staging.owner-domain.example",
-    share: "share-staging.owner-domain.example",
+    guest: "share-staging.owner-domain.example",
     workspace: "app-staging.owner-domain.example",
     api: "api-staging.owner-domain.example",
   });
   expect(inventory.origins.workspace).toBe("https://app-staging.owner-domain.example");
+  expect(inventory.origins.guest).toBe("https://share-staging.owner-domain.example");
   expect(inventory.workers.site.routes).toEqual([
     "staging.owner-domain.example",
     "share-staging.owner-domain.example",
@@ -145,7 +146,7 @@ test.each([
     { infisical: { ...declared.infisical, environment: "production" } },
     "infisical.environment",
   ],
-  ["two surfaces on one host", { hostLabels: { ...hostLabels, share: "staging" } }, "hostLabels"],
+  ["two surfaces on one host", { hostLabels: { ...hostLabels, guest: "staging" } }, "hostLabels"],
   [
     "both buckets under one name",
     { r2: { ...r2, buckets: { settings: r2.buckets.settings, tenantObjects: r2.buckets.settings } } },

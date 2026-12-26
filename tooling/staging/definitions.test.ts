@@ -132,7 +132,7 @@ test("supplies every variable the API, migration, site and workspace parsers req
   expect(new URL(migration.appUrl).hostname).toBe("ep-quiet-field-a1b2c3-pooler.us-east-1.aws.neon.tech");
   expect(loadSiteWorkerEnv(targetEnv("site"))).toEqual({
     publicHost: inventory.hosts.site,
-    shareHost: inventory.hosts.share,
+    shareHost: inventory.hosts.guest,
     staging: true,
   });
   expect(parseWebEnv(targetEnv("workspace")).apiOrigin).toBe(inventory.origins.api);

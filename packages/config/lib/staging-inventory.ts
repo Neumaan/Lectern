@@ -21,7 +21,7 @@ const workerSchema = z
 const declarationSchema = z
   .object({
     environment: z.literal("staging"),
-    hostLabels: z.object({ site: z.string(), share: z.string(), workspace: z.string(), api: z.string() }).strict(),
+    hostLabels: z.object({ site: z.string(), guest: z.string(), workspace: z.string(), api: z.string() }).strict(),
     workers: z.object({ compatibilityDate: z.iso.date(), site: workerSchema, workspace: workerSchema }).strict(),
     render: z
       .object({
@@ -66,7 +66,7 @@ const declarationSchema = z
       context.addIssue({ code: "custom", path: path.split("."), message: "invalid" });
     const named: Record<string, string> = {
       "hostLabels.site": value.hostLabels.site,
-      "hostLabels.share": value.hostLabels.share,
+      "hostLabels.guest": value.hostLabels.guest,
       "hostLabels.workspace": value.hostLabels.workspace,
       "hostLabels.api": value.hostLabels.api,
       "workers.site.name": value.workers.site.name,
@@ -207,7 +207,7 @@ function browserVariables(input: StagingInputs, origins: Origins, shared: Shared
     site: {
       ...shared.environment,
       PUBLIC_SITE_ORIGIN: origins.site,
-      PUBLIC_SHARE_ORIGIN: origins.share,
+      PUBLIC_SHARE_ORIGIN: origins.guest,
       PUBLIC_WORKSPACE_URL: `${origins.workspace}${APP_ROUTES.workspace}`,
       PUBLIC_API_ORIGIN: origins.api,
     },
@@ -237,7 +237,8 @@ function deriveTargets(declaration: StagingDeclaration, input: StagingInputs, or
   return { endpoint: shared.endpoint, targets };
 }
 
-type Surface = "site" | "share" | "workspace" | "api";
+// `guest` is the host that serves share links to Guests.
+type Surface = "site" | "guest" | "workspace" | "api";
 type Origins = Record<Surface, string>;
 export type TargetName = "api" | "migration" | "objects" | "site" | "workspace";
 export type StagingTarget = {
@@ -255,13 +256,13 @@ export function parseStagingInventory(env: EnvRecord, declarationInput: unknown 
   const host = (surface: Surface) => `${declaration.hostLabels[surface]}.${input.STAGING_BASE_DOMAIN}`;
   const hosts: Record<Surface, string> = {
     site: host("site"),
-    share: host("share"),
+    guest: host("guest"),
     workspace: host("workspace"),
     api: host("api"),
   };
   const origins: Record<Surface, string> = {
     site: `https://${hosts.site}`,
-    share: `https://${hosts.share}`,
+    guest: `https://${hosts.guest}`,
     workspace: `https://${hosts.workspace}`,
     api: `https://${hosts.api}`,
   };
@@ -273,8 +274,8 @@ export function parseStagingInventory(env: EnvRecord, declarationInput: unknown 
     workers: {
       site: {
         ...declaration.workers.site,
-        routes: [hosts.site, hosts.share],
-        vars: { PUBLIC_HOST: hosts.site, SHARE_HOST: hosts.share },
+        routes: [hosts.site, hosts.guest],
+        vars: { PUBLIC_HOST: hosts.site, SHARE_HOST: hosts.guest },
       },
       workspace: { ...declaration.workers.workspace, routes: [hosts.workspace], vars: {} },
     },

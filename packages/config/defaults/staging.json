@@ -2,7 +2,7 @@
   "environment": "staging",
   "hostLabels": {
     "site": "staging",
-    "share": "share-staging",
+    "guest": "share-staging",
     "workspace": "app-staging",
     "api": "api-staging"
   },
