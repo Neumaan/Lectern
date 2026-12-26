@@ -7,6 +7,7 @@ import {
   formatCopy,
   limitsFor,
   parseLimitsEnv,
+  parseProvidersEnv,
   parseWebEnv,
   type ConsumerLimits,
 } from "@acme/config";
@@ -84,9 +85,16 @@ function workspaceShellPlugin(): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), ["VITE_", "APP_PROFILE", "APP_ENVIRONMENT", ...workspaceAccessEnv]);
+  const env = loadEnv(mode, process.cwd(), [
+    "VITE_",
+    "APP_PROFILE",
+    "APP_ENVIRONMENT",
+    ...workspaceAccessEnv,
+    "CLERK_DEADLINE_MS",
+  ]);
   const webEnv = parseWebEnv(env);
   const limits = limitsFor("workspaceAccess", parseLimitsEnv(env));
+  const { clerk } = parseProvidersEnv(env);
 
   return {
     appType: "mpa",
@@ -96,6 +104,7 @@ export default defineConfig(({ mode }) => {
       __API_ORIGIN__: JSON.stringify(webEnv.apiOrigin),
       __CLERK_PUBLISHABLE_KEY__: JSON.stringify(webEnv.clerkPublishableKey),
       __SIGN_IN_HANDOFF_DEADLINE_MS__: JSON.stringify(limits.handoffDeadlineMs),
+      __CLERK_DEADLINE_MS__: JSON.stringify(clerk.deadlineMs),
     },
     build: {
       rolldownOptions: {

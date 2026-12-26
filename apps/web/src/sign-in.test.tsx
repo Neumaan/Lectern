@@ -14,6 +14,7 @@ beforeEach(() => {
   vi.stubGlobal("__API_ORIGIN__", "http://127.0.0.1:3000");
   vi.stubGlobal("__CLERK_PUBLISHABLE_KEY__", `pk_test_${btoa("clerk.lectern.test$")}`);
   vi.stubGlobal("__SIGN_IN_HANDOFF_DEADLINE_MS__", handoffDeadlineMs);
+  vi.stubGlobal("__CLERK_DEADLINE_MS__", 1500);
   // The oRPC link captures globalThis.fetch when the module constructs its client.
   fetchHarness.install();
   const container = document.createElement("div");

@@ -1,12 +1,10 @@
+import { emailCodeLength as codeLength } from "@acme/auth-browser";
 import type { EmailChallenge, GoogleSignIn, GoogleSignInProblem } from "@acme/auth-browser";
 import { formatCopy, signInProblemCopy } from "@acme/config";
 import type { PublicFeatures, SignInCopy, SignInProblem } from "@acme/config";
 import { Alert, Button, Input, Label } from "@acme/ui";
 import { useEffect, useRef, useState } from "react";
 import type { RefObject, SubmitEvent } from "react";
-
-/** The provider's one-time code format. The copy names it through `{codeLength}`. */
-const codeLength = 6;
 
 type SignInMethods = Pick<PublicFeatures, "emailCodeSignIn" | "googleSignIn">;
 type Pending = "send" | "verify" | "resend" | "google";

@@ -21,6 +21,8 @@ import "./styles.css";
 declare const __CLERK_PUBLISHABLE_KEY__: string;
 /** `limitsFor("workspaceAccess").handoffDeadlineMs` of the deployment, passed in by the build. */
 declare const __SIGN_IN_HANDOFF_DEADLINE_MS__: number;
+/** The deployment's `clerk.deadlineMs` provider setting, passed in by the build. */
+declare const __CLERK_DEADLINE_MS__: number;
 
 /** Hands the verified browser session to the workspace server, which sets the host cookie. */
 export async function startWorkspaceSession(sessionToken: string) {
@@ -69,7 +71,7 @@ const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Sign-in root element is missing.");
 const root = createRoot(rootElement);
 const callbackUrl = new URL(GOOGLE_SIGN_IN_CALLBACK_PATH, window.location.origin).href;
-const { email, google } = createClerkSignIn(__CLERK_PUBLISHABLE_KEY__, callbackUrl);
+const { email, google } = createClerkSignIn(__CLERK_PUBLISHABLE_KEY__, callbackUrl, __CLERK_DEADLINE_MS__);
 
 function SignInPage({ problem }: { problem: GoogleSignInProblem | undefined }) {
   const { ready, copy, screen } = useSignInShell();
