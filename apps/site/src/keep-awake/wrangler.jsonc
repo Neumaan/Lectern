@@ -1,0 +1,13 @@
+{
+  "name": "api-keep-awake",
+  "main": "./worker.ts",
+  "compatibility_date": "2026-08-04",
+  "workers_dev": false,
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "vars": {
+    "KEEP_AWAKE_TIMEOUT_MS": "10000",
+    "RENDER_MONTHLY_INSTANCE_HOURS": "750",
+    "RENDER_IDLE_SUSPEND_MINUTES": "15",
+  },
+}
