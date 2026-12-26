@@ -5,7 +5,7 @@ import { createLocalHttpServerHarness, readRequestBody } from "./local-http-serv
 
 export type FakeSecret = { value: string; updatedAt: string };
 /** A secret import of the scoped environment. Values only: v4 returns no update time for imported secrets. */
-export type FakeImport = { environment: string; secretPath: string; secrets: Record<string, string> };
+type FakeImport = { environment: string; secretPath: string; secrets: Record<string, string> };
 
 type FakeOptions = {
   identity: { clientId: string; clientSecret: string };
