@@ -80,7 +80,7 @@ async function gate(settings: z.infer<typeof gateSettings>, clock: () => Date) {
   };
   const decision = await evaluateReleaseGate(request, { github, clock });
   const heading = `Release gate: ${decision.verdict} for ${settings.RELEASE_CANDIDATE}.`;
-  const summary = [heading, ...decision.refusals.map((refusal) => `- ${refusal}`)].join("\n");
+  const summary = [heading, ...decision.refusals.map((refusal) => `- ${refusal.message}`)].join("\n");
   if (decision.verdict === "refused") {
     await publish(settings, summary, { verdict: decision.verdict });
     return 1;

@@ -17,26 +17,50 @@ export type GateRequest = {
   deployed: ReleaseIdentities;
 };
 
+/** `ready-to-migrate` before migrations run, `ready-to-deploy` after they succeed. Kebab-case, like every release reason. */
+export const gateVerdicts = ["refused", "ready-to-migrate", "ready-to-deploy"] as const;
+
+/**
+ * Why the gate refused a candidate. Every release stop and refusal reason is kebab-case: these, the
+ * gate verdicts, the predecessor's `none` reasons and the smoke finding categories.
+ */
+export const gateRefusalReasons = [
+  "invalid-candidate",
+  "not-manual",
+  "not-on-branch",
+  "no-required-checks",
+  "check-not-run",
+  "check-incomplete",
+  "check-failed",
+  "migration-failed",
+] as const;
+
+/** `message` is a sanitized sentence for the job summary. */
+export type GateRefusal = { reason: (typeof gateRefusalReasons)[number]; message: string };
+
 export type GateDecision = {
-  /** `ready-to-migrate` before migrations run, `ready-to-deploy` after they succeed. */
-  verdict: "refused" | "ready-to-migrate" | "ready-to-deploy";
-  /** Sanitized reasons. Any refusal stops the release. */
-  refusals: string[];
+  verdict: (typeof gateVerdicts)[number];
+  /** Any refusal stops the release. */
+  refusals: GateRefusal[];
   predecessor: ReleasePredecessor;
 };
 
 type GateDependencies = { github: GitHubClient; clock: () => Date };
 
+const refusal = (reason: GateRefusal["reason"], message: string): GateRefusal => ({ reason, message });
+
 async function checkRefusals(github: GitHubClient, commit: string, names: readonly string[], subject: string) {
-  if (names.length === 0) return ["No required checks are configured."];
-  const refusals: string[] = [];
+  if (names.length === 0) return [refusal("no-required-checks", "No required checks are configured.")];
+  const refusals: GateRefusal[] = [];
   for (const name of names) {
     const run = await github.latestCheckRun(commit, name);
-    if (run === undefined) refusals.push(`Required check ${name} has not run on the ${subject}.`);
+    const check = `Required check ${name}`;
+    if (run === undefined) refusals.push(refusal("check-not-run", `${check} has not run on the ${subject}.`));
     else if (run.status !== "completed")
-      refusals.push(`Required check ${name} is ${run.status} on the ${subject}.`);
+      refusals.push(refusal("check-incomplete", `${check} is ${run.status} on the ${subject}.`));
     else if (run.conclusion !== "success") {
-      refusals.push(`Required check ${name} concluded ${run.conclusion ?? "nothing"} on the ${subject}.`);
+      const message = `${check} concluded ${run.conclusion ?? "nothing"} on the ${subject}.`;
+      refusals.push(refusal("check-failed", message));
     }
   }
   return refusals;
@@ -56,7 +80,7 @@ async function findPredecessor(request: GateRequest, github: GitHubClient) {
 
 function migrationRefusals(migration: string | undefined) {
   if (migration === undefined || migration === "success") return [];
-  return [`Migrations ended with ${migration}. Deployment stops.`];
+  return [refusal("migration-failed", `Migrations ended with ${migration}. Deployment stops.`)];
 }
 
 /**
@@ -69,16 +93,17 @@ export async function evaluateReleaseGate(
   { github, clock }: GateDependencies,
 ): Promise<GateDecision> {
   const recorded = { schemaVersion: 1, candidate: request.candidate, recordedAt: clock().toISOString() } as const;
-  const refusals: string[] = [];
+  const refusals: GateRefusal[] = [];
   if (!releaseIdentitySchema.safeParse(request.candidate).success) {
-    refusals.push("The candidate must be a full commit SHA.");
+    refusals.push(refusal("invalid-candidate", "The candidate must be a full commit SHA."));
     return { verdict: "refused", refusals, predecessor: { ...recorded, status: "none", reason: "unverified" } };
   }
   if (request.trigger !== "workflow_dispatch") {
-    refusals.push(`Releases start only from a manual workflow_dispatch run, not ${request.trigger}.`);
+    const message = `Releases start only from a manual workflow_dispatch run, not ${request.trigger}.`;
+    refusals.push(refusal("not-manual", message));
   }
   if (!["behind", "identical"].includes(await github.compare(request.branch, request.candidate))) {
-    refusals.push(`Candidate ${request.candidate} is not on ${request.branch}.`);
+    refusals.push(refusal("not-on-branch", `Candidate ${request.candidate} is not on ${request.branch}.`));
   }
   refusals.push(...(await checkRefusals(github, request.candidate, request.requiredChecks, "candidate")));
   refusals.push(...migrationRefusals(request.migration));

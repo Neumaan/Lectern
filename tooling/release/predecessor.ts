@@ -2,7 +2,7 @@ import { releaseIdentitySchema } from "@acme/config";
 import { readFile, writeFile } from "node:fs/promises";
 import { z } from "zod";
 
-/** Why the gate found no release that rollback could restore. */
+/** Why the gate found no release that rollback could restore. Kebab-case, like every release reason. */
 const noPredecessorReasons = [
   "mixed-revisions",
   "unidentified-surface",

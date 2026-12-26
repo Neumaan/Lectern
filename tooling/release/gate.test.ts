@@ -71,34 +71,45 @@ test("admits a manual stage candidate with green checks and records the deployed
 test.each([
   ["failure", "Migrations ended with failure. Deployment stops."],
   ["cancelled", "Migrations ended with cancelled. Deployment stops."],
-])("refuses deployment after migrations end with %s", async (migration, refusal) => {
-  expect(await gate({ migration })).toMatchObject({ verdict: "refused", refusals: [refusal] });
+])("refuses deployment after migrations end with %s", async (migration, message) => {
+  expect(await gate({ migration })).toMatchObject({
+    verdict: "refused",
+    refusals: [{ reason: "migration-failed", message }],
+  });
 });
 
 test.each(["push", "schedule", "pull_request"])("refuses a %s trigger", async (trigger) => {
   expect((await gate({ trigger })).refusals).toEqual([
-    `Releases start only from a manual workflow_dispatch run, not ${trigger}.`,
+    { reason: "not-manual", message: `Releases start only from a manual workflow_dispatch run, not ${trigger}.` },
   ]);
 });
 
 test("refuses a candidate that is not on the release branch", async () => {
-  expect((await gate({ candidate: offBranch })).refusals).toEqual([`Candidate ${offBranch} is not on stage.`]);
+  expect((await gate({ candidate: offBranch })).refusals).toEqual([
+    { reason: "not-on-branch", message: `Candidate ${offBranch} is not on stage.` },
+  ]);
 });
 
 test("refuses a candidate whose latest required check runs are not all green", async () => {
   const decision = await gate({ requiredChecks: [...requiredChecks, "Built browser smoke"] });
   expect(decision.verdict).toBe("refused");
-  expect(decision.refusals).toEqual(["Required check Built browser smoke has not run on the candidate."]);
-  expect((await gate({ candidate: unverified, deployed: deployedAt(null) })).refusals).toEqual([
-    "Required check Compatibility checks concluded failure on the candidate.",
+  expect(decision.refusals).toEqual([
+    { reason: "check-not-run", message: "Required check Built browser smoke has not run on the candidate." },
   ]);
-  expect((await gate({ requiredChecks: [] })).refusals).toEqual(["No required checks are configured."]);
+  expect((await gate({ candidate: unverified, deployed: deployedAt(null) })).refusals).toEqual([
+    { reason: "check-failed", message: "Required check Compatibility checks concluded failure on the candidate." },
+  ]);
+  expect((await gate({ requiredChecks: [] })).refusals).toEqual([
+    { reason: "no-required-checks", message: "No required checks are configured." },
+  ]);
 });
 
 test.each(["stage", "3333333", sha("0"), sha("A")])(
   "refuses the ambiguous candidate %s before asking GitHub",
   async (ref) => {
-    expect((await gate({ candidate: ref })).refusals).toEqual(["The candidate must be a full commit SHA."]);
+    expect((await gate({ candidate: ref })).refusals).toEqual([
+      { reason: "invalid-candidate", message: "The candidate must be a full commit SHA." },
+    ]);
     expect(fake.paths).toEqual([]);
   },
 );
