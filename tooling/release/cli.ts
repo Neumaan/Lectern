@@ -3,7 +3,7 @@ import { httpOriginSchema } from "@acme/config";
 import { appendFile, writeFile } from "node:fs/promises";
 import { z } from "zod";
 import { EVENT_STATE_PATH, EVENT_STREAM_PATH } from "../../apps/api/src/event-stream-routes.ts";
-import { evaluateReleaseGate } from "./gate.ts";
+import { evaluateReleaseGate, migrationResults } from "./gate.ts";
 import { createGitHubClient } from "./github.ts";
 import { writeReleasePredecessor } from "./predecessor.ts";
 import {
@@ -35,7 +35,7 @@ const gateSettings = z.object({
       .filter((name) => name !== ""),
   ),
   RELEASE_PREDECESSOR_FILE: z.string().min(1),
-  MIGRATION_RESULT: z.string().min(1).optional(),
+  MIGRATION_RESULT: z.enum(migrationResults),
   GITHUB_EVENT_NAME: z.string().min(1),
   GITHUB_REPOSITORY: z.string().regex(/^[\w.-]+\/[\w.-]+$/u),
   GITHUB_API_URL: httpOriginSchema,

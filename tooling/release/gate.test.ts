@@ -53,6 +53,7 @@ async function gate(overrides: Partial<GateRequest> = {}) {
     trigger: "workflow_dispatch",
     branch: "stage",
     requiredChecks,
+    migration: "not-run",
     deployed: deployedAt(predecessor),
     ...overrides,
   };
@@ -71,7 +72,8 @@ test("admits a manual stage candidate with green checks and records the deployed
 test.each([
   ["failure", "Migrations ended with failure. Deployment stops."],
   ["cancelled", "Migrations ended with cancelled. Deployment stops."],
-])("refuses deployment after migrations end with %s", async (migration, message) => {
+  ["skipped", "Migrations ended with skipped. Deployment stops."],
+] as const)("refuses deployment after migrations end with %s", async (migration, message) => {
   expect(await gate({ migration })).toMatchObject({
     verdict: "refused",
     refusals: [{ reason: "migration-failed", message }],

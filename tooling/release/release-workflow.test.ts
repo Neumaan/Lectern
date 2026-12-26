@@ -22,6 +22,7 @@ test("the gate runs from stage before smoke, and neither job deploys", () => {
   expect(gate).toContain("run: node tooling/release/cli.ts gate\n");
   expect(gate).toContain("RELEASE_CANDIDATE: ${{ inputs.candidate }}\n");
   expect(gate).toContain("RELEASE_BRANCH: stage\n");
+  expect(gate).toContain('MIGRATION_RESULT: "not-run"\n');
   expect(smoke).toContain("    needs: gate\n");
   expect(smoke).toContain("    permissions:\n      contents: read\n");
   expect(smoke).toContain("run: node tooling/release/cli.ts smoke\n");

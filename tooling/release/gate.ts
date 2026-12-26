@@ -3,6 +3,9 @@ import type { GitHubClient } from "./github.ts";
 import type { ReleasePredecessor } from "./predecessor.ts";
 import type { ReleaseIdentities } from "./smoke.ts";
 
+/** Every value a run can pass. A gate after migrations must pass the job's result, never `not-run`. */
+export const migrationResults = ["not-run", "success", "failure", "cancelled", "skipped"] as const;
+
 export type GateRequest = {
   candidate: string;
   /** The event that started the run, as GitHub names it. Only `workflow_dispatch` is a manual release. */
@@ -11,8 +14,8 @@ export type GateRequest = {
   branch: string;
   /** Check names that must have concluded `success` on the candidate. */
   requiredChecks: readonly string[];
-  /** The migration job's result. Absent before migrations run. */
-  migration?: string | undefined;
+  /** `not-run` before migrations run, then the migration job's result as GitHub reports it. */
+  migration: (typeof migrationResults)[number];
   /** The release identity each surface serves now. */
   deployed: ReleaseIdentities;
 };
@@ -78,8 +81,8 @@ async function findPredecessor(request: GateRequest, github: GitHubClient) {
   return { release };
 }
 
-function migrationRefusals(migration: string | undefined) {
-  if (migration === undefined || migration === "success") return [];
+function migrationRefusals(migration: GateRequest["migration"]) {
+  if (migration === "not-run" || migration === "success") return [];
   return [refusal("migration-failed", `Migrations ended with ${migration}. Deployment stops.`)];
 }
 
@@ -113,6 +116,6 @@ export async function evaluateReleaseGate(
       ? { ...recorded, status: "none", reason: found }
       : { ...recorded, status: "available", release: found.release };
   if (refusals.length > 0) return { verdict: "refused", refusals, predecessor };
-  const verdict = request.migration === undefined ? "ready-to-migrate" : "ready-to-deploy";
+  const verdict = request.migration === "not-run" ? "ready-to-migrate" : "ready-to-deploy";
   return { verdict, refusals, predecessor };
 }

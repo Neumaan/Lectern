@@ -44,6 +44,7 @@ jobs:
         env:
           RELEASE_CANDIDATE: ${{ inputs.candidate }}
           RELEASE_BRANCH: stage
+          MIGRATION_RESULT: "not-run"
           RELEASE_REQUIRED_CHECKS: ${{ vars.RELEASE_REQUIRED_CHECKS }}
           RELEASE_API_ORIGIN: ${{ vars.RELEASE_API_ORIGIN }}
           RELEASE_SITE_ORIGIN: ${{ vars.RELEASE_SITE_ORIGIN }}

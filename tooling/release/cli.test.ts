@@ -37,6 +37,7 @@ async function environment(extra: Record<string, string> = {}) {
     RELEASE_GUEST_PATH: "/unavailable-artifact/unavailable-content",
     RELEASE_REQUEST_TIMEOUT_MS: "2000",
     RELEASE_PREDECESSOR_FILE: files.predecessor,
+    MIGRATION_RESULT: "not-run",
     RELEASE_SMOKE_REPORT: files.report,
     GITHUB_EVENT_NAME: "workflow_dispatch",
     GITHUB_REPOSITORY: "owner/slides",
@@ -95,6 +96,30 @@ test("keeps a sanitized smoke report that does not qualify an unreachable releas
     expect(await read(files.summary)).toContain(`- unreachable: api ${method} ${path} was unreachable.`);
   }
   expect(await read(files.summary)).toContain(`Release smoke: not qualified for ${candidate}.`);
+});
+
+test.each(["failure", "cancelled", "skipped"])(
+  "refuses deployment when the migration job result is %s",
+  async (result) => {
+    const { env, files, read } = await environment({ MIGRATION_RESULT: result });
+    expect(await runRelease("gate", env, clock)).toBe(1);
+    expect(await read(files.summary)).toContain(`- Migrations ended with ${result}. Deployment stops.`);
+    expect(await read(files.output)).toBe("verdict=refused\n");
+  },
+);
+
+test("admits deployment only after a successful migration", async () => {
+  const { env, read, files } = await environment({ MIGRATION_RESULT: "success" });
+  expect(await runRelease("gate", env, clock)).toBe(0);
+  expect(await read(files.output)).toContain("verdict=ready-to-deploy\n");
+});
+
+test("requires the migration result instead of assuming migrations have not run", async () => {
+  const { env } = await environment();
+  const { MIGRATION_RESULT: _omitted, ...withoutResult } = env;
+  let message = "";
+  expect(await runRelease("gate", withoutResult, clock, (text) => (message += text))).toBe(2);
+  expect(message).toBe("Invalid release settings: MIGRATION_RESULT.\n");
 });
 
 test("lists invalid settings by name without echoing their values", async () => {
