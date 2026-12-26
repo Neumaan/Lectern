@@ -202,19 +202,22 @@ Run the rehearsal outside the [ticket 16](../.scratch/phase-5-environments-ci-an
 ### Inputs
 
 - Two identifiable compatible releases: a predecessor that a manual release already qualified on every surface, and a candidate that descends from it on `stage` with passing required checks.
-- The predecessor file that the ticket 14 release gate wrote when it admitted the candidate. Its `status` is `available` and its `release` names the predecessor.
+- The predecessor record that the ticket 14 release gate wrote when it admitted the candidate, read with `readReleasePredecessor` or `parseReleasePredecessor`. Its `status` is `available` and its `release` names the predecessor.
+- The candidate's smoke report, read with `parseSmokeReport`.
 - The applied migration names and the active published settings version recorded before the candidate's migrations ran.
 - The rollback policy: `activationTimeoutMs`, `activationAttempts`, `smokeTimeoutMs` and `versionsTimeoutMs`. The executor refuses a policy outside `rollbackPolicySchema`.
 
 ### Procedure
 
-1. Release the candidate through the manual release. Introduce a controlled failure that smoke attributes to the candidate and that changes no data or settings. Keep the fault outside the candidate's build, so the same revision can be redeployed after the fault is removed. Record what you introduced.
-2. Run recovery with the candidate's smoke outcome. Expect the result `candidate_reverted`. In the evidence file, check that the API, site, share and workspace hostnames all report the predecessor, that `versions.restored` keeps every migration in `versions.after`, and that the settings version did not go back.
+1. Release the candidate through the manual release. Introduce a controlled failure that smoke reports with a finding that blames the release, such as `isolation` or `cache`, and that changes no data or settings. Keep the fault outside the candidate's build, so the same revision can be redeployed after the fault is removed. Record what you introduced.
+2. Run recovery with the candidate's smoke report. Expect the result `candidate-reverted`. In the evidence file, check that the API, site, guest and workspace hostnames all report the predecessor, that `versions.restored` keeps every migration in `versions.after`, and that the settings version did not go back.
 3. Remove the fault and redeploy the candidate. Expect `redeployed`, with every hostname reporting the candidate.
-4. Run recovery once with a predecessor file whose `status` is `none`, and once with smoke attributed to `unknown`. Expect `missing_predecessor` and `ambiguous_failure`, and confirm neither run activated any provider. Offline tests cover a failed restore. Do not provoke one on staging.
-5. Read every evidence file. It must hold only revisions, enum values, migration names and counts, with no hostnames, tokens, provider messages or account details. Record the date and each result in the ticket 17 comments.
+4. Run recovery once with a predecessor record whose `status` is `none`, and once with a smoke report holding an `unreachable` finding. Expect `missing-predecessor` and `ambiguous-failure`, and confirm neither run activated any provider. Offline tests cover a failed restore. Do not provoke one on staging.
+5. Read every evidence file. It must hold only revisions, enum values, smoke finding categories, migration names and counts, with no hostnames, tokens, provider messages or account details. Record the date and each result in the ticket 17 comments.
 
-A result of `restore_failed`, `versions_unavailable`, `version_regressed` or `provider_outage` stops the rehearsal. Keep the evidence file, leave promotion stopped and review the failure before retrying.
+Recovery reverts only when every smoke finding blames the release: `isolation`, `admin-route`, `redirect`, `cache`, `indexing`, `asset`, or `status` below 500. An `unreachable`, `https` or `identity` finding, or a `status` of 500 or more, makes the failure ambiguous, and promotion stops. The mapping is documented at `smokeOutcomeSchema` in `tooling/release/rollback.ts`. A revert stops at the first target that fails to activate, and the evidence lists the later targets as `skipped`.
+
+A result of `restore-failed`, `versions-unavailable`, `version-regressed`, `unmatched-smoke` or `invalid-candidate` stops the rehearsal. Keep the evidence file, leave promotion stopped and review the failure before retrying.
 
 ## Public launch rehearsal
 
