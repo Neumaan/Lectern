@@ -1,0 +1,93 @@
+import { releaseIdentitySchema } from "@acme/config";
+import type { GitHubClient } from "./github.ts";
+import type { ReleasePredecessor } from "./predecessor.ts";
+import type { ReleaseIdentities } from "./smoke.ts";
+
+export type GateRequest = {
+  candidate: string;
+  /** The event that started the run, as GitHub names it. Only `workflow_dispatch` is a manual release. */
+  trigger: string;
+  /** The branch every release comes from. */
+  branch: string;
+  /** Check names that must have concluded `success` on the candidate. */
+  requiredChecks: readonly string[];
+  /** The migration job's result. Absent before migrations run. */
+  migration?: string | undefined;
+  /** The release identity each surface serves now. */
+  deployed: ReleaseIdentities;
+};
+
+export type GateDecision = {
+  /** `ready-to-migrate` before migrations run, `ready-to-deploy` after they succeed. */
+  verdict: "refused" | "ready-to-migrate" | "ready-to-deploy";
+  /** Sanitized reasons. Any refusal stops the release. */
+  refusals: string[];
+  predecessor: ReleasePredecessor;
+};
+
+type GateDependencies = { github: GitHubClient; clock: () => Date };
+
+async function checkRefusals(github: GitHubClient, commit: string, names: readonly string[], subject: string) {
+  if (names.length === 0) return ["No required checks are configured."];
+  const refusals: string[] = [];
+  for (const name of names) {
+    const run = await github.latestCheckRun(commit, name);
+    if (run === undefined) refusals.push(`Required check ${name} has not run on the ${subject}.`);
+    else if (run.status !== "completed")
+      refusals.push(`Required check ${name} is ${run.status} on the ${subject}.`);
+    else if (run.conclusion !== "success") {
+      refusals.push(`Required check ${name} concluded ${run.conclusion ?? "nothing"} on the ${subject}.`);
+    }
+  }
+  return refusals;
+}
+
+async function findPredecessor(request: GateRequest, github: GitHubClient) {
+  const identities = new Set(Object.values(request.deployed));
+  if (identities.has(null)) return "unidentified-surface";
+  const [release, ...others] = [...identities];
+  if (release === null || release === undefined || others.length > 0) return "mixed-revisions";
+  if (release === request.candidate) return "candidate-already-deployed";
+  if ((await github.compare(release, request.candidate)) !== "ahead") return "not-an-ancestor";
+  if ((await checkRefusals(github, release, request.requiredChecks, "predecessor")).length > 0)
+    return "unverified";
+  return { release };
+}
+
+function migrationRefusals(migration: string | undefined) {
+  if (migration === undefined || migration === "success") return [];
+  return [`Migrations ended with ${migration}. Deployment stops.`];
+}
+
+/**
+ * Decides whether a candidate may proceed. It must be a full SHA on the release branch, started manually,
+ * with every required check green and, once migrations have run, a successful migration result. It also
+ * records which deployed release, if any, rollback could safely restore.
+ */
+export async function evaluateReleaseGate(
+  request: GateRequest,
+  { github, clock }: GateDependencies,
+): Promise<GateDecision> {
+  const recorded = { schemaVersion: 1, candidate: request.candidate, recordedAt: clock().toISOString() } as const;
+  const refusals: string[] = [];
+  if (!releaseIdentitySchema.safeParse(request.candidate).success) {
+    refusals.push("The candidate must be a full commit SHA.");
+    return { verdict: "refused", refusals, predecessor: { ...recorded, status: "none", reason: "unverified" } };
+  }
+  if (request.trigger !== "workflow_dispatch") {
+    refusals.push(`Releases start only from a manual workflow_dispatch run, not ${request.trigger}.`);
+  }
+  if (!["behind", "identical"].includes(await github.compare(request.branch, request.candidate))) {
+    refusals.push(`Candidate ${request.candidate} is not on ${request.branch}.`);
+  }
+  refusals.push(...(await checkRefusals(github, request.candidate, request.requiredChecks, "candidate")));
+  refusals.push(...migrationRefusals(request.migration));
+  const found = await findPredecessor(request, github);
+  const predecessor: ReleasePredecessor =
+    typeof found === "string"
+      ? { ...recorded, status: "none", reason: found }
+      : { ...recorded, status: "available", release: found.release };
+  if (refusals.length > 0) return { verdict: "refused", refusals, predecessor };
+  const verdict = request.migration === undefined ? "ready-to-migrate" : "ready-to-deploy";
+  return { verdict, refusals, predecessor };
+}
