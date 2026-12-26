@@ -43,6 +43,7 @@ const currencyCodeSchema = z
 const timeZoneSchema = z.string().trim().min(1).max(64).refine(isValidTimeZone, "Must be a valid IANA time zone.");
 
 export const textDirectionSchema = z.enum(["ltr", "rtl"]);
+const dateTimeStyleSchema = z.enum(["full", "long", "medium", "short"]);
 
 export const publicLocalizationSchema = z
   .object({
@@ -51,6 +52,8 @@ export const publicLocalizationSchema = z
     currency: currencyCodeSchema,
     timeZone: timeZoneSchema,
     defaultArtifactLanguage: localeTagSchema,
+    dateStyle: dateTimeStyleSchema,
+    timeStyle: dateTimeStyleSchema,
   })
   .strict();
 
@@ -95,7 +98,7 @@ export function formatDateTime(
   const date = value instanceof Date ? value : new Date(value);
   return new Intl.DateTimeFormat(localization.locale, {
     timeZone: localization.timeZone,
-    dateStyle: "medium",
-    timeStyle: "short",
+    dateStyle: localization.dateStyle,
+    timeStyle: localization.timeStyle,
   }).format(date);
 }

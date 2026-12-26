@@ -14,5 +14,6 @@ Each ADR records one architectural choice and why it was made. Every ADR cites g
 | [0008](0008-evidence-and-grading.md) | Evidence and grading | C |
 | [0009](0009-technology-stack.md) | Technology stack and runtime boundaries | C |
 | [0010](0010-public-settings-without-postgres.md) | Deliver public settings without waking Postgres | C |
+| [0011](0011-config-contract-ownership.md) | One owner and one channel per setting | C |
 
 Format: Context → Decision → Consequences → Alternatives → Status → Grade → Evidence.

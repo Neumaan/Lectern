@@ -8,5 +8,11 @@
   "httpBaseBackoffMs": 100,
   "httpMaxBackoffMs": 2000,
   "temporaryCopyTtlMs": 86400000,
-  "maxSignedUrlLifetimeMs": 86400000
+  "maxSignedUrlLifetimeMs": 86400000,
+  "signInSessionDeadlineMs": 5000,
+  "sessionExchangeDeadlineMs": 3000,
+  "sessionCheckDeadlineMs": 2000,
+  "workspaceSessionLifetimeSeconds": 28800,
+  "settingsDeliveryMaxAttempts": 3,
+  "eventReplayHistory": 10
 }

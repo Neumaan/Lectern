@@ -1,0 +1,78 @@
+import { expect, test } from "vitest";
+import {
+  applyRuntimeLimits,
+  defaultLimits,
+  limitConsumers,
+  limitsFor,
+  parseLimitsEnv,
+  productSettingsSchema,
+} from "../../index.ts";
+
+test("hands each consumer its budget in the option names it takes", () => {
+  expect(limitsFor("http", defaultLimits)).toEqual({
+    deadlineMs: 8000,
+    maxAttempts: 5,
+    baseBackoffMs: 100,
+    maxBackoffMs: 2000,
+  });
+  expect(limitsFor("storage", defaultLimits)).toEqual({
+    temporaryCopyTtlMs: 86_400_000,
+    maxSignedUrlLifetimeMs: 86_400_000,
+  });
+  expect(limitsFor("workspaceAccess", defaultLimits)).toEqual({
+    handoffDeadlineMs: 5000,
+    exchangeDeadlineMs: 3000,
+    checkDeadlineMs: 2000,
+  });
+  expect(limitsFor("workspaceSession", defaultLimits)).toEqual({ lifetimeSeconds: 28_800 });
+  expect(limitsFor("settingsDelivery", defaultLimits)).toEqual({ maxAttempts: 3 });
+  expect(limitsFor("eventStream", defaultLimits)).toEqual({ maxHistory: 10 });
+  expect(limitsFor("database", defaultLimits)).toEqual({
+    connectTimeoutMs: 3000,
+    idleTimeoutMs: 10_000,
+    statementTimeoutMs: 5000,
+    maxConnections: 4,
+  });
+});
+
+test("gives every limits.json key exactly one consumer", () => {
+  for (const key of Object.keys(defaultLimits)) {
+    const changed = { ...defaultLimits, [key]: -1 };
+    const readers = limitConsumers.filter((consumer) => Object.values(limitsFor(consumer, changed)).includes(-1));
+    expect({ key, readers: readers.length }).toEqual({ key, readers: 1 });
+  }
+});
+
+test("lets environments tune deployment limits within their bounds", () => {
+  expect(parseLimitsEnv({})).toEqual(defaultLimits);
+  const tuned = parseLimitsEnv({ HTTP_DEADLINE_MS: "9000", WORKSPACE_SESSION_LIFETIME_SECONDS: "3600" });
+  expect(tuned.httpDeadlineMs).toBe(9000);
+  expect(tuned.workspaceSessionLifetimeSeconds).toBe(3600);
+  expect(tuned.dbMaxConnections).toBe(4);
+  expect(() => parseLimitsEnv({ HTTP_DEADLINE_MS: "60001" })).toThrow(
+    "Invalid HTTP_DEADLINE_MS. Supply an integer from 100 to 60000.",
+  );
+  expect(() => parseLimitsEnv({ EVENT_REPLAY_HISTORY: "secret-value" })).not.toThrow("secret-value");
+  expect(() => parseLimitsEnv({ EVENT_REPLAY_HISTORY: "1.5" })).toThrow("Invalid EVENT_REPLAY_HISTORY.");
+});
+
+test("rejects combinations of limits that cannot work together", () => {
+  expect(() => parseLimitsEnv({ HTTP_BASE_BACKOFF_MS: "3000" })).toThrow(
+    "httpMaxBackoffMs must be greater than or equal to httpBaseBackoffMs.",
+  );
+  expect(() => parseLimitsEnv({ SESSION_EXCHANGE_DEADLINE_MS: "6000" })).toThrow(
+    "sessionExchangeDeadlineMs must be shorter than signInSessionDeadlineMs, which includes it.",
+  );
+});
+
+test("keeps runtime limits in published settings and out of the environment", () => {
+  expect(() => parseLimitsEnv({ TEMPORARY_COPY_TTL_MS: "3600000" })).toThrow(
+    "Invalid TEMPORARY_COPY_TTL_MS. Set it through published settings.",
+  );
+  const base = { appName: "Studio", artifactTypes: [{ key: "slides", label: "Slides", available: true }] };
+  const settings = productSettingsSchema.parse({ ...base, limits: { temporaryCopyTtlMs: 3_600_000 } });
+  expect(applyRuntimeLimits(defaultLimits, settings.limits).temporaryCopyTtlMs).toBe(3_600_000);
+  expect(applyRuntimeLimits(defaultLimits, undefined)).toEqual(defaultLimits);
+  expect(() => productSettingsSchema.parse({ ...base, limits: { httpDeadlineMs: 9000 } })).toThrow();
+  expect(() => productSettingsSchema.parse({ ...base, limits: { temporaryCopyTtlMs: 1 } })).toThrow();
+});

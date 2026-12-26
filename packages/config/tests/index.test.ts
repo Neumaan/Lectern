@@ -59,12 +59,12 @@ test("rejects duplicate artifact type keys in PRODUCT_SETTINGS_JSON", () => {
   expect(() => parseProductSettingsEnv({ PRODUCT_SETTINGS_JSON: duplicate })).toThrow("PRODUCT_SETTINGS_JSON");
 });
 
-test("uses IPv4 loopback defaults in local profile and requires fields in production", () => {
+test("uses local-stack defaults in local profile and requires fields in production", () => {
   expect(parseApiEnv({ APP_PROFILE: "local" })).toEqual({
     profile: "local",
     host: "127.0.0.1",
     port: 3000,
-    workspaceOrigin: "http://127.0.0.1:5173",
+    workspaceOrigin: "http://workspace.localhost:5173",
     productSettings: defaultProductSettings,
   });
   expect(() => parseApiEnv({})).toThrow("Invalid PORT. Required in production profile.");
@@ -98,5 +98,5 @@ test("rejects malformed origins and missing production URLs safely without leaki
     "Invalid VITE_API_ORIGIN. Must be an HTTP or HTTPS origin.",
   );
   expect(() => parseSiteEnv({})).toThrow("Invalid PUBLIC_SITE_ORIGIN. Required in production profile.");
-  expect(parseSiteEnv({ APP_PROFILE: "local" }).workspaceUrl).toBe("http://127.0.0.1:5173/app");
+  expect(parseSiteEnv({ APP_PROFILE: "local" }).workspaceUrl).toBe("http://workspace.localhost:5173/app");
 });

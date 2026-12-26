@@ -1,0 +1,30 @@
+import { expect, test } from "vitest";
+import { changedSettingsFields, defaultProductSettings, type ProductSettings } from "../../index.ts";
+
+const current = defaultProductSettings;
+
+/** One edit per settings field. A new field fails typecheck here until it has an edit, so review cannot miss it. */
+const edits: { [K in keyof Required<ProductSettings>]: ProductSettings[K] } = {
+  appName: "Studio",
+  artifactTypes: [{ key: "slides", label: "Decks", available: true }],
+  theme: { defaultMode: "dark" },
+  navigation: { helpLabel: "Support" },
+  copy: { homeTitle: "Start" },
+  signIn: { heading: "Welcome back" },
+  uiLabels: { close: "Dismiss" },
+  features: { helpPage: false },
+  localization: { timeZone: "Asia/Kolkata" },
+  limits: { temporaryCopyTtlMs: 3_600_000 },
+  branding: { faviconUrl: "/brand/icon.svg" },
+};
+
+test("reports exactly the settings field an edit changes", () => {
+  for (const [field, value] of Object.entries(edits)) {
+    expect(changedSettingsFields(current, { ...current, [field]: value })).toEqual([field]);
+  }
+  expect(changedSettingsFields(current, current)).toEqual([]);
+});
+
+test("reports every settings field for a first publication", () => {
+  expect(changedSettingsFields(undefined, current)).toEqual(Object.keys(edits));
+});
