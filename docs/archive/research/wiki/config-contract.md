@@ -16,3 +16,5 @@ On 2026-12-26, a reviewer rejected WS-0 (`t3/config-contract-workstream` at `9f9
 - knip found three unused exports in `deployment-settings.ts`.
 
 The branch was sent back for fixes. Otherwise, the reviewer confirmed that it adds `site.ts`, `providers.ts`, `limitsFor(...)`, `parseLimitsEnv` and `parseProvidersEnv`, with sign-in copy and features in config, and that the settings review fields are derived from the schema. ADR 0011 assigns `policies.ts` to Phase 6, `plans.ts` to Phase 7 and `workflows.ts` to Phase 11. No server package imports `@acme/config`.
+
+On 2026-12-26, the WS-0 fixes were verified. They had six commits, the last being `f2ee466`. Feature overrides are now validated merged over the defaults, so review and publish refuse a candidate that turns off every sign-in method. The OpenAPI baseline was regenerated with only added fields, and knip passed. WS-0 was merged into `stage` at `slides@28ddf00`. WS-1 (web) and WS-4 (server packages) then started on their own branches. WS-2 (site), WS-3 (API) and WS-5 (UI kit) are queued until memory frees.
