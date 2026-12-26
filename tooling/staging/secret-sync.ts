@@ -4,6 +4,7 @@ import {
   type StagingDeclaration,
   type StagingInventory,
   type TargetName,
+  zodFieldList,
 } from "@acme/config";
 import { z } from "zod";
 import { renderVariables } from "./definitions.ts";
@@ -128,8 +129,7 @@ const operatorSchema = z.object({
 export function readOperatorEnv(env: NodeJS.ProcessEnv) {
   const result = operatorSchema.safeParse(env);
   if (!result.success) {
-    const fields = [...new Set(result.error.issues.map((issue) => issue.path.join(".")))].join(", ");
-    throw new Error(`Invalid sync configuration. Fields: ${fields}`);
+    throw new Error(`Invalid sync configuration. Fields: ${zodFieldList(result.error)}`);
   }
   return result.data;
 }

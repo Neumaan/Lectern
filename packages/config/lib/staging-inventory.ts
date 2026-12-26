@@ -1,6 +1,7 @@
 import { z } from "zod";
 import stagingDefaults from "../defaults/staging.json" with { type: "json" };
 import type { EnvRecord } from "./deployment-settings.ts";
+import { zodFieldList } from "./field-list.ts";
 import { defaultLimits } from "./limits.ts";
 import { APP_ROUTES } from "./routes.ts";
 
@@ -89,13 +90,9 @@ const declarationSchema = z
 
 export type StagingDeclaration = z.infer<typeof declarationSchema>;
 
-function fieldList(error: z.ZodError) {
-  return [...new Set(error.issues.map((issue) => issue.path.join(".")))].join(", ");
-}
-
 export function parseStagingDeclaration(raw: unknown): StagingDeclaration {
   const result = declarationSchema.safeParse(raw);
-  if (!result.success) throw new Error(`Invalid staging declaration. Fields: ${fieldList(result.error)}`);
+  if (!result.success) throw new Error(`Invalid staging declaration. Fields: ${zodFieldList(result.error)}`);
   return result.data;
 }
 
@@ -150,7 +147,7 @@ type StagingInputs = z.infer<ReturnType<typeof inputSchema>>;
 function parseInputs(env: EnvRecord, declaration: StagingDeclaration): StagingInputs {
   const schema = inputSchema(declaration);
   const result = schema.safeParse(Object.fromEntries(Object.keys(schema.shape).map((name) => [name, env[name]])));
-  if (!result.success) throw new Error(`Invalid staging inventory. Fields: ${fieldList(result.error)}`);
+  if (!result.success) throw new Error(`Invalid staging inventory. Fields: ${zodFieldList(result.error)}`);
   return result.data;
 }
 

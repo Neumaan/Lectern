@@ -12,6 +12,7 @@ export {
   type PublicNavigation,
 } from "./lib/content.ts";
 export { profileSchema, resolveProfile, type EnvRecord, type Profile } from "./lib/deployment-settings.ts";
+export { zodFieldList } from "./lib/field-list.ts";
 export {
   defaultFeatures,
   featuresOverridesSchema,
