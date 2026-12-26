@@ -25,7 +25,7 @@ function sign(method: "GET" | "PUT", path: string, secretAccessKey = credentials
 
 async function status(url: string, method: "GET" | "PUT" = "GET") {
   const body = method === "PUT" ? { body: new Uint8Array([1]) } : {};
-  const result = await safeFetch(url, { method, raw: true, maxAttempts: 1, ...body });
+  const result = await safeFetch(url, { method, raw: true, deadlineMs: 5_000, maxAttempts: 1, ...body });
   return result.isOk() ? result.value.status : result.error._tag === "UpstreamFailure" ? result.error.status : 0;
 }
 
@@ -57,6 +57,7 @@ test("honors If-None-Match and If-Match on writes and returns the stored ETag on
     const result = await safeFetch(sign("PUT", "/fixture-bucket/copy"), {
       method: "PUT",
       raw: true,
+      deadlineMs: 5_000,
       maxAttempts: 1,
       headers,
       body: new Uint8Array([body]),
@@ -64,7 +65,11 @@ test("honors If-None-Match and If-Match on writes and returns the stored ETag on
     return result.isOk() ? result.value.status : result.error._tag === "UpstreamFailure" ? result.error.status : 0;
   };
   const etag = async () => {
-    const result = await safeFetch(sign("GET", "/fixture-bucket/copy"), { raw: true, maxAttempts: 1 });
+    const result = await safeFetch(sign("GET", "/fixture-bucket/copy"), {
+      raw: true,
+      deadlineMs: 5_000,
+      maxAttempts: 1,
+    });
     return result.isOk() ? result.value.headers.get("etag") : undefined;
   };
   expect(await put(1, { "if-match": '"absent"' })).toBe(404);
