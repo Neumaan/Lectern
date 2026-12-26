@@ -1,8 +1,13 @@
-import { httpOriginSchema, parseSiteEnv } from "@acme/config";
+import { httpOriginSchema, limitsFor, parseLimitsEnv, parseSiteEnv } from "@acme/config";
 import { localStack } from "@acme/local-stack";
 
 export function loadPublicSiteEnv(env: NodeJS.ProcessEnv = process.env) {
-  return { ...parseSiteEnv(env), staging: env["APP_ENVIRONMENT"] === "staging" };
+  return {
+    ...parseSiteEnv(env),
+    staging: env["APP_ENVIRONMENT"] === "staging",
+    /** The page reads the published settings once each, within the deployment's HTTP deadline. */
+    runtimeConfigDeadlineMs: limitsFor("http", parseLimitsEnv(env)).deadlineMs,
+  };
 }
 
 export function loadSiteWorkerEnv(env: NodeJS.ProcessEnv = process.env) {

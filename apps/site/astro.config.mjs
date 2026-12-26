@@ -41,6 +41,7 @@ export default defineConfig({
   },
   integrations: [starlight(starlightOptions)],
   vite: {
+    define: { __RUNTIME_CONFIG_DEADLINE_MS__: JSON.stringify(settings.runtimeConfigDeadlineMs) },
     server: { strictPort: true },
     preview: { strictPort: true },
   },
