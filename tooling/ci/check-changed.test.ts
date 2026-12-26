@@ -5,8 +5,6 @@ import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
 import { changedCheckOptions, changedCheckSteps, touchedPaths } from "./check-changed.ts";
 
-const mergeBase = "455a05d89815fd96c622da9c0add9253fe001817dff0b37a3553aa13c96469bd";
-
 const touched = [
   "tooling/ci/pr-checks.ts",
   "tests/fakes/r2-bucket-server.ts",
@@ -19,7 +17,7 @@ const step = (steps: { label: string; args: string[] }[], label: string) =>
   steps.find((candidate) => candidate.label === label)?.args;
 
 test("the changed check formats, lints and scans only the touched paths that pnpm check covers", () => {
-  const steps = changedCheckSteps(touched, mergeBase, 4);
+  const steps = changedCheckSteps(touched, 4);
   expect(step(steps, "format")).toEqual([
     "node_modules/oxfmt/bin/oxfmt",
     "--check",
@@ -43,8 +41,8 @@ test("the changed check formats, lints and scans only the touched paths that pnp
   ]);
 });
 
-test("the changed check runs the repo-wide quality policies and the tests affected since the merge base", () => {
-  expect(changedCheckSteps(touched, mergeBase, 3).slice(3)).toEqual([
+test("the changed check runs the repo-wide quality policies and the tests related to the touched paths", () => {
+  expect(changedCheckSteps(touched, 3).slice(3)).toEqual([
     { label: "complexity", args: ["tooling/policy/complexity.ts"] },
     { label: "test policy", args: ["tooling/policy/test-policy.ts"] },
     { label: "UI routes", args: ["config/ui-routes.ts"] },
@@ -52,11 +50,16 @@ test("the changed check runs the repo-wide quality policies and the tests affect
       label: "tests",
       args: [
         "node_modules/vitest/vitest.mjs",
-        "run",
-        `--changed=${mergeBase}`,
+        "related",
+        "--run",
         "--passWithNoTests",
         "--maxWorkers=3",
         "--exclude=**/.stryker-tmp/**",
+        "./tooling/ci/pr-checks.ts",
+        "./tests/fakes/r2-bucket-server.ts",
+        "./.github/workflows/ci.yml",
+        "./AGENTS.md",
+        "./packages/db/migrations/0004_decks.sql",
       ],
     },
   ]);
@@ -71,8 +74,15 @@ test("the changed check compares with stage on four workers unless a ref or a wo
   expect(() => changedCheckOptions(["main", "stage"])).toThrow(/one ref/u);
 });
 
+test("the changed check reruns every test for the root package.json only when the lockfile changes too", () => {
+  const related = (paths: string[]) => step(changedCheckSteps(paths, 4), "tests")?.slice(6);
+  expect(related(["package.json", "tooling/ci/pr-checks.ts"])).toEqual(["./tooling/ci/pr-checks.ts"]);
+  expect(related(["package.json", "pnpm-lock.yaml"])).toEqual(["./package.json", "./pnpm-lock.yaml"]);
+  expect(related(["packages/db/package.json"])).toEqual(["./packages/db/package.json"]);
+});
+
 test("the changed check skips the path steps when no touched file needs them", () => {
-  expect(changedCheckSteps(["AGENTS.md"], mergeBase, 4).map(({ label }) => label)).toEqual([
+  expect(changedCheckSteps(["AGENTS.md"], 4).map(({ label }) => label)).toEqual([
     "complexity",
     "test policy",
     "UI routes",
@@ -81,14 +91,12 @@ test("the changed check skips the path steps when no touched file needs them", (
 });
 
 test("the changed check runs the ast-grep rule tests when a rule, a rule test or the ast-grep config changes", () => {
-  const labels = (paths: string[]) => changedCheckSteps(paths, mergeBase, 4).map(({ label }) => label);
+  const labels = (paths: string[]) => changedCheckSteps(paths, 4).map(({ label }) => label);
   const ruleTests = {
     label: "ast-grep rules",
     args: ["node_modules/@ast-grep/cli/ast-grep", "test", "--skip-snapshot-tests"],
   };
-  expect(changedCheckSteps(["config/ast-grep/rules/reference-directive.yml"], mergeBase, 4)).toContainEqual(
-    ruleTests,
-  );
+  expect(changedCheckSteps(["config/ast-grep/rules/reference-directive.yml"], 4)).toContainEqual(ruleTests);
   expect(labels(["config/ast-grep/tests/reference-directive.yml"])).toContain("ast-grep rules");
   expect(labels(["sgconfig.yml"])).toContain("ast-grep rules");
   expect(labels(["tooling/ci/pr-checks.ts"])).not.toContain("ast-grep rules");

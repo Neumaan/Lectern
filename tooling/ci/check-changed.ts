@@ -29,7 +29,13 @@ function pathStep(label: string, command: string[], paths: string[]): Step[] {
   return paths.length === 0 ? [] : [{ label, args: [...command, ...paths.map((path) => `./${path}`)] }];
 }
 
-export function changedCheckSteps(touched: string[], mergeBase: string, maxWorkers: number): Step[] {
+// Vitest reruns every test when a package.json changes. The root one changes test
+// dependencies only together with the lockfile, so on its own it selects nothing.
+function relatedPaths(touched: string[]) {
+  return touched.includes("pnpm-lock.yaml") ? touched : touched.filter((path) => path !== "package.json");
+}
+
+export function changedCheckSteps(touched: string[], maxWorkers: number): Step[] {
   const pick = (scope: RegExp[], file: RegExp) =>
     touched.filter((path) => file.test(path) && inScope(scope, path));
   return [
@@ -44,17 +50,18 @@ export function changedCheckSteps(touched: string[], mergeBase: string, maxWorke
     { label: "complexity", args: ["tooling/policy/complexity.ts"] },
     { label: "test policy", args: ["tooling/policy/test-policy.ts"] },
     { label: "UI routes", args: ["config/ui-routes.ts"] },
-    {
-      label: "tests",
-      args: [
+    ...pathStep(
+      "tests",
+      [
         "node_modules/vitest/vitest.mjs",
-        "run",
-        `--changed=${mergeBase}`,
+        "related",
+        "--run",
         "--passWithNoTests",
         `--maxWorkers=${maxWorkers}`,
         "--exclude=**/.stryker-tmp/**",
       ],
-    },
+      relatedPaths(touched),
+    ),
   ];
 }
 
@@ -96,7 +103,7 @@ function runChangedCheck(args: string[]) {
   const mergeBase = git(["merge-base", ref, "HEAD"]).trim();
   const touched = touchedPaths(mergeBase);
   process.stdout.write(`Checking ${touched.length} changed paths against ${ref} at ${mergeBase}.\n`);
-  const results = changedCheckSteps(touched, mergeBase, maxWorkers).map(({ label, args }) => {
+  const results = changedCheckSteps(touched, maxWorkers).map(({ label, args }) => {
     process.stdout.write(`\n> ${label}\n`);
     const { status } = spawnSync(process.execPath, args, { stdio: "inherit", timeout: stepTimeout });
     return { label, passed: status === 0 };
