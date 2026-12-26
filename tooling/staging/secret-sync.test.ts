@@ -75,7 +75,13 @@ test("a dry run reports names only and writes nothing", async () => {
   expect(report).toEqual({
     mode: "dry-run",
     missing: { objects: ["TENANT_OBJECTS_R2_SECRET_ACCESS_KEY"] },
-    rotation: { stale: [], unknownAge: [] },
+    rotation: {
+      basis:
+        "Age is Infisical's updatedAt, which changes on any edit to a secret, not only a new value. A recent date does not prove a rotation. Secrets in unknownAge are imported and have no update time; check them where they are defined.",
+      windowDays: 90,
+      stale: [],
+      unknownAge: [],
+    },
     render: { sync: synced, unexpected: ["LEGACY_FLAG"], written: [] },
   });
   expect(syncSucceeded(report)).toBe(false);
@@ -116,7 +122,7 @@ test("syncs an imported secret and reports that Infisical gives no update time f
     imported: ["CLERK_JWT_KEY", "MIGRATION_DATABASE_URL"],
   });
   expect(report.missing).toEqual({});
-  expect(report.rotation).toEqual({ stale: [], unknownAge: ["CLERK_JWT_KEY", "MIGRATION_DATABASE_URL"] });
+  expect(report.rotation).toMatchObject({ stale: [], unknownAge: ["CLERK_JWT_KEY", "MIGRATION_DATABASE_URL"] });
   expect(server.renderEnv.get("CLERK_JWT_KEY")).toBe(secretValue("CLERK_JWT_KEY"));
   expect(syncSucceeded(report)).toBe(true);
 });

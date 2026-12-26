@@ -34,12 +34,15 @@ export type SyncReport = {
   mode: "dry-run" | "apply";
   missing: Partial<Record<TargetName, string[]>>;
   /** `unknownAge` names declared secrets that Infisical lists without an update time, which are imported ones. */
-  rotation: { stale: string[]; unknownAge: string[] };
+  rotation: { basis: string; windowDays: number; stale: string[]; unknownAge: string[] };
   render: { sync: string[]; unexpected: string[]; written: string[] };
   failedStep?: string;
 };
 
 const dayMs = 86_400_000;
+// Infisical publishes no rotation time. The report states the limit of the signal it uses.
+const rotationBasis =
+  "Age is Infisical's updatedAt, which changes on any edit to a secret, not only a new value. A recent date does not prove a rotation. Secrets in unknownAge are imported and have no update time; check them where they are defined.";
 
 const sortedNames = (entries: readonly SecretMetadata[]) =>
   entries.map(({ name }) => name).sort((a, b) => a.localeCompare(b));
@@ -49,6 +52,8 @@ function rotationCheck(declaration: StagingDeclaration, metadata: readonly Secre
   const oldest = nowMs - declaration.rotationDays * dayMs;
   const checked = metadata.filter(({ name }) => declared.has(name));
   return {
+    basis: rotationBasis,
+    windowDays: declaration.rotationDays,
     stale: sortedNames(
       checked.filter(({ updatedAt }) => {
         if (updatedAt === undefined) return false;
@@ -89,7 +94,7 @@ export async function syncStagingSecrets(input: SyncInput): Promise<SyncReport> 
   const report: SyncReport = {
     mode: input.apply ? "apply" : "dry-run",
     missing: {},
-    rotation: { stale: [], unknownAge: [] },
+    rotation: { basis: rotationBasis, windowDays: input.declaration.rotationDays, stale: [], unknownAge: [] },
     render: { sync: synced, unexpected: [], written: [] },
   };
   try {
