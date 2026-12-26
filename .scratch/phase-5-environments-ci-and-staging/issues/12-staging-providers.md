@@ -40,3 +40,10 @@ On 2026-12-26, the review findings on this branch were fixed test-first. No box 
 - **Declared values.** The wizard prints the Neon role names from `localResetPolicy` in `@acme/db` and the Google return path from `GOOGLE_SIGN_IN_CALLBACK_PATH`, through `tooling/staging/wizard-facts.ts`. `stagingApiConstants` and `stagingApiDerivedVariables` in `@acme/config` replace the two-inventory probe. `zodFieldList` is the one field-list helper.
 - **For ticket 14.** `apps/web/wrangler.jsonc` names `main: worker.ts`, which does not exist. `deploy-args workspace` refuses to run until it does.
 - **Not verified.** No provider call was made. The live v4 listing, including whether `updatedAt` changes on every edit, still needs the first live dry run.
+
+On 2026-12-26, this branch was merged with `stage` at `slides@4500f64` and reconciled with the WS-0 config contract ([ADR 0011](../../../docs/adr/0011-config-contract-ownership.md)). Each setting now has one owner. No box is ticked, because each still needs the owner's live accounts.
+
+- **Provider settings.** The Render and Infisical API base URLs, deadlines and attempt counts moved from `staging.json` to `providers.json`. The secret sync reads them through `parseProvidersEnv`, with HTTPS required. `providerDeadlineMs` is gone. The listing GETs now retry up to `maxAttempts` (3), where they used `safeFetch`'s default of 5. Sign-in and writes still make one attempt. A test fails if `staging.json` declares an endpoint, deadline or attempt count again.
+- **Clerk key.** `decodeClerkPublishableKey` in `lib/clerk-key.ts` is the one decoder. `parseWebEnv` and the staging inventory both use it. It validates base64 with zod instead of catching an `atob` error. A test fails if another file in `packages/config/lib` calls `atob`.
+- **Origins.** The inventory's surface keys are typed from `localOrigins` (`site`, `guest`, `workspace`, `api`). A test fails if the inventory, `hostLabels` and `localOrigins` keys diverge. Hosted names stay derived in the inventory.
+- **Generated files.** `render.yaml` and both `wrangler.jsonc` files are unchanged, and `node tooling/staging/definitions.ts check` reports no drift.
