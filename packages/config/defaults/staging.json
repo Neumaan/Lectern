@@ -19,6 +19,11 @@
       "main": "worker.ts",
       "assets": "dist",
       "notFoundHandling": "none"
+    },
+    "keepAwake": {
+      "name": "lectern-keep-awake-staging",
+      "main": "worker.ts",
+      "crons": ["*/5 * * * *"]
     }
   },
   "render": {
