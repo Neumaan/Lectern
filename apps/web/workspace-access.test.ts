@@ -7,7 +7,13 @@ import { createLocalHttpServerHarness } from "../../tests/fakes/local-http-serve
 import { guardWorkspace } from "./workspace-access.ts";
 
 const apiOrigin = "http://127.0.0.1:3999";
-const limits = { handoffDeadlineMs: 5000, exchangeDeadlineMs: 400, checkDeadlineMs: 300, shellDeadlineMs: 3000 };
+const limits = {
+  handoffDeadlineMs: 5000,
+  exchangeDeadlineMs: 400,
+  checkDeadlineMs: 300,
+  shellDeadlineMs: 3000,
+  clerkRequestDeadlineMs: 5000,
+};
 const fetchHarness = createFetchHarness();
 const server = createLocalHttpServerHarness();
 

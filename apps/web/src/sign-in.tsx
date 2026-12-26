@@ -10,8 +10,8 @@ import "./styles.css";
 declare const __CLERK_PUBLISHABLE_KEY__: string;
 /** `limitsFor("workspaceAccess").handoffDeadlineMs` of the deployment, passed in by the build. */
 declare const __SIGN_IN_HANDOFF_DEADLINE_MS__: number;
-/** The deployment's `clerk.deadlineMs` provider setting, passed in by the build. */
-declare const __CLERK_DEADLINE_MS__: number;
+/** `limitsFor("workspaceAccess").clerkRequestDeadlineMs` of the deployment, passed in by the build. */
+declare const __SIGN_IN_CLERK_DEADLINE_MS__: number;
 /** `limitsFor("workspaceAccess").shellDeadlineMs` of the deployment, passed in by the build. */
 declare const __SIGN_IN_SHELL_DEADLINE_MS__: number;
 
@@ -39,7 +39,7 @@ const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Sign-in root element is missing.");
 const root = createRoot(rootElement);
 const callbackUrl = new URL(GOOGLE_SIGN_IN_CALLBACK_PATH, window.location.origin).href;
-const { email, google } = createClerkSignIn(__CLERK_PUBLISHABLE_KEY__, callbackUrl, __CLERK_DEADLINE_MS__);
+const { email, google } = createClerkSignIn(__CLERK_PUBLISHABLE_KEY__, callbackUrl, __SIGN_IN_CLERK_DEADLINE_MS__);
 
 function SignInPage({ problem }: { problem: GoogleSignInProblem | undefined }) {
   const { pending, content, screen } = useRuntimeShell(shellOptions);

@@ -8,7 +8,6 @@ import {
   limitEnvName,
   limitsFor,
   parseLimitsEnv,
-  parseProvidersEnv,
   parseWebEnv,
   type ConsumerLimits,
   type LimitsConfig,
@@ -31,8 +30,9 @@ const workspaceAccessLimits = [
   "sessionExchangeDeadlineMs",
   "sessionCheckDeadlineMs",
   "signInShellDeadlineMs",
+  "signInClerkDeadlineMs",
 ] as const satisfies readonly (keyof LimitsConfig)[];
-const deploymentEnv = [...workspaceAccessLimits.map(limitEnvName), "CLERK_DEADLINE_MS"];
+const deploymentEnv = workspaceAccessLimits.map(limitEnvName);
 
 type WorkspaceAccess = { apiOrigin: string; limits: ConsumerLimits["workspaceAccess"] };
 
@@ -92,7 +92,6 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), ["VITE_", "APP_PROFILE", "APP_ENVIRONMENT", ...deploymentEnv]);
   const webEnv = parseWebEnv(env);
   const limits = limitsFor("workspaceAccess", parseLimitsEnv(env));
-  const { clerk } = parseProvidersEnv(env);
 
   return {
     appType: "mpa",
@@ -102,7 +101,7 @@ export default defineConfig(({ mode }) => {
       __API_ORIGIN__: JSON.stringify(webEnv.apiOrigin),
       __CLERK_PUBLISHABLE_KEY__: JSON.stringify(webEnv.clerkPublishableKey),
       __SIGN_IN_HANDOFF_DEADLINE_MS__: JSON.stringify(limits.handoffDeadlineMs),
-      __CLERK_DEADLINE_MS__: JSON.stringify(clerk.deadlineMs),
+      __SIGN_IN_CLERK_DEADLINE_MS__: JSON.stringify(limits.clerkRequestDeadlineMs),
       __SIGN_IN_SHELL_DEADLINE_MS__: JSON.stringify(limits.shellDeadlineMs),
     },
     build: {
