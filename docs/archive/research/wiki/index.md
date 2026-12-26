@@ -10,6 +10,8 @@
 - [Approved tester access](phase-5-approved-tester-access.md) records the December 25 decision on removing testers and the Google callback design.
 - [Phase 5 progress](phase-5-progress.md) records which Phase 5 tickets were done or blocked on December 25, and what went to subagents.
 
+- [Config contract gaps](config-contract.md) records the December 26 audit against the config-driven rule and the fix plan.
+
 ## Working agreements
 
 - [Agent concurrency](agent-concurrency.md) records the December 25 decision to run implementer subagents one at a time because of the 8 GB memory limit.

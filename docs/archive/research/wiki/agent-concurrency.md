@@ -7,3 +7,5 @@ On 2026-12-25, the owner decided that implementer subagents run one at a time.
 On 2026-12-25, `pnpm knip` crashed on every run unless `KNIP_DISABLE_RAW_TRANSFER=1` was set, because the parser tries to reserve 6 GiB. Commit `slides@b9504fb` had already set the same variable for the knip test fixture. The owner chose to have the variable added to the `pnpm knip` script and declined a setup script for actionlint and zizmor.
 
 On 2026-12-26, the owner reversed the one-at-a-time rule. The owner asked for many subagents to run in parallel, each on its own branch, with each one's work reviewed against its brief and accepted only if it is correct. Superseded: the 2026-12-25 one-at-a-time decision above.
+
+On 2026-12-26, with eight subagents running at once, the ticket 17 implementer failed with `SQLITE_IOERR` from the T3 server. The disk had 213 GB free, but bash on the host failed with `fork: Resource temporarily unavailable` (Win32 error 299). Memory was exhausted. The ticket 17 work survived uncommitted in its worktree (`t3/implement-rollback-safety`). It is restarted in the same worktree when another subagent finishes.
