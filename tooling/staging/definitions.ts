@@ -20,13 +20,21 @@ const yamlKeywords = new Set(["true", "false", "yes", "no", "on", "off", "null",
 const scalar = (value: string) =>
   plainScalar.test(value) && !yamlKeywords.has(value) && !/^[-+.\d]/u.test(value) ? value : JSON.stringify(value);
 
-/** The Render Blueprint for the staging API. Values derived from the inventory or held in Infisical are synced. */
-export function renderBlueprint(declaration: StagingDeclaration): string {
-  const { render } = declaration;
+/**
+ * Splits the API variables into declared constants, committed in the Blueprint, and synced names, whose values
+ * derive from the owner's inputs or are held in Infisical.
+ */
+export function renderVariables(declaration: StagingDeclaration) {
   const [first, second] = [apiTargetProbe(declaration, "a"), apiTargetProbe(declaration, "b")];
   const constants = Object.entries(first).filter(([key, value]) => second[key] === value);
   const derived = Object.keys(first).filter((key) => second[key] !== first[key]);
-  const synced = [...derived, ...declaration.secrets.api];
+  return { constants, synced: [...derived, ...declaration.secrets.api] };
+}
+
+/** The Render Blueprint for the staging API. */
+export function renderBlueprint(declaration: StagingDeclaration): string {
+  const { render } = declaration;
+  const { constants, synced } = renderVariables(declaration);
   const fields: [string, string][] = [
     ["name", render.service],
     ["runtime", "node"],

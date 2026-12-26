@@ -1,0 +1,154 @@
+import {
+  parseStagingInventory,
+  stagingDeclaration,
+  type StagingDeclaration,
+  type StagingInventory,
+  type TargetName,
+} from "@acme/config";
+import { z } from "zod";
+import { renderVariables } from "./definitions.ts";
+import {
+  createInfisicalSource,
+  createRenderEnv,
+  ProviderFailure,
+  type SecretMetadata,
+} from "./secret-providers.ts";
+
+type Source = {
+  list(): Promise<SecretMetadata[]>;
+  values(names: readonly string[]): Promise<Map<string, string>>;
+};
+type RenderService = { names(): Promise<string[]>; write(name: string, value: string): Promise<void> };
+
+export type SyncInput = {
+  declaration: StagingDeclaration;
+  inventory: StagingInventory;
+  source: Source;
+  render: RenderService;
+  apply: boolean;
+  now: () => number;
+};
+
+/** Names only. A report never carries a secret value or an inventory value. */
+export type SyncReport = {
+  mode: "dry-run" | "apply";
+  missing: Partial<Record<TargetName, string[]>>;
+  stale: string[];
+  render: { sync: string[]; unexpected: string[]; written: string[] };
+  failedStep?: string;
+};
+
+const dayMs = 86_400_000;
+
+function staleNames(declaration: StagingDeclaration, metadata: readonly SecretMetadata[], nowMs: number) {
+  const declared = new Set(Object.values(declaration.secrets).flat());
+  const oldest = nowMs - declaration.rotationDays * dayMs;
+  return metadata
+    .filter(({ name, updatedAt }) => {
+      const updated = Date.parse(updatedAt);
+      return declared.has(name) && (Number.isNaN(updated) || updated < oldest);
+    })
+    .map(({ name }) => name)
+    .sort((a, b) => a.localeCompare(b));
+}
+
+function missingNames(inventory: StagingInventory, present: ReadonlySet<string>) {
+  const missing: Partial<Record<TargetName, string[]>> = {};
+  const names: readonly TargetName[] = ["api", "migration", "objects", "site", "workspace"];
+  for (const name of names) {
+    const absent = inventory.targets[name].secrets.filter((secret) => !present.has(secret));
+    if (absent.length > 0) missing[name] = absent;
+  }
+  return missing;
+}
+
+async function writeRender(input: SyncInput, sync: readonly string[], report: SyncReport) {
+  const secrets = await input.source.values(input.declaration.secrets.api);
+  for (const name of sync) {
+    const value = input.inventory.targets.api.env[name] ?? secrets.get(name);
+    if (value === undefined) throw new ProviderFailure("infisical-read", "MissingValue");
+    await input.render.write(name, value);
+    report.render.written.push(name);
+  }
+}
+
+/**
+ * Compares Infisical with every staging target and the Render service, reports stale secrets, and in apply
+ * mode sets each synced Render variable. Apply refuses to write anything while an API secret is missing.
+ */
+export async function syncStagingSecrets(input: SyncInput): Promise<SyncReport> {
+  const { constants, synced } = renderVariables(input.declaration);
+  const report: SyncReport = {
+    mode: input.apply ? "apply" : "dry-run",
+    missing: {},
+    stale: [],
+    render: { sync: synced, unexpected: [], written: [] },
+  };
+  try {
+    const metadata = await input.source.list();
+    report.missing = missingNames(input.inventory, new Set(metadata.map(({ name }) => name)));
+    report.stale = staleNames(input.declaration, metadata, input.now());
+    const known = new Set([...synced, ...constants.map(([name]) => name)]);
+    report.render.unexpected = (await input.render.names()).filter((name) => !known.has(name));
+    if (input.apply && report.missing.api === undefined) await writeRender(input, synced, report);
+  } catch (error) {
+    if (!(error instanceof ProviderFailure)) throw error;
+    report.failedStep = error.step;
+  }
+  return report;
+}
+
+export const syncSucceeded = (report: SyncReport) =>
+  report.failedStep === undefined && Object.keys(report.missing).length === 0 && report.stale.length === 0;
+
+const operatorSchema = z.object({
+  INFISICAL_CLIENT_ID: z.string().min(1),
+  INFISICAL_CLIENT_SECRET: z.string().min(1),
+  INFISICAL_PROJECT_ID: z.string().min(1),
+  RENDER_API_KEY: z.string().min(1),
+  RENDER_SERVICE_ID: z.string().regex(/^srv-[a-z0-9]+$/u),
+});
+
+/** Operator credentials for one sync run. Errors name fields only. */
+export function readOperatorEnv(env: NodeJS.ProcessEnv) {
+  const result = operatorSchema.safeParse(env);
+  if (!result.success) {
+    const fields = [...new Set(result.error.issues.map((issue) => issue.path.join(".")))].join(", ");
+    throw new Error(`Invalid sync configuration. Fields: ${fields}`);
+  }
+  return result.data;
+}
+
+const renderPageSize = 100;
+
+async function main(argv: readonly string[]) {
+  const declaration = stagingDeclaration;
+  const operator = readOperatorEnv(process.env);
+  const deadlineMs = declaration.providerDeadlineMs;
+  const report = await syncStagingSecrets({
+    declaration,
+    inventory: parseStagingInventory(process.env),
+    source: createInfisicalSource({
+      baseUrl: declaration.infisical.apiBaseUrl,
+      clientId: operator.INFISICAL_CLIENT_ID,
+      clientSecret: operator.INFISICAL_CLIENT_SECRET,
+      projectId: operator.INFISICAL_PROJECT_ID,
+      environment: declaration.infisical.environment,
+      secretPath: declaration.infisical.secretPath,
+      deadlineMs,
+    }),
+    render: createRenderEnv({
+      baseUrl: declaration.render.apiBaseUrl,
+      apiKey: operator.RENDER_API_KEY,
+      serviceId: operator.RENDER_SERVICE_ID,
+      deadlineMs,
+      pageSize: renderPageSize,
+    }),
+    apply: argv.includes("--apply"),
+    now: Date.now,
+  });
+  process.stdout.write(`${JSON.stringify(report)}\n`);
+  return syncSucceeded(report) ? 0 : 1;
+}
+
+if (import.meta.main) process.exitCode = await main(process.argv.slice(2));
