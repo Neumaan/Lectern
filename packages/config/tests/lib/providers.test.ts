@@ -83,7 +83,9 @@ test("requires HTTPS provider endpoints in hosted environments", () => {
 const api = ["clerk", "r2"] as const;
 const secretSync = ["render", "infisical"] as const;
 
+// The keep-awake ping's 10 s default exceeds the 8 s HTTP deadline, but its Worker has no HTTP budget to check.
 test("reads the limits, the process HTTP budget and every provider budget together", () => {
+  expect(defaultProviders.keepAwake.deadlineMs).toBeGreaterThan(limitsFor("http", defaultLimits).deadlineMs);
   expect(parseOutboundEnv({}, [...api, ...secretSync])).toEqual({
     limits: defaultLimits,
     http: limitsFor("http", defaultLimits),

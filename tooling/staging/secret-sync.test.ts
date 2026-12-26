@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "vitest";
 import { createFakeSecretProviders, type FakeSecret } from "../../tests/fakes/secret-providers.ts";
 import { renderVariables } from "./definitions.ts";
 import { createInfisicalSource, createRenderEnv } from "./secret-providers.ts";
-import { readOperatorEnv, syncStagingSecrets, syncSucceeded } from "./secret-sync.ts";
+import { readOperatorEnv, readSyncProviders, syncStagingSecrets, syncSucceeded } from "./secret-sync.ts";
 
 const issuerHost = "quiet-owl-12.clerk.accounts.dev";
 const inventory = parseStagingInventory({
@@ -138,5 +138,24 @@ test("names the failed provider step and stops before writing", async () => {
 test("names missing operator credentials without echoing values", () => {
   expect(() => readOperatorEnv({ INFISICAL_CLIENT_ID: "client", RENDER_SERVICE_ID: "private-service" })).toThrow(
     "Invalid sync configuration. Fields: INFISICAL_CLIENT_SECRET, INFISICAL_PROJECT_ID, RENDER_API_KEY, RENDER_SERVICE_ID",
+  );
+});
+
+test("reads the Infisical and Render settings within the process HTTP budget, over HTTPS", () => {
+  const http = limitsFor("http", defaultLimits);
+  expect(readSyncProviders({})).toEqual({
+    infisical: { apiBaseUrl: "https://app.infisical.com/api", deadlineMs: 5_000, maxAttempts: 3, http },
+    render: { apiBaseUrl: "https://api.render.com/v1", deadlineMs: 5_000, maxAttempts: 3, http },
+  });
+  expect(() => readSyncProviders({ INFISICAL_DEADLINE_MS: "9000" })).toThrow(
+    "Invalid INFISICAL_DEADLINE_MS. It must not exceed HTTP_DEADLINE_MS, the process HTTP budget.",
+  );
+  expect(() =>
+    readSyncProviders({ RENDER_MAX_ATTEMPTS: "3", INFISICAL_MAX_ATTEMPTS: "1", HTTP_MAX_ATTEMPTS: "2" }),
+  ).toThrow("Invalid RENDER_MAX_ATTEMPTS. It must not exceed HTTP_MAX_ATTEMPTS, the process HTTP budget.");
+  // Clerk and R2 belong to the API, so their budgets do not stop the sync.
+  expect(readSyncProviders({ CLERK_DEADLINE_MS: "9000", R2_DEADLINE_MS: "9000" }).render.deadlineMs).toBe(5_000);
+  expect(() => readSyncProviders({ RENDER_API_BASE_URL: "http://api.render.test/v1" })).toThrow(
+    "Invalid RENDER_API_BASE_URL. Supply an HTTPS URL without credentials, query or fragment.",
   );
 });

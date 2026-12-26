@@ -137,15 +137,20 @@ export function readOperatorEnv(env: NodeJS.ProcessEnv) {
 
 const renderPageSize = 100;
 
-async function main(argv: readonly string[]) {
-  const declaration = stagingDeclaration;
-  const operator = readOperatorEnv(process.env);
+/** The endpoints and budgets of the two providers the sync calls, each within the process HTTP budget. */
+export function readSyncProviders(env: NodeJS.ProcessEnv) {
   // The sync targets staging, so the endpoints must be HTTPS whatever the operator shell says.
-  const { http, providers } = parseOutboundEnv({ ...process.env, APP_ENVIRONMENT: declaration.environment }, [
+  const { http, providers } = parseOutboundEnv({ ...env, APP_ENVIRONMENT: stagingDeclaration.environment }, [
     "infisical",
     "render",
   ]);
-  const { infisical, render } = providers;
+  return { infisical: { ...providers.infisical, http }, render: { ...providers.render, http } };
+}
+
+async function main(argv: readonly string[]) {
+  const declaration = stagingDeclaration;
+  const operator = readOperatorEnv(process.env);
+  const { infisical, render } = readSyncProviders(process.env);
   const report = await syncStagingSecrets({
     declaration,
     inventory: parseStagingInventory(process.env),
@@ -158,7 +163,7 @@ async function main(argv: readonly string[]) {
       secretPath: declaration.infisical.secretPath,
       deadlineMs: infisical.deadlineMs,
       maxAttempts: infisical.maxAttempts,
-      http,
+      http: infisical.http,
     }),
     render: createRenderEnv({
       baseUrl: render.apiBaseUrl,
@@ -166,7 +171,7 @@ async function main(argv: readonly string[]) {
       serviceId: operator.RENDER_SERVICE_ID,
       deadlineMs: render.deadlineMs,
       maxAttempts: render.maxAttempts,
-      http,
+      http: render.http,
       pageSize: renderPageSize,
     }),
     apply: argv.includes("--apply"),
