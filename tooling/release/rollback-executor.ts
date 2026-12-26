@@ -23,6 +23,8 @@ export type RollbackExecutorOptions = {
   readonly policy: unknown;
   readonly evidenceDirectory: string;
   readonly clock: () => Date;
+  /** Returns a new ID for each run, so two runs in the same millisecond keep separate evidence files. */
+  readonly runId: () => string;
   /** Receives each caught step failure by kind. Pass an `@acme/logger` instance. */
   readonly log: RollbackLog;
 };
@@ -140,7 +142,11 @@ export function createRollbackExecutor(options: RollbackExecutorOptions) {
     policy: rollbackPolicySchema.parse(options.policy),
     log: options.log,
     record: (steps, draft) =>
-      writeEvidence(options.evidenceDirectory, options.clock(), { ...draft, stepFailures: steps.stepFailures }),
+      writeEvidence(
+        options.evidenceDirectory,
+        { recordedAt: options.clock(), runId: options.runId() },
+        { ...draft, stepFailures: steps.stepFailures },
+      ),
   };
   return {
     recover: (input: RecoveryInput) => recover(run, input),

@@ -22,6 +22,14 @@ const regression = smokeOf({ category: "isolation", ...home, surface: "guest", e
 const regressionOutcome = { result: "failed", cause: "release", categories: ["isolation"] };
 let directory: string;
 
+function counter() {
+  let next = 0;
+  return () => {
+    next += 1;
+    return `run-${next}`;
+  };
+}
+
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "rollback-executor-"));
 });
@@ -48,6 +56,7 @@ function staging(regressedRevisions = [candidate]) {
     policy,
     evidenceDirectory: directory,
     clock: () => new Date("2026-12-26T09:30:00.000Z"),
+    runId: counter(),
     log: {
       warn(fields) {
         logged.push(fields);
@@ -243,6 +252,16 @@ test.each([
   expect(written).not.toContain("secret-value");
 });
 
+test("keeps a separate evidence file for each run that lands on the same millisecond", async () => {
+  const { executor } = staging();
+  const first = await recover(executor, { predecessor: undefined });
+  const second = await recover(executor, { predecessor: undefined });
+  expect([first.evidenceFile, second.evidenceFile].map((file) => file.slice(directory.length + 1))).toEqual([
+    "rollback-2026-12-26T09-30-00-000Z-run-1.json",
+    "rollback-2026-12-26T09-30-00-000Z-run-2.json",
+  ]);
+});
+
 test("refuses a policy that is not valid before any provider call", () => {
   const { fake } = staging();
   expect(() =>
@@ -251,6 +270,7 @@ test("refuses a policy that is not valid before any provider call", () => {
       policy: { ...policy, activationAttempts: 99 },
       evidenceDirectory: directory,
       clock: () => new Date(0),
+      runId: counter(),
       log: { warn: () => undefined },
     }),
   ).toThrow();

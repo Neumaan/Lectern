@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { writeEvidence, type EvidenceDraft } from "./rollback-evidence.ts";
 
 const recordedAt = new Date("2026-12-26T09:30:00.000Z");
+const run = { recordedAt, runId: "run-1" };
 const identities = { api: null, site: "unrecognized", guest: "unrecognized", workspace: "a".repeat(40) };
 const candidateSmoke = { result: "failed", cause: "ambiguous", categories: ["https", "unreachable"] } as const;
 const draft: EvidenceDraft = {
@@ -30,25 +31,39 @@ afterEach(async () => {
 });
 
 test("writes one timestamped record of the run into a new file", async () => {
-  const file = await writeEvidence(join(directory, "nested"), recordedAt, draft);
-  expect(file).toBe(join(directory, "nested", "rollback-2026-12-26T09-30-00-000Z.json"));
+  const file = await writeEvidence(join(directory, "nested"), run, draft);
+  expect(file).toBe(join(directory, "nested", "rollback-2026-12-26T09-30-00-000Z-run-1.json"));
   expect(JSON.parse(await readFile(file, "utf8"))).toEqual({
     recordVersion: 1,
     recordedAt: "2026-12-26T09:30:00.000Z",
+    runId: "run-1",
     ...draft,
   });
 });
 
-test("keeps the earlier record when a rerun lands on the same timestamp", async () => {
-  const first = await writeEvidence(directory, recordedAt, draft);
-  await expect(writeEvidence(directory, recordedAt, { ...draft, result: "proceed" })).rejects.toThrow("EEXIST");
+test("keeps both records when a rerun lands on the same millisecond with its own run ID", async () => {
+  const first = await writeEvidence(directory, run, draft);
+  const second = await writeEvidence(directory, { recordedAt, runId: "run-2" }, { ...draft, result: "proceed" });
+  expect(second).not.toBe(first);
   expect(JSON.parse(await readFile(first, "utf8"))).toMatchObject({ result: "ambiguous-failure" });
+  expect(JSON.parse(await readFile(second, "utf8"))).toMatchObject({ runId: "run-2", result: "proceed" });
+});
+
+test("never overwrites a record, even when a run ID repeats", async () => {
+  const first = await writeEvidence(directory, run, draft);
+  await expect(writeEvidence(directory, run, { ...draft, result: "proceed" })).rejects.toThrow("EEXIST");
+  expect(JSON.parse(await readFile(first, "utf8"))).toMatchObject({ result: "ambiguous-failure" });
+});
+
+test.each(["../escape", "Run 1", ""])("refuses the run ID %j before writing anything", async (runId) => {
+  await expect(writeEvidence(directory, { recordedAt, runId }, draft)).rejects.toThrow();
+  expect(await readdir(directory)).toEqual([]);
 });
 
 test.each(["https://api-staging.example.test", "main", ""])(
   "still writes the record, without the value, when the candidate %j is not a revision",
   async (invalid) => {
-    const file = await writeEvidence(directory, recordedAt, { ...draft, candidate: invalid });
+    const file = await writeEvidence(directory, run, { ...draft, candidate: invalid });
     const written = await readFile(file, "utf8");
     expect(JSON.parse(written)).toMatchObject({ candidate: null, result: "ambiguous-failure" });
     expect(written).not.toContain("api-staging");
@@ -63,6 +78,6 @@ test.each([
     { ...draft, versions: { before: { appliedMigrations: ["postgres://user:pass@db/x"], settingsVersion: 3 } } },
   ],
 ])("writes nothing for a draft carrying %s", async (_case, unsafe) => {
-  await expect(writeEvidence(directory, recordedAt, unsafe)).rejects.toThrow();
+  await expect(writeEvidence(directory, run, unsafe)).rejects.toThrow();
   expect(await readdir(directory)).toEqual([]);
 });
