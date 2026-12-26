@@ -50,13 +50,14 @@ export function createInfisicalSource(options: InfisicalOptions) {
     const { accessToken } = await login;
     return { authorization: `Bearer ${accessToken}` };
   };
+  // GET /api/v4/secrets. The v3 raw route is deprecated.
   const query = new URLSearchParams({
-    workspaceId: options.projectId,
+    projectId: options.projectId,
     environment: options.environment,
     secretPath: options.secretPath,
   });
   const list = async <T>(step: string, schema: z.ZodType<T>) =>
-    call(step, `${options.baseUrl}/v3/secrets/raw?${query}`, {
+    call(step, `${options.baseUrl}/v4/secrets?${query}`, {
       headers: await authorization(),
       schema,
       deadlineMs: options.deadlineMs,

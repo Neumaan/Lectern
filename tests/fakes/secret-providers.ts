@@ -17,7 +17,7 @@ type State = { options: FakeOptions; renderEnv: Map<string, string> };
 
 const token = "fake-infisical-access-token";
 const loginPath = "/infisical/v1/auth/universal-auth/login";
-const secretsPath = "/infisical/v3/secrets/raw";
+const secretsPath = "/infisical/v4/secrets";
 const loginSchema = z.object({ clientId: z.string(), clientSecret: z.string() });
 const updateSchema = z.object({ value: z.string() });
 
@@ -42,17 +42,26 @@ function listSecrets({ options }: State, req: IncomingMessage, url: URL, reply: 
   const { id, environment, secretPath } = options.project;
   const query = url.searchParams;
   const scoped =
-    query.get("workspaceId") === id &&
+    query.get("projectId") === id &&
     query.get("environment") === environment &&
     query.get("secretPath") === secretPath;
   if (!scoped) return reply(403);
-  const secrets = Object.entries(options.secrets).map(([secretKey, secret]) => ({
+  // Fields follow the 200 schema of Infisical's v4 list secrets reference.
+  const secrets = Object.entries(options.secrets).map(([secretKey, secret], index) => ({
+    id: `fake-secret-${index + 1}`,
+    _id: `fake-secret-${index + 1}`,
+    workspace: id,
+    environment,
+    version: 1,
+    type: "shared",
     secretKey,
     secretValue: secret.value,
+    secretComment: "",
+    secretValueHidden: false,
+    createdAt: secret.updatedAt,
     updatedAt: secret.updatedAt,
-    version: 1,
   }));
-  return reply(200, { secrets });
+  return reply(200, { secrets, imports: [] });
 }
 
 function listRenderEnv({ options, renderEnv }: State, url: URL, reply: Reply) {
@@ -89,7 +98,7 @@ async function route(state: State, req: IncomingMessage, url: URL, reply: Reply)
 }
 
 /**
- * Stands in for Infisical's universal-auth login and raw secret listing, and Render's service
+ * Stands in for Infisical's universal-auth login and v4 secret listing, and Render's service
  * env-var list and update endpoints. Requests are recorded by method, path and status only.
  */
 export function createFakeSecretProviders(options: FakeOptions) {

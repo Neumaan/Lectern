@@ -33,10 +33,32 @@ test("issues an Infisical token only to the identity and lists only the scoped e
     }),
   ).toBe(200);
   const auth = { authorization: "Bearer fake-infisical-access-token" };
-  const list = `${origin}/infisical/v3/secrets/raw?workspaceId=project&secretPath=%2F&environment=`;
-  expect(await status(`${list}staging`, { headers: auth, raw: true })).toBe(200);
+  const list = `${origin}/infisical/v4/secrets?projectId=project&secretPath=%2F&environment=`;
+  const listed = await safeFetch(`${list}staging`, { headers: auth, raw: true, maxAttempts: 1 });
+  expect(listed.isOk() && JSON.parse(new TextDecoder().decode(listed.value.bytes))).toEqual({
+    secrets: [
+      {
+        id: "fake-secret-1",
+        _id: "fake-secret-1",
+        workspace: "project",
+        environment: "staging",
+        version: 1,
+        type: "shared",
+        secretKey: "READINESS_TOKEN",
+        secretValue: "synthetic",
+        secretComment: "",
+        secretValueHidden: false,
+        createdAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+      },
+    ],
+    imports: [],
+  });
   expect(await status(`${list}production`, { headers: auth, raw: true })).toBe(403);
   expect(await status(`${list}staging`, { raw: true })).toBe(401);
+  // The deprecated v3 route and its workspaceId parameter are not served.
+  const legacy = `${origin}/infisical/v3/secrets/raw?workspaceId=project&secretPath=%2F&environment=staging`;
+  expect(await status(legacy, { headers: auth, raw: true })).toBe(404);
 });
 
 test("pages Render env vars by cursor and updates one key", async () => {
