@@ -31,7 +31,7 @@ function stringVars(config: unknown): Record<string, string> {
   const { vars } = config;
   if (typeof vars !== "object" || vars === null) return {};
   return Object.fromEntries(
-    Object.entries<unknown>(vars).flatMap(([name, value]) => (typeof value === "string" ? [[name, value]] : [])),
+    Object.entries(vars).flatMap(([name, value]) => (typeof value === "string" ? [[name, value]] : [])),
   );
 }
 
