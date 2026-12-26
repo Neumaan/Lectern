@@ -10,7 +10,12 @@ function isAssetUrl(value: string): boolean {
 }
 
 /** A root-relative path on the public site or an HTTPS URL. */
-const assetUrlSchema = z.string().trim().min(1).max(2048).refine(isAssetUrl, "Use a site path or an HTTPS URL.");
+export const assetUrlSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(2048)
+  .refine(isAssetUrl, "Use a site path or an HTTPS URL.");
 
 const siteBrandingSchema = z.object({ faviconUrl: assetUrlSchema }).strict();
 export const brandingOverridesSchema = siteBrandingSchema.partial();

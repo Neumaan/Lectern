@@ -9,6 +9,7 @@ import {
   parseWebEnv,
   productSettingsSchema,
   projectPublicBranding,
+  publicBrandingSchema,
 } from "../../index.ts";
 
 const base = { appName: "Studio", artifactTypes: [{ key: "slides", label: "Slides", available: true }] };
@@ -35,6 +36,14 @@ test("publishes the favicon with the rest of the branding", () => {
   for (const faviconUrl of ["javascript:alert(1)", "//evil.example/icon.png", "http://cdn.example.com/icon.png"]) {
     expect(() => productSettingsSchema.parse({ ...base, branding: { faviconUrl } })).toThrow();
   }
+});
+
+test("the site refuses served branding whose favicon is not a site path or an HTTPS URL", () => {
+  const served = (faviconUrl: string) => publicBrandingSchema.safeParse({ appName: "Studio", faviconUrl }).success;
+  expect([served("/favicon.png"), served("https://cdn.example.com/icon.png")]).toEqual([true, true]);
+  expect(
+    ["javascript:alert(1)", "//evil.example/icon.png", "http://cdn.example.com/icon.png"].map(served),
+  ).toEqual([false, false, false]);
 });
 
 test("formats dates with the published date and time style", () => {
