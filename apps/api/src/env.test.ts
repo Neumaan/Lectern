@@ -14,6 +14,13 @@ test("loads local API and database settings using the resolved profile", () => {
   });
   expect(loaded.database.appUrl).toContain("slides_local");
   expect(loaded.readinessToken).toBeUndefined();
+  expect(loaded.release).toBeUndefined();
+});
+
+test("loads the release identity the build was deployed from", () => {
+  const release = "5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e";
+  expect(loadApiEnv({ APP_PROFILE: "local", RELEASE_IDENTITY: release }).release).toBe(release);
+  expect(() => loadApiEnv({ APP_PROFILE: "local", RELEASE_IDENTITY: "stage" })).toThrow("RELEASE_IDENTITY");
 });
 
 test("validates the operator readiness credential without echoing invalid values", () => {
