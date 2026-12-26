@@ -16,8 +16,28 @@ test("leaves local and CI builds unidentified when no revision is supplied", () 
   expect(parseReleaseIdentity({ RELEASE_IDENTITY: sha1 })).toBe(sha1);
 });
 
+// Render sets RENDER_GIT_COMMIT at build time and run time to the commit it deployed.
+test("reads the commit Render deployed when the build names no revision", () => {
+  expect(parseReleaseIdentity({ APP_ENVIRONMENT: "staging", RENDER_GIT_COMMIT: sha1 })).toBe(sha1);
+  expect(
+    parseReleaseIdentity({ APP_ENVIRONMENT: "staging", RENDER_GIT_COMMIT: sha1, RELEASE_IDENTITY: sha1 }),
+  ).toBe(sha1);
+});
+
+test("refuses a set revision that differs from the commit Render deployed", () => {
+  // A RELEASE_IDENTITY saved on the service would outlive the next deploy and misreport the revision.
+  expect(() =>
+    parseReleaseIdentity({
+      APP_ENVIRONMENT: "staging",
+      RENDER_GIT_COMMIT: sha1,
+      RELEASE_IDENTITY: "b".repeat(40),
+    }),
+  ).toThrow("RELEASE_IDENTITY names a different commit than RENDER_GIT_COMMIT.");
+});
+
 test.each([
   [{ APP_ENVIRONMENT: "staging" }],
+  [{ APP_ENVIRONMENT: "staging", RENDER_GIT_COMMIT: "5e316f6" }],
   [{ APP_ENVIRONMENT: "production", RELEASE_IDENTITY: "" }],
   [{ RELEASE_IDENTITY: "stage" }],
   [{ RELEASE_IDENTITY: "5e316f6" }],
