@@ -33,3 +33,47 @@ On 2026-12-25, ticket 19 was merged into local `stage` at `slides@0c1839c`. Publ
 On 2026-12-25, the owner approved ticket 20. It was fast-forwarded into `stage` at `slides@bec1b67`. `/rpc/workspace/*` allows only GET, from the list `workspaceRpcMethods` that `@acme/api-contract` shares between server and client, and answers anything else with 405 and `Allow: GET`. Schemathesis's `unsupported_method` check was turned back on in both workflows. During the session, a broad `taskkill //F //IM node.exe` may have stopped node processes belonging to other sessions around 23:30. [Ticket 20](../../../../.scratch/phase-5-environments-ci-and-staging/issues/20-rpc-methods.md)
 
 On 2026-12-26, the owner waived the recorded ticket 02 rehearsal and asked to start the later tickets. The repo records no real base domain, only `example.test` placeholders. Ticket 12–17 work that agents can do without provider credentials went to parallel implementers, each on its own branch. The live provider steps still need the owner's accounts and approval for any charges, per Q23.
+
+On 2026-12-26, ticket 13's local part was committed on `t3/serialize-migrations` at `slides@8977646`. It added an advisory-locked migration session on one pinned connection, typed failures that keep the recorded versions consistent, sanitized output, and a `runtime-role` command. Offline checks passed with 728 tests. The Postgres 18 evidence tests were written but never ran, because Docker Desktop and WSL would not start under memory pressure. Before review, the branch must merge `stage` after WS-0 and move its lock keys into WS-0's `limits.ts` and `parseLimitsEnv`, which conflict. It must also run `pnpm db:verify:pg` on a throwaway container.
+
+On 2026-12-26, a reviewer rejected tickets 14 and 17. Ticket 14 must export its predecessor schema and parser, type its smoke findings, rename `share` to `guest`, pass the migration result into the gate, and accept only commits on `stage`'s first-parent history. Ticket 17 must then rebase onto ticket 14 and import its schemas instead of copying them.
+
+On 2026-12-26, ticket 14's review fixes ended at `slides@bdc5602`, and the owner approved its `.github/workflows/release.yml` for stage. The workflow takes `MIGRATION_RESULT` as an input, exposes smoke `qualified`/`report` as job outputs, and reads `RELEASE_GUEST_ORIGIN`. The owner has to rename the repo variable `RELEASE_SHARE_ORIGIN` to `RELEASE_GUEST_ORIGIN` when staging is set up.
+
+On 2026-12-26, a reviewer rejected ticket 16 (`slides@92559e8`) for ADR 0011. `packages/config/lib/keep-awake.ts` held its own bounds and `z.coerce` reads. It used a hand-written HTTPS rule instead of `readEndpoint`/`isHosted`, and `worker.ts` hardcoded `maxAttempts: 1`. The settings move into `providers.ts`/`limits.ts`, and the branch merges `stage` first. The same review accepted `t3/pr-tooling-checks-hooks` (`slides@25dc71e`). The owner approved its protected `tests/tsconfig.json`, a 4-line extension of `tsconfig.playwright.json` that gives the commit hook Node types for test fakes. The branch totals 509 lines, so it splits at promotion into pr:size + hooks and check:changed.
+
+On 2026-12-26, ticket 12 was merged into local `stage` at `slides@338d832`: 32 files, +2429/−16. The full check passed on the branch, with 790 tests, typecheck, format, knip, dup and ast-grep all green. The type-aware lint needed `GOMAXPROCS=1` and `--threads 1` to stay within the 8 GB host. Two Vitest files failed with "Cannot find module" read errors inside `node_modules`, and two workers crashed with 0xC0000409. All four files passed when rerun alone. Those failures came from memory pressure, not from the code. WS-1 (`t3/web-config-contract`, `slides@dd6dec3`) and WS-4 (`t3/inject-config-server-budgets`, `slides@a14d33c`) finished, and their reviews were started. The WS-4 review, the ticket 16 fix and the ticket 17 rebase then hit the 5-hour API limit, which resets at 20:20 IST.
+
+On 2026-12-26, ticket 14 with `stage` merged in (`slides@c7477bb`) failed one test in the full check. Ticket 14 makes `RELEASE_IDENTITY` required for hosted builds, but ticket 12's staging definitions never supply it. A fix on the ticket 14 branch was started. Everything else passed: 859 tests, typecheck, knip and dup. `pnpm workflows:check` passed when run with the actionlint 1.7.12 and zizmor 1.33.1 binaries left in an earlier agent's scratchpad, checked against the release checksum.
+
+On 2026-12-26, a reviewer rejected WS-4 (`slides@a14d33c`) for three reasons. It breaks `stage` after ticket 12: two TS2345 errors in `tooling/staging/secret-providers.ts`, and three fake tests call `safeFetch` with no deadline. The Clerk and R2 deadlines have no tests, so three mutants survived. It also clamps provider budgets to the process `HTTP_*` budget silently. The orchestrator decided to fail at startup instead of clamping, and to record the rule in `decisions.md` and ADR 0011.
+
+On 2026-12-26, a reviewer rejected WS-1 (`slides@dd6dec3`) on two counts. The published `copy.titleTemplate` reaches only the sign-in page, because `main.tsx` and `workspace-page.tsx` never pass it. Sign-in can also show no method indefinitely: it waits for the content and feature reads, which have no deadline and show no status while waiting. Findings A1–A7, B4–B6 and the copy side of C8 were verified. The fix brief adds a limit for the shell-read deadline and injects the Clerk deadline that is hardcoded at 5000 ms in `packages/auth-browser/index.ts:25` (no audit finding covered it). It exports the code-length constant and adds a publish-driven e2e test.
+
+On 2026-12-26, ticket 14's `RELEASE_IDENTITY` fix landed on its branch at `slides@323fcf0`.
+- Render: `packages/config/lib/release.ts` falls back to Render's `RENDER_GIT_COMMIT`, and refuses to start if a hand-set `RELEASE_IDENTITY` disagrees with it.
+- Workers: `deployArguments` adds `--var RELEASE:<sha>` from the deploy job's environment.
+- No definition, inventory or synced secret holds an identity, and a test fails if one does.
+- The future deploy job (tickets 15 and 17) must give the candidate to the site and workspace builds, deploy Render by `commitId`, and never set `RELEASE_IDENTITY` on the Render service.
+
+On 2026-12-26, a re-review accepted ticket 17 at `slides@0223856`. It now imports ticket 14's schemas and maps smoke categories to revert or stop decisions in `tooling/release/rollback.ts:31-42`. Route, header, cache, indexing, asset and 4xx failures revert. Outages, HTTPS, identity and 5xx failures stop. The reviewer recommended keeping "5xx = stop" for Phase 5 and asking the owner before Phase 15 production whether a 5xx can be attributed to the candidate when the same surface reports the candidate's identity. Follow-ups were sent before merge:
+- tests on the 500/499 boundary;
+- parsing `before` at run time;
+- matching the restore smoke to its release;
+- logging inside the catches;
+- unique evidence file names;
+- the decisions.md question;
+- a ticket comment about the runbook's fault-injection gap.
+
+On 2026-12-26, ticket 16 was accepted at `slides@e194c86`. Its follow-ups ended at `slides@3546b81`: `keepAwake.maxAttempts` is typed as the literal 1, `/healthz` is pinned across `probes.ts`, `staging.json` and the Worker, and ADR 0011 now lists `keepAwake`. Ticket 17's follow-ups ended at `slides@ae747df`, adding 500/499 boundary tests, `invalid-versions`, restore-smoke matching, run-ID evidence names and Q55. Its rollback logger is injected but not wired to `@acme/logger` yet. Doing that needs a root `package.json` workspace entry, which the owner must approve.
+
+On 2026-12-26, the first full-check rerun of ticket 14 at `slides@323fcf0` crashed because the host ran out of memory. Vitest and tsgo hit "out of memory" while three subagents were running, though no test assertion failed. It is being rerun with one Vitest worker and `--builders 1`.
+
+On 2026-12-26, a re-review rejected WS-4 at `slides@2da4b55`.
+- Removing `safeFetch`'s default deadline broke the four calls in `apps/site/src/components/RuntimeHead.astro:112-127`: the deadline becomes NaN, so every call fails, and tsc doesn't check `.astro` scripts.
+- `parseOutboundEnv` checked every provider in every process.
+- Merged with ticket 16, it refused the default `keepAwake` budget.
+
+WS-4 was told to merge ticket 16's branch, to scope the check to the providers each process calls, and to mark D-036 as awaiting owner confirmation, because grade C requires the owner. WS-7 should add a guardrail for `safeFetch` callers in `.astro` files.
+
+On 2026-12-26, ticket 14 was merged into local `stage` at `slides@ee4a988`: 42 files, +2073/−32. The full check passed on `slides@323fcf0`: 864 tests, typecheck, knip, dup, and `workflows:check` with actionlint and zizmor. It ran with one Vitest worker, `GOMAXPROCS=1` and `--builders 1`. `apps/api/src/runtime-settings-service.test.ts` crashed with 0xC0000409 during the suite and passed 6/6 when rerun alone.

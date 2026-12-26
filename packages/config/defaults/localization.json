@@ -3,5 +3,7 @@
   "direction": "ltr",
   "currency": "USD",
   "timeZone": "UTC",
-  "defaultArtifactLanguage": "en-US"
+  "defaultArtifactLanguage": "en-US",
+  "dateStyle": "medium",
+  "timeStyle": "short"
 }

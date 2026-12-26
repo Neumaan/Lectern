@@ -5,7 +5,7 @@ import {
   configRollbackRequestSchema,
 } from "@acme/api-contract";
 import { canRepairConfigDelivery, evaluateConfigAccess, type ConfigAction, type ConfigActor } from "@acme/authz";
-import type { ProductSettings, PublishedSettingsEnvelope } from "@acme/config";
+import { changedSettingsFields, type PublishedSettingsEnvelope } from "@acme/config";
 import {
   UnknownCommitOutcomeFailure,
   computeConfigRequestHash,
@@ -78,12 +78,6 @@ function buildOutcome(result: ConfigMutationResult, delivery: DeliveryResult): C
   };
 }
 
-function changedFields(current: ProductSettings | undefined, candidate: ProductSettings): string[] {
-  const keys = ["appName", "artifactTypes", "theme", "navigation", "copy", "features", "localization"] as const;
-  if (!current) return [...keys];
-  return keys.filter((key) => JSON.stringify(current[key]) !== JSON.stringify(candidate[key]));
-}
-
 async function finalizeDelivery(
   deps: ServiceDeps,
   tenantId: TenantId,
@@ -124,7 +118,7 @@ async function executeReview(deps: ServiceDeps, actor: ConfigActor | undefined, 
     activeVersion: active?.settingsVersion ?? 0,
     currentSettings: active?.settings ?? null,
     candidate: parsed.data.settings,
-    changedFields: changedFields(active?.settings, parsed.data.settings),
+    changedFields: changedSettingsFields(active?.settings, parsed.data.settings),
   };
 }
 
