@@ -81,18 +81,24 @@ test("retries an activation within the policy's attempts, since serving a retain
   ]);
 });
 
-test("gives up on a hung activation after the policy's attempts and skips smoke", async () => {
+test("gives up on a hung activation after the policy's attempts, activates nothing after it and skips smoke", async () => {
   const fake = providers();
   fake.fail("workspace", "hang", "error");
   const deployed = await createSteps(fake.adapters, policy).deploy(older);
-  expect(deployed.activations[1]).toEqual({
-    target: "workspace",
-    provider: "cloudflare",
-    release: older,
-    attempts: 2,
-    outcome: "failed",
-    failure: "error",
-  });
+  expect(deployed.activations).toEqual([
+    { target: "site", provider: "cloudflare", release: older, attempts: 1, outcome: "activated" },
+    {
+      target: "workspace",
+      provider: "cloudflare",
+      release: older,
+      attempts: 2,
+      outcome: "failed",
+      failure: "error",
+    },
+    { target: "api", provider: "render", release: older, attempts: 0, outcome: "skipped" },
+  ]);
+  expect(fake.calls.filter((call) => call.includes("activate api"))).toEqual([]);
+  expect(fake.served()).toEqual({ api: newer, site: older, guest: older, workspace: newer });
   expect(deployed).toMatchObject({ smoke: undefined, versions: undefined });
   expect(deployed.identities).toEqual({ api: null, site: null, guest: null, workspace: null });
   expect(fake.calls.filter((call) => call.startsWith("smoke"))).toEqual([]);

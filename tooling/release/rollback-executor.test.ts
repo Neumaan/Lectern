@@ -139,6 +139,26 @@ test("stops promotion with sanitized evidence when Render refuses the predecesso
   expect(written).not.toContain("secret-value");
 });
 
+test("stops reverting at the first refused target and records which targets were and were not activated", async () => {
+  const { fake, executor } = staging();
+  fake.fail("site", "error", "error");
+  const { decision, evidenceFile } = await recover(executor);
+  expect(decision).toEqual({ action: "stop", reason: "restore-failed" });
+  expect(fake.served()).toEqual(everywhere(candidate));
+  expect(fake.calls.filter((call) => call.includes("activate"))).toEqual([
+    `cloudflare activate site ${predecessorRelease}`,
+    `cloudflare activate site ${predecessorRelease}`,
+  ]);
+  expect(await evidence(evidenceFile)).toMatchObject({
+    activations: [
+      { target: "site", attempts: 2, outcome: "failed", failure: "error" },
+      { target: "workspace", attempts: 0, outcome: "skipped" },
+      { target: "api", attempts: 0, outcome: "skipped" },
+    ],
+    result: "restore-failed",
+  });
+});
+
 test("reverts once and stops when the restored release also fails smoke, so recovery cannot loop", async () => {
   const { fake, executor } = staging([candidate, predecessorRelease]);
   const { decision } = await recover(executor);

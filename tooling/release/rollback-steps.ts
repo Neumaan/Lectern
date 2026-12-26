@@ -56,8 +56,9 @@ export const activationSchema = z.strictObject({
   target: z.enum(deployTargets),
   provider: z.enum(["cloudflare", "render"]),
   release: releaseIdentitySchema,
-  attempts: z.int().positive(),
-  outcome: z.enum(["activated", "failed"]),
+  /** Zero for a `skipped` target: one before it failed, so it was never called. */
+  attempts: z.int().nonnegative(),
+  outcome: z.enum(["activated", "failed", "skipped"]),
   failure: z.enum(["timeout", "error"]).optional(),
 });
 type Activation = z.infer<typeof activationSchema>;
@@ -145,11 +146,21 @@ export function createSteps(adapters: ReleaseAdapters, policy: RollbackPolicy) {
   return {
     stepFailures,
     versions,
-    /** Activates `release` on every target in turn, then runs smoke and reads versions only if all three serve it. */
+    /**
+     * Activates `release` on each target in turn and stops at the first that fails, recording the rest as
+     * `skipped`. Runs smoke and reads versions only if all three serve it.
+     */
     async deploy(release: string) {
       const activations: Activation[] = [];
-      for (const target of deployTargets) activations.push(await activate(adapters, policy, target, release));
-      if (activations.some(({ outcome }) => outcome === "failed")) {
+      let failed = false;
+      for (const target of deployTargets) {
+        const activation: Activation = failed
+          ? { target, provider: providerOf[target], release, attempts: 0, outcome: "skipped" }
+          : await activate(adapters, policy, target, release);
+        failed ||= activation.outcome === "failed";
+        activations.push(activation);
+      }
+      if (failed) {
         return { activations, smoke: undefined, identities: unobserved, versions: undefined };
       }
       const report = await probe(
