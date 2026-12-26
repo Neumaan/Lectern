@@ -15,3 +15,24 @@ Status: ready-for-agent
 ## Comments
 
 On 2026-12-25, ticket 19 merged at `0c1839c`. Its R2 settings copy sends `If-None-Match: *` and `If-Match` as unsigned headers on a presigned URL, and only the approved fake has checked those conditions. Against the real settings bucket, verify that a second create returns 412, that a replace with a stale ETag returns 412, and that neither one overwrites the copy. [Ticket 19](19-settings-in-r2.md)
+
+On 2026-12-26, the local part of this ticket landed on branch `t3/serialize-migrations`. No box is ticked. Each box needs isolated Neon or live R2, and the Postgres 18 evidence could not run on this machine.
+
+`pnpm db:migrate` takes a database-wide advisory lock on one pinned direct session before it reads the ledger. The lock key, wait and poll interval come from `packages/config/defaults/limits.json`. Staging and production must set `MIGRATION_LOCK_KEY`, `MIGRATION_LOCK_TIMEOUT_MS` and `MIGRATION_LOCK_RETRY_MS`. A waiting runner polls `pg_try_advisory_lock`, so it holds no snapshot that would deadlock the holder's `CREATE INDEX CONCURRENTLY`. A runner that outwaits the lock applies nothing. A failed migration rolls back alone, and earlier versions stay recorded. A session that loses its connection or fails a rollback refuses further work instead of reconnecting without the lock. The command prints one JSON line with the session role, the versions and `migrated`, `failed` or `lock_timeout`, and exits 1 on failure. `pnpm db:verify:runtime` reports whether the pooled runtime role is restricted and exits 1 otherwise. Hosted environments refuse a runtime URL that shares its role or host with the migration URL. The runbook is in [Migrate staging and initialize settings](../../../docs/testing.md#migrate-staging-and-initialize-settings).
+
+### Verified
+
+- On PGlite, the lock is held while migrations apply and released afterwards. A failed migration reports its version, the applied versions and SQLSTATE `22012`. Only the earlier version stays recorded, and a rerun applies the rest. A dropped session fails the run with `MigrationSessionFailure` and opens no second connection. That test failed first, with an unhandled `Connection terminated unexpectedly`. A schema-changing session is reported as unrestricted. Hosted settings reject a missing or out-of-range lock value and a shared runtime and migration role or host.
+- `tooling/staging/synced-env.test.ts` writes a dotenv file like the one `infisical export` produces. It runs `settings:init` against the approved fake R2 bucket, publishes version 3 through `If-Match`, then repeats `settings:init`. The repeat reports `already_initialized` and leaves version 3 unchanged. The API then starts from the same file with only `PATH` and `SystemRoot` inherited, and bootstrap serves version 3. No output contained the database password, the R2 secret or the bucket endpoint.
+- `pnpm knip`, `pnpm dup` (0 clones) and `pnpm deps:check` passed. The `pnpm check` stages passed with Vitest at `--maxWorkers=2`, because the script's four workers timed out at about 300 MB free. In the full run, 6 tests in 5 files hit their 5 s timeouts and passed when rerun alone. Two of them were the reworked `migrate.test.ts` cases, which now boot PGlite and were given the 30 s timeout their sibling tests use.
+
+### Not verified
+
+- `APP_PROFILE=local pnpm db:verify:pg` did not run. Docker Desktop was stopped and reported `Docker Desktop is unable to start`, and `wsl -l -v` hung. The two new evidence files are unexecuted. They cover two concurrent runners and two concurrent `db:migrate` processes applying each migration once, the lock timeout, the failed migration that stops the release `&&` step, and `slides_app` against `slides_migrator`. Run them on a disposable Postgres 18 before merging.
+- The reviewed migrations grant table access to `slides_app` by name, so the runtime role name is fixed by migration SQL rather than config. Renaming it needs a new additive migration.
+
+### Remaining for staging
+
+- Run the lock, failure and runtime-role checks against isolated Neon. Use the direct endpoint as the migration role and the pooled endpoint as the runtime role. Confirm in the Neon console that `APP_DATABASE_TARGET` is the pooled host. Record the sanitized role, version and outcome lines.
+- Run `settings:init` against the real settings bucket, repeat it after a newer publication and confirm the copy is preserved. This includes ticket 19's 412 checks above.
+- Start the staging API from the Infisical-synced file with no Infisical session.
