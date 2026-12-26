@@ -38,3 +38,18 @@ Status: ready-for-agent
 - Live staging proof: HTTPS, DNS and certificates on the real hosts, observed identities after a same-SHA deploy, deployed cache behavior, and a hosted run that refuses a push trigger and an off-branch SHA.
 
 No box is ticked. The first two boxes need human review and live staging. The third box's mixed-revision and failed-smoke refusal is proven only against local servers.
+
+### 2026-12-26 — Review fixes for the interfaces ticket 17 consumes
+
+**Committed on branch `t3/manual-release-gate-smoke`, with local `stage` merged in. Not merged into `stage`, not pushed.**
+
+- **Predecessor.** `tooling/release/predecessor.ts` exports `releasePredecessorSchema` and `parseReleasePredecessor(raw: unknown): ReleasePredecessor`. `readReleasePredecessor` goes through the parser. Both throw `Invalid release predecessor record.`
+- **Smoke findings.** `SmokeReport.findings` is a list of typed records, not free text. `smokeFindingSchema` is a discriminated union on a kebab-case `category`: `unreachable`, `status`, `isolation`, `admin-route`, `redirect`, `cache`, `indexing`, `asset`, `https` and `identity`. Route findings carry `surface`, `method` and `path`. Status findings add numeric `expected` and `observed`. `smokeReportSchema` and `parseSmokeReport` validate a report, and `describeSmokeFinding` renders the job summary.
+- **Guest.** The `share` surface is `guest`, and the setting and repository variable are `RELEASE_GUEST_ORIGIN`.
+- **Reasons.** Gate refusals are `{ reason, message }` records with reasons from `gateRefusalReasons`. Verdicts, refusal reasons, predecessor reasons and smoke categories are all kebab-case. A test enforces this, and the schemas document it.
+- **Migration result.** `MIGRATION_RESULT` is required. It is `not-run`, `success`, `failure`, `cancelled` or `skipped`. The gate job passes `"not-run"`. A gate after migrations must pass the migration job's result, and refuses anything but `success`.
+- **Job outputs.** The smoke job exposes `qualified` and `report` (the report as JSON) next to the gate's `predecessor` output. There is no artifact upload.
+- **First parent.** The gate admits only a candidate on `stage`'s first-parent history. The GitHub client walks first parents from the branch head, bounded by compare's `behind_by`. The GitHub fake models merge commits and serves `GET commits/{ref}`.
+- **Owners.** Smoke reads `APP_ROUTES.signIn`. `@acme/config` exports `cacheControl`, which the site headers and smoke both read.
+
+**Verified locally on Windows, using targeted checks only, per the owner's instruction.** The verification log is in the hand-off report. The full suite, `pnpm check` and `pnpm test:e2e` were not run.
