@@ -17,7 +17,7 @@ export const rollbackPolicySchema = z.strictObject({
 });
 type RollbackPolicy = z.infer<typeof rollbackPolicySchema>;
 
-export type ReleaseProvider = {
+type ReleaseProvider = {
   /**
    * Serves the retained deployment built from `release` on one target: a Workers version on Cloudflare or a deploy
    * on Render. Activating the same release twice has the same effect as once, so only this call is retried.
