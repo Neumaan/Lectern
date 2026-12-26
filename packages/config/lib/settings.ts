@@ -4,6 +4,8 @@ import {
   copyOverridesSchema,
   mergePublicContent,
   navigationOverridesSchema,
+  signInOverridesSchema,
+  uiLabelsOverridesSchema,
   type PublicContent,
 } from "./content.ts";
 import { featuresOverridesSchema, mergeFeatures, type PublicFeatures } from "./features.ts";
@@ -49,6 +51,8 @@ export const productSettingsSchema = z
     theme: themeOverridesSchema.optional(),
     navigation: navigationOverridesSchema.optional(),
     copy: copyOverridesSchema.optional(),
+    signIn: signInOverridesSchema.optional(),
+    uiLabels: uiLabelsOverridesSchema.optional(),
     features: featuresOverridesSchema.optional(),
     localization: localizationOverridesSchema.optional(),
   })
@@ -109,7 +113,12 @@ export function projectPublicTheme(settings: ProductSettings) {
 }
 
 export function projectPublicContent(settings: ProductSettings): PublicContent {
-  return mergePublicContent({ navigation: settings.navigation, copy: settings.copy });
+  return mergePublicContent({
+    navigation: settings.navigation,
+    copy: settings.copy,
+    signIn: settings.signIn,
+    uiLabels: settings.uiLabels,
+  });
 }
 
 export function projectPublicFeatures(settings: ProductSettings): PublicFeatures {

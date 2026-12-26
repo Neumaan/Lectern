@@ -96,6 +96,8 @@ test("serves features and localization from durable copy with no-store and CORS 
       publicSiteLink: true,
       artifactCatalog: true,
       themeSync: true,
+      emailCodeSignIn: true,
+      googleSignIn: true,
     });
 
     const localization = await api.inject({ url: "/public/localization", headers: { origin: site } });

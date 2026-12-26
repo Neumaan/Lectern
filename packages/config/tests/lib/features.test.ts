@@ -16,12 +16,16 @@ test("merges feature overrides and rejects unknown keys", () => {
     publicSiteLink: true,
     artifactCatalog: true,
     themeSync: true,
+    emailCodeSignIn: true,
+    googleSignIn: true,
   });
   expect(mergeFeatures({ helpPage: false })).toEqual({
     helpPage: false,
     publicSiteLink: true,
     artifactCatalog: true,
     themeSync: true,
+    emailCodeSignIn: true,
+    googleSignIn: true,
   });
   expect(() => publicFeaturesSchema.parse({ ...defaultFeatures, extra: true })).toThrow();
 });
@@ -38,6 +42,8 @@ test("gates API bootstrap artifacts and theme projection through the same featur
     publicSiteLink: true,
     artifactCatalog: false,
     themeSync: false,
+    emailCodeSignIn: true,
+    googleSignIn: true,
   });
   expect(projectPublicSettings(settings)).toEqual({ appName: "Studio", artifactTypes: [] });
   expect(projectPublicTheme(settings)).toEqual({});
