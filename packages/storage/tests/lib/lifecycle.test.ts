@@ -1,13 +1,19 @@
 import { tenantIdSchema, userIdSchema } from "@acme/ids";
 import { expect, test } from "vitest";
 import { createFakeObjectCatalog, createFakeObjectStore } from "../../../../tests/fakes/storage-fake.ts";
-import { createStorageService, SourceRequiredFailure, TEMPORARY_COPY_TTL_MS } from "../../index.ts";
+import { createStorageService, SourceRequiredFailure, type StorageLimits } from "../../index.ts";
+
+const dayMs = 86_400_000;
 
 const tenantA = tenantIdSchema.parse("0199f0c0-0000-7000-8000-000000000011");
 const ownerA = userIdSchema.parse("0199f0c0-0000-7000-8000-000000000012");
 const actor = { kind: "owner" as const, userId: ownerA, tenantId: tenantA, entitlement: "active" as const };
 
-function setup(options: { now: () => number; quota?: { durableBytesCap: number; temporaryBytesCap: number } }) {
+function setup(options: {
+  now: () => number;
+  quota?: { durableBytesCap: number; temporaryBytesCap: number };
+  limits?: () => StorageLimits;
+}) {
   const store = createFakeObjectStore(options.now);
   const catalog = createFakeObjectCatalog();
   let counter = 0;
@@ -15,6 +21,7 @@ function setup(options: { now: () => number; quota?: { durableBytesCap: number; 
     store,
     catalog,
     clock: options.now,
+    limits: options.limits ?? (() => ({ temporaryCopyTtlMs: dayMs, maxSignedUrlLifetimeMs: dayMs })),
     idGenerator: () => {
       counter += 1;
       return `object-key-${counter}`;
@@ -40,8 +47,7 @@ test("expires temporary copies exactly 24 hours after creation without extending
     sizeBytes: 100,
     nowMs: now,
   });
-  expect(TEMPORARY_COPY_TTL_MS).toBe(86_400_000);
-  now += TEMPORARY_COPY_TTL_MS - 1;
+  now += dayMs - 1;
   const read = await service.issueReadUrl({ actor, key: processing.key, expiresInMs: 1_000 });
   expect(read.expiresAtMs).toBe(now + 1);
   now += 1;
@@ -75,10 +81,13 @@ test("createProcessingCopy rejects guests, temporary sources, and unavailable or
     service.createProcessingCopy({ actor: { kind: "guest" }, originalKey: snapshot.key }),
   ).rejects.toMatchObject({ code: "FORBIDDEN", reason: "GRANT_PERMISSION_DENIED" });
   const copy = await service.createProcessingCopy({ actor, originalKey: original.key });
-  await expect(service.createProcessingCopy({ actor, originalKey: copy.key })).rejects.toBeInstanceOf(
-    SourceRequiredFailure,
-  );
-  now += TEMPORARY_COPY_TTL_MS - 500;
+  const unavailable = await service
+    .createProcessingCopy({ actor, originalKey: copy.key })
+    .catch((e: unknown) => e);
+  expect(unavailable).toBeInstanceOf(SourceRequiredFailure);
+  expect(unavailable).toMatchObject({ code: "SOURCE_REQUIRED" });
+  expect(unavailable instanceof Error ? unavailable.message : "").not.toContain("source");
+  now += dayMs - 500;
   expect((await service.issueWriteUrl({ actor, key: copy.key, expiresInMs: 5_000 })).expiresAtMs).toBe(now + 500);
   await service.deleteObject({ actor, key: original.key });
   await expect(service.createProcessingCopy({ actor, originalKey: original.key })).rejects.toBeInstanceOf(
@@ -153,9 +162,48 @@ test("sweep continues past transient delete failures and retries failed objects"
     });
   const temp1 = await allocTemp();
   const temp2 = await allocTemp();
-  now += TEMPORARY_COPY_TTL_MS;
+  now += dayMs;
   store.failNextDelete();
   expect(await service.expireTemporaryCopies()).toEqual([temp2.key]);
   expect(await service.expireTemporaryCopies()).toEqual([temp1.key]);
   expect(await service.measureTenantBytes(tenantA)).toEqual({ durableBytes: 0, temporaryBytes: 0 });
+});
+
+test("expires temporary copies at the TTL in effect when it is checked", async () => {
+  let now = 10_000;
+  let limits = { temporaryCopyTtlMs: 3_600_000, maxSignedUrlLifetimeMs: dayMs };
+  const { service } = setup({ now: () => now, limits: () => limits });
+  const copy = await service.allocateObject({
+    tenantId: tenantA,
+    ownerId: ownerA,
+    class: "temporary-processing",
+    sizeBytes: 100,
+  });
+  now += 60_000;
+  expect((await service.issueReadUrl({ actor, key: copy.key, expiresInMs: dayMs })).expiresAtMs).toBe(
+    10_000 + 3_600_000,
+  );
+  expect(await service.expireTemporaryCopies()).toEqual([]);
+  limits = { ...limits, temporaryCopyTtlMs: 60_000 };
+  expect(await service.expireTemporaryCopies()).toEqual([copy.key]);
+});
+
+test("refuses signed URLs that outlive the injected lifetime", async () => {
+  const { service } = setup({
+    now: () => 10_000,
+    limits: () => ({ temporaryCopyTtlMs: dayMs, maxSignedUrlLifetimeMs: 120_000 }),
+  });
+  const original = await service.allocateObject({
+    tenantId: tenantA,
+    ownerId: ownerA,
+    class: "private-original",
+    sizeBytes: 10,
+  });
+  expect((await service.issueReadUrl({ actor, key: original.key, expiresInMs: 120_000 })).expiresAtMs).toBe(
+    130_000,
+  );
+  await expect(service.issueReadUrl({ actor, key: original.key, expiresInMs: 120_001 })).rejects.toMatchObject({
+    code: "VALIDATION_ERROR",
+    fields: ["expiresInMs"],
+  });
 });

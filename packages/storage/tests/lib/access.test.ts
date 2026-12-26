@@ -38,6 +38,7 @@ function serviceWith(keyIds = ["alpha-key", "beta-key"]) {
   const service = createStorageService({
     store,
     catalog,
+    limits: () => ({ temporaryCopyTtlMs: 86_400_000, maxSignedUrlLifetimeMs: 86_400_000 }),
     clock: () => 1_000,
     idGenerator: () => {
       const id = keyIds[index] ?? "unexpected";
@@ -133,6 +134,7 @@ test("guest reads recheck the active share grant and exclude private originals",
   const service = createStorageService({
     store,
     catalog,
+    limits: () => ({ temporaryCopyTtlMs: 86_400_000, maxSignedUrlLifetimeMs: 86_400_000 }),
     clock: () => 1_000,
     resolveGuestContext: () => {
       checks += 1;
@@ -183,6 +185,7 @@ test("guest reads fail closed when no grant or grant resolver exists", async () 
   const emptyResolver = createStorageService({
     store,
     catalog,
+    limits: () => ({ temporaryCopyTtlMs: 86_400_000, maxSignedUrlLifetimeMs: 86_400_000 }),
     clock: () => 1_000,
     resolveGuestContext: () => Promise.resolve(undefined),
   });
@@ -199,6 +202,7 @@ test("guest grants cannot write, delete, or access objects for a different artif
   const service = createStorageService({
     store,
     catalog,
+    limits: () => ({ temporaryCopyTtlMs: 86_400_000, maxSignedUrlLifetimeMs: 86_400_000 }),
     clock: () => 1_000,
     resolveGuestContext: () => Promise.resolve({ grant: grant(), target: target() }),
   });
@@ -217,16 +221,11 @@ test("guest grants cannot write, delete, or access objects for a different artif
     sizeBytes: 64,
   });
   const guest: ActorContext = { kind: "guest" };
+  const permissionDenied = { code: "FORBIDDEN", reason: "GRANT_PERMISSION_DENIED" };
   await expect(
     service.issueWriteUrl({ actor: guest, key: snapshot.key, expiresInMs: 1_000 }),
-  ).rejects.toMatchObject({
-    code: "FORBIDDEN",
-    reason: "GRANT_PERMISSION_DENIED",
-  });
-  await expect(service.deleteObject({ actor: guest, key: snapshot.key })).rejects.toMatchObject({
-    code: "FORBIDDEN",
-    reason: "GRANT_PERMISSION_DENIED",
-  });
+  ).rejects.toMatchObject(permissionDenied);
+  await expect(service.deleteObject({ actor: guest, key: snapshot.key })).rejects.toMatchObject(permissionDenied);
   await expect(service.issueReadUrl({ actor: guest, key: other.key, expiresInMs: 1_000 })).rejects.toMatchObject({
     code: "FORBIDDEN",
     reason: "GRANT_REQUIRED",

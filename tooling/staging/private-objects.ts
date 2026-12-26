@@ -14,6 +14,12 @@ import { loadSettingsBucketEnv } from "../../apps/api/src/env.ts";
 export const MAX_EXERCISE_REQUESTS = 15;
 const deadlineMs = 5_000;
 const lifetimeMs = 60_000;
+// One attempt per request keeps the call count fixed, so the backoff values are never used.
+const storeBudget = {
+  deadlineMs,
+  maxAttempts: 1,
+  http: { deadlineMs, maxAttempts: 1, baseBackoffMs: 0, maxBackoffMs: 0 },
+};
 
 export type ExerciseInput = {
   tenant: ObjectBucketBinding;
@@ -49,7 +55,13 @@ const second = new TextEncoder().encode("synthetic object 2");
 
 async function writeSigned(store: Store, key: ObjectKey, bytes: Uint8Array): Promise<void> {
   const url = (await store.signWrite(key, lifetimeMs)).url;
-  const result = await safeFetch(url, { method: "PUT", body: new Uint8Array(bytes), raw: true, deadlineMs });
+  const result = await safeFetch(url, {
+    method: "PUT",
+    body: new Uint8Array(bytes),
+    raw: true,
+    deadlineMs,
+    maxAttempts: 1,
+  });
   if (!result.isOk()) throw new StepFailure();
 }
 
@@ -57,10 +69,15 @@ const signedRead = async (store: Store, key: ObjectKey) => (await store.signRead
 
 function denialSteps(input: ExerciseInput, key: ObjectKey) {
   const crossed = createR2ObjectStore({
+    ...storeBudget,
     binding: { ...input.tenant, credentials: input.settings.credentials },
     clock: input.clock,
   });
-  const backdated = createR2ObjectStore({ binding: input.tenant, clock: () => input.clock() - 2 * lifetimeMs });
+  const backdated = createR2ObjectStore({
+    ...storeBudget,
+    binding: input.tenant,
+    clock: () => input.clock() - 2 * lifetimeMs,
+  });
   return [
     [
       "unsigned-denied",
@@ -72,7 +89,7 @@ function denialSteps(input: ExerciseInput, key: ObjectKey) {
 }
 
 function exerciseSteps(input: ExerciseInput, keys: SyntheticKeys) {
-  const store = createR2ObjectStore({ binding: input.tenant, clock: input.clock, deadlineMs });
+  const store = createR2ObjectStore({ ...storeBudget, binding: input.tenant, clock: input.clock });
   const replace = async () => {
     await writeSigned(store, keys.replacement, second);
     await store.delete(keys.original);
@@ -97,7 +114,7 @@ async function removeAll(
   clock: () => number,
   keys: SyntheticKeys,
 ): Promise<boolean> {
-  const store = createR2ObjectStore({ binding, clock, deadlineMs });
+  const store = createR2ObjectStore({ ...storeBudget, binding, clock });
   let cleanedUp = true;
   for (const key of [keys.original, keys.replacement]) {
     const deleted = await store

@@ -2,7 +2,12 @@ import { safeFetch } from "@acme/http";
 import { tenantIdSchema } from "@acme/ids";
 import { afterEach, expect, test } from "vitest";
 import { createFakeR2Server } from "../../../../tests/fakes/r2-bucket-server.ts";
-import { allocateObjectKey, createR2ObjectStore, parseObjectBucketBindings } from "../../index.ts";
+import {
+  allocateObjectKey,
+  createR2ConditionalObject,
+  createR2ObjectStore,
+  parseObjectBucketBindings,
+} from "../../index.ts";
 
 const tenantA = tenantIdSchema.parse("0199f0c0-0000-7000-8000-000000000901");
 const keyA = allocateObjectKey(tenantA, "private-original", () => "r2-object-a1");
@@ -17,6 +22,12 @@ const server = createFakeR2Server({
     { name: "public-settings", credentials: settingsCredentials },
   ],
 });
+const r2 = {
+  deadlineMs: 5_000,
+  maxAttempts: 1,
+  http: { deadlineMs: 8_000, maxAttempts: 5, baseBackoffMs: 10, maxBackoffMs: 20 },
+};
+const once = { deadlineMs: 5_000, maxAttempts: 1 } as const;
 afterEach(async () => {
   await server.close();
   nowMs = Date.UTC(2026, 11, 25, 9, 0, 0);
@@ -24,20 +35,20 @@ afterEach(async () => {
 
 async function storeFor(bucket: string, credentials: typeof tenantCredentials) {
   const endpoint = await server.start();
-  return createR2ObjectStore({ binding: { endpoint, bucket, credentials }, clock });
+  return createR2ObjectStore({ ...r2, binding: { endpoint, bucket, credentials }, clock });
 }
 
 test("writes, reads back and deletes a private object through signed access only", async () => {
   const store = await storeFor("tenant-objects", tenantCredentials);
   const write = await store.signWrite(keyA, 60_000);
   expect(write.expiresAtMs).toBe(nowMs + 60_000);
-  const put = await safeFetch(write.url, { method: "PUT", body: new Uint8Array([1, 2, 3]), raw: true });
+  const put = await safeFetch(write.url, { ...once, method: "PUT", body: new Uint8Array([1, 2, 3]), raw: true });
   expect(put.isOk()).toBe(true);
   expect(await store.head(keyA)).toEqual({ sizeBytes: 3 });
 
-  const read = await safeFetch((await store.signRead(keyA, 60_000)).url, { raw: true, maxAttempts: 1 });
+  const read = await safeFetch((await store.signRead(keyA, 60_000)).url, { ...once, raw: true });
   expect(read.isOk() ? [...read.value.bytes] : undefined).toEqual([1, 2, 3]);
-  const unsigned = await safeFetch(`${server.endpoint}/tenant-objects/${keyA}`, { raw: true, maxAttempts: 1 });
+  const unsigned = await safeFetch(`${server.endpoint}/tenant-objects/${keyA}`, { ...once, raw: true });
   expect(unsigned.isErr() && unsigned.error._tag === "UpstreamFailure" ? unsigned.error.status : 0).toBe(403);
 
   await store.delete(keyA);
@@ -51,7 +62,7 @@ test("rejects a signed read once its lifetime lapses on the injected clock", asy
   const read = await store.signRead(keyA, 1_500);
   expect(read.expiresAtMs).toBe(nowMs + 1_000);
   nowMs += 1_000;
-  const expired = await safeFetch(read.url, { raw: true, maxAttempts: 1 });
+  const expired = await safeFetch(read.url, { ...once, raw: true });
   expect(expired.isErr() && expired.error._tag === "UpstreamFailure" ? expired.error.status : 0).toBe(403);
 });
 
@@ -59,10 +70,11 @@ test("settings credentials cannot read, write or delete tenant objects", async (
   const tenantStore = await storeFor("tenant-objects", tenantCredentials);
   await tenantStore.put(keyA, new Uint8Array([5, 6]));
   const crossed = createR2ObjectStore({
+    ...r2,
     binding: { endpoint: server.endpoint, bucket: "tenant-objects", credentials: settingsCredentials },
     clock,
   });
-  const read = await safeFetch((await crossed.signRead(keyA, 60_000)).url, { raw: true, maxAttempts: 1 });
+  const read = await safeFetch((await crossed.signRead(keyA, 60_000)).url, { ...once, raw: true });
   expect(read.isErr() && read.error._tag === "UpstreamFailure" ? read.error.status : 0).toBe(403);
   await expect(crossed.head(keyA)).rejects.toMatchObject({ code: "UPSTREAM_ERROR", status: 403 });
   await expect(crossed.put(keyA, new Uint8Array([9]))).rejects.toMatchObject({ status: 403 });
@@ -103,4 +115,24 @@ test("validates both bindings and refuses a tenant-object binding that shares se
       settings: { ...settings, bucket: "A" },
     }),
   ).toThrow("Invalid object bucket bindings. Fields: tenant.endpoint, settings.bucket");
+});
+
+test("retries a read within the R2 budget and gives a conditional write one attempt", async () => {
+  const endpoint = await server.start();
+  const binding = { endpoint, bucket: "public-settings", credentials: settingsCredentials };
+  const copy = createR2ConditionalObject({ ...r2, maxAttempts: 2, binding, clock, key: "public-settings.json" });
+  server.failNext("PUT", 503);
+  await expect(copy.put("{}", { ifNoneMatch: "*" })).rejects.toMatchObject({
+    code: "UPSTREAM_ERROR",
+    status: 503,
+  });
+  expect(await copy.put("{}", { ifNoneMatch: "*" })).toBe("written");
+  server.failNext("GET", 503);
+  expect((await copy.get())?.body).toBe("{}");
+  expect(server.requests.map((request) => `${request.method} ${request.status}`)).toEqual([
+    "PUT 503",
+    "PUT 200",
+    "GET 503",
+    "GET 200",
+  ]);
 });

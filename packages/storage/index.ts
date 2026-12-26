@@ -23,13 +23,12 @@ export {
   isTemporaryCopyExpired,
   measureTenantBytes,
   SourceRequiredFailure,
-  TEMPORARY_COPY_TTL_MS,
+  type StorageLimits,
   type StorageQuota,
   type TenantByteUsage,
 } from "./lib/lifecycle.ts";
 export {
   createStorageService,
-  MAX_SIGNED_URL_LIFETIME_MS,
   type AccessUrlInput,
   type AllocateObjectInput,
   type GuestContext,

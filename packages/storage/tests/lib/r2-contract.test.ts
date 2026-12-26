@@ -3,12 +3,7 @@ import { safeFetch } from "@acme/http";
 import { tenantIdSchema, userIdSchema } from "@acme/ids";
 import { createLogger } from "@acme/logger";
 import { afterEach, expect, test } from "vitest";
-import {
-  createR2ObjectStore,
-  createStorageService,
-  TEMPORARY_COPY_TTL_MS,
-  type ObjectStore,
-} from "../../index.ts";
+import { createR2ObjectStore, createStorageService, type ObjectStore } from "../../index.ts";
 import { createFakeR2Server } from "../../../../tests/fakes/r2-bucket-server.ts";
 import { createFakeObjectCatalog } from "../../../../tests/fakes/storage-fake.ts";
 
@@ -24,6 +19,14 @@ const owner = (userId: typeof ownerA, tenantId: typeof tenantA): ActorContext =>
 });
 const credentials = { accessKeyId: "tenant-objects-key", secretAccessKey: "tenant-objects-secret" };
 const startMs = Date.UTC(2026, 11, 25, 10, 0, 0);
+const dayMs = 86_400_000;
+const r2Budget = {
+  deadlineMs: 5_000,
+  maxAttempts: 1,
+  http: { deadlineMs: 8_000, maxAttempts: 5, baseBackoffMs: 10, maxBackoffMs: 20 },
+};
+const once = { deadlineMs: 5_000, maxAttempts: 1 } as const;
+
 let nowMs = startMs;
 const server = createFakeR2Server({ now: () => nowMs, buckets: [{ name: "tenant-objects", credentials }] });
 afterEach(async () => {
@@ -34,6 +37,7 @@ afterEach(async () => {
 async function setup() {
   const endpoint = await server.start();
   const r2 = createR2ObjectStore({
+    ...r2Budget,
     binding: { endpoint, bucket: "tenant-objects", credentials },
     clock: () => nowMs,
   });
@@ -50,6 +54,7 @@ async function setup() {
     store,
     catalog: createFakeObjectCatalog(),
     clock: () => nowMs,
+    limits: () => ({ temporaryCopyTtlMs: dayMs, maxSignedUrlLifetimeMs: dayMs }),
     idGenerator: () => ids.shift() ?? "contract-exhausted",
     logger,
   });
@@ -57,11 +62,11 @@ async function setup() {
 }
 
 async function upload(url: string, bytes: number[]) {
-  return safeFetch(url, { method: "PUT", body: new Uint8Array(bytes), raw: true });
+  return safeFetch(url, { ...once, method: "PUT", body: new Uint8Array(bytes), raw: true });
 }
 
 async function download(url: string) {
-  const result = await safeFetch(url, { raw: true, maxAttempts: 1 });
+  const result = await safeFetch(url, { ...once, raw: true });
   return result.isOk()
     ? [...result.value.bytes]
     : result.error._tag === "UpstreamFailure"
@@ -140,7 +145,7 @@ test("expires a processing copy after 24 hours, retries a failed cleanup and log
   const copy = await service.createProcessingCopy({ actor, originalKey: original.key });
   await upload((await service.issueWriteUrl({ actor, key: copy.key, expiresInMs: 60_000 })).url, [7]);
 
-  nowMs = startMs + TEMPORARY_COPY_TTL_MS;
+  nowMs = startMs + dayMs;
   server.failNext("DELETE", 503);
   expect(await service.expireTemporaryCopies()).toEqual([]);
   await expect(service.issueReadUrl({ actor, key: copy.key, expiresInMs: 60_000 })).rejects.toMatchObject({
