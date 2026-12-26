@@ -31,12 +31,12 @@ function hosted(env: EnvRecord) {
   return env["APP_ENVIRONMENT"] === "staging" || env["APP_ENVIRONMENT"] === "production";
 }
 
-export function deploymentUrl<T extends string>(env: EnvRecord, schema: z.ZodType<T>): z.ZodType<T> {
+function deploymentUrl<T extends string>(env: EnvRecord, schema: z.ZodType<T>): z.ZodType<T> {
   return hosted(env) ? schema.refine((url) => url.startsWith("https://")) : schema;
 }
 
 /** Points the browser at the offline Clerk Frontend API fixture. Hosted builds reject it. */
-export const offlineClerkPublishableKey = `pk_test_${btoa("clerk.lectern.test$")}`;
+const offlineClerkPublishableKey = `pk_test_${btoa("clerk.lectern.test$")}`;
 
 function publishesFrontendApi(key: string) {
   try {
@@ -46,7 +46,7 @@ function publishesFrontendApi(key: string) {
   }
 }
 
-export function clerkPublishableKeySchema(env: EnvRecord) {
+function clerkPublishableKeySchema(env: EnvRecord) {
   return z
     .string()
     .regex(/^pk_(?:test|live)_[A-Za-z0-9+/]+={0,2}$/u)
