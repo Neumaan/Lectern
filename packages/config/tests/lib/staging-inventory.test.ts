@@ -1,5 +1,4 @@
 import { expect, test } from "vitest";
-import declared from "../../defaults/staging.json" with { type: "json" };
 import { parseStagingDeclaration, parseStagingInventory, stagingDeclaration } from "../../index.ts";
 
 const issuerHost = "quiet-owl-12.clerk.accounts.dev";
@@ -126,6 +125,7 @@ test.each([
   );
 });
 
+const declared = stagingDeclaration;
 const { hostLabels, r2, workers, secrets } = declared;
 
 test.each([
@@ -174,7 +174,7 @@ test.each([
 });
 
 test("accepts the committed staging declaration", () => {
-  expect(stagingDeclaration).toEqual(parseStagingDeclaration(declared));
+  expect(parseStagingDeclaration(structuredClone(stagingDeclaration))).toEqual(stagingDeclaration);
   expect(stagingDeclaration.environment).toBe("staging");
   expect(stagingDeclaration.render.region).toBe("virginia");
 });

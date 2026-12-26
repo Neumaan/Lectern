@@ -3,16 +3,6 @@ import type { IncomingMessage } from "node:http";
 import { z } from "zod";
 import { createLocalHttpServerHarness, readRequestBody } from "./local-http-server.ts";
 
-const loginSchema = z.object({ clientId: z.string(), clientSecret: z.string() });
-const updateSchema = z.object({ value: z.string() });
-const parseBody = async <T>(req: IncomingMessage, schema: z.ZodType<T>) => {
-  try {
-    return schema.safeParse(JSON.parse(await readRequestBody(req))).data;
-  } catch {
-    return undefined;
-  }
-};
-
 export type FakeSecret = { value: string; updatedAt: string };
 
 type FakeOptions = {
@@ -23,6 +13,80 @@ type FakeOptions = {
 };
 
 type Reply = (status: number, body?: unknown) => void;
+type State = { options: FakeOptions; renderEnv: Map<string, string> };
+
+const token = "fake-infisical-access-token";
+const loginPath = "/infisical/v1/auth/universal-auth/login";
+const secretsPath = "/infisical/v3/secrets/raw";
+const loginSchema = z.object({ clientId: z.string(), clientSecret: z.string() });
+const updateSchema = z.object({ value: z.string() });
+
+async function parseBody<T>(req: IncomingMessage, schema: z.ZodType<T>): Promise<T | undefined> {
+  try {
+    return schema.safeParse(JSON.parse(await readRequestBody(req))).data;
+  } catch {
+    // A body that is not JSON gets the same 400 as one with the wrong shape.
+    return undefined;
+  }
+}
+
+async function login({ options }: State, req: IncomingMessage, reply: Reply) {
+  const body = await parseBody(req, loginSchema);
+  const valid =
+    body?.clientId === options.identity.clientId && body.clientSecret === options.identity.clientSecret;
+  reply(valid ? 200 : 401, valid ? { accessToken: token, expiresIn: 600, tokenType: "Bearer" } : undefined);
+}
+
+function listSecrets({ options }: State, req: IncomingMessage, url: URL, reply: Reply) {
+  if (req.headers.authorization !== `Bearer ${token}`) return reply(401);
+  const { id, environment, secretPath } = options.project;
+  const query = url.searchParams;
+  const scoped =
+    query.get("workspaceId") === id &&
+    query.get("environment") === environment &&
+    query.get("secretPath") === secretPath;
+  if (!scoped) return reply(403);
+  const secrets = Object.entries(options.secrets).map(([secretKey, secret]) => ({
+    secretKey,
+    secretValue: secret.value,
+    updatedAt: secret.updatedAt,
+    version: 1,
+  }));
+  return reply(200, { secrets });
+}
+
+function listRenderEnv({ options, renderEnv }: State, url: URL, reply: Reply) {
+  const keys = [...renderEnv.keys()].sort((a, b) => a.localeCompare(b));
+  const start = keys.indexOf(url.searchParams.get("cursor") ?? "") + 1;
+  const page = keys.slice(start, start + options.render.pageSize);
+  reply(
+    200,
+    page.map((key) => ({ envVar: { key, value: renderEnv.get(key) }, cursor: key })),
+  );
+}
+
+async function updateRenderEnv({ renderEnv }: State, req: IncomingMessage, key: string, reply: Reply) {
+  const body = await parseBody(req, updateSchema);
+  if (body === undefined) return reply(400);
+  renderEnv.set(key, body.value);
+  return reply(200, { key, value: body.value });
+}
+
+function routeRender(state: State, req: IncomingMessage, url: URL, reply: Reply) {
+  const base = `/render/services/${state.options.render.serviceId}/env-vars`;
+  if (req.headers.authorization !== `Bearer ${state.options.render.apiKey}`) return reply(401);
+  if (req.method === "GET" && url.pathname === base) return listRenderEnv(state, url, reply);
+  const key = url.pathname.startsWith(`${base}/`) ? decodeURIComponent(url.pathname.slice(base.length + 1)) : "";
+  if (req.method !== "PUT" || key === "") return reply(404);
+  return updateRenderEnv(state, req, key, reply);
+}
+
+async function route(state: State, req: IncomingMessage, url: URL, reply: Reply) {
+  if (req.method === "POST" && url.pathname === loginPath) return login(state, req, reply);
+  if (req.method === "GET" && url.pathname === secretsPath) return listSecrets(state, req, url, reply);
+  if (url.pathname.startsWith("/render/")) return routeRender(state, req, url, reply);
+  return reply(404);
+}
 
 /**
  * Stands in for Infisical's universal-auth login and raw secret listing, and Render's service
@@ -30,58 +94,11 @@ type Reply = (status: number, body?: unknown) => void;
  */
 export function createFakeSecretProviders(options: FakeOptions) {
   const harness = createLocalHttpServerHarness();
-  const token = "fake-infisical-access-token";
   const requests: { method: string; path: string; status: number }[] = [];
-  const renderEnv = new Map(Object.entries(options.render.env));
-
-  async function infisical(req: IncomingMessage, url: URL, reply: Reply) {
-    if (req.method === "POST" && url.pathname === "/infisical/v1/auth/universal-auth/login") {
-      const body = await parseBody(req, loginSchema);
-      const valid =
-        body?.clientId === options.identity.clientId && body.clientSecret === options.identity.clientSecret;
-      return valid ? reply(200, { accessToken: token, expiresIn: 600, tokenType: "Bearer" }) : reply(401);
-    }
-    if (req.method !== "GET" || url.pathname !== "/infisical/v3/secrets/raw") return reply(404);
-    if (req.headers.authorization !== `Bearer ${token}`) return reply(401);
-    const { id, environment, secretPath } = options.project;
-    const query = url.searchParams;
-    const scoped =
-      query.get("workspaceId") === id &&
-      query.get("environment") === environment &&
-      query.get("secretPath") === secretPath;
-    if (!scoped) return reply(403);
-    const secrets = Object.entries(options.secrets).map(([secretKey, secret]) => ({
-      secretKey,
-      secretValue: secret.value,
-      updatedAt: secret.updatedAt,
-      version: 1,
-    }));
-    return reply(200, { secrets });
-  }
-
-  async function render(req: IncomingMessage, url: URL, reply: Reply) {
-    if (req.headers.authorization !== `Bearer ${options.render.apiKey}`) return reply(401);
-    const base = `/render/services/${options.render.serviceId}/env-vars`;
-    if (req.method === "GET" && url.pathname === base) {
-      const keys = [...renderEnv.keys()].sort((a, b) => a.localeCompare(b));
-      const start = keys.indexOf(url.searchParams.get("cursor") ?? "") + 1;
-      const page = keys.slice(start, start + options.render.pageSize);
-      return reply(
-        200,
-        page.map((key) => ({ envVar: { key, value: renderEnv.get(key) }, cursor: key })),
-      );
-    }
-    const key = url.pathname.startsWith(`${base}/`) ? decodeURIComponent(url.pathname.slice(base.length + 1)) : "";
-    if (req.method !== "PUT" || key === "") return reply(404);
-    const body = await parseBody(req, updateSchema);
-    if (body === undefined) return reply(400);
-    renderEnv.set(key, body.value);
-    return reply(200, { key, value: body.value });
-  }
-
+  const state: State = { options, renderEnv: new Map(Object.entries(options.render.env)) };
   return {
     requests,
-    renderEnv,
+    renderEnv: state.renderEnv,
     start: () =>
       harness.start((req, res) => {
         const url = new URL(req.url ?? "/", "http://fake.invalid");
@@ -90,7 +107,7 @@ export function createFakeSecretProviders(options: FakeOptions) {
           res.writeHead(status, { "content-type": "application/json" });
           res.end(body === undefined ? "" : JSON.stringify(body));
         };
-        void (url.pathname.startsWith("/infisical/") ? infisical(req, url, reply) : render(req, url, reply));
+        void route(state, req, url, reply);
       }),
     close: () => harness.close(),
   };

@@ -14,7 +14,9 @@ type Init = { method?: "POST" | "PUT"; json?: unknown; headers?: Record<string, 
 
 async function status(url: string, options: Init = { raw: true }): Promise<number> {
   const result = await safeFetch(url, { ...options, raw: true, maxAttempts: 1 });
-  return result.isOk() ? result.value.status : result.error._tag === "UpstreamFailure" ? result.error.status : 0;
+  if (result.isOk()) return result.value.status;
+  // A failure without an HTTP response (timeout, network) has no status to compare.
+  return result.error._tag === "UpstreamFailure" ? (result.error.status ?? 0) : 0;
 }
 
 test("issues an Infisical token only to the identity and lists only the scoped environment", async () => {

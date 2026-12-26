@@ -154,25 +154,34 @@ function parseInputs(env: EnvRecord, declaration: StagingDeclaration): StagingIn
   return result.data;
 }
 
-function deriveTargets(declaration: StagingDeclaration, input: StagingInputs, origins: Record<Surface, string>) {
+function sharedVariables(declaration: StagingDeclaration, input: StagingInputs) {
   const endpoint = `https://${input.CLOUDFLARE_ACCOUNT_ID}${declaration.r2.endpointSuffix}`;
   const directHost = input.NEON_STAGING_HOST;
   const endpointId = directHost.slice(0, -declaration.neon.hostSuffix.length);
   const pooledHost = `${endpointId}${declaration.neon.poolerSuffix}${declaration.neon.hostSuffix}`;
-  const runtimeTarget = `${pooledHost}/${input.NEON_STAGING_DATABASE}`;
-  const environment = { APP_ENVIRONMENT: declaration.environment };
-  const settingsBucket = {
-    PUBLIC_SETTINGS_R2_ENDPOINT: endpoint,
-    PUBLIC_SETTINGS_R2_BUCKET: declaration.r2.buckets.settings,
+  return {
+    endpoint,
+    directTarget: `${directHost}/${input.NEON_STAGING_DATABASE}`,
+    environment: { APP_ENVIRONMENT: declaration.environment },
+    settingsBucket: {
+      PUBLIC_SETTINGS_R2_ENDPOINT: endpoint,
+      PUBLIC_SETTINGS_R2_BUCKET: declaration.r2.buckets.settings,
+    },
+    database: {
+      DB_CONNECT_TIMEOUT_MS: String(defaultLimits.dbConnectTimeoutMs),
+      DB_IDLE_TIMEOUT_MS: String(defaultLimits.dbIdleTimeoutMs),
+      DB_STATEMENT_TIMEOUT_MS: String(defaultLimits.dbStatementTimeoutMs),
+      DB_MAX_CONNECTIONS: String(defaultLimits.dbMaxConnections),
+      APP_DATABASE_TARGET: `${pooledHost}/${input.NEON_STAGING_DATABASE}`,
+    },
   };
-  const database = {
-    DB_CONNECT_TIMEOUT_MS: String(defaultLimits.dbConnectTimeoutMs),
-    DB_IDLE_TIMEOUT_MS: String(defaultLimits.dbIdleTimeoutMs),
-    DB_STATEMENT_TIMEOUT_MS: String(defaultLimits.dbStatementTimeoutMs),
-    DB_MAX_CONNECTIONS: String(defaultLimits.dbMaxConnections),
-    APP_DATABASE_TARGET: runtimeTarget,
-  };
-  const env = {
+}
+
+type Shared = ReturnType<typeof sharedVariables>;
+
+function serverVariables(declaration: StagingDeclaration, input: StagingInputs, origins: Origins, shared: Shared) {
+  const { environment, database, settingsBucket } = shared;
+  return {
     api: {
       ...environment,
       ...database,
@@ -183,30 +192,39 @@ function deriveTargets(declaration: StagingDeclaration, input: StagingInputs, or
       CLERK_ISSUER: input.CLERK_STAGING_ISSUER,
       ...settingsBucket,
     },
-    migration: {
-      ...environment,
-      ...database,
-      MIGRATION_DATABASE_TARGET: `${directHost}/${input.NEON_STAGING_DATABASE}`,
-    },
+    migration: { ...environment, ...database, MIGRATION_DATABASE_TARGET: shared.directTarget },
     objects: {
       ...environment,
       ...settingsBucket,
-      TENANT_OBJECTS_R2_ENDPOINT: endpoint,
+      TENANT_OBJECTS_R2_ENDPOINT: shared.endpoint,
       TENANT_OBJECTS_R2_BUCKET: declaration.r2.buckets.tenantObjects,
     },
+  };
+}
+
+function browserVariables(input: StagingInputs, origins: Origins, shared: Shared) {
+  return {
     site: {
-      ...environment,
+      ...shared.environment,
       PUBLIC_SITE_ORIGIN: origins.site,
       PUBLIC_SHARE_ORIGIN: origins.share,
       PUBLIC_WORKSPACE_URL: `${origins.workspace}${APP_ROUTES.workspace}`,
       PUBLIC_API_ORIGIN: origins.api,
     },
     workspace: {
-      ...environment,
+      ...shared.environment,
       VITE_PUBLIC_SITE_ORIGIN: origins.site,
       VITE_API_ORIGIN: origins.api,
       VITE_CLERK_PUBLISHABLE_KEY: input.CLERK_STAGING_PUBLISHABLE_KEY,
     },
+  };
+}
+
+function deriveTargets(declaration: StagingDeclaration, input: StagingInputs, origins: Origins) {
+  const shared = sharedVariables(declaration, input);
+  const env = {
+    ...serverVariables(declaration, input, origins, shared),
+    ...browserVariables(input, origins, shared),
   };
   const target = (name: TargetName): StagingTarget => ({ env: env[name], secrets: declaration.secrets[name] });
   const targets: Record<TargetName, StagingTarget> = {
@@ -216,10 +234,11 @@ function deriveTargets(declaration: StagingDeclaration, input: StagingInputs, or
     site: target("site"),
     workspace: target("workspace"),
   };
-  return { endpoint, targets };
+  return { endpoint: shared.endpoint, targets };
 }
 
 type Surface = "site" | "share" | "workspace" | "api";
+type Origins = Record<Surface, string>;
 export type TargetName = "api" | "migration" | "objects" | "site" | "workspace";
 export type StagingTarget = {
   readonly env: Readonly<Record<string, string>>;

@@ -32,17 +32,21 @@ async function call<T>(step: string, url: string, options: SafeFetchJsonOptions<
   return result.value;
 }
 
+function signIn(options: InfisicalOptions) {
+  return call("infisical-login", `${options.baseUrl}/v1/auth/universal-auth/login`, {
+    method: "POST",
+    json: { clientId: options.clientId, clientSecret: options.clientSecret },
+    schema: loginSchema,
+    deadlineMs: options.deadlineMs,
+    maxAttempts: 1,
+  });
+}
+
 /** Reads one Infisical environment with a machine identity. Listing keeps names and update times only. */
 export function createInfisicalSource(options: InfisicalOptions) {
   let login: Promise<{ accessToken: string }> | undefined;
   const authorization = async () => {
-    login ??= call("infisical-login", `${options.baseUrl}/v1/auth/universal-auth/login`, {
-      method: "POST",
-      json: { clientId: options.clientId, clientSecret: options.clientSecret },
-      schema: loginSchema,
-      deadlineMs: options.deadlineMs,
-      maxAttempts: 1,
-    });
+    login ??= signIn(options);
     const { accessToken } = await login;
     return { authorization: `Bearer ${accessToken}` };
   };
