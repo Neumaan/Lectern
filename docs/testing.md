@@ -155,6 +155,31 @@ Hosted CI does not run mutation testing or diff coverage. Before opening the `st
 - Run A2UI clarification, source research and outline review and verify the wallet remains unchanged. For generation, AI slide insertion, AI revisions and Ask Deck, verify the estimate is shown, the action waits for approval and the ledger records the reservation, confirmed charge and unused credits released.
 - Run repo-wide Stryker and diff branch coverage locally, then attach the results to the pull request. [Quality gates](../.scratch/phase-1-monorepo-and-quality-baseline/decisions.md#consequences-3)
 
+## Rollback rehearsal
+
+The operator rehearses Phase 5 recovery on isolated staging. The executor in `tooling/release/rollback-executor.ts` serves a retained release through Cloudflare and Render adapters, repeats smoke and writes one sanitized evidence file per run. Its offline tests use the approved fakes in `tests/fakes/release-providers.ts`. The live adapters and the operator command that passes them to the executor are not built yet, so this rehearsal cannot run until they exist. [Ticket 17](../.scratch/phase-5-environments-ci-and-staging/issues/17-rollback.md) · [Release and recovery](../.scratch/phase-5-environments-ci-and-staging/spec.md#release-and-recovery)
+
+### Schedule
+
+Run the rehearsal outside the [ticket 16](../.scratch/phase-5-environments-ci-and-staging/issues/16-idle-and-monitoring.md) idle-compute window. Reading migration and settings versions wakes Neon, so a rehearsal inside the window invalidates that capture. Confirm no idle capture is running and none starts until the rehearsal ends. If the two overlap, repeat the idle capture.
+
+### Inputs
+
+- Two identifiable compatible releases: a predecessor that a manual release already qualified on every surface, and a candidate that descends from it on `stage` with passing required checks.
+- The predecessor file that the ticket 14 release gate wrote when it admitted the candidate. Its `status` is `available` and its `release` names the predecessor.
+- The applied migration names and the active published settings version recorded before the candidate's migrations ran.
+- The rollback policy: `activationTimeoutMs`, `activationAttempts`, `smokeTimeoutMs` and `versionsTimeoutMs`. The executor refuses a policy outside `rollbackPolicySchema`.
+
+### Procedure
+
+1. Release the candidate through the manual release. Introduce a controlled failure that smoke attributes to the candidate and that changes no data or settings. Keep the fault outside the candidate's build, so the same revision can be redeployed after the fault is removed. Record what you introduced.
+2. Run recovery with the candidate's smoke outcome. Expect the result `candidate_reverted`. In the evidence file, check that the API, site, share and workspace hostnames all report the predecessor, that `versions.restored` keeps every migration in `versions.after`, and that the settings version did not go back.
+3. Remove the fault and redeploy the candidate. Expect `redeployed`, with every hostname reporting the candidate.
+4. Run recovery once with a predecessor file whose `status` is `none`, and once with smoke attributed to `unknown`. Expect `missing_predecessor` and `ambiguous_failure`, and confirm neither run activated any provider. Offline tests cover a failed restore. Do not provoke one on staging.
+5. Read every evidence file. It must hold only revisions, enum values, migration names and counts, with no hostnames, tokens, provider messages or account details. Record the date and each result in the ticket 17 comments.
+
+A result of `restore_failed`, `versions_unavailable`, `version_regressed` or `provider_outage` stops the rehearsal. Keep the evidence file, leave promotion stopped and review the failure before retrying.
+
 ## Public launch rehearsal
 
 Use reviewable acceptance tests tied to the requirements. A separate hidden acceptance suite is deferred.
