@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import type { Profile } from "@acme/config";
 import { ValidationFailure } from "@acme/errors";
+import { createLogger } from "@acme/logger";
 import type { QueryResultRow } from "pg";
+import { MigrationFailure, MigrationLockTimeoutFailure } from "./errors.ts";
 
 export type Migration = {
   readonly name: string;
@@ -23,6 +26,13 @@ export type MigrationExecutor = {
   outsideTransaction(sql: string): Promise<void>;
   query<T extends QueryResultRow>(sql: string, values?: readonly unknown[]): Promise<readonly T[]>;
   close(): Promise<void>;
+};
+
+/** The database-wide advisory lock that serializes migration runners, from validated settings. */
+export type MigrationLock = {
+  readonly key: number;
+  readonly timeoutMs: number;
+  readonly retryMs: number;
 };
 
 export type MigrationResult = {
@@ -132,7 +142,53 @@ async function applySingleMigration(executor: MigrationExecutor, migration: Migr
   return false;
 }
 
+function sqlStateOf(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
+  return typeof error.code === "string" ? error.code : undefined;
+}
+
+// A blocking pg_advisory_lock keeps a snapshot open while it waits, and the lock holder's
+// CREATE INDEX CONCURRENTLY waits for that snapshot: a deadlock. Polling holds no snapshot between tries.
+async function acquireMigrationLock(executor: MigrationExecutor, lock: MigrationLock): Promise<void> {
+  const attempts = Math.max(1, Math.ceil(lock.timeoutMs / lock.retryMs));
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (attempt > 0) await delay(lock.retryMs);
+    const [row] = await executor.query<{ locked: boolean }>("SELECT pg_try_advisory_lock($1) AS locked", [
+      lock.key,
+    ]);
+    if (row?.locked === true) return;
+  }
+  throw new MigrationLockTimeoutFailure({ code: "MIGRATION_LOCK_TIMEOUT", timeoutMs: lock.timeoutMs });
+}
+
+async function releaseMigrationLock(executor: MigrationExecutor, lock: MigrationLock): Promise<void> {
+  try {
+    await executor.inTransaction("SELECT pg_advisory_unlock($1)", [lock.key]);
+  } catch {
+    // Closing the migration session releases a session lock, so the caller's close still frees it.
+    createLogger().error("Migration lock release failed");
+  }
+}
+
+/**
+ * Applies pending migrations once, in name order, under the database-wide migration lock.
+ * A second runner waits for the lock, then finds every migration recorded and skips it.
+ * A failed migration rolls back alone and stops the run with `MigrationFailure`.
+ */
 export async function runMigrations(
+  executor: MigrationExecutor,
+  migrations: readonly Migration[],
+  lock: MigrationLock,
+): Promise<MigrationResult> {
+  await acquireMigrationLock(executor, lock);
+  try {
+    return await applyPendingMigrations(executor, migrations);
+  } finally {
+    await releaseMigrationLock(executor, lock);
+  }
+}
+
+async function applyPendingMigrations(
   executor: MigrationExecutor,
   migrations: readonly Migration[],
 ): Promise<MigrationResult> {
@@ -154,7 +210,16 @@ export async function runMigrations(
       skipped.push(migration.name);
       continue;
     }
-    if (await applySingleMigration(executor, migration)) concurrent.push(migration.name);
+    try {
+      if (await applySingleMigration(executor, migration)) concurrent.push(migration.name);
+    } catch (error) {
+      throw new MigrationFailure({
+        code: "MIGRATION_FAILED",
+        migration: migration.name,
+        applied: [...applied],
+        sqlState: sqlStateOf(error),
+      });
+    }
     applied.push(migration.name);
   }
   return { applied, skipped, concurrent };

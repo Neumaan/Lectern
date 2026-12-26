@@ -54,6 +54,7 @@ async function migratedHarness() {
   await runMigrations(
     executor,
     migrations.filter((migration) => !migration.concurrently),
+    settings.migrationLock,
   );
   return { harness, database: createDatabase(settings, harness.pool) };
 }

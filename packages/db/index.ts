@@ -9,6 +9,8 @@ export {
 } from "./lib/database.ts";
 export {
   ConfigConflictFailure,
+  MigrationFailure,
+  MigrationLockTimeoutFailure,
   MigrationSessionFailure,
   StaleWriteFailure,
   UnknownCommitOutcomeFailure,
@@ -41,6 +43,7 @@ export {
   type Migration,
   type MigrationExecutor,
   type MigrationFollowUp,
+  type MigrationLock,
   type MigrationResult,
 } from "./lib/migrate.ts";
 export {

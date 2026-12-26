@@ -32,7 +32,7 @@ const raceFixtureId = "0199f0c0-0000-7000-8000-000000000106";
 async function freshDatabase(settings: DatabaseSettings) {
   const executor = createPgMigrationExecutor(settings);
   await resetDevelopmentDatabase(executor, settings.migrationUrl, "local");
-  const result = await runMigrations(executor, await loadWorkspaceMigrations("local"));
+  const result = await runMigrations(executor, await loadWorkspaceMigrations("local"), settings.migrationLock);
   return { executor, result };
 }
 
@@ -120,7 +120,7 @@ void test("fresh install, rerun survival and database-generated UUIDv7 as the ap
     });
     assert.equal(uuidv7Schema.safeParse(created?.id).success, true);
     assert.equal(created?.tenant_id, tenantA);
-    const rerun = await runMigrations(executor, await loadWorkspaceMigrations("local"));
+    const rerun = await runMigrations(executor, await loadWorkspaceMigrations("local"), settings.migrationLock);
     assert.deepEqual(rerun.applied, []);
     const surviving = await database.withTenant(tenantA, (tx) =>
       tx.execute<{ content: string }>("SELECT content FROM app.tenant_fixture WHERE id = $1", [created?.id]),

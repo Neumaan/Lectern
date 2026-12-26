@@ -1,4 +1,4 @@
-import { createDatabase, loadWorkspaceMigrations, runMigrations, type Database } from "@acme/db";
+import { createDatabase, loadWorkspaceMigrations, parseDatabaseEnv, runMigrations, type Database } from "@acme/db";
 import { createPglitePoolHarness } from "./pglite-pool.ts";
 
 export async function createMigratedPgliteDatabase(): Promise<Database> {
@@ -17,6 +17,7 @@ export async function createMigratedPgliteDatabase(): Promise<Database> {
       close: () => Promise.resolve(),
     },
     migrations,
+    parseDatabaseEnv({ APP_PROFILE: "local" }).migrationLock,
   );
   return createDatabase(
     {

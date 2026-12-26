@@ -19,6 +19,20 @@ export class WebhookConflictFailure extends TaggedError("WebhookConflictFailure"
   readonly reason: "WEBHOOK_PAYLOAD_MISMATCH";
 }> {}
 
+/** A migration failed and rolled back. Earlier migrations of the run stay applied and recorded. */
+export class MigrationFailure extends TaggedError("MigrationFailure")<{
+  readonly code: "MIGRATION_FAILED";
+  readonly migration: string;
+  readonly applied: readonly string[];
+  readonly sqlState: string | undefined;
+}> {}
+
+/** Another runner held the migration lock past the configured wait. Nothing was applied. */
+export class MigrationLockTimeoutFailure extends TaggedError("MigrationLockTimeoutFailure")<{
+  readonly code: "MIGRATION_LOCK_TIMEOUT";
+  readonly timeoutMs: number;
+}> {}
+
 /** The migration session broke, so the run stopped instead of continuing on a session without the lock. */
 export class MigrationSessionFailure extends TaggedError("MigrationSessionFailure")<{
   readonly code: "MIGRATION_SESSION_LOST";

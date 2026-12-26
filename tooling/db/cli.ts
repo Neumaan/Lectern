@@ -25,7 +25,8 @@ export async function runDatabaseCli(args: readonly string[], deps: CliDeps = {}
   const createExecutor = deps.createExecutor ?? createPgMigrationExecutor;
   const execute =
     deps.executeMigrations ??
-    (async (executor, activeProfile) => runMigrations(executor, await loadWorkspaceMigrations(activeProfile)));
+    (async (executor, activeProfile) =>
+      runMigrations(executor, await loadWorkspaceMigrations(activeProfile), settings.migrationLock));
   const write = deps.write ?? ((text: string) => process.stdout.write(text));
   const executor = createExecutor(settings);
   try {
