@@ -4,10 +4,11 @@ import {
   decideRollback,
   readPredecessor,
   servesRelease,
+  summarizeSmoke,
   type RollbackDecision,
-  type SmokeOutcome,
   type VersionState,
 } from "./rollback.ts";
+import type { SmokeReport } from "./smoke.ts";
 
 export type RollbackExecutorOptions = {
   readonly adapters: ReleaseAdapters;
@@ -22,9 +23,9 @@ type Environment = EvidenceDraft["environment"];
 export type RecoveryInput = {
   readonly environment: Environment;
   readonly candidate: string;
-  /** The attributed outcome of the candidate's own smoke run. */
-  readonly smoke: SmokeOutcome;
-  /** Ticket 14's predecessor file contents. */
+  /** The candidate's own smoke report, as `parseSmokeReport` returns it. */
+  readonly smoke: SmokeReport;
+  /** Ticket 14's predecessor record. */
   readonly predecessor: unknown;
   /** Versions recorded before the candidate's migrations ran. */
   readonly before: VersionState;
@@ -56,7 +57,7 @@ async function recover(run: Run, input: RecoveryInput) {
     environment: input.environment,
     candidate: input.candidate,
     predecessor: summarize(input.predecessor),
-    candidateSmoke: input.smoke,
+    candidateSmoke: summarizeSmoke(input.smoke),
   } as const;
   if (first.action !== "revert") {
     const draft = {
@@ -85,7 +86,7 @@ async function redeploy(run: Run, input: { readonly environment: Environment; re
   const deployed = before === undefined ? undefined : await steps.deploy(input.candidate);
   const verified =
     before !== undefined && deployed !== undefined && servesRelease(input.candidate, before, deployed);
-  const result = verified ? "redeployed" : "redeploy_failed";
+  const result = verified ? "redeployed" : "redeploy-failed";
   const { versions: restored, ...observed } = deployed ?? { activations: [] };
   const draft = { kind: "redeploy", ...input, ...observed, versions: { before, restored }, result } as const;
   return { result, evidenceFile: await run.record(steps, draft) };

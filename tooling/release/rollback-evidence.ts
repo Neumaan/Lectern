@@ -1,31 +1,15 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { releaseIdentitySchema } from "@acme/config";
 import { z } from "zod";
-import {
-  releaseIdentitiesSchema,
-  releaseIdentitySchema,
-  smokeOutcomeSchema,
-  versionStateSchema,
-} from "./rollback.ts";
-import { activationSchema, stepFailureSchema } from "./rollback-steps.ts";
+import { rollbackStopReasons, smokeOutcomeSchema, versionStateSchema } from "./rollback.ts";
+import { activationSchema, observedIdentitiesSchema, stepFailureSchema } from "./rollback-steps.ts";
 
-const results = [
-  "proceed",
-  "version_regressed",
-  "versions_unavailable",
-  "provider_outage",
-  "ambiguous_failure",
-  "missing_predecessor",
-  "invalid_predecessor",
-  "incompatible_predecessor",
-  "restore_failed",
-  "candidate_reverted",
-  "redeployed",
-  "redeploy_failed",
-] as const;
-export type EvidenceResult = (typeof results)[number];
+/** How a run ended. Kebab-case, like every release reason. */
+export const evidenceResults = ["proceed", ...rollbackStopReasons, "redeployed", "redeploy-failed"] as const;
+export type EvidenceResult = (typeof evidenceResults)[number];
 
-// Evidence holds only these fields: revisions, enums, migration names and counts. Provider messages, hosts, tokens
+// Evidence holds only these fields: revisions, enums, smoke finding categories, migration names and counts. Provider messages, hosts, tokens
 // and raw responses have nowhere to go, and a draft that tries to add one is refused before anything is written.
 const evidenceSchema = z.strictObject({
   recordVersion: z.literal(1),
@@ -48,8 +32,8 @@ const evidenceSchema = z.strictObject({
   activations: z.array(activationSchema),
   stepFailures: z.array(stepFailureSchema),
   smoke: smokeOutcomeSchema.optional(),
-  identities: releaseIdentitiesSchema.optional(),
-  result: z.enum(results),
+  identities: observedIdentitiesSchema.optional(),
+  result: z.enum(evidenceResults),
 });
 export type EvidenceDraft = Omit<z.input<typeof evidenceSchema>, "recordVersion" | "recordedAt">;
 

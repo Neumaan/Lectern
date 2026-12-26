@@ -32,10 +32,36 @@ test("activates the Workers on Cloudflare and the API on Render, then runs smoke
       { target: "api", provider: "render", release: older, attempts: 1, outcome: "activated" },
     ],
     smoke: { result: "passed" },
-    identities: { api: older, site: older, share: older, workspace: older },
+    identities: { api: older, site: older, guest: older, workspace: older },
     versions,
   });
+  expect(fake.calls).toContain(`smoke ${older}`);
   expect(steps.stepFailures).toEqual([]);
+});
+
+test("summarizes the smoke report's findings by cause and category", async () => {
+  const redeployed = await createSteps(providers().adapters, policy).deploy(newer);
+  expect(redeployed.smoke).toEqual({ result: "failed", cause: "release", categories: ["isolation"] });
+});
+
+test("keeps a reported identity that is not a revision out of the observation", async () => {
+  const fake = providers();
+  const host = "https://site-staging.example.test";
+  const smoke = ({ release }: { release: string }) =>
+    Promise.resolve({
+      candidate: release,
+      qualified: false,
+      identities: { api: release, site: host, guest: host, workspace: release },
+      findings: [{ category: "identity", surface: "site", expected: release, observed: host }],
+    });
+  const deployed = await createSteps({ ...fake.adapters, smoke }, policy).deploy(older);
+  expect(deployed.identities).toEqual({
+    api: older,
+    site: "unrecognized",
+    guest: "unrecognized",
+    workspace: older,
+  });
+  expect(deployed.smoke).toEqual({ result: "failed", cause: "ambiguous", categories: ["identity"] });
 });
 
 test("retries an activation within the policy's attempts, since serving a retained release is idempotent", async () => {
@@ -68,8 +94,8 @@ test("gives up on a hung activation after the policy's attempts and skips smoke"
     failure: "error",
   });
   expect(deployed).toMatchObject({ smoke: undefined, versions: undefined });
-  expect(deployed.identities).toEqual({ api: null, site: null, share: null, workspace: null });
-  expect(fake.calls).not.toContain("smoke");
+  expect(deployed.identities).toEqual({ api: null, site: null, guest: null, workspace: null });
+  expect(fake.calls.filter((call) => call.startsWith("smoke"))).toEqual([]);
 });
 
 test("records a timed-out, failed or malformed probe as a typed failure without the provider's message", async () => {
@@ -79,10 +105,13 @@ test("records a timed-out, failed or malformed probe as a typed failure without 
   const steps = createSteps(fake.adapters, policy);
   expect(await steps.deploy(older)).toMatchObject({ smoke: undefined, versions: undefined });
   expect(await steps.versions()).toBeUndefined();
+  fake.fail("smoke", "malformed");
+  expect(await steps.deploy(older)).toMatchObject({ smoke: undefined });
   expect(steps.stepFailures).toEqual([
     { step: "smoke", failure: "timeout" },
-    { step: "versions", failure: "invalid_response" },
+    { step: "versions", failure: "invalid-response" },
     { step: "versions", failure: "error" },
+    { step: "smoke", failure: "invalid-response" },
   ]);
   expect(JSON.stringify(steps.stepFailures)).not.toContain("secret-value");
 });

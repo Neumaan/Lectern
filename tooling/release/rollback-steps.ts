@@ -1,12 +1,7 @@
+import { releaseIdentitySchema } from "@acme/config";
 import { z } from "zod";
-import {
-  deployTargets,
-  releaseIdentitiesSchema,
-  releaseIdentitySchema,
-  smokeOutcomeSchema,
-  versionStateSchema,
-  type DeployTarget,
-} from "./rollback.ts";
+import { deployTargets, summarizeSmoke, versionStateSchema, type DeployTarget } from "./rollback.ts";
+import { parseSmokeReport, releaseSurfaces, type ReleaseIdentities, type SmokeReport } from "./smoke.ts";
 
 /** Deadlines for every provider call and probe, and how often an activation may be retried. */
 export const rollbackPolicySchema = z.strictObject({
@@ -30,15 +25,32 @@ export type ReleaseAdapters = {
   readonly cloudflare: ReleaseProvider;
   /** Serves the API. */
   readonly render: ReleaseProvider;
-  /** Resolves to `{ outcome, identities }`: the attributed smoke outcome and the release each hostname reports. */
-  smoke(signal: AbortSignal): Promise<unknown>;
+  /** Runs ticket 14's release smoke against `release` and resolves to its `SmokeReport`. */
+  smoke(request: { release: string; signal: AbortSignal }): Promise<unknown>;
   /** Resolves to the applied migration names and the active published settings version. */
   readVersions(signal: AbortSignal): Promise<unknown>;
 };
 
 const providerOf = { site: "cloudflare", workspace: "cloudflare", api: "render" } as const;
-const smokeReportSchema = z.strictObject({ outcome: smokeOutcomeSchema, identities: releaseIdentitiesSchema });
-const unobserved = { api: null, site: null, share: null, workspace: null };
+const unobserved: ReleaseIdentities = { api: null, site: null, guest: null, workspace: null };
+
+/** A reported identity that is not a release revision, kept out of evidence as this marker. */
+export const unrecognizedIdentity = "unrecognized";
+export const observedIdentitiesSchema = z.record(
+  z.enum(releaseSurfaces),
+  z.union([releaseIdentitySchema, z.literal(unrecognizedIdentity)]).nullable(),
+);
+
+// A surface reports its identity in a header, which could hold anything. Evidence keeps only revisions.
+function sanitizeIdentities(identities: SmokeReport["identities"]): ReleaseIdentities {
+  const clean = { ...unobserved };
+  for (const surface of releaseSurfaces) {
+    const identity = identities[surface];
+    clean[surface] =
+      identity === null || releaseIdentitySchema.safeParse(identity).success ? identity : unrecognizedIdentity;
+  }
+  return clean;
+}
 
 export const activationSchema = z.strictObject({
   target: z.enum(deployTargets),
@@ -52,7 +64,7 @@ type Activation = z.infer<typeof activationSchema>;
 
 export const stepFailureSchema = z.strictObject({
   step: z.enum(["smoke", "versions"]),
-  failure: z.enum(["timeout", "error", "invalid_response"]),
+  failure: z.enum(["timeout", "error", "invalid-response"]),
 });
 type StepFailure = z.infer<typeof stepFailureSchema>;
 
@@ -102,22 +114,34 @@ async function activate(adapters: ReleaseAdapters, policy: RollbackPolicy, targe
  */
 export function createSteps(adapters: ReleaseAdapters, policy: RollbackPolicy) {
   const stepFailures: StepFailure[] = [];
-  async function probe<T>(step: StepFailure["step"], ms: number, schema: z.ZodType<T>): Promise<T | undefined> {
+  async function probe<T>(
+    step: StepFailure["step"],
+    ms: number,
+    call: (signal: AbortSignal) => Promise<unknown>,
+    parse: (raw: unknown) => T,
+  ): Promise<T | undefined> {
     let raw: unknown;
     try {
-      raw = await withDeadline(ms, (signal) =>
-        step === "smoke" ? adapters.smoke(signal) : adapters.readVersions(signal),
-      );
+      raw = await withDeadline(ms, call);
     } catch (error) {
       stepFailures.push({ step, failure: failureOf(error) });
       return undefined;
     }
-    const parsed = schema.safeParse(raw);
-    if (!parsed.success) stepFailures.push({ step, failure: "invalid_response" });
-    return parsed.data;
+    try {
+      return parse(raw);
+    } catch {
+      stepFailures.push({ step, failure: "invalid-response" });
+      return undefined;
+    }
   }
 
-  const versions = () => probe("versions", policy.versionsTimeoutMs, versionStateSchema);
+  const versions = () =>
+    probe(
+      "versions",
+      policy.versionsTimeoutMs,
+      (signal) => adapters.readVersions(signal),
+      (raw) => versionStateSchema.parse(raw),
+    );
   return {
     stepFailures,
     versions,
@@ -128,11 +152,16 @@ export function createSteps(adapters: ReleaseAdapters, policy: RollbackPolicy) {
       if (activations.some(({ outcome }) => outcome === "failed")) {
         return { activations, smoke: undefined, identities: unobserved, versions: undefined };
       }
-      const report = await probe("smoke", policy.smokeTimeoutMs, smokeReportSchema);
+      const report = await probe(
+        "smoke",
+        policy.smokeTimeoutMs,
+        (signal) => adapters.smoke({ release, signal }),
+        parseSmokeReport,
+      );
       return {
         activations,
-        smoke: report?.outcome,
-        identities: report?.identities ?? unobserved,
+        smoke: report === undefined ? undefined : summarizeSmoke(report),
+        identities: report === undefined ? unobserved : sanitizeIdentities(report.identities),
         versions: await versions(),
       };
     },

@@ -2,8 +2,10 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { APP_ROUTES } from "@acme/config";
 import { createFakeReleaseProviders } from "../../tests/fakes/release-providers.ts";
 import { createRollbackExecutor } from "./rollback-executor.ts";
+import { parseSmokeReport } from "./smoke.ts";
 
 const predecessorRelease = "a".repeat(40);
 const candidate = "c".repeat(40);
@@ -12,8 +14,12 @@ const after = { appliedMigrations: [...before.appliedMigrations, "0003_webhook_e
 const recorded = { schemaVersion: 1, candidate, recordedAt: "2026-12-26T08:00:00.000Z" };
 const predecessor = { ...recorded, status: "available", release: predecessorRelease };
 const policy = { activationTimeoutMs: 20, activationAttempts: 2, smokeTimeoutMs: 20, versionsTimeoutMs: 20 };
-const regression = { result: "failed", attribution: "candidate" } as const;
-const everywhere = (release: string) => ({ api: release, site: release, share: release, workspace: release });
+const everywhere = (release: string) => ({ api: release, site: release, guest: release, workspace: release });
+const home = { surface: "site", method: "GET", path: APP_ROUTES.home } as const;
+const smokeOf = (...findings: unknown[]) =>
+  parseSmokeReport({ candidate, qualified: false, identities: everywhere(candidate), findings });
+const regression = smokeOf({ category: "isolation", ...home, surface: "guest", expected: 404, observed: 200 });
+const regressionOutcome = { result: "failed", cause: "release", categories: ["isolation"] };
 let directory: string;
 
 beforeEach(async () => {
@@ -52,46 +58,46 @@ const recover = (executor: ReturnType<typeof staging>["executor"], overrides = {
 test("reverts both Workers and Render after a candidate regression, repeats smoke and records the versions", async () => {
   const { fake, executor } = staging();
   const { decision, evidenceFile } = await recover(executor);
-  expect(decision).toEqual({ action: "stop", reason: "candidate_reverted" });
+  expect(decision).toEqual({ action: "stop", reason: "candidate-reverted" });
   expect(fake.served()).toEqual(everywhere(predecessorRelease));
   expect(fake.calls).toEqual([
     "versions",
     `cloudflare activate site ${predecessorRelease}`,
     `cloudflare activate workspace ${predecessorRelease}`,
     `render activate api ${predecessorRelease}`,
-    "smoke",
+    `smoke ${predecessorRelease}`,
     "versions",
   ]);
   expect(await evidence(evidenceFile)).toMatchObject({
     kind: "rollback",
     candidate,
     predecessor: { status: "available", release: predecessorRelease },
-    candidateSmoke: regression,
+    candidateSmoke: regressionOutcome,
     versions: { before, after, restored: after },
     smoke: { result: "passed" },
     identities: everywhere(predecessorRelease),
-    result: "candidate_reverted",
+    result: "candidate-reverted",
   });
 });
 
 test.each([
   [
-    "an ambiguous failure",
-    { smoke: { result: "failed", attribution: "unknown" } },
-    "ambiguous_failure",
+    "an unreachable host",
+    { smoke: smokeOf({ category: "unreachable", ...home }) },
+    "ambiguous-failure",
     "available",
   ],
-  ["a missing predecessor", { predecessor: undefined }, "missing_predecessor", "missing"],
+  ["a missing predecessor", { predecessor: undefined }, "missing-predecessor", "missing"],
   [
     "a gate record with no safe release",
     { predecessor: { ...recorded, status: "none", reason: "unverified" } },
-    "missing_predecessor",
+    "missing-predecessor",
     "none",
   ],
   [
     "an unreadable predecessor",
     { predecessor: { ...predecessor, token: "secret-value" } },
-    "invalid_predecessor",
+    "invalid-predecessor",
     "invalid",
   ],
 ])(
@@ -112,8 +118,8 @@ test("stops promotion with sanitized evidence when Render refuses the predecesso
   const { fake, executor } = staging();
   fake.fail("api", "error", "error");
   const { decision, evidenceFile } = await recover(executor);
-  expect(decision).toEqual({ action: "stop", reason: "restore_failed" });
-  expect(fake.calls).not.toContain("smoke");
+  expect(decision).toEqual({ action: "stop", reason: "restore-failed" });
+  expect(fake.calls.filter((call) => call.startsWith("smoke"))).toEqual([]);
   const written = await readFile(evidenceFile, "utf8");
   const parsed: unknown = JSON.parse(written);
   expect(parsed).toMatchObject({
@@ -136,7 +142,7 @@ test("stops promotion with sanitized evidence when Render refuses the predecesso
 test("reverts once and stops when the restored release also fails smoke, so recovery cannot loop", async () => {
   const { fake, executor } = staging([candidate, predecessorRelease]);
   const { decision } = await recover(executor);
-  expect(decision).toEqual({ action: "stop", reason: "restore_failed" });
+  expect(decision).toEqual({ action: "stop", reason: "restore-failed" });
   expect(fake.calls.filter((call) => call.includes("activate"))).toHaveLength(3);
 });
 
@@ -144,7 +150,7 @@ test("stops before any revert when the versions after the candidate cannot be re
   const { fake, executor } = staging();
   fake.fail("versions", "hang");
   const { decision, evidenceFile } = await recover(executor);
-  expect(decision).toEqual({ action: "stop", reason: "versions_unavailable" });
+  expect(decision).toEqual({ action: "stop", reason: "versions-unavailable" });
   expect(await evidence(evidenceFile)).toMatchObject({
     stepFailures: [{ step: "versions", failure: "timeout" }],
     versions: { before },
@@ -173,7 +179,7 @@ test("redeploys the intended candidate after the rehearsal and verifies every ho
 test("reports a failed redeploy without reverting when the candidate still fails smoke", async () => {
   const { fake, executor } = staging();
   const { result } = await executor.redeploy({ environment: "staging", candidate });
-  expect(result).toBe("redeploy_failed");
+  expect(result).toBe("redeploy-failed");
   expect(fake.calls.filter((call) => call.includes("activate")).every((call) => call.endsWith(candidate))).toBe(
     true,
   );

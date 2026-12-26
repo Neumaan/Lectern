@@ -1,4 +1,6 @@
+import { APP_ROUTES } from "@acme/config";
 import type { DeployTarget, VersionState } from "../../tooling/release/rollback.ts";
+import { releaseSurfaces, type SmokeFinding, type SmokeReport } from "../../tooling/release/smoke.ts";
 
 // The shape of `ReleaseAdapters` in tooling/release/rollback-steps.ts. Tests pass the fake to the real steps, so
 // typecheck fails if the two drift apart.
@@ -8,7 +10,7 @@ type FakeProvider = {
 type FakeAdapters = {
   readonly cloudflare: FakeProvider;
   readonly render: FakeProvider;
-  smoke(signal: AbortSignal): Promise<unknown>;
+  smoke(request: { release: string; signal: AbortSignal }): Promise<unknown>;
   readVersions(signal: AbortSignal): Promise<unknown>;
 };
 
@@ -20,7 +22,7 @@ export type FakeReleaseOptions = {
   readonly retained: Readonly<Record<DeployTarget, readonly string[]>>;
   readonly active: Readonly<Record<DeployTarget, string>>;
   readonly versions: VersionState;
-  /** A release listed here fails smoke as a candidate regression while it serves any hostname. */
+  /** A release listed here fails smoke with an `isolation` finding while it serves any hostname. */
   readonly regressedRevisions: readonly string[];
 };
 
@@ -34,11 +36,11 @@ type World = {
 
 const hostedBy = { cloudflare: ["site", "workspace"], render: ["api"] } as const;
 
-// The site Worker answers on both the site and share hostnames.
+// The site Worker answers on both the site and guest hostnames.
 const served = ({ active }: World) => ({
   api: active.api,
   site: active.site,
-  share: active.site,
+  guest: active.site,
   workspace: active.workspace,
 });
 
@@ -70,27 +72,34 @@ function provider(world: World, name: keyof typeof hostedBy): FakeProvider {
   };
 }
 
-function smokeOutcome(world: World) {
-  const releases = new Set(Object.values(served(world)));
-  if (world.state.providerOutage) return { result: "failed", attribution: "provider" } as const;
-  if ([...releases].some((release) => world.options.regressedRevisions.includes(release))) {
-    return { result: "failed", attribution: "candidate" } as const;
+const home = { method: "GET", path: APP_ROUTES.home } as const;
+
+// The findings ticket 14's smoke would report for `release`: an outage answers nothing, a regressed release lets
+// the guest host serve the home page, and a surface still serving another release fails its identity check.
+function smokeReport(world: World, release: string): SmokeReport {
+  const identities = served(world);
+  if (world.state.providerOutage) {
+    const findings: SmokeFinding[] = [{ category: "unreachable", surface: "site", ...home }];
+    return { candidate: release, qualified: false, identities, findings };
   }
-  return releases.size === 1
-    ? ({ result: "passed" } as const)
-    : ({ result: "failed", attribution: "unknown" } as const);
+  const findings: SmokeFinding[] = [];
+  if (Object.values(identities).some((revision) => world.options.regressedRevisions.includes(revision))) {
+    findings.push({ category: "isolation", surface: "guest", ...home, expected: 404, observed: 200 });
+  }
+  for (const surface of releaseSurfaces) {
+    const observed = identities[surface];
+    if (observed !== release) findings.push({ category: "identity", surface, expected: release, observed });
+  }
+  return { candidate: release, qualified: findings.length === 0, identities, findings };
 }
 
 function adaptersFor(world: World): FakeAdapters {
   return {
     cloudflare: provider(world, "cloudflare"),
     render: provider(world, "render"),
-    smoke() {
-      world.calls.push("smoke");
-      return scripted(world, "smoke", { outcome: "ok" }, () => ({
-        outcome: smokeOutcome(world),
-        identities: served(world),
-      }));
+    smoke({ release }) {
+      world.calls.push(`smoke ${release}`);
+      return scripted(world, "smoke", { qualified: "yes" }, () => smokeReport(world, release));
     },
     readVersions() {
       world.calls.push("versions");

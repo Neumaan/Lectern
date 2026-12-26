@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { parseSmokeReport } from "../../tooling/release/smoke.ts";
 import { createFakeReleaseProviders } from "./release-providers.ts";
 
 const older = "a".repeat(40);
@@ -14,10 +15,13 @@ function providers() {
   });
 }
 
-test("serves a retained release on the site Worker for both the site and share hostnames", async () => {
+const categories = async (fake: ReturnType<typeof providers>, release: string) =>
+  parseSmokeReport(await fake.adapters.smoke({ release, signal })).findings.map(({ category }) => category);
+
+test("serves a retained release on the site Worker for both the site and guest hostnames", async () => {
   const fake = providers();
   await fake.adapters.cloudflare.activate({ target: "site", release: older, signal });
-  expect(fake.served()).toEqual({ api: newer, site: older, share: older, workspace: newer });
+  expect(fake.served()).toEqual({ api: newer, site: older, guest: older, workspace: newer });
   expect(fake.calls).toEqual([`cloudflare activate site ${older}`]);
 });
 
@@ -32,34 +36,35 @@ test("refuses a release the provider does not retain or a target it does not hos
   expect(fake.served().api).toBe(newer);
 });
 
-test("attributes smoke to the candidate, a mixed deployment or a provider outage", async () => {
+test("reports a regressed release, a mixed deployment and a provider outage as typed smoke findings", async () => {
   const fake = providers();
-  expect(await fake.adapters.smoke(signal)).toMatchObject({
-    outcome: { result: "failed", attribution: "candidate" },
-  });
+  expect(await categories(fake, newer)).toEqual(["isolation"]);
   await fake.adapters.cloudflare.activate({ target: "site", release: older, signal });
   await fake.adapters.cloudflare.activate({ target: "workspace", release: older, signal });
-  expect(await fake.adapters.smoke(signal)).toMatchObject({
-    outcome: { result: "failed", attribution: "candidate" },
-  });
+  expect(await categories(fake, older)).toEqual(["isolation", "identity"]);
   await fake.adapters.render.activate({ target: "api", release: older, signal });
-  expect(await fake.adapters.smoke(signal)).toEqual({ outcome: { result: "passed" }, identities: fake.served() });
-  fake.state.providerOutage = true;
-  expect(await fake.adapters.smoke(signal)).toMatchObject({
-    outcome: { result: "failed", attribution: "provider" },
+  expect(await fake.adapters.smoke({ release: older, signal })).toEqual({
+    candidate: older,
+    qualified: true,
+    identities: fake.served(),
+    findings: [],
   });
+  fake.state.providerOutage = true;
+  expect(await categories(fake, older)).toEqual(["unreachable"]);
 });
 
-test("reports a mixed deployment without a regressed release as an unknown failure", async () => {
+test("reports surfaces serving another release as identity findings without a regressed release", async () => {
   const fake = createFakeReleaseProviders({
     retained: { site: [older, newer], workspace: [older], api: [older] },
     active: { site: newer, workspace: older, api: older },
     versions: { appliedMigrations: [], settingsVersion: 0 },
     regressedRevisions: [],
   });
-  expect(await fake.adapters.smoke(signal)).toMatchObject({
-    outcome: { result: "failed", attribution: "unknown" },
-  });
+  const report = parseSmokeReport(await fake.adapters.smoke({ release: older, signal }));
+  expect(report.findings).toEqual([
+    { category: "identity", surface: "site", expected: older, observed: newer },
+    { category: "identity", surface: "guest", expected: older, observed: newer },
+  ]);
 });
 
 test("replays queued faults once each, in order, then behaves normally", async () => {
