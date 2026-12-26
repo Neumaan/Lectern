@@ -7,3 +7,10 @@ On 2026-12-26, a read-only audit recorded 63 findings. 22 were changeable produc
 On 2026-12-26, the fix was planned in two stages. First comes the WS-0 contract branch in `packages/config`. Then come parallel branches WS-1 to WS-5 for web, site, API, server packages and the UI kit, followed by WS-7 guardrails. WS-6 (deployment files) overlaps ticket 12 and is reconciled with it. Server packages such as `@acme/http` receive budgets as injected inputs, so they do not depend on `@acme/config`.
 
 Related: [Phase 5 progress](phase-5-progress.md), [Agent tooling retro](agent-tooling-retro.md).
+
+On 2026-12-26, a reviewer rejected WS-0 (`t3/config-contract-workstream` at `9f9be2e`) for three blocking defects:
+- A reviewed publish could turn off both sign-in methods and then break `/public/features`.
+- The OpenAPI baseline had drifted (7 operations).
+- knip found three unused exports in `deployment-settings.ts`.
+
+The branch was sent back for fixes. Otherwise, the reviewer confirmed that it adds `site.ts`, `providers.ts`, `limitsFor(...)`, `parseLimitsEnv` and `parseProvidersEnv`, with sign-in copy and features in config, and that the settings review fields are derived from the schema. ADR 0011 assigns `policies.ts` to Phase 6, `plans.ts` to Phase 7 and `workflows.ts` to Phase 11. No server package imports `@acme/config`.
