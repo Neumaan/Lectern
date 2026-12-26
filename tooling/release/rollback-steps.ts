@@ -1,0 +1,142 @@
+import { z } from "zod";
+import {
+  deployTargets,
+  releaseIdentitiesSchema,
+  releaseIdentitySchema,
+  smokeOutcomeSchema,
+  versionStateSchema,
+  type DeployTarget,
+} from "./rollback.ts";
+
+/** Deadlines for every provider call and probe, and how often an activation may be retried. */
+export const rollbackPolicySchema = z.strictObject({
+  activationTimeoutMs: z.int().min(1).max(600_000),
+  activationAttempts: z.int().min(1).max(5),
+  smokeTimeoutMs: z.int().min(1).max(1_800_000),
+  versionsTimeoutMs: z.int().min(1).max(120_000),
+});
+type RollbackPolicy = z.infer<typeof rollbackPolicySchema>;
+
+export type ReleaseProvider = {
+  /**
+   * Serves the retained deployment built from `release` on one target: a Workers version on Cloudflare or a deploy
+   * on Render. Activating the same release twice has the same effect as once, so only this call is retried.
+   */
+  activate(request: { target: DeployTarget; release: string; signal: AbortSignal }): Promise<void>;
+};
+
+export type ReleaseAdapters = {
+  /** Serves the site and workspace Workers. */
+  readonly cloudflare: ReleaseProvider;
+  /** Serves the API. */
+  readonly render: ReleaseProvider;
+  /** Resolves to `{ outcome, identities }`: the attributed smoke outcome and the release each hostname reports. */
+  smoke(signal: AbortSignal): Promise<unknown>;
+  /** Resolves to the applied migration names and the active published settings version. */
+  readVersions(signal: AbortSignal): Promise<unknown>;
+};
+
+const providerOf = { site: "cloudflare", workspace: "cloudflare", api: "render" } as const;
+const smokeReportSchema = z.strictObject({ outcome: smokeOutcomeSchema, identities: releaseIdentitiesSchema });
+const unobserved = { api: null, site: null, share: null, workspace: null };
+
+export const activationSchema = z.strictObject({
+  target: z.enum(deployTargets),
+  provider: z.enum(["cloudflare", "render"]),
+  release: releaseIdentitySchema,
+  attempts: z.int().positive(),
+  outcome: z.enum(["activated", "failed"]),
+  failure: z.enum(["timeout", "error"]).optional(),
+});
+type Activation = z.infer<typeof activationSchema>;
+
+export const stepFailureSchema = z.strictObject({
+  step: z.enum(["smoke", "versions"]),
+  failure: z.enum(["timeout", "error", "invalid_response"]),
+});
+type StepFailure = z.infer<typeof stepFailureSchema>;
+
+class DeadlineExceeded extends Error {
+  override readonly name = "DeadlineExceeded";
+}
+
+// Races the call against its deadline, so an adapter that ignores the abort signal still cannot stall recovery.
+async function withDeadline<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new DeadlineExceeded());
+      controller.abort();
+    }, ms);
+  });
+  try {
+    return await Promise.race([run(controller.signal), expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const failureOf = (error: unknown) => (error instanceof DeadlineExceeded ? "timeout" : "error");
+
+async function activate(adapters: ReleaseAdapters, policy: RollbackPolicy, target: DeployTarget, release: string) {
+  const provider = providerOf[target];
+  const base = { target, provider, release } as const;
+  let failure: Activation["failure"];
+  for (let attempts = 1; attempts <= policy.activationAttempts; attempts += 1) {
+    try {
+      await withDeadline(policy.activationTimeoutMs, (signal) =>
+        adapters[provider].activate({ target, release, signal }),
+      );
+      return { ...base, attempts, outcome: "activated" } satisfies Activation;
+    } catch (error) {
+      failure = failureOf(error);
+    }
+  }
+  return { ...base, attempts: policy.activationAttempts, outcome: "failed", failure } satisfies Activation;
+}
+
+/**
+ * One run's provider steps. A failure becomes a typed entry in `stepFailures`, never the provider's message, so the
+ * evidence file cannot carry tokens, hosts or raw responses.
+ */
+export function createSteps(adapters: ReleaseAdapters, policy: RollbackPolicy) {
+  const stepFailures: StepFailure[] = [];
+  async function probe<T>(step: StepFailure["step"], ms: number, schema: z.ZodType<T>): Promise<T | undefined> {
+    let raw: unknown;
+    try {
+      raw = await withDeadline(ms, (signal) =>
+        step === "smoke" ? adapters.smoke(signal) : adapters.readVersions(signal),
+      );
+    } catch (error) {
+      stepFailures.push({ step, failure: failureOf(error) });
+      return undefined;
+    }
+    const parsed = schema.safeParse(raw);
+    if (!parsed.success) stepFailures.push({ step, failure: "invalid_response" });
+    return parsed.data;
+  }
+
+  const versions = () => probe("versions", policy.versionsTimeoutMs, versionStateSchema);
+  return {
+    stepFailures,
+    versions,
+    /** Activates `release` on every target in turn, then runs smoke and reads versions only if all three serve it. */
+    async deploy(release: string) {
+      const activations: Activation[] = [];
+      for (const target of deployTargets) activations.push(await activate(adapters, policy, target, release));
+      if (activations.some(({ outcome }) => outcome === "failed")) {
+        return { activations, smoke: undefined, identities: unobserved, versions: undefined };
+      }
+      const report = await probe("smoke", policy.smokeTimeoutMs, smokeReportSchema);
+      return {
+        activations,
+        smoke: report?.outcome,
+        identities: report?.identities ?? unobserved,
+        versions: await versions(),
+      };
+    },
+  };
+}
+
+export type Steps = ReturnType<typeof createSteps>;
