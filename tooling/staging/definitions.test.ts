@@ -1,0 +1,139 @@
+import {
+  defaultLimits,
+  defaultProductSettings,
+  parseStagingInventory,
+  parseWebEnv,
+  stagingDeclaration,
+} from "@acme/config";
+import { parseDatabaseEnv } from "@acme/db";
+import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+import { loadApiEnv, loadSettingsBucketEnv } from "../../apps/api/src/env.ts";
+import { loadSiteWorkerEnv } from "../../apps/site/src/env.ts";
+import { definitionFiles, deployArguments, renderBlueprint, renderWranglerConfig } from "./definitions.ts";
+
+const issuerHost = "quiet-owl-12.clerk.accounts.dev";
+const inventory = parseStagingInventory({
+  STAGING_BASE_DOMAIN: "owner-domain.example",
+  CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
+  NEON_STAGING_HOST: "ep-quiet-field-a1b2c3.us-east-1.aws.neon.tech",
+  NEON_STAGING_DATABASE: "lectern_staging",
+  CLERK_STAGING_ISSUER: `https://${issuerHost}`,
+  CLERK_STAGING_PUBLISHABLE_KEY: `pk_test_${btoa(`${issuerHost}$`)}`,
+});
+
+const synthetic: Record<string, string> = {
+  APP_DATABASE_URL:
+    "postgresql://slides_app:synthetic@ep-quiet-field-a1b2c3-pooler.us-east-1.aws.neon.tech/lectern_staging?sslmode=require",
+  MIGRATION_DATABASE_URL:
+    "postgresql://slides_migrator:synthetic@ep-quiet-field-a1b2c3.us-east-1.aws.neon.tech/lectern_staging?sslmode=require",
+  READINESS_TOKEN: "synthetic-readiness-token-0123456789abcdef",
+  CLERK_SECRET_KEY: "sk_test_synthetic",
+  CLERK_JWT_KEY: "-----BEGIN PUBLIC KEY-----\nsynthetic\n-----END PUBLIC KEY-----",
+  PRODUCT_SETTINGS_JSON: JSON.stringify(defaultProductSettings),
+  PUBLIC_SETTINGS_R2_ACCESS_KEY_ID: "settings-key",
+  PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY: "settings-secret",
+};
+
+const parseJsonc = (text: string): unknown =>
+  JSON.parse(text.replace(/^\/\/.*\n/gmu, "").replace(/,(\s*[}\]])/gu, "$1"));
+
+function targetEnv(name: keyof typeof inventory.targets) {
+  const target = inventory.targets[name];
+  return { ...target.env, ...Object.fromEntries(target.secrets.map((secret) => [secret, synthetic[secret]])) };
+}
+
+test("keeps the committed definitions identical to the staging declaration", () => {
+  for (const [path, contents] of Object.entries(definitionFiles(stagingDeclaration))) {
+    expect(readFileSync(new URL(`../../${path}`, import.meta.url), "utf8"), path).toBe(contents);
+  }
+  // The local Worker build and the staging definition must run on the same runtime date.
+  expect(readFileSync(new URL("../../apps/site/cloudflare.config.ts", import.meta.url), "utf8")).toContain(
+    `compatibilityDate: "${stagingDeclaration.workers.compatibilityDate}"`,
+  );
+});
+
+test("declares a free Virginia Render service with a health check, manual deploys and no hosted values", () => {
+  const blueprint = renderBlueprint(stagingDeclaration);
+  for (const line of ["region: virginia", "plan: free", "healthCheckPath: /healthz", 'autoDeployTrigger: "off"']) {
+    expect(blueprint).toContain(`    ${line}\n`);
+  }
+  expect(blueprint.match(/^  - type: web$/gmu)).toHaveLength(1);
+  const definition = blueprint.replace(/^#.*\n/gmu, "");
+  expect(definition).not.toMatch(/owner-domain|probe|neon\.tech|clerk\.accounts|\bprod(?:uction)?\b/iu);
+  const declared = [...blueprint.matchAll(/- key: (\w+)\n\s+(\w+): (.+)/gu)].map(([, key, kind, value]) => [
+    key,
+    kind,
+    value,
+  ]);
+  const constants = {
+    APP_ENVIRONMENT: "staging",
+    DB_CONNECT_TIMEOUT_MS: `"${defaultLimits.dbConnectTimeoutMs}"`,
+    DB_IDLE_TIMEOUT_MS: `"${defaultLimits.dbIdleTimeoutMs}"`,
+    DB_STATEMENT_TIMEOUT_MS: `"${defaultLimits.dbStatementTimeoutMs}"`,
+    DB_MAX_CONNECTIONS: `"${defaultLimits.dbMaxConnections}"`,
+    AUTH_MODE: "clerk",
+    OPERATOR_HARNESS: '"false"',
+    PUBLIC_SETTINGS_R2_BUCKET: "lectern-staging-settings",
+  };
+  expect(declared.filter(([, kind]) => kind === "value")).toEqual(
+    Object.entries(constants).map(([key, value]) => [key, "value", value]),
+  );
+  const prompted = declared.filter(([, kind]) => kind === "sync").map(([key]) => key);
+  expect(prompted).toEqual(
+    [...Object.keys(inventory.targets.api.env), ...inventory.targets.api.secrets].filter(
+      (key) => !(key in constants),
+    ),
+  );
+});
+
+test("gives each Worker definition staging names without public dev or preview URLs", () => {
+  const site = parseJsonc(renderWranglerConfig(stagingDeclaration, "site"));
+  expect(site).toMatchObject({
+    name: "lectern-site-staging",
+    workers_dev: false,
+    preview_urls: false,
+    assets: { binding: "ASSETS", run_worker_first: true, not_found_handling: "404-page" },
+    vars: { STAGING: "true" },
+  });
+  const workspace = parseJsonc(renderWranglerConfig(stagingDeclaration, "workspace"));
+  expect(workspace).toMatchObject({ name: "lectern-workspace-staging", assets: { run_worker_first: true } });
+  expect(JSON.stringify([site, workspace])).not.toContain("routes");
+});
+
+test("adds the owner's custom domains and host variables only when deploying", () => {
+  expect(deployArguments(inventory, "site", () => true)).toEqual([
+    "--domain",
+    "staging.owner-domain.example",
+    "--domain",
+    "share-staging.owner-domain.example",
+    "--var",
+    "PUBLIC_HOST:staging.owner-domain.example",
+    "--var",
+    "SHARE_HOST:share-staging.owner-domain.example",
+  ]);
+  expect(deployArguments(inventory, "workspace", () => true)).toEqual([
+    "--domain",
+    "app-staging.owner-domain.example",
+  ]);
+  expect(() => deployArguments(inventory, "workspace", () => false)).toThrow(
+    "The workspace Worker entry apps/web/worker.ts does not exist. Refusing to deploy assets without the access check.",
+  );
+});
+
+test("supplies every variable the API, migration, site and workspace parsers require", () => {
+  // Render supplies PORT to every web service.
+  const api = loadApiEnv({ ...targetEnv("api"), PORT: "10000" });
+  expect(api.api.workspaceOrigin).toBe(inventory.origins.workspace);
+  expect(api.clerk?.issuer).toBe(`https://${issuerHost}`);
+  expect(loadSettingsBucketEnv(targetEnv("api"), true)?.bucket).toBe("lectern-staging-settings");
+  const migration = parseDatabaseEnv(targetEnv("migration"));
+  expect(new URL(migration.migrationUrl).hostname).toBe("ep-quiet-field-a1b2c3.us-east-1.aws.neon.tech");
+  expect(new URL(migration.appUrl).hostname).toBe("ep-quiet-field-a1b2c3-pooler.us-east-1.aws.neon.tech");
+  expect(loadSiteWorkerEnv(targetEnv("site"))).toEqual({
+    publicHost: inventory.hosts.site,
+    shareHost: inventory.hosts.guest,
+    staging: true,
+  });
+  expect(parseWebEnv(targetEnv("workspace")).apiOrigin).toBe(inventory.origins.api);
+});

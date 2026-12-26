@@ -1,4 +1,6 @@
 {
   "clerk": { "apiBaseUrl": "https://api.clerk.com/v1", "deadlineMs": 1500, "maxAttempts": 1 },
-  "r2": { "deadlineMs": 5000, "maxAttempts": 1 }
+  "r2": { "deadlineMs": 5000, "maxAttempts": 1 },
+  "render": { "apiBaseUrl": "https://api.render.com/v1", "deadlineMs": 5000, "maxAttempts": 3 },
+  "infisical": { "apiBaseUrl": "https://app.infisical.com/api", "deadlineMs": 5000, "maxAttempts": 3 }
 }
