@@ -3,6 +3,7 @@ import {
   defaultLimits,
   defaultProviders,
   limitsFor,
+  parseLimitsEnv,
   parseOutboundEnv,
   parseProvidersEnv,
   ProviderBudgetError,
@@ -64,32 +65,50 @@ test("requires HTTPS provider endpoints in hosted environments", () => {
   ).toBe("https://api.clerk.com/v1");
 });
 
-test("reads the process HTTP budget and every provider budget together", () => {
-  expect(parseOutboundEnv({})).toEqual({ http: limitsFor("http", defaultLimits), providers: defaultProviders });
+const api = ["clerk", "r2"] as const;
+const secretSync = ["render", "infisical"] as const;
+
+test("reads the limits, the process HTTP budget and every provider budget together", () => {
+  expect(parseOutboundEnv({}, [...api, ...secretSync])).toEqual({
+    limits: defaultLimits,
+    http: limitsFor("http", defaultLimits),
+    providers: defaultProviders,
+  });
   expect(
-    parseOutboundEnv({ HTTP_DEADLINE_MS: "9000", CLERK_DEADLINE_MS: "9000" }).providers.clerk.deadlineMs,
+    parseOutboundEnv({ HTTP_DEADLINE_MS: "9000", CLERK_DEADLINE_MS: "9000" }, api).providers.clerk.deadlineMs,
   ).toBe(9000);
 });
 
 test.each([
-  ["CLERK_DEADLINE_MS", { CLERK_DEADLINE_MS: "9000" }, "HTTP_DEADLINE_MS"],
-  ["R2_DEADLINE_MS", { R2_DEADLINE_MS: "4000", HTTP_DEADLINE_MS: "3000" }, "HTTP_DEADLINE_MS"],
-  ["CLERK_MAX_ATTEMPTS", { CLERK_MAX_ATTEMPTS: "2", HTTP_MAX_ATTEMPTS: "1" }, "HTTP_MAX_ATTEMPTS"],
-  ["RENDER_MAX_ATTEMPTS", { HTTP_MAX_ATTEMPTS: "2" }, "HTTP_MAX_ATTEMPTS"],
-  ["INFISICAL_DEADLINE_MS", { INFISICAL_DEADLINE_MS: "20000" }, "HTTP_DEADLINE_MS"],
-])("rejects %s above the process HTTP budget instead of clamping it", (providerVariable, env, httpVariable) => {
-  const failure = (() => {
-    try {
-      return parseOutboundEnv(env);
-    } catch (error) {
-      return error;
-    }
-  })();
-  expect(failure).toBeInstanceOf(ProviderBudgetError);
-  expect(failure).toMatchObject({
-    code: "PROVIDER_BUDGET_EXCEEDS_HTTP_BUDGET",
-    providerVariable,
-    httpVariable,
-    message: `Invalid ${providerVariable}. It must not exceed ${httpVariable}, the process HTTP budget.`,
-  });
+  ["HTTP_MAX_ATTEMPTS=2 below the Render and Infisical attempts", { HTTP_MAX_ATTEMPTS: "2" }],
+  ["an R2 deadline within a shorter HTTP deadline", { HTTP_DEADLINE_MS: "4000", R2_DEADLINE_MS: "3000" }],
+  ["an Infisical deadline above the HTTP deadline", { INFISICAL_DEADLINE_MS: "20000" }],
+])("checks only the providers the API calls: accepts %s", (_label, env) => {
+  expect(parseOutboundEnv(env, api).http).toEqual(limitsFor("http", parseLimitsEnv(env)));
 });
+
+test.each([
+  ["CLERK_DEADLINE_MS", api, { CLERK_DEADLINE_MS: "9000" }, "HTTP_DEADLINE_MS"],
+  ["R2_DEADLINE_MS", ["r2"], { R2_DEADLINE_MS: "4000", HTTP_DEADLINE_MS: "3000" }, "HTTP_DEADLINE_MS"],
+  ["CLERK_MAX_ATTEMPTS", api, { CLERK_MAX_ATTEMPTS: "2", HTTP_MAX_ATTEMPTS: "1" }, "HTTP_MAX_ATTEMPTS"],
+  ["RENDER_MAX_ATTEMPTS", secretSync, { HTTP_MAX_ATTEMPTS: "2" }, "HTTP_MAX_ATTEMPTS"],
+  ["INFISICAL_DEADLINE_MS", secretSync, { INFISICAL_DEADLINE_MS: "20000" }, "HTTP_DEADLINE_MS"],
+] as const)(
+  "rejects %s above the process HTTP budget instead of clamping it",
+  (providerVariable, called, env, httpVariable) => {
+    const failure = (() => {
+      try {
+        return parseOutboundEnv(env, called);
+      } catch (error) {
+        return error;
+      }
+    })();
+    expect(failure).toBeInstanceOf(ProviderBudgetError);
+    expect(failure).toMatchObject({
+      code: "PROVIDER_BUDGET_EXCEEDS_HTTP_BUDGET",
+      providerVariable,
+      httpVariable,
+      message: `Invalid ${providerVariable}. It must not exceed ${httpVariable}, the process HTTP budget.`,
+    });
+  },
+);

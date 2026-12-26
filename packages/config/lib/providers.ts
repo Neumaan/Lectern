@@ -1,7 +1,14 @@
 import { z } from "zod";
 import providerDefaults from "../defaults/providers.json" with { type: "json" };
 import { isHosted, type EnvRecord } from "./deployment-settings.ts";
-import { limitEnvName, limitsFor, parseBoundedIntEnv, parseLimitsEnv, type ConsumerLimits } from "./limits.ts";
+import {
+  limitEnvName,
+  limitsFor,
+  parseBoundedIntEnv,
+  parseLimitsEnv,
+  type ConsumerLimits,
+  type LimitsConfig,
+} from "./limits.ts";
 
 /** Reviewed ceilings for provider call budgets. GET calls retry up to `maxAttempts`; other methods never retry. */
 const providerBounds = {
@@ -99,19 +106,24 @@ export class ProviderBudgetError extends Error {
 }
 
 /**
- * The process HTTP budget and every provider's settings for one environment. A provider deadline or attempt
- * count above the HTTP budget is a configuration error (phase 5 decision D-036), never silently lowered.
+ * The parsed limits, the process HTTP budget and the provider settings for one process. A deadline or attempt
+ * count of a provider in `called` above the HTTP budget is a configuration error (phase 5 decision D-036), never
+ * silently lowered. Providers the process does not call are not checked.
  */
-export function parseOutboundEnv(env: EnvRecord): { http: ConsumerLimits["http"]; providers: ProvidersConfig } {
-  const http = limitsFor("http", parseLimitsEnv(env));
+export function parseOutboundEnv<P extends keyof ProvidersConfig>(
+  env: EnvRecord,
+  called: readonly P[],
+): { limits: LimitsConfig; http: ConsumerLimits["http"]; providers: Pick<ProvidersConfig, P> } {
+  const limits = parseLimitsEnv(env);
+  const http = limitsFor("http", limits);
   const providers = parseProvidersEnv(env);
-  for (const [provider, budget] of Object.entries(providers)) {
+  for (const provider of called) {
     for (const option of ["deadlineMs", "maxAttempts"] as const) {
-      if (budget[option] > http[option]) {
+      if (providers[provider][option] > http[option]) {
         const name = limitEnvName(option);
         throw new ProviderBudgetError(`${provider.toUpperCase()}_${name}`, `HTTP_${name}`);
       }
     }
   }
-  return { http, providers };
+  return { limits, http, providers };
 }

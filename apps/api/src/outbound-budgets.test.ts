@@ -148,7 +148,17 @@ test.each([
   );
 });
 
-test("the API refuses to start when a provider budget exceeds the process HTTP budget", async () => {
+const refusal = "Invalid CLERK_MAX_ATTEMPTS. It must not exceed HTTP_MAX_ATTEMPTS, the process HTTP budget.";
+test.each([
+  [
+    "refuses to start when the Clerk attempts exceed",
+    { CLERK_MAX_ATTEMPTS: "2", HTTP_MAX_ATTEMPTS: "1" },
+    [refusal],
+  ],
+  // Render and Infisical allow 3 attempts, but only the staging tooling calls them.
+  ["starts with HTTP_MAX_ATTEMPTS=2, below the Render and Infisical attempts of", { HTTP_MAX_ATTEMPTS: "2" }, []],
+  ["starts with an R2 deadline within", { HTTP_DEADLINE_MS: "4000", R2_DEADLINE_MS: "3000" }, []],
+] as const)("the API %s the process HTTP budget", async (_label, env, expectedErrors) => {
   const errors: string[] = [];
   const listened: unknown[] = [];
   const api = {
@@ -157,25 +167,17 @@ test("the API refuses to start when a provider budget exceeds the process HTTP b
     log: { error: (message: string) => void errors.push(message) },
   };
   try {
-    await start(
-      api,
-      { APP_PROFILE: "local", CLERK_MAX_ATTEMPTS: "2", HTTP_MAX_ATTEMPTS: "1" },
-      { once: () => {} },
-    );
-    expect(listened).toEqual([]);
-    expect(errors).toEqual([
-      "Invalid CLERK_MAX_ATTEMPTS. It must not exceed HTTP_MAX_ATTEMPTS, the process HTTP budget.",
-    ]);
-    expect(process.exitCode).toBe(1);
+    await start(api, { APP_PROFILE: "local", ...env }, { once: () => {} });
+    expect(errors).toEqual(expectedErrors);
+    expect(listened).toHaveLength(expectedErrors.length === 0 ? 1 : 0);
+    expect(process.exitCode).toBe(expectedErrors.length === 0 ? undefined : 1);
   } finally {
     process.exitCode = undefined;
   }
 });
 
-test.each([
-  ["providers.json", {}, 503],
-  ["an R2 budget from the environment", { R2_MAX_ATTEMPTS: "2" }, 200],
-] as const)("the API reads the durable settings copy within %s", async (_label, overrides, status) => {
+/** Publishes the settings copy to the fake R2 bucket, then starts the API that reads it. */
+async function startApiWithSettingsCopy(overrides: NodeJS.ProcessEnv) {
   const endpoint = await r2.start();
   const bucket = {
     PUBLIC_SETTINGS_R2_ENDPOINT: endpoint,
@@ -184,9 +186,25 @@ test.each([
     PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY: settingsCredentials.secretAccessKey,
     ...overrides,
   };
-  const logger = { info() {}, error() {} };
-  expect(await runPublicSettingsInit({ APP_PROFILE: "local", ...bucket }, logger)).toBe(0);
-  const api = await startApi(bucket);
+  expect(await runPublicSettingsInit({ APP_PROFILE: "local", ...bucket }, { info() {}, error() {} })).toBe(0);
+  return startApi(bucket);
+}
+
+test.each([
+  ["providers.json", {}, 503],
+  ["an R2 budget from the environment", { R2_MAX_ATTEMPTS: "2" }, 200],
+] as const)("the API reads the durable settings copy within %s", async (_label, overrides, status) => {
+  const api = await startApiWithSettingsCopy(overrides);
   r2.failNext("GET", 503);
+  expect((await call(api, "GET", "/public/content")).status).toBe(status);
+});
+
+// A copy answered after 1 s fits the 5 s providers.json R2 deadline and misses a 500 ms one.
+test.each([
+  ["the providers.json R2 deadline", {}, 200],
+  ["a shorter R2 deadline from the environment", { R2_DEADLINE_MS: "500" }, 503],
+] as const)("the API waits for the durable settings copy within %s", async (_label, overrides, status) => {
+  const api = await startApiWithSettingsCopy(overrides);
+  r2.delayNext("GET", 1_000);
   expect((await call(api, "GET", "/public/content")).status).toBe(status);
 });

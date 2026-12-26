@@ -141,7 +141,10 @@ async function main(argv: readonly string[]) {
   const declaration = stagingDeclaration;
   const operator = readOperatorEnv(process.env);
   // The sync targets staging, so the endpoints must be HTTPS whatever the operator shell says.
-  const { http, providers } = parseOutboundEnv({ ...process.env, APP_ENVIRONMENT: declaration.environment });
+  const { http, providers } = parseOutboundEnv({ ...process.env, APP_ENVIRONMENT: declaration.environment }, [
+    "infisical",
+    "render",
+  ]);
   const { infisical, render } = providers;
   const report = await syncStagingSecrets({
     declaration,

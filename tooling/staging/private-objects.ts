@@ -17,7 +17,7 @@ const lifetimeMs = 60_000;
 
 /** The R2 budget of this environment within the process HTTP budget, held to one attempt per request. */
 export function readExerciseBudget(env: NodeJS.ProcessEnv): HttpBudget {
-  const { http, providers } = parseOutboundEnv(env);
+  const { http, providers } = parseOutboundEnv(env, ["r2"]);
   return narrowBudget(http, { ...providers.r2, maxAttempts: 1 });
 }
 

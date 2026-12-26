@@ -112,4 +112,6 @@ test("holds the exercise to the R2 deadline and one attempt within the process H
   expect(() => readExerciseBudget({ R2_DEADLINE_MS: "9000" })).toThrow(
     "Invalid R2_DEADLINE_MS. It must not exceed HTTP_DEADLINE_MS, the process HTTP budget.",
   );
+  // Render and Infisical allow 3 attempts, but the exercise never calls them.
+  expect(readExerciseBudget({ HTTP_MAX_ATTEMPTS: "2" })).toMatchObject({ deadlineMs: 5_000, maxAttempts: 1 });
 });
