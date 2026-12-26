@@ -60,6 +60,29 @@ Staging and production keep the copy as `public-settings.json` in the private se
 
 Offline checks run the same storage contract over the file adapter and over the R2 adapter against `tests/fakes/r2-bucket-server.ts`, which honors conditional writes and returns ETags as S3 does. Run `pnpm exec vitest run apps/api/src/public-copy-storage.test.ts apps/api/src/initialize-public-settings.test.ts`.
 
+### Staging keep-awake and idle Neon
+
+A Cloudflare Worker in `apps/site/src/keep-awake/` keeps the staging API awake. Its `wrangler.jsonc` sets a Cron Trigger every five minutes plus the ping timeout and Render budget. Each run sends one `GET /healthz` with no credentials and no retry, and it never calls `/readyz`. A failed run throws a message such as `Keep-awake ping failed: upstream_error 5xx after 240 ms.`, and Cloudflare records it as that invocation's exception. The message names only the failure category, the status class and the duration. It never carries the target, headers or a response body. Configuration errors name fields only. A run also fails, after its ping, if the schedule no longer keeps the API awake within the Render budget. The five-minute ping keeps the API awake for 744 hours in a 31-day month against the 750-hour workspace allowance. Only the API counts against that allowance, so adding another always-on Render service to the workspace needs owner approval first. [Phase 5 decisions](../.scratch/phase-5-environments-ci-and-staging/decisions.md#round-2-decisions)
+
+Offline checks run the Worker against a local HTTP server: `pnpm exec vitest run --maxWorkers=2 apps/site/src/keep-awake packages/config/tests/lib/keep-awake.test.ts`.
+
+Set `KEEP_AWAKE_TARGET_ORIGIN` to the staging API origin as a Worker secret, so redeploys keep it. Use the bare HTTPS origin with no path, query or credentials. The file holds every other setting.
+
+#### Quiet-window capture
+
+Run this after the staging release in [ticket 14](../.scratch/phase-5-environments-ci-and-staging/issues/14-manual-release.md), with the keep-awake Worker deployed and running.
+
+1. Reserve the window. Pause staging deploys, migrations, smoke tests, k6, ZAP and manual readiness calls, and tell other testers. Do not open the Neon SQL editor or table views, because they start the compute.
+2. Wait until the Neon console shows the staging compute as idle (suspended). Record that time in UTC as the start of the window.
+3. Leave the window running for at least 30 minutes, which is at least six Cron runs. Afterwards, collect:
+   - each run's outcome and any exception message from the Worker's Cron events or Workers Logs;
+   - the matching `GET /healthz` 200 lines, with request IDs, from the Render API logs;
+   - the Neon compute state for the whole window, plus the compute graph or compute-time figure. Both must show no activity after the start time.
+4. If anything other than the pings reached staging during the window, discard it and start again at step 2.
+5. Separately, wake Neon through authorized readiness. Load `READINESS_TOKEN` from the secret store into the shell without echoing it, then run `curl -sS -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $READINESS_TOKEN" https://<staging-api-origin>/readyz`. Expect `200`. Confirm that the Neon compute becomes active at that time, then returns to idle after its suspend delay.
+
+Record in the ticket: the UTC window times, the run count with outcomes, any sanitized failure messages, the Neon state at the start and end, the readiness status code and the time compute started. Keep tokens, account IDs, request headers and dashboard links out of the record.
+
 ## Pull request checks
 
 The **Source quality** workflow runs on every pull request into `stage` or `main`. Each job runs on Linux and checks out the pull request head commit rather than GitHub's merge commit. The jobs are listed below. [Phase 5 checks](../.scratch/phase-5-environments-ci-and-staging/spec.md#checks-and-promotion)
