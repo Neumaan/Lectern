@@ -2,7 +2,13 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
-import { readReleasePredecessor, writeReleasePredecessor, type ReleasePredecessor } from "./predecessor.ts";
+import {
+  parseReleasePredecessor,
+  readReleasePredecessor,
+  releasePredecessorSchema,
+  writeReleasePredecessor,
+  type ReleasePredecessor,
+} from "./predecessor.ts";
 
 async function file() {
   const folder = await mkdtemp(join(tmpdir(), "slides-release-"));
@@ -42,5 +48,13 @@ test.each([
 ])("rejects a predecessor file it cannot trust: %o", async (record) => {
   const path = await file();
   await writeFile(path, JSON.stringify(record));
-  await expect(readReleasePredecessor(path)).rejects.toThrow("Invalid release predecessor file.");
+  await expect(readReleasePredecessor(path)).rejects.toThrow("Invalid release predecessor record.");
+});
+
+test("parses a predecessor record that rollback received as a job output", () => {
+  expect(parseReleasePredecessor(JSON.parse(JSON.stringify(available)))).toEqual(available);
+  expect(releasePredecessorSchema.safeParse({ ...available, release: "stage" }).success).toBe(false);
+  expect(() => parseReleasePredecessor({ ...available, status: "none" })).toThrow(
+    "Invalid release predecessor record.",
+  );
 });

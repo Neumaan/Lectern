@@ -22,7 +22,7 @@ const recorded = {
  * predecessor: an ancestor of the candidate on the release branch whose required checks passed. `none`
  * means rollback has nothing safe to restore and promotion must stop on a failed smoke.
  */
-const releasePredecessorSchema = z.discriminatedUnion("status", [
+export const releasePredecessorSchema = z.discriminatedUnion("status", [
   z.strictObject({ ...recorded, status: z.literal("available"), release: releaseIdentitySchema }),
   z.strictObject({ ...recorded, status: z.literal("none"), reason: z.enum(noPredecessorReasons) }),
 ]);
@@ -33,8 +33,13 @@ export async function writeReleasePredecessor(path: string, record: ReleasePrede
   await writeFile(path, `${JSON.stringify(releasePredecessorSchema.parse(record), null, 2)}\n`);
 }
 
-export async function readReleasePredecessor(path: string): Promise<ReleasePredecessor> {
-  const parsed = releasePredecessorSchema.safeParse(JSON.parse(await readFile(path, "utf8")));
-  if (!parsed.success) throw new Error("Invalid release predecessor file.");
+/** Validates a predecessor record from any source, such as the gate job's `predecessor` output. */
+export function parseReleasePredecessor(raw: unknown): ReleasePredecessor {
+  const parsed = releasePredecessorSchema.safeParse(raw);
+  if (!parsed.success) throw new Error("Invalid release predecessor record.");
   return parsed.data;
+}
+
+export async function readReleasePredecessor(path: string): Promise<ReleasePredecessor> {
+  return parseReleasePredecessor(JSON.parse(await readFile(path, "utf8")));
 }
