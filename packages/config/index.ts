@@ -45,7 +45,19 @@ export {
   type FeaturesOverrides,
   type PublicFeatures,
 } from "./lib/features.ts";
-export { defaultLimits, limitsBounds, limitsSchema, type LimitsConfig } from "./lib/limits.ts";
+export {
+  applyRuntimeLimits,
+  defaultLimits,
+  limitConsumers,
+  limitsBounds,
+  limitsFor,
+  limitsSchema,
+  parseLimitsEnv,
+  type ConsumerLimits,
+  type LimitConsumer,
+  type LimitsConfig,
+  type RuntimeLimitsOverrides,
+} from "./lib/limits.ts";
 export {
   defaultLocalization,
   formatCurrency,
@@ -60,6 +72,7 @@ export {
   type PublicLocalization,
   type TextDirection,
 } from "./lib/locales.ts";
+export { defaultProviders, parseProvidersEnv, type ProvidersConfig } from "./lib/providers.ts";
 export {
   APP_ROUTES,
   GOOGLE_SIGN_IN_CALLBACK_PATH,

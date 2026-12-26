@@ -9,6 +9,7 @@ import {
   type PublicContent,
 } from "./content.ts";
 import { featuresOverridesSchema, mergeFeatures, type PublicFeatures } from "./features.ts";
+import { runtimeLimitsOverridesSchema } from "./limits.ts";
 import { localizationOverridesSchema, mergeLocalization, type PublicLocalization } from "./locales.ts";
 import { authorshipModeSchema, authorshipThemeSchema, defaultAuthorshipTheme, themeModeSchema } from "./ui.ts";
 
@@ -55,6 +56,7 @@ export const productSettingsSchema = z
     uiLabels: uiLabelsOverridesSchema.optional(),
     features: featuresOverridesSchema.optional(),
     localization: localizationOverridesSchema.optional(),
+    limits: runtimeLimitsOverridesSchema.optional(),
   })
   .strict()
   .refine(
