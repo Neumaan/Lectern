@@ -51,6 +51,7 @@ export {
   applyRuntimeLimits,
   defaultLimits,
   limitConsumers,
+  limitEnvName,
   limitsBounds,
   limitsFor,
   limitsSchema,

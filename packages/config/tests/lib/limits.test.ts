@@ -16,6 +16,7 @@ test("validates default operational limits and enforces bounds", () => {
     signInSessionDeadlineMs: 5000,
     sessionExchangeDeadlineMs: 3000,
     sessionCheckDeadlineMs: 2000,
+    signInShellDeadlineMs: 3000,
     workspaceSessionLifetimeSeconds: 28800,
     settingsDeliveryMaxAttempts: 3,
     eventReplayHistory: 10,
