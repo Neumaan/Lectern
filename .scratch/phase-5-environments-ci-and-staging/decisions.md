@@ -97,14 +97,16 @@ Configure sampling, bounded buffering and timeouts so a telemetry outage does no
 
 ## D-036 — Provider budgets never exceed the process HTTP budget
 
-- **Grade:** C — confirmed in the WS-4 config contract review
+- **Grade:** pending owner confirmation — decided by the orchestrator in the WS-4 config contract review
 - **Evidence:** [ADR 0011](../../docs/adr/0011-config-contract-ownership.md); [config audit](config-audit.md)
-- **Status:** accepted
+- **Status:** applied in WS-4, awaiting owner confirmation
 
 ### Decision
 
-A provider deadline or attempt count (`CLERK_*`, `R2_*`, `RENDER_*` or `INFISICAL_*`) must not exceed the matching process HTTP budget (`HTTP_DEADLINE_MS` or `HTTP_MAX_ATTEMPTS`). `parseOutboundEnv` in `@acme/config` reads both together and throws `ProviderBudgetError` when one does, naming both env vars. The API and the staging operator tooling call it at startup, so the process refuses to start rather than quietly lowering the provider value.
+For the providers a process calls, a provider deadline or attempt count must not exceed the matching process HTTP budget (`HTTP_DEADLINE_MS` or `HTTP_MAX_ATTEMPTS`). `parseOutboundEnv` in `@acme/config` takes the providers the process calls and throws `ProviderBudgetError`, naming both env vars, when one of their budgets exceeds the HTTP budget. The API names Clerk and R2, the staging secret sync names Render and Infisical, and the private-object exercise names R2. Each process refuses to start rather than quietly lowering the provider value. A provider the process does not call is not checked, so the API starts with `HTTP_MAX_ATTEMPTS=2` although Render and Infisical allow 3 attempts.
+
+The keep-awake ping (`KEEP_AWAKE_*`) is exempt. Its Worker runs in its own process with no HTTP budget and makes a single attempt, so `parseOutboundEnv` does not accept it.
 
 ### Consequences
 
-An operator who raises a provider budget must raise the HTTP budget in the same change. Server packages still apply `narrowBudget` to each call, but with a validated configuration it never changes the provider value. Non-idempotent calls keep a single attempt whatever the configured budget allows.
+An operator who raises a provider budget must raise the HTTP budget of each process that calls that provider in the same change. Server packages still apply `narrowBudget` to each call, but with a validated configuration it never changes the provider value. Non-idempotent calls keep a single attempt whatever the configured budget allows.
