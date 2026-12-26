@@ -65,7 +65,8 @@ type Activation = z.infer<typeof activationSchema>;
 
 export const stepFailureSchema = z.strictObject({
   step: z.enum(["smoke", "versions"]),
-  failure: z.enum(["timeout", "error", "invalid-response"]),
+  /** `unmatched-smoke`: the smoke report checked another release than the one just activated. */
+  failure: z.enum(["timeout", "error", "invalid-response", "unmatched-smoke"]),
 });
 type StepFailure = z.infer<typeof stepFailureSchema>;
 
@@ -163,12 +164,15 @@ export function createSteps(adapters: ReleaseAdapters, policy: RollbackPolicy) {
       if (failed) {
         return { activations, smoke: undefined, identities: unobserved, versions: undefined };
       }
-      const report = await probe(
+      const reported = await probe(
         "smoke",
         policy.smokeTimeoutMs,
         (signal) => adapters.smoke({ release, signal }),
         parseSmokeReport,
       );
+      const matches = reported?.candidate === release;
+      if (reported !== undefined && !matches) stepFailures.push({ step: "smoke", failure: "unmatched-smoke" });
+      const report = matches ? reported : undefined;
       return {
         activations,
         smoke: report === undefined ? undefined : summarizeSmoke(report),

@@ -64,6 +64,19 @@ test("keeps a reported identity that is not a revision out of the observation", 
   expect(deployed.smoke).toEqual({ result: "failed", cause: "ambiguous", categories: ["identity"] });
 });
 
+test("refuses a smoke report that checked another release than the one just activated", async () => {
+  const fake = providers();
+  const smoke = ({ signal }: { release: string; signal: AbortSignal }) =>
+    fake.adapters.smoke({ release: newer, signal });
+  const steps = createSteps({ ...fake.adapters, smoke }, policy);
+  const deployed = await steps.deploy(older);
+  expect(deployed).toMatchObject({
+    smoke: undefined,
+    identities: { api: null, site: null, guest: null, workspace: null },
+  });
+  expect(steps.stepFailures).toEqual([{ step: "smoke", failure: "unmatched-smoke" }]);
+});
+
 test("retries an activation within the policy's attempts, since serving a retained release is idempotent", async () => {
   const fake = providers();
   fake.fail("api", "error");
