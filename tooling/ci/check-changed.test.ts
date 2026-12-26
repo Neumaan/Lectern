@@ -1,9 +1,6 @@
-import { spawnSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { expect, onTestFinished, test } from "vitest";
+import { expect, test } from "vitest";
 import { changedCheckOptions, changedCheckSteps, touchedPaths } from "./check-changed.ts";
+import { gitFixture } from "./git-fixture.ts";
 
 const touched = [
   "tooling/ci/pr-checks.ts",
@@ -103,16 +100,7 @@ test("the changed check runs the ast-grep rule tests when a rule, a rule test or
 });
 
 test("the touched paths are committed, staged, unstaged and untracked changes since the merge base, without deletions", async () => {
-  const repo = await mkdtemp(join(tmpdir(), "slides-check-changed-"));
-  onTestFinished(() => rm(repo, { recursive: true, force: true }));
-  const config = ["-c", "user.name=T", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
-  const git = (...args: string[]) => {
-    const result = spawnSync("git", [...config, ...args], { cwd: repo, encoding: "utf8", timeout: 10_000 });
-    expect(result.status, result.stderr).toBe(0);
-    return result.stdout.trim();
-  };
-  const write = (path: string, content: string) => writeFile(join(repo, path), content);
-  git("init", "--quiet");
+  const { repo, git, write } = await gitFixture("slides-check-changed-");
   await Promise.all(["kept.ts", "removed.ts", "edited.ts", "staged.ts"].map((path) => write(path, "1;\n")));
   git("add", ".");
   git("commit", "-qm", "Base");

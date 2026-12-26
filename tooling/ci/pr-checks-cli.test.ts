@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, onTestFinished, test } from "vitest";
+import { gitFixture } from "./git-fixture.ts";
 
 const script = fileURLToPath(new URL("./pr-checks.ts", import.meta.url));
 async function run(command: string, extra: Record<string, string>, cwd = process.cwd(), args: string[] = []) {
@@ -55,22 +56,7 @@ test("the revision and verdict commands record the checked-out head in the job s
   expect((await run("unknown", {})).output).toBe("Use offline, revision, verdict, select, size or nightly.\n");
 });
 
-async function fixtureRepository() {
-  const repo = await mkdtemp(join(tmpdir(), "slides-select-"));
-  onTestFinished(() => rm(repo, { recursive: true, force: true }));
-  const config = ["-c", "user.name=T", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
-  const git = (...args: string[]) => {
-    const result = spawnSync("git", [...config, ...args], { cwd: repo, encoding: "utf8", timeout: 10_000 });
-    expect(result.status, result.stderr).toBe(0);
-    return result.stdout.trim();
-  };
-  const write = async (path: string, content: string) => {
-    await mkdir(join(repo, path, ".."), { recursive: true });
-    await writeFile(join(repo, path), content);
-  };
-  git("init", "--quiet");
-  return { repo, git, write };
-}
+const fixtureRepository = () => gitFixture("slides-select-");
 
 test("the select command compares the pull request with its merge base and sets step outputs", async () => {
   const { repo, git, write } = await fixtureRepository();
