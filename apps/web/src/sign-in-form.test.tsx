@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
 import type { EmailChallenge, EmailCodeDelivery, EmailCodeVerification } from "@acme/auth-browser";
+import { defaultFeatures, defaultPublicContent, type SignInCopy } from "@acme/config";
 import { screen } from "@testing-library/dom";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { SignInForm } from "./sign-in-form.tsx";
 
 afterEach(cleanup);
+
+const copy = defaultPublicContent.signIn;
+const bothMethods = { emailCodeSignIn: true, googleSignIn: true };
 
 function scriptedChallenge(script: {
   start?: EmailCodeDelivery[];
@@ -55,7 +59,14 @@ function problem() {
 
 test("rejects an unapproved email with an accessible error and keeps focus on the field", async () => {
   const { challenge, calls } = scriptedChallenge({ start: ["not-approved", "unavailable"] });
-  render(<SignInForm challenge={challenge} onSignedIn={() => Promise.resolve(true)} />);
+  render(
+    <SignInForm
+      copy={copy}
+      methods={bothMethods}
+      challenge={challenge}
+      onSignedIn={() => Promise.resolve(true)}
+    />,
+  );
   const email = screen.getByLabelText("Email address");
   expect(document.activeElement).toBe(email);
   expect(email.getAttribute("type")).toBe("email");
@@ -80,7 +91,7 @@ function renderSignIn(verify: EmailCodeVerification[]) {
     signedIn.push(token);
     return Promise.resolve(true);
   };
-  render(<SignInForm challenge={scripted.challenge} onSignedIn={onSignedIn} />);
+  render(<SignInForm copy={copy} methods={bothMethods} challenge={scripted.challenge} onSignedIn={onSignedIn} />);
   return { calls: scripted.calls, signedIn };
 }
 
@@ -129,7 +140,14 @@ test("a repeated submission while a request is pending sends one challenge", asy
     resend: () => Promise.resolve("code-sent"),
     verify: () => Promise.resolve({ kind: "incorrect" }),
   };
-  render(<SignInForm challenge={challenge} onSignedIn={() => Promise.resolve(true)} />);
+  render(
+    <SignInForm
+      copy={copy}
+      methods={bothMethods}
+      challenge={challenge}
+      onSignedIn={() => Promise.resolve(true)}
+    />,
+  );
   fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "tester@lectern.test" } });
   const form = screen.getByLabelText("Email address").closest("form");
   if (form === null) throw new Error("The email field is not inside a form.");
@@ -147,7 +165,14 @@ test("a repeated submission while a request is pending sends one challenge", asy
 
 test("a workspace session that cannot start reports sign-in as unavailable and allows a retry", async () => {
   const { challenge } = scriptedChallenge({ verify: [{ kind: "signed-in", sessionToken: "browser-session" }] });
-  render(<SignInForm challenge={challenge} onSignedIn={() => Promise.resolve(false)} />);
+  render(
+    <SignInForm
+      copy={copy}
+      methods={bothMethods}
+      challenge={challenge}
+      onSignedIn={() => Promise.resolve(false)}
+    />,
+  );
   await submit("Email address", "tester@lectern.test");
   await submit("Verification code", "424242");
   expect(problem()).toBe("Sign-in is unavailableTry again in a moment.");
@@ -156,4 +181,73 @@ test("a workspace session that cannot start reports sign-in as unavailable and a
   await click("Use a different email");
   expect(screen.queryByRole("alert")).toBeNull();
   expect(document.activeElement).toBe(screen.getByLabelText("Email address"));
+});
+
+const publishedCopy: SignInCopy = {
+  ...copy,
+  emailLabel: "Work email",
+  sendCodeLabel: "Email me a code",
+  codePrompt: "Type the {codeLength} digits we mailed to {email}.",
+  codeLabel: "One-time code",
+  verifyLabel: "Check code",
+  changeEmailLabel: "Change address",
+  resendCodeLabel: "Mail another code",
+  codeResentTitle: "Another code is on its way.",
+  codeResentBody: "Use the newest code.",
+  notApprovedTitle: "Not on the list",
+  notApprovedBody: "Ask the studio owner.",
+  incorrectTitle: "Wrong code",
+  incorrectBody: "Look again.",
+  googleLabel: "Use Google",
+};
+
+test("renders the published sign-in copy, with the code length and address in the prompt", async () => {
+  const { challenge } = scriptedChallenge({
+    start: ["not-approved", "code-sent"],
+    verify: [{ kind: "incorrect" }],
+  });
+  render(
+    <SignInForm
+      copy={publishedCopy}
+      methods={bothMethods}
+      challenge={challenge}
+      startGoogle={() => Promise.resolve("redirecting")}
+      onSignedIn={() => Promise.resolve(true)}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Use Google" })).not.toBeNull();
+  await submit("Work email", "someone@lectern.test");
+  expect(problem()).toBe("Not on the listAsk the studio owner.");
+
+  await click("Email me a code");
+  expect(screen.getByText("Type the 6 digits we mailed to someone@lectern.test.").tagName).toBe("P");
+  await submit("One-time code", "000000");
+  expect(problem()).toBe("Wrong codeLook again.");
+  expect(screen.getByRole("button", { name: "Check code" })).not.toBeNull();
+  await click("Mail another code");
+  expect(screen.getByRole("status").textContent).toBe("Another code is on its way.Use the newest code.");
+  expect(screen.getByRole("button", { name: "Change address" })).not.toBeNull();
+});
+
+test("offers only the sign-in methods the published features enable", () => {
+  const { challenge } = scriptedChallenge({});
+  const props = {
+    copy,
+    challenge,
+    startGoogle: () => Promise.resolve("redirecting" as const),
+    onSignedIn: () => Promise.resolve(true),
+  };
+  const googleOnly = { ...defaultFeatures, emailCodeSignIn: false };
+  const { rerender } = render(<SignInForm {...props} methods={googleOnly} />);
+  expect(screen.queryByLabelText("Email address")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Send code" })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Continue with Google" }));
+
+  rerender(<SignInForm {...props} methods={{ ...defaultFeatures, googleSignIn: false }} />);
+  expect(screen.getByLabelText("Email address")).not.toBeNull();
+  expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
+
+  cleanup();
+  render(<SignInForm {...props} initialProblem="cancelled" methods={googleOnly} />);
+  expect(problem()).toBe("Google sign-in was cancelledTry again or use an email code.");
 });

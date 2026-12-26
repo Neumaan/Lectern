@@ -33,3 +33,14 @@ test("uses relative links when the workspace is served from the public site orig
   expect(screen.getByRole("link", { name: "Public site" }).getAttribute("href")).toBe("/");
   expect(screen.getByRole("link", { name: "Help" }).getAttribute("href")).toBe("/help");
 });
+
+test("titles the page with the published title template", async () => {
+  vi.stubGlobal("__PUBLIC_SITE_ORIGIN__", "http://127.0.0.1:4321");
+  const { WorkspaceScreen } = await import("./workspace-screen.tsx");
+  render(
+    <WorkspaceScreen appName="Studio" heading="Sign in" titleTemplate="{appName} · {heading}">
+      Sign in to continue.
+    </WorkspaceScreen>,
+  );
+  expect(document.title).toBe("Studio · Sign in");
+});

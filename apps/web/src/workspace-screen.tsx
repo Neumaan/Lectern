@@ -4,6 +4,7 @@ import {
   defaultLocalization,
   defaultProductSettings,
   defaultPublicContent,
+  formatCopy,
   publicSiteHref,
   type PublicFeatures,
   type PublicLocalization,
@@ -51,12 +52,25 @@ function WorkspaceHeader({
   );
 }
 
+/** Keeps the document title, language and direction on the published values. */
+function useDocumentShell(title: string, { locale, direction }: PublicLocalization) {
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.documentElement.dir = direction;
+  }, [locale, direction]);
+}
+
 export function WorkspaceScreen({
   heading,
   appName = defaultProductSettings.appName,
   navigation = defaultPublicContent.navigation,
   features = defaultFeatures,
   localization = defaultLocalization,
+  titleTemplate = defaultPublicContent.copy.titleTemplate,
   children,
 }: {
   heading: string;
@@ -64,16 +78,10 @@ export function WorkspaceScreen({
   navigation?: PublicNavigation;
   features?: PublicFeatures;
   localization?: PublicLocalization;
+  titleTemplate?: string;
   children: ReactNode;
 }) {
-  useEffect(() => {
-    document.title = `${heading} | ${appName}`;
-  }, [heading, appName]);
-
-  useEffect(() => {
-    document.documentElement.lang = localization.locale;
-    document.documentElement.dir = localization.direction;
-  }, [localization.locale, localization.direction]);
+  useDocumentShell(formatCopy(titleTemplate, { heading, appName }), localization);
 
   return (
     <>

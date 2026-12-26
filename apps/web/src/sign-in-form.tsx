@@ -1,24 +1,14 @@
 import type { EmailChallenge, GoogleSignIn, GoogleSignInProblem } from "@acme/auth-browser";
+import { formatCopy, signInProblemCopy } from "@acme/config";
+import type { PublicFeatures, SignInCopy, SignInProblem } from "@acme/config";
 import { Alert, Button, Input, Label } from "@acme/ui";
 import { useEffect, useRef, useState } from "react";
 import type { RefObject, SubmitEvent } from "react";
 
-const problems = {
-  "not-approved": {
-    title: "This email can't sign in",
-    body: "Only approved testers can sign in. Check the address or ask the owner for access.",
-  },
-  incorrect: { title: "That code is incorrect", body: "Check the code in your email and try again." },
-  expired: { title: "That code has expired", body: "Send a new code to continue." },
-  unavailable: { title: "Sign-in is unavailable", body: "Try again in a moment." },
-  "google-not-approved": {
-    title: "This Google account can't sign in",
-    body: "Choose an approved Google account or ask the owner for access.",
-  },
-  cancelled: { title: "Google sign-in was cancelled", body: "Try again or use an email code." },
-} as const;
+/** The provider's one-time code format. The copy names it through `{codeLength}`. */
+const codeLength = 6;
 
-type Problem = keyof typeof problems;
+type SignInMethods = Pick<PublicFeatures, "emailCodeSignIn" | "googleSignIn">;
 type Pending = "send" | "verify" | "resend" | "google";
 type Step = { name: "email" } | { name: "code"; email: string };
 
@@ -27,23 +17,24 @@ function textField(form: HTMLFormElement, name: string) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function SignInProblem({ problem }: { problem: Problem | undefined }) {
+function ProblemAlert({ copy, problem }: { copy: SignInCopy; problem: SignInProblem | undefined }) {
   if (problem === undefined) return null;
+  const { title, body } = signInProblemCopy(copy, problem);
   return (
     <div id="sign-in-problem">
-      <Alert className="mb-4" title={problems[problem].title} variant="destructive">
-        {problems[problem].body}
+      <Alert className="mb-4" title={title} variant="destructive">
+        {body}
       </Alert>
     </div>
   );
 }
 
-type Outcome = Problem | "navigating" | undefined;
+type Outcome = SignInProblem | "navigating" | undefined;
 type FieldError = { "aria-describedby"?: string; "aria-invalid"?: boolean };
 
-function useSignInRequests(initialProblem: Problem | undefined) {
+function useSignInRequests(initialProblem: SignInProblem | undefined) {
   const [pending, setPending] = useState<Pending>();
-  const [feedback, setFeedback] = useState<{ request: Pending; problem: Problem } | undefined>(
+  const [feedback, setFeedback] = useState<{ request: Pending; problem: SignInProblem } | undefined>(
     initialProblem === undefined ? undefined : { request: "google", problem: initialProblem },
   );
   const [resent, setResent] = useState(false);
@@ -81,18 +72,21 @@ function useSignInRequests(initialProblem: Problem | undefined) {
   };
 }
 
-function EmailStep(props: {
+type Requests = ReturnType<typeof useSignInRequests>;
+type StepProps = {
+  copy: SignInCopy;
   busy: boolean;
-  sending: boolean;
-  problem: Problem | undefined;
+  problem: SignInProblem | undefined;
   fieldError: FieldError;
   field: RefObject<HTMLInputElement | null>;
   onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
-}) {
+};
+
+function EmailStep(props: StepProps & { sending: boolean }) {
   return (
     <form aria-busy={props.busy} className="mt-6 grid max-w-sm gap-3" onSubmit={props.onSubmit}>
-      <SignInProblem problem={props.problem} />
-      <Label htmlFor="sign-in-email">Email address</Label>
+      <ProblemAlert copy={props.copy} problem={props.problem} />
+      <Label htmlFor="sign-in-email">{props.copy.emailLabel}</Label>
       <Input
         autoComplete="email"
         disabled={props.busy}
@@ -104,81 +98,73 @@ function EmailStep(props: {
         {...props.fieldError}
       />
       <Button disabled={props.busy} type="submit">
-        {props.sending ? "Sending code…" : "Send code"}
+        {props.sending ? props.copy.sendingCodeLabel : props.copy.sendCodeLabel}
       </Button>
     </form>
   );
 }
 
-function CodeActions(props: {
-  busy: boolean;
-  resending: boolean;
+type ActionProps = {
+  copy: SignInCopy;
+  pending: Pending | undefined;
   resendButton: RefObject<HTMLButtonElement | null>;
-  onResend: () => void;
-  onChangeEmail: () => void;
-}) {
+  handlers: ReturnType<typeof signInHandlers>;
+};
+
+function CodeActions({ copy, pending, resendButton, handlers }: ActionProps) {
+  const busy = pending !== undefined;
   return (
     <div className="flex flex-wrap gap-3">
-      <Button
-        disabled={props.busy}
-        onClick={props.onResend}
-        ref={props.resendButton}
-        type="button"
-        variant="outline"
-      >
-        {props.resending ? "Sending…" : "Send a new code"}
+      <Button disabled={busy} onClick={handlers.resendCode} ref={resendButton} type="button" variant="outline">
+        {pending === "resend" ? copy.resendingCodeLabel : copy.resendCodeLabel}
       </Button>
-      <Button disabled={props.busy} onClick={props.onChangeEmail} type="button" variant="ghost">
-        Use a different email
+      <Button disabled={busy} onClick={handlers.changeEmail} type="button" variant="ghost">
+        {copy.changeEmailLabel}
       </Button>
     </div>
   );
 }
 
-type CodeStepProps = {
-  email: string;
-  busy: boolean;
-  pending: Pending | undefined;
-  problem: Problem | undefined;
-  resent: boolean;
-  fieldError: FieldError;
-  field: RefObject<HTMLInputElement | null>;
-  onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
-  actions: Parameters<typeof CodeActions>[0];
-};
+type CodeStepProps = StepProps & ActionProps & { email: string; resent: boolean };
 
 function CodeStep(props: CodeStepProps) {
+  const { copy } = props;
   return (
     <form aria-busy={props.busy} className="mt-6 grid max-w-sm gap-3" onSubmit={props.onSubmit}>
-      <SignInProblem problem={props.problem} />
-      <p>Enter the 6-digit code sent to {props.email}.</p>
+      <ProblemAlert copy={copy} problem={props.problem} />
+      <p>{formatCopy(copy.codePrompt, { email: props.email, codeLength })}</p>
       {props.resent && (
-        <Alert className="mb-2" title="We sent a new code." variant="info">
-          Codes expire after a few minutes.
+        <Alert className="mb-2" title={copy.codeResentTitle} variant="info">
+          {copy.codeResentBody}
         </Alert>
       )}
-      <Label htmlFor="sign-in-code">Verification code</Label>
+      <Label htmlFor="sign-in-code">{copy.codeLabel}</Label>
       <Input
         autoComplete="one-time-code"
         disabled={props.busy}
         id="sign-in-code"
         inputMode="numeric"
-        maxLength={6}
+        maxLength={codeLength}
         name="code"
-        pattern="[0-9]{6}"
+        pattern={`[0-9]{${codeLength}}`}
         ref={props.field}
         required
         {...props.fieldError}
       />
       <Button disabled={props.busy} type="submit">
-        {props.pending === "verify" ? "Verifying…" : "Verify code"}
+        {props.pending === "verify" ? copy.verifyingLabel : copy.verifyLabel}
       </Button>
-      <CodeActions {...props.actions} />
+      <CodeActions
+        copy={copy}
+        handlers={props.handlers}
+        pending={props.pending}
+        resendButton={props.resendButton}
+      />
     </form>
   );
 }
 
-function useSignInFocus(step: Step, { problem, pending, googleProblem }: ReturnType<typeof useSignInRequests>) {
+function useSignInFocus(step: Step, { problem, pending, googleProblem }: Requests) {
   const email = useRef<HTMLInputElement>(null);
   const code = useRef<HTMLInputElement>(null);
   const resend = useRef<HTMLButtonElement>(null);
@@ -187,14 +173,15 @@ function useSignInFocus(step: Step, { problem, pending, googleProblem }: ReturnT
     if (pending !== undefined) return;
     if (googleProblem) google.current?.focus();
     else if (problem === "expired") resend.current?.focus();
-    else (step.name === "code" ? code : email).current?.focus();
+    else ((step.name === "code" ? code : email).current ?? google.current)?.focus();
   }, [step, problem, pending, googleProblem]);
   return { email, code, resend, google };
 }
 
 function GoogleAction(props: {
+  copy: SignInCopy;
   start: GoogleSignIn["start"] | undefined;
-  requests: ReturnType<typeof useSignInRequests>;
+  requests: Requests;
   button: RefObject<HTMLButtonElement | null>;
 }) {
   const { start, requests, button } = props;
@@ -214,19 +201,23 @@ function GoogleAction(props: {
         });
       }}
     >
-      {requests.pending === "google" ? "Opening Google…" : "Continue with Google"}
+      {requests.pending === "google" ? props.copy.googleOpeningLabel : props.copy.googleLabel}
     </Button>
   );
 }
 
 type SignInFormProps = {
+  copy: SignInCopy;
+  /** The sign-in methods the published features enable. Each hidden method is also off at the provider. */
+  methods: SignInMethods;
   challenge: EmailChallenge;
   startGoogle?: GoogleSignIn["start"];
   initialProblem?: GoogleSignInProblem;
   onSignedIn: (sessionToken: string) => Promise<boolean>;
 };
 
-export function SignInForm({ challenge, startGoogle, initialProblem, onSignedIn }: SignInFormProps) {
+export function SignInForm(props: SignInFormProps) {
+  const { copy, methods, challenge, startGoogle, initialProblem, onSignedIn } = props;
   const [step, setStep] = useState<Step>({ name: "email" });
   const requests = useSignInRequests(initialProblem);
   const focus = useSignInFocus(step, requests);
@@ -236,30 +227,32 @@ export function SignInForm({ challenge, startGoogle, initialProblem, onSignedIn 
     requests.problem === undefined || requests.googleProblem
       ? {}
       : { "aria-describedby": "sign-in-problem", "aria-invalid": true };
-  const shared = { busy, problem: requests.problem, fieldError };
+  const shared = { copy, busy, problem: requests.problem, fieldError };
 
   if (step.name === "email") {
     const sending = requests.pending === "send";
     return (
       <>
-        <EmailStep {...shared} field={focus.email} onSubmit={handlers.sendCode} sending={sending} />
-        <GoogleAction start={startGoogle} requests={requests} button={focus.google} />
+        {methods.emailCodeSignIn ? (
+          <EmailStep {...shared} field={focus.email} onSubmit={handlers.sendCode} sending={sending} />
+        ) : (
+          <ProblemAlert copy={copy} problem={requests.problem} />
+        )}
+        <GoogleAction
+          button={focus.google}
+          copy={copy}
+          requests={requests}
+          start={methods.googleSignIn ? startGoogle : undefined}
+        />
       </>
     );
   }
-  const actions = {
-    busy,
-    resending: requests.pending === "resend",
-    resendButton: focus.resend,
-    onResend: handlers.resendCode,
-    onChangeEmail: handlers.changeEmail,
-  };
-  const codeProps = { ...shared, email: step.email, pending: requests.pending, resent: requests.resent };
-  return <CodeStep {...codeProps} actions={actions} field={focus.code} onSubmit={handlers.verifyCode} />;
+  const code = { ...shared, email: step.email, pending: requests.pending, resent: requests.resent, handlers };
+  return <CodeStep {...code} field={focus.code} onSubmit={handlers.verifyCode} resendButton={focus.resend} />;
 }
 
 type SignInContext = Pick<SignInFormProps, "challenge" | "onSignedIn"> & {
-  requests: ReturnType<typeof useSignInRequests>;
+  requests: Requests;
   setStep: (step: Step) => void;
 };
 
