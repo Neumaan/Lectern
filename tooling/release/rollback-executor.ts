@@ -1,3 +1,4 @@
+import { releaseIdentitySchema } from "@acme/config";
 import { writeEvidence, type EvidenceDraft, type EvidenceResult } from "./rollback-evidence.ts";
 import { createSteps, rollbackPolicySchema, type ReleaseAdapters, type Steps } from "./rollback-steps.ts";
 import {
@@ -41,10 +42,12 @@ function summarize(raw: unknown): EvidenceDraft["predecessor"] {
     : { status: record.status };
 }
 
+type EvidenceDraftBase = Omit<EvidenceDraft, "stepFailures">;
+
 type Run = {
   readonly adapters: ReleaseAdapters;
   readonly policy: ReturnType<typeof rollbackPolicySchema.parse>;
-  record(steps: Steps, draft: Omit<EvidenceDraft, "stepFailures">): Promise<string>;
+  record(steps: Steps, draft: EvidenceDraftBase): Promise<string>;
 };
 
 async function recover(run: Run, input: RecoveryInput) {
@@ -82,6 +85,18 @@ async function recover(run: Run, input: RecoveryInput) {
 // Serves the intended candidate again after a rehearsal and checks it like any release. It never reverts.
 async function redeploy(run: Run, input: { readonly environment: Environment; readonly candidate: string }) {
   const steps = createSteps(run.adapters, run.policy);
+  if (!releaseIdentitySchema.safeParse(input.candidate).success) {
+    // Nothing is served for a value that names no release, but the run is still recorded.
+    const result = "invalid-candidate";
+    const draft = {
+      kind: "redeploy",
+      ...input,
+      versions: {},
+      activations: [],
+      result,
+    } satisfies EvidenceDraftBase;
+    return { result, evidenceFile: await run.record(steps, draft) };
+  }
   const before = await steps.versions();
   const deployed = before === undefined ? undefined : await steps.deploy(input.candidate);
   const verified =

@@ -45,9 +45,18 @@ test("keeps the earlier record when a rerun lands on the same timestamp", async 
   expect(JSON.parse(await readFile(first, "utf8"))).toMatchObject({ result: "ambiguous-failure" });
 });
 
+test.each(["https://api-staging.example.test", "main", ""])(
+  "still writes the record, without the value, when the candidate %j is not a revision",
+  async (invalid) => {
+    const file = await writeEvidence(directory, recordedAt, { ...draft, candidate: invalid });
+    const written = await readFile(file, "utf8");
+    expect(JSON.parse(written)).toMatchObject({ candidate: null, result: "ambiguous-failure" });
+    expect(written).not.toContain("api-staging");
+  },
+);
+
 test.each([
   ["a provider message", { ...draft, message: "refused token=secret-value" }],
-  ["a host in place of a revision", { ...draft, candidate: "https://api-staging.example.test" }],
   ["a host as a reported identity", { ...draft, identities: { ...identities, api: "https://api.test" } }],
   [
     "a connection string as a migration",

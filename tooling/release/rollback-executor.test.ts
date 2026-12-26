@@ -185,6 +185,21 @@ test("reports a failed redeploy without reverting when the candidate still fails
   );
 });
 
+test("stops recovery and redeploy for a candidate that is not a revision and still keeps sanitized evidence", async () => {
+  const { fake, executor } = staging();
+  const host = "https://workspace-staging.example.test";
+  const recovered = await recover(executor, { candidate: host });
+  expect(recovered.decision).toEqual({ action: "stop", reason: "invalid-candidate" });
+  const redeployed = await executor.redeploy({ environment: "staging", candidate: host });
+  expect(redeployed.result).toBe("invalid-candidate");
+  expect(fake.calls.filter((call) => call.includes("activate") || call.startsWith("smoke"))).toEqual([]);
+  for (const file of [recovered.evidenceFile, redeployed.evidenceFile]) {
+    const written = await readFile(file, "utf8");
+    expect(JSON.parse(written)).toMatchObject({ candidate: null, activations: [], result: "invalid-candidate" });
+    expect(written).not.toContain("workspace-staging");
+  }
+});
+
 test("refuses a policy that is not valid before any provider call", () => {
   const { fake } = staging();
   expect(() =>
