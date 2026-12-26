@@ -11,7 +11,22 @@ export {
   type PublicCopy,
   type PublicNavigation,
 } from "./lib/content.ts";
-export { profileSchema, resolveProfile, type EnvRecord, type Profile } from "./lib/deployment-settings.ts";
+export {
+  httpOriginSchema,
+  httpUrlSchema,
+  parseApiEnv,
+  parseProductSettingsEnv,
+  parseSiteEnv,
+  parseWebEnv,
+  portSchema,
+  profileSchema,
+  resolveProfile,
+  type ApiEnv,
+  type EnvRecord,
+  type Profile,
+  type SiteEnv,
+  type WebEnv,
+} from "./lib/deployment-settings.ts";
 export {
   defaultFeatures,
   featuresOverridesSchema,
@@ -49,13 +64,6 @@ export {
   artifactTypeKeySchema,
   artifactTypeSchema,
   defaultProductSettings,
-  httpOriginSchema,
-  httpUrlSchema,
-  parseApiEnv,
-  parseProductSettingsEnv,
-  parseSiteEnv,
-  parseWebEnv,
-  portSchema,
   productSettingsSchema,
   projectPublicContent,
   projectPublicFeatures,
@@ -68,14 +76,11 @@ export {
   publicSettingsSchema,
   publicThemeSchema,
   publishedSettingsEnvelopeSchema,
-  type ApiEnv,
   type ArtifactType,
   type ProductSettings,
   type PublicArtifactType,
   type PublicSettings,
   type PublishedSettingsEnvelope,
-  type SiteEnv,
-  type WebEnv,
 } from "./lib/settings.ts";
 export {
   applyAuthorshipTheme,
