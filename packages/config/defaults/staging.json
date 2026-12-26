@@ -1,0 +1,50 @@
+{
+  "environment": "staging",
+  "hostLabels": {
+    "site": "staging",
+    "share": "share-staging",
+    "workspace": "app-staging",
+    "api": "api-staging"
+  },
+  "workers": {
+    "site": { "name": "lectern-site-staging", "main": "src/worker.ts" },
+    "workspace": { "name": "lectern-workspace-staging", "main": "worker.ts" }
+  },
+  "render": {
+    "service": "lectern-api-staging",
+    "region": "virginia",
+    "plan": "free",
+    "branch": "stage",
+    "healthCheckPath": "/healthz",
+    "apiBaseUrl": "https://api.render.com/v1"
+  },
+  "neon": { "hostSuffix": ".us-east-1.aws.neon.tech", "poolerSuffix": "-pooler" },
+  "r2": {
+    "endpointSuffix": ".r2.cloudflarestorage.com",
+    "buckets": { "settings": "lectern-staging-settings", "tenantObjects": "lectern-staging-tenant-objects" }
+  },
+  "clerk": { "issuerSuffix": ".clerk.accounts.dev", "publishableKeyPrefix": "pk_test_" },
+  "infisical": { "environment": "staging", "secretPath": "/", "apiBaseUrl": "https://app.infisical.com/api" },
+  "secrets": {
+    "api": [
+      "APP_DATABASE_URL",
+      "READINESS_TOKEN",
+      "CLERK_SECRET_KEY",
+      "CLERK_JWT_KEY",
+      "PRODUCT_SETTINGS_JSON",
+      "PUBLIC_SETTINGS_R2_ACCESS_KEY_ID",
+      "PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY"
+    ],
+    "migration": ["APP_DATABASE_URL", "MIGRATION_DATABASE_URL"],
+    "objects": [
+      "TENANT_OBJECTS_R2_ACCESS_KEY_ID",
+      "TENANT_OBJECTS_R2_SECRET_ACCESS_KEY",
+      "PUBLIC_SETTINGS_R2_ACCESS_KEY_ID",
+      "PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY"
+    ],
+    "site": ["PRODUCT_SETTINGS_JSON"],
+    "workspace": []
+  },
+  "rotationDays": 90,
+  "providerDeadlineMs": 5000
+}
