@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { ConfigActor } from "@acme/authz";
 import { publishedSettingsEnvelopeSchema } from "@acme/config";
 import { UnknownCommitOutcomeFailure, type Database } from "@acme/db";
-import { ForbiddenFailure } from "@acme/errors";
+import { ForbiddenFailure, ValidationFailure } from "@acme/errors";
 import { tenantIdSchema, userIdSchema } from "@acme/ids";
 import { afterEach, expect, test } from "vitest";
 import { createMigratedPgliteDatabase } from "../../../tests/fakes/runtime-config-harness.ts";
@@ -125,6 +125,26 @@ test("supports review, rollback, explicit repair, and version pinning for in-fli
   expect((await service.resolveVersion(tenantId, 2))?.settings.appName).toBe("Beta");
   expect((await service.resolveVersion(tenantId))?.settingsVersion).toBe(3);
   expect(await service.repairDelivery(operator, {})).toMatchObject({ status: "delivered", skippedAsStale: true });
+}, 30_000);
+
+test("refuses a publish that would turn off every sign-in method and keeps the published state", async () => {
+  const { filePath, database } = await setupServiceEnv();
+  const store = createFilePublicSettingsStore(filePath);
+  const service = createRuntimeSettingsService({ database, publicCopy: store });
+  const operator = staff(["config:history", "config:publish"]);
+  const lockedOut = {
+    appName: "Locked",
+    artifactTypes: [{ key: "slides", label: "Slides", available: true }],
+    features: { emailCodeSignIn: false, googleSignIn: false },
+  };
+
+  await expect(service.review(operator, { settings: lockedOut })).rejects.toBeInstanceOf(ValidationFailure);
+  await expect(
+    service.publish(operator, { expectedVersion: 0, idempotencyKey: "locked-1", settings: lockedOut }),
+  ).rejects.toBeInstanceOf(ValidationFailure);
+  expect((await store.read()).settings.appName).toBe("Lectern");
+  expect(await service.resolveVersion(tenantId)).toBeUndefined();
+  expect((await service.getHistory(operator)).audit).toEqual([]);
 }, 30_000);
 
 function withLostNextCommit(database: Database) {
