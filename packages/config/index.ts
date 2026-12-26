@@ -20,6 +20,7 @@ export {
   type SignInProblem,
   type UiLabels,
 } from "./lib/content.ts";
+export { decodeClerkPublishableKey, type ClerkPublishableKey } from "./lib/clerk-key.ts";
 export {
   httpOriginSchema,
   httpUrlSchema,
@@ -36,6 +37,7 @@ export {
   type SiteEnv,
   type WebEnv,
 } from "./lib/deployment-settings.ts";
+export { zodFieldList } from "./lib/field-list.ts";
 export {
   defaultFeatures,
   featuresOverridesSchema,
@@ -110,6 +112,16 @@ export {
   type PublishedSettingsEnvelope,
 } from "./lib/settings.ts";
 export { defaultBranding, localOrigins, type SiteBranding } from "./lib/site.ts";
+export {
+  parseStagingDeclaration,
+  parseStagingInventory,
+  stagingDeclaration,
+  type StagingDeclaration,
+  type StagingInventory,
+  type StagingTarget,
+  type TargetName,
+} from "./lib/staging-inventory.ts";
+export { stagingApiConstants, stagingApiDerivedVariables } from "./lib/staging-api-variables.ts";
 export {
   applyAuthorshipTheme,
   authorshipModeSchema,
