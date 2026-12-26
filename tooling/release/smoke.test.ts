@@ -23,7 +23,7 @@ const guestPath = "/unavailable-artifact/unavailable-content";
 const hosted = {
   api: "https://api-staging.release.test",
   site: "https://staging.release.test",
-  share: "https://share-staging.release.test",
+  guest: "https://guest-staging.release.test",
   workspace: "https://app-staging.release.test",
 };
 const cleanup: Array<() => Promise<unknown>> = [];
@@ -42,14 +42,14 @@ async function send(res: ServerResponse, response: Response) {
   res.end(Buffer.from(await response.arrayBuffer()));
 }
 
-function siteHost(kind: "public" | "share", release: string, { crossServe = false } = {}) {
+function siteHost(kind: "public" | "guest", release: string, { crossServe = false } = {}) {
   return listen((req, res) => {
     const url = new URL(req.url ?? "/", "https://site.release.test");
     const publicSite = kind === "public" || crossServe;
     let response = new Response("Not found", { status: 404 });
     if (publicSite && url.pathname === "/") response = new Response(`<link href="${asset}" rel="stylesheet">`);
     else if (publicSite && url.pathname === asset) response = new Response("body{}");
-    else if (kind === "share" && url.pathname === guestPath)
+    else if (kind === "guest" && url.pathname === guestPath)
       response = new Response("Unavailable", { status: 404 });
     void send(res, withSiteHeaders(response, url, { publicSite, staging: true, release }));
   });
@@ -70,7 +70,7 @@ async function startStack(options: StackOptions = {}) {
   const local = {
     api: await api.listen({ host: "127.0.0.1", port: 0 }),
     site: await siteHost("public", candidate),
-    share: await siteHost("share", candidate, { crossServe: options.crossServe ?? false }),
+    guest: await siteHost("guest", candidate, { crossServe: options.crossServe ?? false }),
     workspace: await listen((req, res) => guard(req, res, () => res.end("<!doctype html>"))),
   };
   const byHost = new Map(
@@ -99,7 +99,7 @@ test("qualifies a release whose surfaces all serve the candidate with the expect
   const report = await runReleaseSmoke(plan(), await startStack());
   expect(report.findings).toEqual([]);
   expect(report.qualified).toBe(true);
-  expect(report.identities).toEqual({ api: candidate, site: candidate, share: candidate, workspace: candidate });
+  expect(report.identities).toEqual({ api: candidate, site: candidate, guest: candidate, workspace: candidate });
   expect(parseSmokeReport(JSON.parse(JSON.stringify(report)))).toEqual(report);
 });
 
@@ -113,7 +113,7 @@ test("refuses a mixed deployment even when every other smoke check passes", asyn
   expect(await observeReleaseIdentities(hosted, guestPath, transport)).toEqual({
     api: candidate,
     site: candidate,
-    share: candidate,
+    guest: candidate,
     workspace: previous,
   });
 });
@@ -126,17 +126,17 @@ test("reports exposed admin routes and broken host isolation without naming host
     { category: "admin-route", ...route("api", "GET", "/internal/config/history"), expected: 404, observed: 403 },
   ]);
   expect(only(report, "isolation")).toEqual([
-    { category: "isolation", ...route("share", "GET", asset), expected: 404, observed: 200 },
-    { category: "isolation", ...route("share", "GET", "/"), expected: 404, observed: 200 },
+    { category: "isolation", ...route("guest", "GET", asset), expected: 404, observed: 200 },
+    { category: "isolation", ...route("guest", "GET", "/"), expected: 404, observed: 200 },
   ]);
   expect(only(report, "cache")).toEqual([
     {
       category: "cache",
-      ...route("share", "GET", asset),
+      ...route("guest", "GET", asset),
       expected: "no-store",
       observed: "public, max-age=31536000, immutable",
     },
-    { category: "cache", ...route("share", "GET", "/"), expected: "no-store", observed: "public, no-cache" },
+    { category: "cache", ...route("guest", "GET", "/"), expected: "no-store", observed: "public, no-cache" },
   ]);
   expect(only(report, "status")).toEqual([]);
   expect(JSON.stringify(report)).not.toContain("release.test");
@@ -167,7 +167,7 @@ test("rejects a smoke report whose findings are free text", () => {
   const report = {
     candidate,
     qualified: false,
-    identities: { api: null, site: null, share: null, workspace: null },
+    identities: { api: null, site: null, guest: null, workspace: null },
   };
   expect(() => parseSmokeReport({ ...report, findings: ["workspace GET /sign-in was unreachable."] })).toThrow(
     "Invalid release smoke report.",

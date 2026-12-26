@@ -33,3 +33,10 @@ test("the gate runs from stage before smoke, and neither job deploys", () => {
     expect(block, name).not.toMatch(/run: .*\$\{\{/u);
   }
 });
+
+test("both jobs name the guest host with the glossary term", () => {
+  for (const [name, block] of Object.entries(jobs)) {
+    expect(block, name).toContain("RELEASE_GUEST_ORIGIN: ${{ vars.RELEASE_GUEST_ORIGIN }}\n");
+    expect(block, name).not.toMatch(/share/iu);
+  }
+});

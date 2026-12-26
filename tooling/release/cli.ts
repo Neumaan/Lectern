@@ -18,7 +18,7 @@ const surfaceSettings = {
   RELEASE_CANDIDATE: z.string(),
   RELEASE_API_ORIGIN: httpOriginSchema,
   RELEASE_SITE_ORIGIN: httpOriginSchema,
-  RELEASE_SHARE_ORIGIN: httpOriginSchema,
+  RELEASE_GUEST_ORIGIN: httpOriginSchema,
   RELEASE_WORKSPACE_ORIGIN: httpOriginSchema,
   RELEASE_GUEST_PATH: z.string().regex(/^\/[^/]+\/[^/]+$/u),
   RELEASE_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000),
@@ -49,7 +49,7 @@ function origins(settings: Settings): SmokePlan["origins"] {
   return {
     api: settings.RELEASE_API_ORIGIN,
     site: settings.RELEASE_SITE_ORIGIN,
-    share: settings.RELEASE_SHARE_ORIGIN,
+    guest: settings.RELEASE_GUEST_ORIGIN,
     workspace: settings.RELEASE_WORKSPACE_ORIGIN,
   };
 }

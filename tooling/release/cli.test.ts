@@ -32,7 +32,7 @@ async function environment(extra: Record<string, string> = {}) {
     RELEASE_REQUIRED_CHECKS: "Required checks\n",
     RELEASE_API_ORIGIN: unreachable,
     RELEASE_SITE_ORIGIN: unreachable,
-    RELEASE_SHARE_ORIGIN: unreachable,
+    RELEASE_GUEST_ORIGIN: unreachable,
     RELEASE_WORKSPACE_ORIGIN: unreachable,
     RELEASE_GUEST_PATH: "/unavailable-artifact/unavailable-content",
     RELEASE_REQUEST_TIMEOUT_MS: "2000",
@@ -82,7 +82,7 @@ test("keeps a sanitized smoke report that does not qualify an unreachable releas
   const report = parseSmokeReport(JSON.parse(await read(files.report)));
   expect(report).toMatchObject({ candidate, qualified: false, identities: { api: null } });
   expect(report.findings.filter((finding) => finding.category === "https")).toEqual(
-    ["api", "site", "share", "workspace"].map((surface) => ({ category: "https", surface })),
+    ["api", "site", "guest", "workspace"].map((surface) => ({ category: "https", surface })),
   );
   expect(report.findings.filter((finding) => finding.category === "admin-route")).toEqual([]);
   expect(await read(files.report)).not.toContain("127.0.0.1");

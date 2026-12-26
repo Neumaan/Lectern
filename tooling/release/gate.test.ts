@@ -37,7 +37,7 @@ afterEach(async () => {
 const deployedAt = (release: string | null) => ({
   api: release,
   site: release,
-  share: release,
+  guest: release,
   workspace: release,
 });
 

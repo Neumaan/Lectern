@@ -4,7 +4,7 @@ import { safeFetch } from "@acme/http";
 import { z } from "zod";
 import { livenessPath, readinessPath } from "../../apps/api/src/probes.ts";
 
-export const releaseSurfaces = ["api", "site", "share", "workspace"] as const;
+export const releaseSurfaces = ["api", "site", "guest", "workspace"] as const;
 type ReleaseSurface = (typeof releaseSurfaces)[number];
 export type ReleaseIdentities = Record<ReleaseSurface, string | null>;
 
@@ -141,7 +141,7 @@ function identityProbes(guestPath: string): Probe[] {
   return [
     { ...common, surface: "api", path: livenessPath, cache: noStore, indexing: false },
     { ...common, surface: "site", path: APP_ROUTES.home, cache: "public, no-cache" },
-    { ...common, surface: "share", path: guestPath, status: 404, cache: noStore },
+    { ...common, surface: "guest", path: guestPath, status: 404, cache: noStore },
     { ...common, surface: "workspace", path: "/sign-in", cache: noStore },
   ];
 }
@@ -163,10 +163,10 @@ function isolationProbes(plan: SmokePlan, asset: string | undefined): Probe[] {
             category: "status",
             cache: "public, max-age=31536000, immutable",
           },
-          { ...isolated, surface: "share", path: asset },
+          { ...isolated, surface: "guest", path: asset },
         ] satisfies Probe[])),
     { ...isolated, surface: "site", path: plan.guestPath },
-    { ...isolated, surface: "share", path: APP_ROUTES.home },
+    { ...isolated, surface: "guest", path: APP_ROUTES.home },
     { ...signIn, surface: "workspace", path: APP_ROUTES.workspace, category: "status" },
     {
       ...signIn,
@@ -209,7 +209,7 @@ function evaluate(probe: Probe, observed: Observation | undefined, findings: Smo
 const probeUrl = (origins: SmokePlan["origins"], probe: Probe) => new URL(probe.path, origins[probe.surface]);
 
 async function observeIdentityProbes(origins: SmokePlan["origins"], guestPath: string, transport: SmokeTransport) {
-  const identities: ReleaseIdentities = { api: null, site: null, share: null, workspace: null };
+  const identities: ReleaseIdentities = { api: null, site: null, guest: null, workspace: null };
   const observations: [Probe, Observation | undefined][] = [];
   for (const probe of identityProbes(guestPath)) {
     const observed = await transport("GET", probeUrl(origins, probe));
