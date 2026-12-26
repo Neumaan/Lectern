@@ -5,6 +5,8 @@ type SiteBindings = {
   PUBLIC_HOST: string;
   SHARE_HOST: string;
   STAGING: string;
+  /** Empty for an unidentified local build. */
+  RELEASE: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
 };
 
@@ -23,6 +25,10 @@ export default {
   async fetch(request: Request, env: SiteBindings) {
     const url = new URL(request.url);
     const response = await serve(request, url, env);
-    return withSiteHeaders(response, url, url.host === env.PUBLIC_HOST, env.STAGING === "true");
+    return withSiteHeaders(response, url, {
+      publicSite: url.host === env.PUBLIC_HOST,
+      staging: env.STAGING === "true",
+      release: env.RELEASE === "" ? undefined : env.RELEASE,
+    });
   },
 };

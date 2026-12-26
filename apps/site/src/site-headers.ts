@@ -1,7 +1,17 @@
+import { releaseIdentityHeader } from "@acme/config";
+
 const fingerprintedAsset = /^\/_astro\/[^/]+\.[\w-]{8}\.[\w]+$/u;
 
-export function withSiteHeaders(response: Response, url: URL, publicSite: boolean, staging: boolean): Response {
+/** `publicSite` marks the public host. `release` is the build's release identity, absent for local builds. */
+export type SitePolicy = { publicSite: boolean; staging: boolean; release?: string | undefined };
+
+export function withSiteHeaders(
+  response: Response,
+  url: URL,
+  { publicSite, staging, release }: SitePolicy,
+): Response {
   const headers = new Headers(response.headers);
+  if (release !== undefined) headers.set(releaseIdentityHeader, release);
   const asset = fingerprintedAsset.test(url.pathname);
   if (!publicSite || response.status >= 400) headers.set("Cache-Control", "no-store");
   else if (asset) headers.set("Cache-Control", "public, max-age=31536000, immutable");
