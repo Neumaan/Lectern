@@ -53,3 +53,14 @@ No box is ticked. The first two boxes need human review and live staging. The th
 - **Owners.** Smoke reads `APP_ROUTES.signIn`. `@acme/config` exports `cacheControl`, which the site headers and smoke both read.
 
 **Verified locally on Windows, using targeted checks only, per the owner's instruction.** The verification log is in the hand-off report. The full suite, `pnpm check` and `pnpm test:e2e` were not run.
+
+### 2026-12-26 — Release identity supplied through the staging deploy path
+
+**Committed on branch `t3/manual-release-gate-smoke` after merging `stage` with ticket 12. Not merged into `stage`, not pushed.**
+
+Merging ticket 12 broke `tooling/staging/definitions.test.ts`, because the staging targets never supplied `RELEASE_IDENTITY`. The identity changes with every deploy, so no definition, inventory target or synced secret holds it. A test now fails if one does.
+
+- **API.** Render sets `RENDER_GIT_COMMIT` to the deployed commit at build time and run time. Render's [default environment variables](https://render.com/docs/environment-variables) list it for all runtimes. `parseReleaseIdentity` reads it when `RELEASE_IDENTITY` is absent and refuses to start when both are set and differ. `requireReleaseIdentity` in `lib/release.ts` is the one owner of this mapping.
+- **Workers.** `deployArguments` takes the deploy job's env and adds `--var RELEASE:<sha>` for the site and workspace. It refuses a missing or invalid identity. The same `RELEASE_IDENTITY` feeds `loadSiteWorkerEnv` and `vite.config.ts` at build time.
+- **Verified.** The definitions test now passes each target through its parser with the identity from its deploy path: `RENDER_GIT_COMMIT` for the API, and the deploy job's `RELEASE_IDENTITY` for both Workers. Targeted Vitest, `tsc -b`, `pnpm knip`, `pnpm dup`, `pnpm deps:check` and `definitions.ts check` passed. `deploy-args site` printed `--var RELEASE:<HEAD>` with an identity, and exited 1 without one or with `stage`.
+- **For the deploy job (tickets 15 and 17).** It must set `RELEASE_IDENTITY: ${{ inputs.candidate }}` for the site and workspace builds and for `deploy-args`. It must deploy Render by the candidate commit, not the branch head, so `RENDER_GIT_COMMIT` matches. The current `release.yml` has no deploy job, so it needs no change.

@@ -47,3 +47,5 @@ On 2026-12-26, this branch was merged with `stage` at `slides@4500f64` and recon
 - **Clerk key.** `decodeClerkPublishableKey` in `lib/clerk-key.ts` is the one decoder. `parseWebEnv` and the staging inventory both use it. It validates base64 with zod instead of catching an `atob` error. A test fails if another file in `packages/config/lib` calls `atob`.
 - **Origins.** The inventory's surface keys are typed from `localOrigins` (`site`, `guest`, `workspace`, `api`). A test fails if the inventory, `hostLabels` and `localOrigins` keys diverge. Hosted names stay derived in the inventory.
 - **Generated files.** `render.yaml` and both `wrangler.jsonc` files are unchanged, and `node tooling/staging/definitions.ts check` reports no drift.
+
+On 2026-12-26, ticket 14's release identity was wired through these definitions on branch `t3/manual-release-gate-smoke`. The API reads Render's `RENDER_GIT_COMMIT`, and `deploy-args` adds `--var RELEASE:<sha>` from the deploy job's `RELEASE_IDENTITY`. The generated files are unchanged. [Ticket 14](14-manual-release.md#2026-12-26--release-identity-supplied-through-the-staging-deploy-path)
