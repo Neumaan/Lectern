@@ -35,7 +35,7 @@ const providerOf = { site: "cloudflare", workspace: "cloudflare", api: "render" 
 const unobserved: ReleaseIdentities = { api: null, site: null, guest: null, workspace: null };
 
 /** A reported identity that is not a release revision, kept out of evidence as this marker. */
-export const unrecognizedIdentity = "unrecognized";
+const unrecognizedIdentity = "unrecognized";
 export const observedIdentitiesSchema = z.record(
   z.enum(releaseSurfaces),
   z.union([releaseIdentitySchema, z.literal(unrecognizedIdentity)]).nullable(),
