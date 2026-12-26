@@ -28,8 +28,7 @@
     "branch": "stage",
     "healthCheckPath": "/healthz",
     "buildCommand": "corepack enable && pnpm install --frozen-lockfile --filter @acme/api... && pnpm --filter @acme/api build",
-    "startCommand": "pnpm --filter @acme/api start",
-    "apiBaseUrl": "https://api.render.com/v1"
+    "startCommand": "pnpm --filter @acme/api start"
   },
   "neon": { "hostSuffix": ".us-east-1.aws.neon.tech", "poolerSuffix": "-pooler" },
   "r2": {
@@ -37,7 +36,7 @@
     "buckets": { "settings": "lectern-staging-settings", "tenantObjects": "lectern-staging-tenant-objects" }
   },
   "clerk": { "issuerSuffix": ".clerk.accounts.dev", "publishableKeyPrefix": "pk_test_" },
-  "infisical": { "environment": "staging", "secretPath": "/", "apiBaseUrl": "https://app.infisical.com/api" },
+  "infisical": { "environment": "staging", "secretPath": "/" },
   "secrets": {
     "api": [
       "APP_DATABASE_URL",
@@ -58,6 +57,5 @@
     "site": ["PRODUCT_SETTINGS_JSON"],
     "workspace": []
   },
-  "rotationDays": 90,
-  "providerDeadlineMs": 5000
+  "rotationDays": 90
 }

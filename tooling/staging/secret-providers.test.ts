@@ -21,6 +21,8 @@ const fake = createFakeSecretProviders({
 });
 afterEach(() => fake.close());
 
+const budget = { deadlineMs: 1_000, maxAttempts: 1 };
+
 function infisical(origin: string, clientSecret = identity.clientSecret) {
   return createInfisicalSource({
     baseUrl: `${origin}/infisical`,
@@ -29,7 +31,7 @@ function infisical(origin: string, clientSecret = identity.clientSecret) {
     projectId: "project-1",
     environment: "staging",
     secretPath: "/",
-    deadlineMs: 1_000,
+    ...budget,
   });
 }
 
@@ -38,7 +40,7 @@ const render = (origin: string, apiKey = "render-api-key") =>
     baseUrl: `${origin}/render`,
     apiKey,
     serviceId: "srv-staging",
-    deadlineMs: 1_000,
+    ...budget,
     pageSize: 2,
   });
 

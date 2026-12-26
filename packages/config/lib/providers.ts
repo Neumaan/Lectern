@@ -7,6 +7,8 @@ import { limitEnvName, parseBoundedIntEnv } from "./limits.ts";
 const providerBounds = {
   clerk: { deadlineMs: { min: 100, max: 10_000 }, maxAttempts: { min: 1, max: 3 } },
   r2: { deadlineMs: { min: 500, max: 60_000 }, maxAttempts: { min: 1, max: 3 } },
+  render: { deadlineMs: { min: 500, max: 60_000 }, maxAttempts: { min: 1, max: 3 } },
+  infisical: { deadlineMs: { min: 500, max: 60_000 }, maxAttempts: { min: 1, max: 3 } },
 } as const;
 
 type BudgetBounds = (typeof providerBounds)[keyof typeof providerBounds];
@@ -34,6 +36,9 @@ const providersSchema = z
   .object({
     clerk: budgetSchema(providerBounds.clerk).extend({ apiBaseUrl: endpointSchema }).strict(),
     r2: budgetSchema(providerBounds.r2),
+    // The staging operator tooling calls these two; no app does.
+    render: budgetSchema(providerBounds.render).extend({ apiBaseUrl: endpointSchema }).strict(),
+    infisical: budgetSchema(providerBounds.infisical).extend({ apiBaseUrl: endpointSchema }).strict(),
   })
   .strict();
 
@@ -62,13 +67,20 @@ function readEndpoint(env: EnvRecord, name: string, fallback: string): string {
   return raw.replace(/\/+$/u, "");
 }
 
-/** Non-secret provider settings for one environment. Credentials stay in each app's env module. */
+function readService<P extends "clerk" | "render" | "infisical">(env: EnvRecord, provider: P) {
+  const name = `${provider.toUpperCase()}_API_BASE_URL`;
+  return {
+    ...readBudget(env, provider),
+    apiBaseUrl: readEndpoint(env, name, defaultProviders[provider].apiBaseUrl),
+  };
+}
+
+/** Non-secret provider settings for one environment. Credentials stay in each app's env module or operator shell. */
 export function parseProvidersEnv(env: EnvRecord): ProvidersConfig {
   return {
-    clerk: {
-      ...readBudget(env, "clerk"),
-      apiBaseUrl: readEndpoint(env, "CLERK_API_BASE_URL", defaultProviders.clerk.apiBaseUrl),
-    },
+    clerk: readService(env, "clerk"),
     r2: readBudget(env, "r2"),
+    render: readService(env, "render"),
+    infisical: readService(env, "infisical"),
   };
 }

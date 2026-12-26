@@ -21,6 +21,8 @@ type InfisicalOptions = {
   environment: string;
   secretPath: string;
   deadlineMs: number;
+  /** Attempts for the idempotent listing calls. Sign-in and writes never retry. */
+  maxAttempts: number;
 };
 
 const loginSchema = z.object({ accessToken: z.string().min(1) });
@@ -91,6 +93,7 @@ export function createInfisicalSource(options: InfisicalOptions) {
       headers: await authorization(),
       schema,
       deadlineMs: options.deadlineMs,
+      maxAttempts: options.maxAttempts,
     });
 
   return {
@@ -108,7 +111,15 @@ export function createInfisicalSource(options: InfisicalOptions) {
   };
 }
 
-type RenderOptions = { baseUrl: string; apiKey: string; serviceId: string; deadlineMs: number; pageSize: number };
+type RenderOptions = {
+  baseUrl: string;
+  apiKey: string;
+  serviceId: string;
+  deadlineMs: number;
+  /** Attempts for the idempotent listing call. Writes never retry. */
+  maxAttempts: number;
+  pageSize: number;
+};
 
 const pageSchema = z.array(z.object({ envVar: z.object({ key: z.string() }), cursor: z.string() }));
 const maxPages = 50;
@@ -129,6 +140,7 @@ export function createRenderEnv(options: RenderOptions) {
           headers,
           schema: pageSchema,
           deadlineMs: options.deadlineMs,
+          maxAttempts: options.maxAttempts,
         });
         names.push(...entries.map(({ envVar }) => envVar.key));
         const next = entries.at(-1)?.cursor;

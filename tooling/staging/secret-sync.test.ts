@@ -24,6 +24,8 @@ const { synced } = renderVariables(stagingDeclaration);
 let fake: ReturnType<typeof createFakeSecretProviders> | undefined;
 afterEach(() => fake?.close());
 
+const budget = { deadlineMs: 1_000, maxAttempts: 1 };
+
 type RunOptions = { apply: boolean; omit?: string[]; old?: string[]; imported?: string[]; renderKey?: string };
 
 async function run(options: RunOptions) {
@@ -52,13 +54,13 @@ async function run(options: RunOptions) {
       projectId: "project-1",
       environment: "staging",
       secretPath: "/",
-      deadlineMs: 1_000,
+      ...budget,
     }),
     render: createRenderEnv({
       baseUrl: `${origin}/render`,
       apiKey: options.renderKey ?? "render-key",
       serviceId: "srv-staging",
-      deadlineMs: 1_000,
+      ...budget,
       pageSize: 100,
     }),
     apply: options.apply,

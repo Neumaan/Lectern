@@ -1,4 +1,5 @@
 import {
+  parseProvidersEnv,
   parseStagingInventory,
   stagingDeclaration,
   type StagingDeclaration,
@@ -139,24 +140,27 @@ const renderPageSize = 100;
 async function main(argv: readonly string[]) {
   const declaration = stagingDeclaration;
   const operator = readOperatorEnv(process.env);
-  const deadlineMs = declaration.providerDeadlineMs;
+  // The sync targets staging, so the endpoints must be HTTPS whatever the operator shell says.
+  const { infisical, render } = parseProvidersEnv({ ...process.env, APP_ENVIRONMENT: declaration.environment });
   const report = await syncStagingSecrets({
     declaration,
     inventory: parseStagingInventory(process.env),
     source: createInfisicalSource({
-      baseUrl: declaration.infisical.apiBaseUrl,
+      baseUrl: infisical.apiBaseUrl,
       clientId: operator.INFISICAL_CLIENT_ID,
       clientSecret: operator.INFISICAL_CLIENT_SECRET,
       projectId: operator.INFISICAL_PROJECT_ID,
       environment: declaration.infisical.environment,
       secretPath: declaration.infisical.secretPath,
-      deadlineMs,
+      deadlineMs: infisical.deadlineMs,
+      maxAttempts: infisical.maxAttempts,
     }),
     render: createRenderEnv({
-      baseUrl: declaration.render.apiBaseUrl,
+      baseUrl: render.apiBaseUrl,
       apiKey: operator.RENDER_API_KEY,
       serviceId: operator.RENDER_SERVICE_ID,
-      deadlineMs,
+      deadlineMs: render.deadlineMs,
+      maxAttempts: render.maxAttempts,
       pageSize: renderPageSize,
     }),
     apply: argv.includes("--apply"),

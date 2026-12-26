@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 import {
+  defaultProviders,
+  localOrigins,
   parseStagingDeclaration,
   parseStagingInventory,
   stagingApiConstants,
@@ -195,4 +197,25 @@ test("accepts the committed staging declaration", () => {
 
 test("keeps every production identifier out of the derived inventory", () => {
   expect(JSON.stringify(parseStagingInventory(inputs))).not.toMatch(/\bprod(?:uction)?\b/iu);
+});
+
+function keyPaths(value: unknown, prefix = ""): string[] {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return [];
+  return Object.entries(value).flatMap(([key, child]) => [
+    `${prefix}${key}`,
+    ...keyPaths(child, `${prefix}${key}.`),
+  ]);
+}
+
+test("leaves provider endpoints and call budgets to providers.json", () => {
+  expect(keyPaths(stagingDeclaration).filter((path) => /apiBaseUrl|deadline|maxAttempts/iu.test(path))).toEqual(
+    [],
+  );
+  expect(Object.keys(defaultProviders)).toEqual(expect.arrayContaining(["render", "infisical"]));
+});
+
+test("names each hosted origin with the key of its local origin", () => {
+  const surfaces = Object.keys(localOrigins).filter((key) => key !== "workspaceUrl");
+  expect(Object.keys(parseStagingInventory(inputs).origins)).toEqual(surfaces);
+  expect(Object.keys(stagingDeclaration.hostLabels)).toEqual(surfaces);
 });

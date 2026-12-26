@@ -20,6 +20,7 @@ export {
   type SignInProblem,
   type UiLabels,
 } from "./lib/content.ts";
+export { decodeClerkPublishableKey, type ClerkPublishableKey } from "./lib/clerk-key.ts";
 export {
   httpOriginSchema,
   httpUrlSchema,

@@ -1,9 +1,11 @@
 import { z } from "zod";
 import stagingDefaults from "../defaults/staging.json" with { type: "json" };
+import { decodeClerkPublishableKey } from "./clerk-key.ts";
 import type { EnvRecord } from "./deployment-settings.ts";
 import { zodFieldList } from "./field-list.ts";
 import { databaseLimits, stagingApiConstants, type StagingApiDerivedVariable } from "./staging-api-variables.ts";
 import { APP_ROUTES } from "./routes.ts";
+import type { localOrigins } from "./site.ts";
 
 const dnsLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
 const segments = (name: string) => name.split(/[^a-z0-9]+/u);
@@ -33,7 +35,6 @@ const declarationSchema = z
         healthCheckPath: z.string().startsWith("/"),
         buildCommand: z.string().min(1),
         startCommand: z.string().min(1),
-        apiBaseUrl: z.url({ protocol: /^https$/u }),
       })
       .strict(),
     neon: z.object({ hostSuffix: z.string().startsWith("."), poolerSuffix: z.string().min(1) }).strict(),
@@ -46,9 +47,7 @@ const declarationSchema = z
     clerk: z
       .object({ issuerSuffix: z.string().startsWith("."), publishableKeyPrefix: z.literal("pk_test_") })
       .strict(),
-    infisical: z
-      .object({ environment: z.string(), secretPath: z.string().startsWith("/"), apiBaseUrl: z.url() })
-      .strict(),
+    infisical: z.object({ environment: z.string(), secretPath: z.string().startsWith("/") }).strict(),
     secrets: z
       .object({
         api: z.array(envName),
@@ -59,7 +58,6 @@ const declarationSchema = z
       })
       .strict(),
     rotationDays: z.number().int().min(1).max(365),
-    providerDeadlineMs: z.number().int().min(100).max(60_000),
   })
   .strict()
   .superRefine((value, context) => {
@@ -98,16 +96,6 @@ export function parseStagingDeclaration(raw: unknown): StagingDeclaration {
 
 export const stagingDeclaration: StagingDeclaration = parseStagingDeclaration(stagingDefaults);
 
-function decodedFrontendApi(key: string, prefix: string) {
-  if (!key.startsWith(prefix)) return undefined;
-  try {
-    const decoded = atob(key.slice(prefix.length));
-    return decoded.endsWith("$") ? decoded.slice(0, -1) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 function inputSchema(declaration: StagingDeclaration) {
   const { neon, clerk } = declaration;
   return z
@@ -135,8 +123,13 @@ function inputSchema(declaration: StagingDeclaration) {
       CLERK_STAGING_PUBLISHABLE_KEY: z.string(),
     })
     .superRefine((value, context) => {
-      const frontendApi = decodedFrontendApi(value.CLERK_STAGING_PUBLISHABLE_KEY, clerk.publishableKeyPrefix);
-      if (frontendApi === undefined || `https://${frontendApi}` !== value.CLERK_STAGING_ISSUER) {
+      const key = value.CLERK_STAGING_PUBLISHABLE_KEY;
+      const decoded = decodeClerkPublishableKey(key);
+      if (
+        !key.startsWith(clerk.publishableKeyPrefix) ||
+        decoded === undefined ||
+        `https://${decoded.frontendApi}` !== value.CLERK_STAGING_ISSUER
+      ) {
         context.addIssue({ code: "custom", path: ["CLERK_STAGING_PUBLISHABLE_KEY"], message: "invalid" });
       }
     });
@@ -226,8 +219,8 @@ function deriveTargets(declaration: StagingDeclaration, input: StagingInputs, or
   return { endpoint: shared.endpoint, targets };
 }
 
-// `guest` is the host that serves share links to Guests.
-type Surface = "site" | "guest" | "workspace" | "api";
+// The same keys as `localOrigins`. `guest` is the host that serves share links to Guests.
+type Surface = Exclude<keyof typeof localOrigins, "workspaceUrl">;
 type Origins = Record<Surface, string>;
 export type TargetName = "api" | "migration" | "objects" | "site" | "workspace";
 export type StagingTarget = {
