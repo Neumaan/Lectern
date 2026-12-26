@@ -42,3 +42,33 @@ test("fails closed with a sanitized error when GitHub refuses the request", asyn
   await expect(failure).rejects.toThrow("GitHub request failed: UPSTREAM_ERROR.");
   await expect(failure).rejects.not.toThrow("revoked-fixture-token");
 });
+
+test("finds a commit on the branch's first-parent history and rejects one merged in from a side branch", async () => {
+  const [base, side, merge] = ["1".repeat(40), "5".repeat(40), "6".repeat(40)];
+  const merged = createGitHubApiFake({
+    repository: "owner/slides",
+    token: "fixture-token",
+    branch: { name: "stage", commits: [base, merge] },
+    merged: { [merge]: [side] },
+    elsewhere: [commit],
+    checkRuns: {},
+  });
+  const github = createGitHubClient({
+    apiOrigin: await merged.start(),
+    repository: "owner/slides",
+    token: "fixture-token",
+    deadlineMs: 5_000,
+  });
+  try {
+    expect(await github.onFirstParentHistory("stage", merge)).toBe(true);
+    expect(await github.onFirstParentHistory("stage", base)).toBe(true);
+    expect(await github.onFirstParentHistory("stage", side)).toBe(false);
+    expect(await github.onFirstParentHistory("stage", commit)).toBe(false);
+    expect(merged.paths.filter((path) => !path.includes("/compare/"))).toEqual([
+      "/repos/owner/slides/commits/stage",
+      "/repos/owner/slides/commits/stage",
+    ]);
+  } finally {
+    await merged.close();
+  }
+});

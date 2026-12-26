@@ -87,7 +87,8 @@ function migrationRefusals(migration: GateRequest["migration"]) {
 }
 
 /**
- * Decides whether a candidate may proceed. It must be a full SHA on the release branch, started manually,
+ * Decides whether a candidate may proceed. It must be a full SHA on the release branch's first-parent
+ * history, where its check runs attach, started manually,
  * with every required check green and, once migrations have run, a successful migration result. It also
  * records which deployed release, if any, rollback could safely restore.
  */
@@ -105,8 +106,9 @@ export async function evaluateReleaseGate(
     const message = `Releases start only from a manual workflow_dispatch run, not ${request.trigger}.`;
     refusals.push(refusal("not-manual", message));
   }
-  if (!["behind", "identical"].includes(await github.compare(request.branch, request.candidate))) {
-    refusals.push(refusal("not-on-branch", `Candidate ${request.candidate} is not on ${request.branch}.`));
+  if (!(await github.onFirstParentHistory(request.branch, request.candidate))) {
+    const message = `Candidate ${request.candidate} is not on the first-parent history of ${request.branch}.`;
+    refusals.push(refusal("not-on-branch", message));
   }
   refusals.push(...(await checkRefusals(github, request.candidate, request.requiredChecks, "candidate")));
   refusals.push(...migrationRefusals(request.migration));

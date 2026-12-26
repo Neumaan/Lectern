@@ -5,6 +5,7 @@ import { createGitHubClient } from "./github.ts";
 
 const sha = (digit: string) => digit.repeat(40);
 const [unverified, predecessor, candidate, offBranch] = [sha("1"), sha("2"), sha("3"), sha("4")];
+const [mergedIn, merge] = [sha("5"), sha("6")];
 const green = (name: string): FakeCheckRun => ({ name, status: "completed", conclusion: "success" });
 const requiredChecks = ["Required checks", "Compatibility checks"];
 const recordedAt = "2026-12-26T06:30:00.000Z";
@@ -12,7 +13,8 @@ const recordedAt = "2026-12-26T06:30:00.000Z";
 const fake = createGitHubApiFake({
   repository: "owner/slides",
   token: "fixture-token",
-  branch: { name: "stage", commits: [unverified, predecessor, candidate] },
+  branch: { name: "stage", commits: [unverified, predecessor, candidate, merge] },
+  merged: { [merge]: [mergedIn] },
   elsewhere: [offBranch],
   checkRuns: {
     [unverified]: [
@@ -25,6 +27,7 @@ const fake = createGitHubApiFake({
       ...requiredChecks.map(green),
     ],
     [offBranch]: requiredChecks.map(green),
+    [mergedIn]: requiredChecks.map(green),
   },
 });
 let apiOrigin: string | undefined;
@@ -86,9 +89,12 @@ test.each(["push", "schedule", "pull_request"])("refuses a %s trigger", async (t
   ]);
 });
 
-test("refuses a candidate that is not on the release branch", async () => {
-  expect((await gate({ candidate: offBranch })).refusals).toEqual([
-    { reason: "not-on-branch", message: `Candidate ${offBranch} is not on stage.` },
+test.each([
+  ["is not on the release branch", offBranch],
+  ["was merged in from a side branch, so it is off the first-parent history", mergedIn],
+])("refuses a candidate that %s", async (_case, ref) => {
+  expect((await gate({ candidate: ref })).refusals).toEqual([
+    { reason: "not-on-branch", message: `Candidate ${ref} is not on the first-parent history of stage.` },
   ]);
 });
 
