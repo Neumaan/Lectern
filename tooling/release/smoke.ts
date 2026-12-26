@@ -1,5 +1,5 @@
 import { privateSessionPath } from "@acme/api-contract";
-import { APP_ROUTES, publicBrandingPath, releaseIdentityHeader } from "@acme/config";
+import { APP_ROUTES, cacheControl, publicBrandingPath, releaseIdentityHeader } from "@acme/config";
 import { safeFetch } from "@acme/http";
 import { z } from "zod";
 import { livenessPath, readinessPath } from "../../apps/api/src/probes.ts";
@@ -117,7 +117,7 @@ type Probe = {
   indexing?: boolean;
 };
 
-const noStore = "no-store";
+const { noStore } = cacheControl;
 const fingerprintedAsset = /(?:href|src)="(\/_astro\/[^"/]+\.[\w-]{8}\.(?:css|js))"/u;
 
 export function createHttpTransport(options: { deadlineMs: number; resolve?: (url: URL) => URL }): SmokeTransport {
@@ -140,15 +140,15 @@ function identityProbes(guestPath: string): Probe[] {
   const common = { status: 200, category: "status", indexing: true } as const;
   return [
     { ...common, surface: "api", path: livenessPath, cache: noStore, indexing: false },
-    { ...common, surface: "site", path: APP_ROUTES.home, cache: "public, no-cache" },
+    { ...common, surface: "site", path: APP_ROUTES.home, cache: cacheControl.revalidate },
     { ...common, surface: "guest", path: guestPath, status: 404, cache: noStore },
-    { ...common, surface: "workspace", path: "/sign-in", cache: noStore },
+    { ...common, surface: "workspace", path: APP_ROUTES.signIn, cache: noStore },
   ];
 }
 
 function isolationProbes(plan: SmokePlan, asset: string | undefined): Probe[] {
   const isolated = { status: 404, category: "isolation", cache: noStore } as const;
-  const signIn = { status: 302, location: "/sign-in", cache: noStore } as const;
+  const signIn = { status: 302, location: APP_ROUTES.signIn, cache: noStore } as const;
   return [
     { surface: "api", path: readinessPath, status: 404, category: "status", cache: noStore },
     { surface: "api", path: publicBrandingPath, status: 200, category: "status", cache: noStore },
@@ -161,7 +161,7 @@ function isolationProbes(plan: SmokePlan, asset: string | undefined): Probe[] {
             path: asset,
             status: 200,
             category: "status",
-            cache: "public, max-age=31536000, immutable",
+            cache: cacheControl.immutable,
           },
           { ...isolated, surface: "guest", path: asset },
         ] satisfies Probe[])),
