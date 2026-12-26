@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { boundRequestBy } from "../../lib/request-deadline.ts";
+import { boundRequestBy } from "../../index.ts";
 
 function recordingTimeout() {
   const deadlines: number[] = [];

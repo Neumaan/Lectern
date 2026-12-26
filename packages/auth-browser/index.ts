@@ -8,6 +8,7 @@ import {
 } from "./lib/email-challenge.ts";
 import { createGoogleSignIn, type GoogleClient } from "./lib/google-sign-in.ts";
 import { boundRequestBy } from "./lib/request-deadline.ts";
+export { boundRequestBy };
 
 export type { EmailChallenge, EmailCodeDelivery, EmailCodeVerification } from "./lib/email-challenge.ts";
 
