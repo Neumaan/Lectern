@@ -46,8 +46,8 @@
     "db:verify:pg": "node --test tooling/db/tenant-boundary.evidence.e2e.ts"
   },
   "lint-staged": {
-    "{apps,packages,tooling,tests,config}/**/*.{astro,cjs,css,cts,html,js,json,jsonc,jsx,md,mdx,mjs,mts,scss,ts,tsx,yaml,yml}": "oxfmt --check",
-    "./{package.json,pnpm-workspace.yaml,turbo.json,knip.json,sgconfig.yml,.oxfmtrc.json,.oxlintrc.json,.syncpackrc.json,tsconfig*.json,playwright.config.ts}": "oxfmt --check",
+    "{apps,packages,tooling,tests,config,.github}/**/*.{astro,cjs,css,cts,html,js,json,jsonc,jsx,md,mdx,mjs,mts,scss,ts,tsx,yaml,yml}": "oxfmt --check",
+    "./{package.json,pnpm-workspace.yaml,turbo.json,knip.json,sgconfig.yml,.oxfmtrc.json,.oxlintrc.json,.syncpackrc.json,tsconfig*.json,playwright.config.ts,.dependency-cruiser.*}": "oxfmt --check",
     "{apps,packages,tooling,tests,config}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}": [
       "oxlint --type-aware --deny-warnings",
       "ast-grep scan"
@@ -56,6 +56,7 @@
       "oxlint --type-aware --deny-warnings",
       "ast-grep scan"
     ],
+    "./.dependency-cruiser.{cjs,test.ts}": "oxlint --type-aware --deny-warnings",
     ".github/workflows/*.{yaml,yml}": [
       "actionlint",
       "zizmor --offline --strict-collection --collect=workflows --"
