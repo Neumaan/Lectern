@@ -214,3 +214,15 @@ test("applies runtime features, localization, and recovery copy without rebuildi
   expect(screen.queryByRole("link", { name: "Public site" })).toBeNull();
   expect(screen.queryByRole("list", { name: "Available artifact types" })).toBeNull();
 });
+
+test("titles the workspace page with the published title template", async () => {
+  const titled = { ...defaultPublicContent.copy, titleTemplate: "{appName} — {heading}" };
+  fetchHarness.respondWith((request) => {
+    const url = String(request instanceof Request ? request.url : request);
+    if (url.includes("/workspace/content"))
+      return jsonResponse({ json: { ...defaultPublicContent, copy: titled } }, 200);
+    return defaultMetaResponse(url) ?? jsonResponse({ json: { appName: "CustomApp", artifactTypes: [] } }, 200);
+  });
+  renderWorkspacePage();
+  await waitFor(() => expect(document.title).toBe("CustomApp — Workspace"));
+});

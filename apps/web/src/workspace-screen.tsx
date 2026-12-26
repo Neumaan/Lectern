@@ -10,8 +10,10 @@ import {
   type PublicLocalization,
   type PublicNavigation,
 } from "@acme/config";
+import { useQueries } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
+import { workspaceClient } from "./workspace-client.ts";
 
 declare const __PUBLIC_SITE_ORIGIN__: string;
 
@@ -52,6 +54,34 @@ function WorkspaceHeader({
   );
 }
 
+/**
+ * The published shell every workspace and sign-in page shows: app name, navigation, features, localization and
+ * content, read from the API's workspace content source. Each value is the default until its read answers.
+ */
+export function useRuntimeShell() {
+  const { orpc, queryClient } = workspaceClient;
+  const [settings, content, features, localization] = useQueries(
+    {
+      queries: [
+        orpc.workspace.bootstrap.queryOptions(),
+        orpc.workspace.content.queryOptions(),
+        orpc.workspace.features.queryOptions(),
+        orpc.workspace.localization.queryOptions(),
+      ],
+    },
+    queryClient,
+  );
+  const published = content.data ?? defaultPublicContent;
+  const screen = {
+    appName: settings.data?.appName ?? defaultProductSettings.appName,
+    navigation: published.navigation,
+    features: features.data ?? defaultFeatures,
+    localization: localization.data ?? defaultLocalization,
+    titleTemplate: published.copy.titleTemplate,
+  };
+  return { pending: content.isPending || features.isPending, content: published, screen };
+}
+
 /** Keeps the document title, language and direction on the published values. */
 function useDocumentShell(title: string, { locale, direction }: PublicLocalization) {
   useEffect(() => {
@@ -70,7 +100,7 @@ export function WorkspaceScreen({
   navigation = defaultPublicContent.navigation,
   features = defaultFeatures,
   localization = defaultLocalization,
-  titleTemplate = defaultPublicContent.copy.titleTemplate,
+  titleTemplate,
   children,
 }: {
   heading: string;
@@ -78,7 +108,8 @@ export function WorkspaceScreen({
   navigation?: PublicNavigation;
   features?: PublicFeatures;
   localization?: PublicLocalization;
-  titleTemplate?: string;
+  /** The published `copy.titleTemplate`. Every caller passes it, so a published template reaches every page. */
+  titleTemplate: string;
   children: ReactNode;
 }) {
   useDocumentShell(formatCopy(titleTemplate, { heading, appName }), localization);

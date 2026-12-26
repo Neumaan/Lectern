@@ -1,21 +1,10 @@
 import { createClerkSignIn, type GoogleSignInProblem } from "@acme/auth-browser";
-import {
-  APP_ROUTES,
-  GOOGLE_SIGN_IN_CALLBACK_PATH,
-  SIGN_IN_SESSION_PATH,
-  defaultFeatures,
-  defaultLocalization,
-  defaultProductSettings,
-  defaultPublicContent,
-  signInIntro,
-} from "@acme/config";
+import { APP_ROUTES, GOOGLE_SIGN_IN_CALLBACK_PATH, SIGN_IN_SESSION_PATH, signInIntro } from "@acme/config";
 import { safeFetch } from "@acme/http";
-import { useQueries } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { SignInForm } from "./sign-in-form.tsx";
-import { workspaceClient } from "./workspace-client.ts";
-import { WorkspaceScreen } from "./workspace-screen.tsx";
+import { useRuntimeShell, WorkspaceScreen } from "./workspace-screen.tsx";
 import "./styles.css";
 
 declare const __CLERK_PUBLISHABLE_KEY__: string;
@@ -38,35 +27,6 @@ export async function startWorkspaceSession(sessionToken: string) {
   return true;
 }
 
-/** The published shell and sign-in policy, read from the same public content source as the workspace. */
-function useSignInShell() {
-  const { orpc, queryClient } = workspaceClient;
-  const [settings, content, features, localization] = useQueries(
-    {
-      queries: [
-        orpc.workspace.bootstrap.queryOptions(),
-        orpc.workspace.content.queryOptions(),
-        orpc.workspace.features.queryOptions(),
-        orpc.workspace.localization.queryOptions(),
-      ],
-    },
-    queryClient,
-  );
-  const published = content.data ?? defaultPublicContent;
-  return {
-    // A sign-in method shows only once the published features say whether it is on.
-    ready: !content.isPending && !features.isPending,
-    copy: published.signIn,
-    screen: {
-      appName: settings.data?.appName ?? defaultProductSettings.appName,
-      navigation: published.navigation,
-      features: features.data ?? defaultFeatures,
-      localization: localization.data ?? defaultLocalization,
-      titleTemplate: published.copy.titleTemplate,
-    },
-  };
-}
-
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Sign-in root element is missing.");
 const root = createRoot(rootElement);
@@ -74,10 +34,12 @@ const callbackUrl = new URL(GOOGLE_SIGN_IN_CALLBACK_PATH, window.location.origin
 const { email, google } = createClerkSignIn(__CLERK_PUBLISHABLE_KEY__, callbackUrl, __CLERK_DEADLINE_MS__);
 
 function SignInPage({ problem }: { problem: GoogleSignInProblem | undefined }) {
-  const { ready, copy, screen } = useSignInShell();
+  const { pending, content, screen } = useRuntimeShell();
+  const copy = content.signIn;
   return (
     <WorkspaceScreen heading={copy.heading} {...screen}>
-      {ready && (
+      {/* A sign-in method shows only once the published features say whether it is on. */}
+      {!pending && (
         <>
           <p>{signInIntro(copy, screen.features)}</p>
           <SignInForm
@@ -95,10 +57,10 @@ function SignInPage({ problem }: { problem: GoogleSignInProblem | undefined }) {
 }
 
 function CompletingGoogleSignIn() {
-  const { copy, screen } = useSignInShell();
+  const { content, screen } = useRuntimeShell();
   return (
-    <WorkspaceScreen heading={copy.heading} {...screen}>
-      <output>{copy.completingGoogle}</output>
+    <WorkspaceScreen heading={content.signIn.heading} {...screen}>
+      <output>{content.signIn.completingGoogle}</output>
     </WorkspaceScreen>
   );
 }

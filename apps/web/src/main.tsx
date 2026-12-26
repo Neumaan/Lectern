@@ -1,19 +1,11 @@
-import {
-  APP_ROUTES,
-  applyAuthorshipTheme,
-  defaultFeatures,
-  defaultLocalization,
-  defaultProductSettings,
-  defaultPublicContent,
-  publicThemeSchema,
-} from "@acme/config";
+import { APP_ROUTES, applyAuthorshipTheme, publicThemeSchema } from "@acme/config";
 import { Button } from "@acme/ui";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { createRootRoute, createRoute, createRouter, Link, RouterProvider } from "@tanstack/react-router";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { workspaceClient } from "./workspace-client.ts";
-import { WorkspaceScreen } from "./workspace-screen.tsx";
+import { useRuntimeShell, WorkspaceScreen } from "./workspace-screen.tsx";
 import "./styles.css";
 
 const rootRoute = createRootRoute({ notFoundComponent: PageNotFound });
@@ -35,33 +27,11 @@ export function reloadPage() {
   window.location.reload();
 }
 
-function useRuntimeShell() {
-  const settings = useQuery(workspaceClient.orpc.workspace.bootstrap.queryOptions(), workspaceClient.queryClient);
-  const content = useQuery(workspaceClient.orpc.workspace.content.queryOptions(), workspaceClient.queryClient);
-  const features = useQuery(workspaceClient.orpc.workspace.features.queryOptions(), workspaceClient.queryClient);
-  const localization = useQuery(
-    workspaceClient.orpc.workspace.localization.queryOptions(),
-    workspaceClient.queryClient,
-  );
-  return {
-    appName: settings.data?.appName ?? defaultProductSettings.appName,
-    copy: content.data?.copy ?? defaultPublicContent.copy,
-    navigation: content.data?.navigation ?? defaultPublicContent.navigation,
-    features: features.data ?? defaultFeatures,
-    localization: localization.data ?? defaultLocalization,
-  };
-}
-
 export function WorkspaceUnavailable({ reload = reloadPage }: { reload?: () => void } = {}) {
-  const { appName, copy, navigation, features, localization } = useRuntimeShell();
+  const { content, screen } = useRuntimeShell();
+  const { copy } = content;
   return (
-    <WorkspaceScreen
-      appName={appName}
-      features={features}
-      heading={copy.unavailableHeading}
-      localization={localization}
-      navigation={navigation}
-    >
+    <WorkspaceScreen {...screen} heading={copy.unavailableHeading}>
       <p>{copy.unavailableBody}</p>
       <Button className="mt-4" onClick={reload} type="button">
         {copy.reloadLabel}
@@ -71,15 +41,10 @@ export function WorkspaceUnavailable({ reload = reloadPage }: { reload?: () => v
 }
 
 function PageNotFound() {
-  const { appName, copy, navigation, features, localization } = useRuntimeShell();
+  const { content, screen } = useRuntimeShell();
+  const { copy } = content;
   return (
-    <WorkspaceScreen
-      appName={appName}
-      features={features}
-      heading={copy.notFoundHeading}
-      localization={localization}
-      navigation={navigation}
-    >
+    <WorkspaceScreen {...screen} heading={copy.notFoundHeading}>
       <p>{copy.notFoundBody}</p>
       <Link className="mt-4 inline-block rounded-sm font-medium text-link underline" to={APP_ROUTES.workspace}>
         {copy.backToWorkspaceLabel}

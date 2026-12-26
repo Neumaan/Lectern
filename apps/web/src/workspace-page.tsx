@@ -78,6 +78,7 @@ export function WorkspacePage() {
   const { settings, copy, navigation, features, localization } = useWorkspacePageData();
   const screenProps = {
     heading: copy.workspaceHeading,
+    titleTemplate: copy.titleTemplate,
     navigation,
     features,
     localization,
