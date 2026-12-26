@@ -18,6 +18,7 @@ pnpm db:up                          # start Postgres 18 on 127.0.0.1:5432 with r
 pnpm db:squawk                      # lint migration SQL with Squawk
 APP_PROFILE=local pnpm db:migrate   # apply reviewed additive migrations and local fixtures
 APP_PROFILE=local pnpm db:reset     # drop and recreate schema app (local dev/test loopback targets only)
+APP_PROFILE=local pnpm db:verify:runtime  # report what the pooled runtime role can do; exits 1 unless restricted
 pnpm db:down                        # stop the local container
 ```
 
@@ -31,6 +32,7 @@ pnpm db:down                        # stop the local container
 - `DB_IDLE_TIMEOUT_MS` (1–60000)
 - `DB_STATEMENT_TIMEOUT_MS` (1–30000)
 - `DB_MAX_CONNECTIONS` (1–20)
+- `MIGRATION_LOCK_KEY` (1–2147483647), `MIGRATION_LOCK_TIMEOUT_MS` (1–600000) and `MIGRATION_LOCK_RETRY_MS` (10–10000), for `pnpm db:migrate` only
 
 Invalid values fail fast with `VALIDATION_ERROR` and the setting name without printing credentials.
 
