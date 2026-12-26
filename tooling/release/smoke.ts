@@ -4,7 +4,7 @@ import { safeFetch } from "@acme/http";
 import { livenessPath, readinessPath } from "../../apps/api/src/probes.ts";
 
 export const releaseSurfaces = ["api", "site", "share", "workspace"] as const;
-export type ReleaseSurface = (typeof releaseSurfaces)[number];
+type ReleaseSurface = (typeof releaseSurfaces)[number];
 export type ReleaseIdentities = Record<ReleaseSurface, string | null>;
 
 type Method = "GET" | "POST";

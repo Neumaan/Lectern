@@ -1,8 +1,8 @@
 import { safeFetch } from "@acme/http";
 import { z } from "zod";
 
-export type CheckRunState = { status: string; conclusion: string | null };
-export type BranchRelation = "ahead" | "behind" | "identical" | "diverged";
+type CheckRunState = { status: string; conclusion: string | null };
+type BranchRelation = "ahead" | "behind" | "identical" | "diverged";
 
 /** The GitHub reads the release gate needs. */
 export type GitHubClient = {

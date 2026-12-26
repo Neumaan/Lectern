@@ -1,17 +1,12 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { readReleasePredecessor, writeReleasePredecessor, type ReleasePredecessor } from "./predecessor.ts";
-
-const folders: string[] = [];
-afterEach(async () => {
-  await Promise.all(folders.splice(0).map((folder) => rm(folder, { recursive: true, force: true })));
-});
 
 async function file() {
   const folder = await mkdtemp(join(tmpdir(), "slides-release-"));
-  folders.push(folder);
+  onTestFinished(() => rm(folder, { recursive: true, force: true }));
   return join(folder, "predecessor.json");
 }
 

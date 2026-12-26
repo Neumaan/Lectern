@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { z } from "zod";
 
 /** Why the gate found no release that rollback could restore. */
-export const noPredecessorReasons = [
+const noPredecessorReasons = [
   "mixed-revisions",
   "unidentified-surface",
   "candidate-already-deployed",
@@ -22,7 +22,7 @@ const recorded = {
  * predecessor: an ancestor of the candidate on the release branch whose required checks passed. `none`
  * means rollback has nothing safe to restore and promotion must stop on a failed smoke.
  */
-export const releasePredecessorSchema = z.discriminatedUnion("status", [
+const releasePredecessorSchema = z.discriminatedUnion("status", [
   z.strictObject({ ...recorded, status: z.literal("available"), release: releaseIdentitySchema }),
   z.strictObject({ ...recorded, status: z.literal("none"), reason: z.enum(noPredecessorReasons) }),
 ]);
