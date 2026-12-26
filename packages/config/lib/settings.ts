@@ -91,6 +91,18 @@ export type PublishedSettingsEnvelope = z.infer<typeof publishedSettingsEnvelope
 
 export const defaultProductSettings: ProductSettings = productSettingsSchema.parse(productDefaults);
 
+type SettingsField = keyof ProductSettings;
+const settingsFields: readonly SettingsField[] = productSettingsSchema.keyof().options;
+
+/** The fields a candidate changes, in schema order. Every field is reviewed, because the list comes from the schema. */
+export function changedSettingsFields(
+  current: ProductSettings | undefined,
+  candidate: ProductSettings,
+): SettingsField[] {
+  if (!current) return [...settingsFields];
+  return settingsFields.filter((field) => JSON.stringify(current[field]) !== JSON.stringify(candidate[field]));
+}
+
 export function projectPublicSettings(settings: ProductSettings): PublicSettings {
   const features = mergeFeatures(settings.features);
   return publicSettingsSchema.parse({

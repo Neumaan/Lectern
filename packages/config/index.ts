@@ -86,6 +86,7 @@ export {
   SETTINGS_SCHEMA_VERSION,
   artifactTypeKeySchema,
   artifactTypeSchema,
+  changedSettingsFields,
   defaultProductSettings,
   productSettingsSchema,
   projectPublicContent,
