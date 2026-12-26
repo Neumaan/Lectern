@@ -47,6 +47,13 @@ test("derives the four staging hosts and origins from the base domain", () => {
     PUBLIC_HOST: "staging.owner-domain.example",
     SHARE_HOST: "share-staging.owner-domain.example",
   });
+  expect(inventory.workers.keepAwake).toEqual({
+    name: "lectern-keep-awake-staging",
+    main: "worker.ts",
+    crons: ["*/5 * * * *"],
+    routes: [],
+    vars: { KEEP_AWAKE_TARGET_ORIGIN: "https://api-staging.owner-domain.example" },
+  });
 });
 
 test("derives two private buckets on the account endpoint and pooled runtime and direct migration targets", () => {
@@ -168,6 +175,16 @@ test.each([
     "r2.buckets",
   ],
   ["one Worker for both Cloudflare apps", { workers: { ...workers, workspace: workers.site } }, "workers"],
+  [
+    "a prod keep-awake Worker name",
+    { workers: { ...workers, keepAwake: { ...workers.keepAwake, name: "lectern-keep-awake-prod" } } },
+    "workers.keepAwake.name",
+  ],
+  [
+    "the keep-awake Worker under the site Worker's name",
+    { workers: { ...workers, keepAwake: { ...workers.keepAwake, name: workers.site.name } } },
+    "workers",
+  ],
   [
     "a Render region other than Virginia",
     { render: { ...declared.render, region: "frankfurt" } },

@@ -101,6 +101,25 @@ test("gives each Worker definition staging names without public dev or preview U
   expect(JSON.stringify([site, workspace])).not.toContain("routes");
 });
 
+test("defines the keep-awake Worker as a staging Cron Worker whose vars repeat the config defaults", () => {
+  expect(parseJsonc(renderWranglerConfig(stagingDeclaration, "keepAwake"))).toEqual({
+    name: "lectern-keep-awake-staging",
+    main: "worker.ts",
+    compatibility_date: stagingDeclaration.workers.compatibilityDate,
+    workers_dev: false,
+    preview_urls: false,
+    triggers: { crons: ["*/5 * * * *"] },
+    vars: {
+      APP_ENVIRONMENT: "staging",
+      KEEP_AWAKE_DEADLINE_MS: "10000",
+      RENDER_MONTHLY_INSTANCE_HOURS: "750",
+      RENDER_IDLE_SUSPEND_MINUTES: "15",
+    },
+    observability: { enabled: true },
+  });
+  expect(Object.keys(definitionFiles(stagingDeclaration))).toContain("apps/site/src/keep-awake/wrangler.jsonc");
+});
+
 test("adds the owner's custom domains and host variables only when deploying", () => {
   expect(deployArguments(inventory, "site", () => true)).toEqual([
     "--domain",
@@ -115,6 +134,10 @@ test("adds the owner's custom domains and host variables only when deploying", (
   expect(deployArguments(inventory, "workspace", () => true)).toEqual([
     "--domain",
     "app-staging.owner-domain.example",
+  ]);
+  expect(deployArguments(inventory, "keepAwake", () => true)).toEqual([
+    "--var",
+    "KEEP_AWAKE_TARGET_ORIGIN:https://api-staging.owner-domain.example",
   ]);
   expect(() => deployArguments(inventory, "workspace", () => false)).toThrow(
     "The workspace Worker entry apps/web/worker.ts does not exist. Refusing to deploy assets without the access check.",

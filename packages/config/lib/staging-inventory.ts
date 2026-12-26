@@ -20,12 +20,23 @@ const workerSchema = z
     notFoundHandling: z.enum(["404-page", "single-page-application", "none"]),
   })
   .strict();
+// A Cron-only Worker: no assets and no routes.
+const cronWorkerSchema = z
+  .object({ name: z.string().regex(dnsLabel), main: z.string().min(1), crons: z.array(z.string().min(1)).min(1) })
+  .strict();
 
 const declarationSchema = z
   .object({
     environment: z.literal("staging"),
     hostLabels: z.object({ site: z.string(), guest: z.string(), workspace: z.string(), api: z.string() }).strict(),
-    workers: z.object({ compatibilityDate: z.iso.date(), site: workerSchema, workspace: workerSchema }).strict(),
+    workers: z
+      .object({
+        compatibilityDate: z.iso.date(),
+        site: workerSchema,
+        workspace: workerSchema,
+        keepAwake: cronWorkerSchema,
+      })
+      .strict(),
     render: z
       .object({
         service: z.string().regex(dnsLabel),
@@ -70,6 +81,7 @@ const declarationSchema = z
       "hostLabels.api": value.hostLabels.api,
       "workers.site.name": value.workers.site.name,
       "workers.workspace.name": value.workers.workspace.name,
+      "workers.keepAwake.name": value.workers.keepAwake.name,
       "render.service": value.render.service,
       "r2.buckets.settings": value.r2.buckets.settings,
       "r2.buckets.tenantObjects": value.r2.buckets.tenantObjects,
@@ -80,7 +92,8 @@ const declarationSchema = z
         issue(path);
     }
     if (new Set(Object.values(value.hostLabels)).size !== 4) issue("hostLabels");
-    if (value.workers.site.name === value.workers.workspace.name) issue("workers");
+    const { site, workspace, keepAwake } = value.workers;
+    if (new Set([site.name, workspace.name, keepAwake.name]).size !== 3) issue("workers");
     if (value.r2.buckets.settings === value.r2.buckets.tenantObjects) issue("r2.buckets");
     // The API runtime gets neither the migration role nor the tenant-object bucket.
     if (value.secrets.api.some((name) => /^(?:MIGRATION_|TENANT_OBJECTS_)/u.test(name))) issue("secrets.api");
@@ -260,6 +273,7 @@ export function parseStagingInventory(env: EnvRecord, declarationInput: unknown 
         vars: { PUBLIC_HOST: hosts.site, SHARE_HOST: hosts.guest },
       },
       workspace: { ...declaration.workers.workspace, routes: [hosts.workspace], vars: {} },
+      keepAwake: { ...declaration.workers.keepAwake, routes: [], vars: { KEEP_AWAKE_TARGET_ORIGIN: origins.api } },
     },
     render: { ...declaration.render, customDomain: hosts.api },
     buckets: {

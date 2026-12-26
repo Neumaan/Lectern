@@ -21,10 +21,10 @@ async function startApi(respond: (res: ServerResponse) => void) {
   return { origin, seen };
 }
 
-/** The deploy config is JSONC without comments, so only trailing commas need removing. */
+/** The generated deploy config is JSONC whose only comments are whole `//` lines. */
 function readShippedConfig(): unknown {
   const text = readFileSync(new URL("wrangler.jsonc", import.meta.url), "utf8");
-  return JSON.parse(text.replace(/,(\s*[}\]])/gu, "$1"));
+  return JSON.parse(text.replace(/^\/\/.*\n/gmu, "").replace(/,(\s*[}\]])/gu, "$1"));
 }
 
 function stringVars(config: unknown): Record<string, string> {
@@ -122,7 +122,7 @@ test("the shipped vars are hosted overrides that match the config defaults", () 
 
 test("the shipped Cron Trigger runs every five minutes and its settings fit the Render budget", async () => {
   const shipped = readShippedConfig();
-  expect(shipped).toMatchObject({ main: "./worker.ts", triggers: { crons: ["*/5 * * * *"] } });
+  expect(shipped).toMatchObject({ main: "worker.ts", triggers: { crons: ["*/5 * * * *"] } });
   const vars = stringVars(shipped);
   const api = await startApi((res) => res.writeHead(200).end());
 
