@@ -42,13 +42,19 @@ function staging(regressedRevisions = [candidate]) {
     versions: after,
     regressedRevisions,
   });
+  const logged: unknown[] = [];
   const executor = createRollbackExecutor({
     adapters: fake.adapters,
     policy,
     evidenceDirectory: directory,
     clock: () => new Date("2026-12-26T09:30:00.000Z"),
+    log: {
+      warn(fields) {
+        logged.push(fields);
+      },
+    },
   });
-  return { fake, executor };
+  return { fake, executor, logged };
 }
 
 const evidence = async (file: string): Promise<unknown> => JSON.parse(await readFile(file, "utf8"));
@@ -115,7 +121,7 @@ test.each([
 );
 
 test("stops promotion with sanitized evidence when Render refuses the predecessor on every attempt", async () => {
-  const { fake, executor } = staging();
+  const { fake, executor, logged } = staging();
   fake.fail("api", "error", "error");
   const { decision, evidenceFile } = await recover(executor);
   expect(decision).toEqual({ action: "stop", reason: "restore-failed" });
@@ -137,6 +143,9 @@ test("stops promotion with sanitized evidence when Render refuses the predecesso
     ],
   });
   expect(written).not.toContain("secret-value");
+  expect(logged).toEqual(
+    [1, 2].map((attempt) => ({ step: "activation", target: "api", attempt, failure: "error" })),
+  );
 });
 
 test("stops reverting at the first refused target and records which targets were and were not activated", async () => {
@@ -242,6 +251,7 @@ test("refuses a policy that is not valid before any provider call", () => {
       policy: { ...policy, activationAttempts: 99 },
       evidenceDirectory: directory,
       clock: () => new Date(0),
+      log: { warn: () => undefined },
     }),
   ).toThrow();
   expect(fake.calls).toEqual([]);

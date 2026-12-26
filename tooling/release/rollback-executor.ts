@@ -1,6 +1,12 @@
 import { releaseIdentitySchema } from "@acme/config";
 import { writeEvidence, type EvidenceDraft, type EvidenceResult } from "./rollback-evidence.ts";
-import { createSteps, rollbackPolicySchema, type ReleaseAdapters, type Steps } from "./rollback-steps.ts";
+import {
+  createSteps,
+  rollbackPolicySchema,
+  type ReleaseAdapters,
+  type RollbackLog,
+  type Steps,
+} from "./rollback-steps.ts";
 import {
   decideRollback,
   readPredecessor,
@@ -17,6 +23,8 @@ export type RollbackExecutorOptions = {
   readonly policy: unknown;
   readonly evidenceDirectory: string;
   readonly clock: () => Date;
+  /** Receives each caught step failure by kind. Pass an `@acme/logger` instance. */
+  readonly log: RollbackLog;
 };
 
 type Environment = EvidenceDraft["environment"];
@@ -47,11 +55,12 @@ type EvidenceDraftBase = Omit<EvidenceDraft, "stepFailures">;
 type Run = {
   readonly adapters: ReleaseAdapters;
   readonly policy: ReturnType<typeof rollbackPolicySchema.parse>;
+  readonly log: RollbackLog;
   record(steps: Steps, draft: EvidenceDraftBase): Promise<string>;
 };
 
 async function recover(run: Run, input: RecoveryInput) {
-  const steps = createSteps(run.adapters, run.policy);
+  const steps = createSteps(run.adapters, run.policy, run.log);
   const shared = {
     kind: "rollback",
     environment: input.environment,
@@ -97,7 +106,7 @@ async function recover(run: Run, input: RecoveryInput) {
 
 // Serves the intended candidate again after a rehearsal and checks it like any release. It never reverts.
 async function redeploy(run: Run, input: { readonly environment: Environment; readonly candidate: string }) {
-  const steps = createSteps(run.adapters, run.policy);
+  const steps = createSteps(run.adapters, run.policy, run.log);
   if (!releaseIdentitySchema.safeParse(input.candidate).success) {
     // Nothing is served for a value that names no release, but the run is still recorded.
     const result = "invalid-candidate";
@@ -129,6 +138,7 @@ export function createRollbackExecutor(options: RollbackExecutorOptions) {
   const run: Run = {
     adapters: options.adapters,
     policy: rollbackPolicySchema.parse(options.policy),
+    log: options.log,
     record: (steps, draft) =>
       writeEvidence(options.evidenceDirectory, options.clock(), { ...draft, stepFailures: steps.stepFailures }),
   };

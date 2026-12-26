@@ -12,6 +12,17 @@ export const rollbackPolicySchema = z.strictObject({
 });
 type RollbackPolicy = z.infer<typeof rollbackPolicySchema>;
 
+type FailureFields =
+  | { step: "activation"; target: DeployTarget; attempt: number; failure: "timeout" | "error" }
+  | { step: "smoke" | "versions"; failure: StepFailure["failure"] };
+
+/**
+ * Where a caught failure is logged: the `warn(fields, message)` of an `@acme/logger` instance. Only the failure's
+ * kind is logged, never the error, whose message may carry a token, host or raw response.
+ */
+export type RollbackLog = { warn(fields: FailureFields, message: string): void };
+const failedStep = "Rollback step failed";
+
 type ReleaseProvider = {
   /**
    * Serves the retained deployment built from `release` on one target: a Workers version on Cloudflare or a deploy
@@ -93,7 +104,9 @@ async function withDeadline<T>(ms: number, run: (signal: AbortSignal) => Promise
 
 const failureOf = (error: unknown) => (error instanceof DeadlineExceeded ? "timeout" : "error");
 
-async function activate(adapters: ReleaseAdapters, policy: RollbackPolicy, target: DeployTarget, release: string) {
+type Context = { adapters: ReleaseAdapters; policy: RollbackPolicy; log: RollbackLog };
+
+async function activate({ adapters, policy, log }: Context, target: DeployTarget, release: string) {
   const provider = providerOf[target];
   const base = { target, provider, release } as const;
   let failure: Activation["failure"];
@@ -105,6 +118,7 @@ async function activate(adapters: ReleaseAdapters, policy: RollbackPolicy, targe
       return { ...base, attempts, outcome: "activated" } satisfies Activation;
     } catch (error) {
       failure = failureOf(error);
+      log.warn({ step: "activation", target, attempt: attempts, failure }, failedStep);
     }
   }
   return { ...base, attempts: policy.activationAttempts, outcome: "failed", failure } satisfies Activation;
@@ -114,8 +128,12 @@ async function activate(adapters: ReleaseAdapters, policy: RollbackPolicy, targe
  * One run's provider steps. A failure becomes a typed entry in `stepFailures`, never the provider's message, so the
  * evidence file cannot carry tokens, hosts or raw responses.
  */
-export function createSteps(adapters: ReleaseAdapters, policy: RollbackPolicy) {
+export function createSteps(adapters: ReleaseAdapters, policy: RollbackPolicy, log: RollbackLog) {
   const stepFailures: StepFailure[] = [];
+  const fail = (entry: StepFailure) => {
+    stepFailures.push(entry);
+    log.warn(entry, failedStep);
+  };
   async function probe<T>(
     step: StepFailure["step"],
     ms: number,
@@ -126,13 +144,13 @@ export function createSteps(adapters: ReleaseAdapters, policy: RollbackPolicy) {
     try {
       raw = await withDeadline(ms, call);
     } catch (error) {
-      stepFailures.push({ step, failure: failureOf(error) });
+      fail({ step, failure: failureOf(error) });
       return undefined;
     }
     try {
       return parse(raw);
     } catch {
-      stepFailures.push({ step, failure: "invalid-response" });
+      fail({ step, failure: "invalid-response" });
       return undefined;
     }
   }
@@ -157,7 +175,7 @@ export function createSteps(adapters: ReleaseAdapters, policy: RollbackPolicy) {
       for (const target of deployTargets) {
         const activation: Activation = failed
           ? { target, provider: providerOf[target], release, attempts: 0, outcome: "skipped" }
-          : await activate(adapters, policy, target, release);
+          : await activate({ adapters, policy, log }, target, release);
         failed ||= activation.outcome === "failed";
         activations.push(activation);
       }
@@ -171,7 +189,7 @@ export function createSteps(adapters: ReleaseAdapters, policy: RollbackPolicy) {
         parseSmokeReport,
       );
       const matches = reported?.candidate === release;
-      if (reported !== undefined && !matches) stepFailures.push({ step: "smoke", failure: "unmatched-smoke" });
+      if (reported !== undefined && !matches) fail({ step: "smoke", failure: "unmatched-smoke" });
       const report = matches ? reported : undefined;
       return {
         activations,
