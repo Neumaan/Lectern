@@ -1,6 +1,7 @@
 import { z } from "zod";
 import stagingDefaults from "../defaults/staging.json" with { type: "json" };
 import type { EnvRecord } from "./deployment-settings.ts";
+import { defaultLimits } from "./limits.ts";
 import { APP_ROUTES } from "./routes.ts";
 
 const dnsLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
@@ -8,13 +9,20 @@ const segments = (name: string) => name.split(/[^a-z0-9]+/u);
 const productionSegment = (name: string) =>
   segments(name).some((part) => part === "prod" || part === "production");
 const envName = z.string().regex(/^[A-Z][A-Z0-9_]*$/u);
-const surfaceSchema = z.object({ name: z.string().regex(dnsLabel), main: z.string().min(1) }).strict();
+const workerSchema = z
+  .object({
+    name: z.string().regex(dnsLabel),
+    main: z.string().min(1),
+    assets: z.string().min(1),
+    notFoundHandling: z.enum(["404-page", "single-page-application", "none"]),
+  })
+  .strict();
 
 const declarationSchema = z
   .object({
     environment: z.literal("staging"),
     hostLabels: z.object({ site: z.string(), share: z.string(), workspace: z.string(), api: z.string() }).strict(),
-    workers: z.object({ site: surfaceSchema, workspace: surfaceSchema }).strict(),
+    workers: z.object({ compatibilityDate: z.iso.date(), site: workerSchema, workspace: workerSchema }).strict(),
     render: z
       .object({
         service: z.string().regex(dnsLabel),
@@ -22,6 +30,8 @@ const declarationSchema = z
         plan: z.string().min(1),
         branch: z.string().min(1),
         healthCheckPath: z.string().startsWith("/"),
+        buildCommand: z.string().min(1),
+        startCommand: z.string().min(1),
         apiBaseUrl: z.url({ protocol: /^https$/u }),
       })
       .strict(),
@@ -155,20 +165,27 @@ function deriveTargets(declaration: StagingDeclaration, input: StagingInputs, or
     PUBLIC_SETTINGS_R2_ENDPOINT: endpoint,
     PUBLIC_SETTINGS_R2_BUCKET: declaration.r2.buckets.settings,
   };
+  const database = {
+    DB_CONNECT_TIMEOUT_MS: String(defaultLimits.dbConnectTimeoutMs),
+    DB_IDLE_TIMEOUT_MS: String(defaultLimits.dbIdleTimeoutMs),
+    DB_STATEMENT_TIMEOUT_MS: String(defaultLimits.dbStatementTimeoutMs),
+    DB_MAX_CONNECTIONS: String(defaultLimits.dbMaxConnections),
+    APP_DATABASE_TARGET: runtimeTarget,
+  };
   const env = {
     api: {
       ...environment,
+      ...database,
       AUTH_MODE: "clerk",
       OPERATOR_HARNESS: "false",
       WORKSPACE_ORIGIN: origins.workspace,
       PUBLIC_SITE_ORIGIN: origins.site,
-      APP_DATABASE_TARGET: runtimeTarget,
       CLERK_ISSUER: input.CLERK_STAGING_ISSUER,
       ...settingsBucket,
     },
     migration: {
       ...environment,
-      APP_DATABASE_TARGET: runtimeTarget,
+      ...database,
       MIGRATION_DATABASE_TARGET: `${directHost}/${input.NEON_STAGING_DATABASE}`,
     },
     objects: {
@@ -235,8 +252,12 @@ export function parseStagingInventory(env: EnvRecord, declarationInput: unknown 
     hosts,
     origins,
     workers: {
-      site: { ...declaration.workers.site, routes: [hosts.site, hosts.share] },
-      workspace: { ...declaration.workers.workspace, routes: [hosts.workspace] },
+      site: {
+        ...declaration.workers.site,
+        routes: [hosts.site, hosts.share],
+        vars: { PUBLIC_HOST: hosts.site, SHARE_HOST: hosts.share },
+      },
+      workspace: { ...declaration.workers.workspace, routes: [hosts.workspace], vars: {} },
     },
     render: { ...declaration.render, customDomain: hosts.api },
     buckets: {

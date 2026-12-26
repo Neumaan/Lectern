@@ -7,8 +7,19 @@
     "api": "api-staging"
   },
   "workers": {
-    "site": { "name": "lectern-site-staging", "main": "src/worker.ts" },
-    "workspace": { "name": "lectern-workspace-staging", "main": "worker.ts" }
+    "compatibilityDate": "2026-08-04",
+    "site": {
+      "name": "lectern-site-staging",
+      "main": "src/worker.ts",
+      "assets": "dist/public-site",
+      "notFoundHandling": "404-page"
+    },
+    "workspace": {
+      "name": "lectern-workspace-staging",
+      "main": "worker.ts",
+      "assets": "dist",
+      "notFoundHandling": "none"
+    }
   },
   "render": {
     "service": "lectern-api-staging",
@@ -16,6 +27,8 @@
     "plan": "free",
     "branch": "stage",
     "healthCheckPath": "/healthz",
+    "buildCommand": "corepack enable && pnpm install --frozen-lockfile --filter @acme/api... && pnpm --filter @acme/api build",
+    "startCommand": "pnpm --filter @acme/api start",
     "apiBaseUrl": "https://api.render.com/v1"
   },
   "neon": { "hostSuffix": ".us-east-1.aws.neon.tech", "poolerSuffix": "-pooler" },

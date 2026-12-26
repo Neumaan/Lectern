@@ -35,6 +35,10 @@ test("derives the four staging hosts and origins from the base domain", () => {
     "share-staging.owner-domain.example",
   ]);
   expect(inventory.workers.workspace.routes).toEqual(["app-staging.owner-domain.example"]);
+  expect(inventory.workers.site.vars).toEqual({
+    PUBLIC_HOST: "staging.owner-domain.example",
+    SHARE_HOST: "share-staging.owner-domain.example",
+  });
 });
 
 test("derives two private buckets on the account endpoint and pooled runtime and direct migration targets", () => {
@@ -133,7 +137,7 @@ test.each([
   ],
   [
     "a prod Worker name",
-    { workers: { ...workers, workspace: { name: "lectern-workspace-staging-prod", main: "worker.ts" } } },
+    { workers: { ...workers, workspace: { ...workers.workspace, name: "lectern-workspace-staging-prod" } } },
     "workers.workspace.name",
   ],
   [
