@@ -172,7 +172,7 @@ function createRetryState<T>(options: SafeFetchOptions<T>): RetryState<T> {
     method,
     deadlineMs,
     deadlineAt: now() + deadlineMs,
-    maxAttempts: backoff === undefined ? Math.min(1, options.maxAttempts) : options.maxAttempts,
+    maxAttempts: options.maxAttempts,
     backoff,
     now,
     sleep: options.sleep ?? defaultSleep,
@@ -198,6 +198,7 @@ async function handleFailure<T>(
     callerAborted: callerSignal?.aborted === true,
     deadlineAborted: timeoutController.signal.aborted,
   });
+  // Without backoff (a single-attempt budget or a method that never retries) the first failure is final.
   if (!mapped.retryable || attempt >= state.maxAttempts || state.backoff === undefined) {
     return Result.err(mapped.failure);
   }
