@@ -89,6 +89,7 @@ export type RollbackInput = {
 /** Why recovery stopped. Kebab-case, like every release reason. */
 export const rollbackStopReasons = [
   "invalid-candidate",
+  "invalid-versions",
   "version-regressed",
   "versions-unavailable",
   "unmatched-smoke",

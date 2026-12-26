@@ -6,8 +6,8 @@ import {
   readPredecessor,
   servesRelease,
   summarizeSmoke,
+  versionStateSchema,
   type RollbackDecision,
-  type VersionState,
 } from "./rollback.ts";
 import type { SmokeReport } from "./smoke.ts";
 
@@ -28,8 +28,8 @@ export type RecoveryInput = {
   readonly smoke: SmokeReport;
   /** Ticket 14's predecessor record. */
   readonly predecessor: unknown;
-  /** Versions recorded before the candidate's migrations ran. */
-  readonly before: VersionState;
+  /** Versions recorded before the candidate's migrations ran, validated against `versionStateSchema`. */
+  readonly before: unknown;
 };
 
 const resultOf = (decision: RollbackDecision): EvidenceResult =>
@@ -52,9 +52,6 @@ type Run = {
 
 async function recover(run: Run, input: RecoveryInput) {
   const steps = createSteps(run.adapters, run.policy);
-  const after = await steps.versions();
-  const decisionInput = { ...input, versions: { before: input.before, after } };
-  const first = decideRollback(decisionInput);
   const shared = {
     kind: "rollback",
     environment: input.environment,
@@ -62,10 +59,26 @@ async function recover(run: Run, input: RecoveryInput) {
     predecessor: summarize(input.predecessor),
     candidateSmoke: summarizeSmoke(input.smoke),
   } as const;
+  const parsedBefore = versionStateSchema.safeParse(input.before);
+  if (!parsedBefore.success) {
+    // Without the versions from before the candidate, no comparison can show that nothing went back.
+    const decision = { action: "stop", reason: "invalid-versions" } as const;
+    const draft = {
+      ...shared,
+      versions: {},
+      activations: [],
+      result: decision.reason,
+    } satisfies EvidenceDraftBase;
+    return { decision, evidenceFile: await run.record(steps, draft) };
+  }
+  const before = parsedBefore.data;
+  const after = await steps.versions();
+  const decisionInput = { ...input, versions: { before, after } };
+  const first = decideRollback(decisionInput);
   if (first.action !== "revert") {
     const draft = {
       ...shared,
-      versions: { before: input.before, after },
+      versions: { before, after },
       activations: [],
       result: resultOf(first),
     };
@@ -76,7 +89,7 @@ async function recover(run: Run, input: RecoveryInput) {
   const draft = {
     ...shared,
     ...observed,
-    versions: { before: input.before, after, restored },
+    versions: { before, after, restored },
     result: resultOf(decision),
   };
   return { decision, evidenceFile: await run.record(steps, draft) };

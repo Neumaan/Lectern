@@ -220,6 +220,20 @@ test("stops recovery and redeploy for a candidate that is not a revision and sti
   }
 });
 
+test.each([
+  ["a connection string as a migration", { ...before, appliedMigrations: ["postgres://user:secret-value@db/x"] }],
+  ["a settings version given as text", { ...before, settingsVersion: "4" }],
+  ["no versions at all", undefined],
+])("stops recovery before any provider call on %s recorded before the candidate", async (_case, malformed) => {
+  const { fake, executor } = staging();
+  const { decision, evidenceFile } = await recover(executor, { before: malformed });
+  expect(decision).toEqual({ action: "stop", reason: "invalid-versions" });
+  expect(fake.calls).toEqual([]);
+  const written = await readFile(evidenceFile, "utf8");
+  expect(JSON.parse(written)).toMatchObject({ versions: {}, activations: [], result: "invalid-versions" });
+  expect(written).not.toContain("secret-value");
+});
+
 test("refuses a policy that is not valid before any provider call", () => {
   const { fake } = staging();
   expect(() =>
