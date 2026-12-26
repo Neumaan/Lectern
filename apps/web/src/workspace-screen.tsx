@@ -10,7 +10,7 @@ import {
   type PublicLocalization,
   type PublicNavigation,
 } from "@acme/config";
-import { useQueries } from "@tanstack/react-query";
+import { queryOptions, useQueries, type QueryKey } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { workspaceClient } from "./workspace-client.ts";
@@ -54,23 +54,94 @@ function WorkspaceHeader({
   );
 }
 
+class ShellDeadlineError extends Error {
+  override readonly name = "ShellDeadlineError";
+}
+
+/** Rejects a read that has not answered within `deadlineMs`, and cancels it. Without a deadline it waits. */
+async function withinDeadline<T>(
+  read: (signal: AbortSignal) => Promise<T>,
+  signal: AbortSignal,
+  deadlineMs: number | undefined,
+  what: string,
+) {
+  if (deadlineMs === undefined) return read(signal);
+  const controller = new AbortController();
+  const cancel = () => controller.abort(signal.reason);
+  signal.addEventListener("abort", cancel, { once: true });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      const error = new ShellDeadlineError(`the published ${what} did not arrive within ${deadlineMs} ms`);
+      controller.abort(error);
+      reject(error);
+    }, deadlineMs);
+  });
+  try {
+    return await Promise.race([read(controller.signal), late]);
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", cancel);
+  }
+}
+
+function boundedRead<T>(
+  queryKey: QueryKey,
+  read: (signal: AbortSignal) => Promise<T>,
+  { deadlineMs }: ShellOptions,
+  what: string,
+) {
+  return queryOptions({ queryKey, queryFn: ({ signal }) => withinDeadline(read, signal, deadlineMs, what) });
+}
+
+function fallbackReason(error: unknown) {
+  return error instanceof ShellDeadlineError ? error.message : `the published value is unavailable`;
+}
+
+/** Reports each read that fell back to its default, so a missed deadline or failed read is never silent. */
+function useFallbackReport(onFallback: ShellOptions["onFallback"], what: string, error: unknown) {
+  useEffect(() => {
+    if (onFallback !== undefined && error !== null && error !== undefined) {
+      onFallback(`The page uses the default ${what}: ${fallbackReason(error)}.`);
+    }
+  }, [onFallback, what, error]);
+}
+
+type ShellOptions = {
+  /** How long the content and features reads may take before the defaults apply. */
+  deadlineMs?: number;
+  onFallback?: (message: string) => void;
+};
+
 /**
  * The published shell every workspace and sign-in page shows: app name, navigation, features, localization and
  * content, read from the API's workspace content source. Each value is the default until its read answers.
  */
-export function useRuntimeShell() {
-  const { orpc, queryClient } = workspaceClient;
+export function useRuntimeShell(options: ShellOptions = {}) {
+  const { client, orpc, queryClient } = workspaceClient;
   const [settings, content, features, localization] = useQueries(
     {
       queries: [
         orpc.workspace.bootstrap.queryOptions(),
-        orpc.workspace.content.queryOptions(),
-        orpc.workspace.features.queryOptions(),
+        boundedRead(
+          orpc.workspace.content.queryKey(),
+          (signal) => client.workspace.content(undefined, { signal }),
+          options,
+          "content",
+        ),
+        boundedRead(
+          orpc.workspace.features.queryKey(),
+          (signal) => client.workspace.features(undefined, { signal }),
+          options,
+          "features",
+        ),
         orpc.workspace.localization.queryOptions(),
       ],
     },
     queryClient,
   );
+  useFallbackReport(options.onFallback, "content", content.error);
+  useFallbackReport(options.onFallback, "features", features.error);
   const published = content.data ?? defaultPublicContent;
   const screen = {
     appName: settings.data?.appName ?? defaultProductSettings.appName,

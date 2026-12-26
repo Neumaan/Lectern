@@ -6,6 +6,9 @@ import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
 
 const fetchHarness = createFetchHarness();
 const handoffDeadlineMs = 600;
+/** Real-clock tests must never reach the shell deadline; the deadline test sets its own on a fake clock. */
+const slowShellDeadlineMs = 10_000;
+const shellDeadlineMs = 2000;
 /** The first render waits for the page module's cold import on a busy machine. */
 const firstRenderMs = 5_000;
 
@@ -15,6 +18,7 @@ beforeEach(() => {
   vi.stubGlobal("__CLERK_PUBLISHABLE_KEY__", `pk_test_${btoa("clerk.lectern.test$")}`);
   vi.stubGlobal("__SIGN_IN_HANDOFF_DEADLINE_MS__", handoffDeadlineMs);
   vi.stubGlobal("__CLERK_DEADLINE_MS__", 1500);
+  vi.stubGlobal("__SIGN_IN_SHELL_DEADLINE_MS__", slowShellDeadlineMs);
   // The oRPC link captures globalThis.fetch when the module constructs its client.
   fetchHarness.install();
   const container = document.createElement("div");
@@ -48,6 +52,7 @@ const published = {
     heading: "Welcome back",
     introEmailOnly: "Studio members sign in with an email code.",
     emailLabel: "Studio email",
+    loadingMethods: "Checking how you can sign in…",
   },
 };
 
@@ -88,9 +93,46 @@ test("holds the sign-in methods back until the published features arrive", async
   });
   expect(screen.queryByLabelText("Studio email")).toBeNull();
   expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
+  expect(screen.getByRole("status").textContent).toBe("Checking how you can sign in…");
   release();
   expect(await screen.findByLabelText("Studio email")).not.toBeNull();
   expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
+}, 30_000);
+
+async function untilRequested(paths: string[], expected: number) {
+  // Query notifications run on zero-delay timers, which the fake clock holds until it advances.
+  while (paths.length < expected) await vi.advanceTimersByTimeAsync(0);
+}
+
+test("falls back to the default sign-in methods when the published shell misses its deadline", async () => {
+  const reported: string[] = [];
+  vi.stubGlobal("reportError", (error: unknown) => reported.push(error instanceof Error ? error.message : "?"));
+  const stalled: string[] = [];
+  fetchHarness.respondWith((input) => {
+    const path = requestPath(input);
+    if (path !== "/rpc/workspace/content" && path !== "/rpc/workspace/features") return publishedShell(input);
+    stalled.push(path);
+    return new Promise<Response>(() => undefined);
+  });
+  vi.stubGlobal("__SIGN_IN_SHELL_DEADLINE_MS__", shellDeadlineMs);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  await import("./sign-in.tsx");
+  await untilRequested(stalled, 2);
+  await vi.advanceTimersByTimeAsync(shellDeadlineMs - 1);
+  expect(screen.getByRole("status").textContent).toBe("Loading sign-in options…");
+  expect(screen.queryByLabelText("Email address")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
+  expect(reported).toEqual([]);
+
+  await vi.advanceTimersByTimeAsync(1);
+  // vi.waitFor moves the fake clock between checks, so the query results reach the page.
+  await vi.waitFor(() => expect(screen.getByLabelText("Email address")).not.toBeNull());
+  expect(screen.getByRole("button", { name: "Continue with Google" })).not.toBeNull();
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(reported.toSorted()).toEqual([
+    "The page uses the default content: the published content did not arrive within 2000 ms.",
+    "The page uses the default features: the published features did not arrive within 2000 ms.",
+  ]);
 }, 30_000);
 
 test("gives up the workspace session hand-off at the configured deadline", async () => {

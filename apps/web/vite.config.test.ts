@@ -58,6 +58,7 @@ test("builds the MPA configuration with the workspace history middleware and com
     __CLERK_PUBLISHABLE_KEY__: JSON.stringify(`pk_test_${btoa("clerk.lectern.test$")}`),
     __SIGN_IN_HANDOFF_DEADLINE_MS__: "5000",
     __CLERK_DEADLINE_MS__: "1500",
+    __SIGN_IN_SHELL_DEADLINE_MS__: "3000",
   });
   expect(config.build?.rolldownOptions?.input).toEqual({
     workspace: resolve(import.meta.dirname, "index.html"),
@@ -91,6 +92,7 @@ test("passes only public origins to a staged browser build", () => {
     __CLERK_PUBLISHABLE_KEY__: JSON.stringify(stagingClerkKey),
     __SIGN_IN_HANDOFF_DEADLINE_MS__: "5000",
     __CLERK_DEADLINE_MS__: "1500",
+    __SIGN_IN_SHELL_DEADLINE_MS__: "3000",
   });
   vi.stubEnv("VITE_API_ORIGIN", "http://api-staging.example.test");
   expect(() => loadConfig()).toThrow("Invalid VITE_API_ORIGIN");
@@ -106,6 +108,7 @@ test("normalizes a configured public site origin and adds the analyzer for analy
     __CLERK_PUBLISHABLE_KEY__: JSON.stringify(`pk_test_${btoa("clerk.lectern.test$")}`),
     __SIGN_IN_HANDOFF_DEADLINE_MS__: "5000",
     __CLERK_DEADLINE_MS__: "1500",
+    __SIGN_IN_SHELL_DEADLINE_MS__: "3000",
   });
   expect(standard.plugins).toHaveLength(5);
   expect(standard.plugins?.[4]).toBe(false);
@@ -118,6 +121,7 @@ test("normalizes a configured public site origin and adds the analyzer for analy
     __CLERK_PUBLISHABLE_KEY__: JSON.stringify(`pk_test_${btoa("clerk.lectern.test$")}`),
     __SIGN_IN_HANDOFF_DEADLINE_MS__: "5000",
     __CLERK_DEADLINE_MS__: "1500",
+    __SIGN_IN_SHELL_DEADLINE_MS__: "3000",
   });
   expect(analyze.plugins).toHaveLength(5);
   expect(Object.getOwnPropertyDescriptor(analyze.plugins?.[4], "name")?.value).toBe("visualizer");
@@ -180,7 +184,11 @@ test("preview refuses to start without the workspace build and installs middlewa
 test("gives the sign-in hand-off the deployment's workspace access deadline", () => {
   vi.stubEnv("APP_PROFILE", "local");
   vi.stubEnv("SIGN_IN_SESSION_DEADLINE_MS", "7000");
-  expect(loadConfig().define).toMatchObject({ __SIGN_IN_HANDOFF_DEADLINE_MS__: "7000" });
+  vi.stubEnv("SIGN_IN_SHELL_DEADLINE_MS", "4000");
+  expect(loadConfig().define).toMatchObject({
+    __SIGN_IN_HANDOFF_DEADLINE_MS__: "7000",
+    __SIGN_IN_SHELL_DEADLINE_MS__: "4000",
+  });
   vi.stubEnv("SIGN_IN_SESSION_DEADLINE_MS", "60000");
   expect(() => loadConfig()).toThrow("Invalid SIGN_IN_SESSION_DEADLINE_MS. Supply an integer from 500 to 30000.");
 });

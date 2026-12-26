@@ -5,11 +5,13 @@ import {
   defaultProductSettings,
   defaultPublicContent,
   formatCopy,
+  limitEnvName,
   limitsFor,
   parseLimitsEnv,
   parseProvidersEnv,
   parseWebEnv,
   type ConsumerLimits,
+  type LimitsConfig,
 } from "@acme/config";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -23,12 +25,14 @@ export const visualizerOptions = {
   gzipSize: true,
 };
 
-/** The workspace access deadlines are deployment settings, tuned through their env vars. */
-const workspaceAccessEnv = [
-  "SIGN_IN_SESSION_DEADLINE_MS",
-  "SESSION_EXCHANGE_DEADLINE_MS",
-  "SESSION_CHECK_DEADLINE_MS",
-];
+/** The workspace access deadlines are deployment settings, tuned through the env vars named after them. */
+const workspaceAccessLimits = [
+  "signInSessionDeadlineMs",
+  "sessionExchangeDeadlineMs",
+  "sessionCheckDeadlineMs",
+  "signInShellDeadlineMs",
+] as const satisfies readonly (keyof LimitsConfig)[];
+const deploymentEnv = [...workspaceAccessLimits.map(limitEnvName), "CLERK_DEADLINE_MS"];
 
 type WorkspaceAccess = { apiOrigin: string; limits: ConsumerLimits["workspaceAccess"] };
 
@@ -85,13 +89,7 @@ function workspaceShellPlugin(): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), [
-    "VITE_",
-    "APP_PROFILE",
-    "APP_ENVIRONMENT",
-    ...workspaceAccessEnv,
-    "CLERK_DEADLINE_MS",
-  ]);
+  const env = loadEnv(mode, process.cwd(), ["VITE_", "APP_PROFILE", "APP_ENVIRONMENT", ...deploymentEnv]);
   const webEnv = parseWebEnv(env);
   const limits = limitsFor("workspaceAccess", parseLimitsEnv(env));
   const { clerk } = parseProvidersEnv(env);
@@ -105,6 +103,7 @@ export default defineConfig(({ mode }) => {
       __CLERK_PUBLISHABLE_KEY__: JSON.stringify(webEnv.clerkPublishableKey),
       __SIGN_IN_HANDOFF_DEADLINE_MS__: JSON.stringify(limits.handoffDeadlineMs),
       __CLERK_DEADLINE_MS__: JSON.stringify(clerk.deadlineMs),
+      __SIGN_IN_SHELL_DEADLINE_MS__: JSON.stringify(limits.shellDeadlineMs),
     },
     build: {
       rolldownOptions: {
