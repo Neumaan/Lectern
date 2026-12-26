@@ -60,6 +60,18 @@ function signIn(options: InfisicalOptions) {
   });
 }
 
+function pickValues({ secrets, imports }: z.infer<typeof valuesSchema>, names: readonly string[]) {
+  const values = new Map<string, string>();
+  for (const name of names) {
+    const own = secrets.find(({ secretKey }) => secretKey === name);
+    const sources = own ? [own] : importedOnly(secrets, imports).filter(({ secretKey }) => secretKey === name);
+    // The v4 reference does not say which import wins, so two imports of one name stop the read.
+    if (sources.length > 1) throw new ProviderFailure("infisical-read", "AmbiguousImport");
+    if (sources[0]) values.set(name, sources[0].secretValue);
+  }
+  return values;
+}
+
 /** Reads one Infisical environment with a machine identity. Listing keeps names and update times only. */
 export function createInfisicalSource(options: InfisicalOptions) {
   let login: Promise<{ accessToken: string }> | undefined;
@@ -91,16 +103,7 @@ export function createInfisicalSource(options: InfisicalOptions) {
       ];
     },
     async values(names: readonly string[]): Promise<Map<string, string>> {
-      const { secrets, imports } = await list("infisical-read", valuesSchema);
-      const values = new Map<string, string>();
-      for (const name of names) {
-        const own = secrets.find(({ secretKey }) => secretKey === name);
-        const sources = own ? [own] : importedOnly(secrets, imports).filter(({ secretKey }) => secretKey === name);
-        // The v4 reference does not say which import wins, so two imports of one name stop the read.
-        if (sources.length > 1) throw new ProviderFailure("infisical-read", "AmbiguousImport");
-        if (sources[0]) values.set(name, sources[0].secretValue);
-      }
-      return values;
+      return pickValues(await list("infisical-read", valuesSchema), names);
     },
   };
 }

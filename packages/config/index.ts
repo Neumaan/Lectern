@@ -81,14 +81,13 @@ export {
 export {
   parseStagingDeclaration,
   parseStagingInventory,
-  stagingApiConstants,
-  stagingApiDerivedVariables,
   stagingDeclaration,
   type StagingDeclaration,
   type StagingInventory,
   type StagingTarget,
   type TargetName,
 } from "./lib/staging-inventory.ts";
+export { stagingApiConstants, stagingApiDerivedVariables } from "./lib/staging-api-variables.ts";
 export {
   applyAuthorshipTheme,
   authorshipModeSchema,

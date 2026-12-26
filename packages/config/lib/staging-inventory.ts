@@ -2,7 +2,7 @@ import { z } from "zod";
 import stagingDefaults from "../defaults/staging.json" with { type: "json" };
 import type { EnvRecord } from "./deployment-settings.ts";
 import { zodFieldList } from "./field-list.ts";
-import { defaultLimits } from "./limits.ts";
+import { databaseLimits, stagingApiConstants, type StagingApiDerivedVariable } from "./staging-api-variables.ts";
 import { APP_ROUTES } from "./routes.ts";
 
 const dnsLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
@@ -151,33 +151,6 @@ function parseInputs(env: EnvRecord, declaration: StagingDeclaration): StagingIn
   return result.data;
 }
 
-const databaseLimits = () => ({
-  DB_CONNECT_TIMEOUT_MS: String(defaultLimits.dbConnectTimeoutMs),
-  DB_IDLE_TIMEOUT_MS: String(defaultLimits.dbIdleTimeoutMs),
-  DB_STATEMENT_TIMEOUT_MS: String(defaultLimits.dbStatementTimeoutMs),
-  DB_MAX_CONNECTIONS: String(defaultLimits.dbMaxConnections),
-});
-
-/** API variables fixed by the declaration. The Render Blueprint commits them. */
-export function stagingApiConstants(declaration: StagingDeclaration): Readonly<Record<string, string>> {
-  return {
-    APP_ENVIRONMENT: declaration.environment,
-    ...databaseLimits(),
-    AUTH_MODE: "clerk",
-    OPERATOR_HARNESS: "false",
-    PUBLIC_SETTINGS_R2_BUCKET: declaration.r2.buckets.settings,
-  };
-}
-
-/** API variables derived from the owner's inputs. The Render Blueprint marks them for sync and commits no value. */
-export const stagingApiDerivedVariables = [
-  "APP_DATABASE_TARGET",
-  "WORKSPACE_ORIGIN",
-  "PUBLIC_SITE_ORIGIN",
-  "CLERK_ISSUER",
-  "PUBLIC_SETTINGS_R2_ENDPOINT",
-] as const;
-
 function sharedVariables(declaration: StagingDeclaration, input: StagingInputs) {
   const endpoint = `https://${input.CLOUDFLARE_ACCOUNT_ID}${declaration.r2.endpointSuffix}`;
   const directHost = input.NEON_STAGING_HOST;
@@ -199,7 +172,7 @@ type Shared = ReturnType<typeof sharedVariables>;
 
 function serverVariables(declaration: StagingDeclaration, input: StagingInputs, origins: Origins, shared: Shared) {
   const { environment, database, settingsBucket } = shared;
-  const derived: Record<(typeof stagingApiDerivedVariables)[number], string> = {
+  const derived: Record<StagingApiDerivedVariable, string> = {
     APP_DATABASE_TARGET: database.APP_DATABASE_TARGET,
     WORKSPACE_ORIGIN: origins.workspace,
     PUBLIC_SITE_ORIGIN: origins.site,

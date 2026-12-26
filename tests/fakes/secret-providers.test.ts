@@ -20,6 +20,9 @@ async function status(url: string, options: Init = { raw: true }): Promise<numbe
   return result.error._tag === "UpstreamFailure" ? (result.error.status ?? 0) : 0;
 }
 
+const auth = { authorization: "Bearer fake-infisical-access-token" };
+const list = (origin: string) => `${origin}/infisical/v4/secrets?projectId=project&secretPath=%2F&environment=`;
+
 test("issues an Infisical token only to the identity and lists only the scoped environment", async () => {
   const origin = await fake.start();
   const login = `${origin}/infisical/v1/auth/universal-auth/login`;
@@ -33,9 +36,37 @@ test("issues an Infisical token only to the identity and lists only the scoped e
       raw: true,
     }),
   ).toBe(200);
-  const auth = { authorization: "Bearer fake-infisical-access-token" };
-  const list = `${origin}/infisical/v4/secrets?projectId=project&secretPath=%2F&environment=`;
-  const listed = await safeFetch(`${list}staging`, { headers: auth, raw: true, maxAttempts: 1 });
+  expect(await status(`${list(origin)}production`, { headers: auth, raw: true })).toBe(403);
+  expect(await status(`${list(origin)}staging`, { raw: true })).toBe(401);
+  // The deprecated v3 route and its workspaceId parameter are not served.
+  const legacy = `${origin}/infisical/v3/secrets/raw?workspaceId=project&secretPath=%2F&environment=staging`;
+  expect(await status(legacy, { headers: auth, raw: true })).toBe(404);
+});
+
+// Imported secrets carry no createdAt or updatedAt in the v4 schema.
+const expectedImport = {
+  secretPath: "/clerk",
+  environment: "shared",
+  folderId: "fake-folder-1",
+  secrets: [
+    {
+      id: "fake-import-1-1",
+      _id: "fake-import-1-1",
+      workspace: "project",
+      environment: "shared",
+      version: 1,
+      type: "shared",
+      secretKey: "CLERK_JWT_KEY",
+      secretValue: "synthetic-jwt",
+      secretComment: "",
+      secretValueHidden: false,
+    },
+  ],
+};
+
+test("lists the scoped secrets and imports in the v4 response shape", async () => {
+  const origin = await fake.start();
+  const listed = await safeFetch(`${list(origin)}staging`, { headers: auth, raw: true, maxAttempts: 1 });
   expect(listed.isOk() && JSON.parse(new TextDecoder().decode(listed.value.bytes))).toEqual({
     secrets: [
       {
@@ -53,34 +84,8 @@ test("issues an Infisical token only to the identity and lists only the scoped e
         updatedAt: "2026-12-01T00:00:00.000Z",
       },
     ],
-    // Imported secrets carry no createdAt or updatedAt in the v4 schema.
-    imports: [
-      {
-        secretPath: "/clerk",
-        environment: "shared",
-        folderId: "fake-folder-1",
-        secrets: [
-          {
-            id: "fake-import-1-1",
-            _id: "fake-import-1-1",
-            workspace: "project",
-            environment: "shared",
-            version: 1,
-            type: "shared",
-            secretKey: "CLERK_JWT_KEY",
-            secretValue: "synthetic-jwt",
-            secretComment: "",
-            secretValueHidden: false,
-          },
-        ],
-      },
-    ],
+    imports: [expectedImport],
   });
-  expect(await status(`${list}production`, { headers: auth, raw: true })).toBe(403);
-  expect(await status(`${list}staging`, { raw: true })).toBe(401);
-  // The deprecated v3 route and its workspaceId parameter are not served.
-  const legacy = `${origin}/infisical/v3/secrets/raw?workspaceId=project&secretPath=%2F&environment=staging`;
-  expect(await status(legacy, { headers: auth, raw: true })).toBe(404);
 });
 
 test("pages Render env vars by cursor and updates one key", async () => {
