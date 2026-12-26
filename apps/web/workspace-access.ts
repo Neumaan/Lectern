@@ -6,7 +6,11 @@ import {
   GOOGLE_SIGN_IN_CALLBACK_PATH,
   SIGN_IN_SESSION_PATH,
   defaultLocalization,
+  defaultProductSettings,
   defaultPublicContent,
+  formatCopy,
+  publicBrandingPath,
+  publicBrandingSchema,
   publicContentPath,
   publicContentSchema,
   publicLocalizationPath,
@@ -125,12 +129,17 @@ function fallback<T>(guard: WorkspaceGuard, what: string, error: HttpError, valu
   return value;
 }
 
-/** Reads the published copy and locale the workspace shell uses, within the navigation's session-check budget. */
+/**
+ * Reads the published copy, locale and app name the workspace shell uses. A 404 is served only after the
+ * navigation's session check passed, so these reads reuse that check's `checkDeadlineMs` budget rather than a
+ * limit of their own: the whole navigation stays within one session-check deadline per read.
+ */
 async function notFoundPage(guard: WorkspaceGuard) {
-  const budget = { maxAttempts: 1, deadlineMs: guard.limits.checkDeadlineMs };
-  const [content, localization] = await Promise.all([
+  const budget = { maxAttempts: 1, deadlineMs: guard.limits.checkDeadlineMs } as const;
+  const [content, localization, branding] = await Promise.all([
     safeFetch(`${guard.apiOrigin}${publicContentPath}`, { ...budget, schema: publicContentSchema }),
     safeFetch(`${guard.apiOrigin}${publicLocalizationPath}`, { ...budget, schema: publicLocalizationSchema }),
+    safeFetch(`${guard.apiOrigin}${publicBrandingPath}`, { ...budget, schema: publicBrandingSchema }),
   ]);
   const { copy } = content.isOk()
     ? content.value
@@ -138,7 +147,16 @@ async function notFoundPage(guard: WorkspaceGuard) {
   const { locale, direction } = localization.isOk()
     ? localization.value
     : fallback(guard, "localization", localization.error, defaultLocalization);
-  return { locale, direction, heading: copy.notFoundHeading, backLabel: copy.backToWorkspaceLabel };
+  const { appName } = branding.isOk()
+    ? branding.value
+    : fallback(guard, "branding", branding.error, { appName: defaultProductSettings.appName });
+  return {
+    locale,
+    direction,
+    title: formatCopy(copy.titleTemplate, { heading: copy.notFoundHeading, appName }),
+    heading: copy.notFoundHeading,
+    backLabel: copy.backToWorkspaceLabel,
+  };
 }
 
 const htmlEntities: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
@@ -158,6 +176,6 @@ function sendNotFound(
   response.end(
     request.method === "HEAD"
       ? undefined
-      : `<!doctype html><html lang="${escapeHtml(page.locale)}" dir="${page.direction}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${heading}</title><main><h1>${heading}</h1><a href="${APP_ROUTES.workspace}">${escapeHtml(page.backLabel)}</a></main></html>`,
+      : `<!doctype html><html lang="${escapeHtml(page.locale)}" dir="${page.direction}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(page.title)}</title><main><h1>${heading}</h1><a href="${APP_ROUTES.workspace}">${escapeHtml(page.backLabel)}</a></main></html>`,
   );
 }

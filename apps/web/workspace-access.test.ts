@@ -1,5 +1,5 @@
 import { workspaceSessionCookie } from "@acme/auth";
-import { defaultLocalization, defaultPublicContent } from "@acme/config";
+import { defaultBranding, defaultLocalization, defaultPublicContent } from "@acme/config";
 import { request as httpRequest } from "node:http";
 import { afterEach, expect, test, vi } from "vitest";
 import { createFetchHarness } from "../../tests/fakes/fetch-harness.ts";
@@ -129,19 +129,21 @@ test("a missing workspace page uses the published copy, locale and workspace rou
       ...defaultPublicContent.copy,
       notFoundHeading: "Q&A page missing",
       backToWorkspaceLabel: "Open studio",
+      titleTemplate: "{appName}: {heading}",
     },
   };
   signedInApi((path) => {
     if (path === "/public/content") return Response.json(published);
     if (path === "/public/localization")
       return Response.json({ ...defaultLocalization, locale: "ar", direction: "rtl" });
+    if (path === "/public/branding") return Response.json({ ...defaultBranding, appName: "Studio & Co" });
     return undefined;
   });
   const { origin, warnings } = await startGuard();
   const reply = await visit(`${origin}/app/missing`, { headers: signedIn });
   expect(reply.status).toBe(404);
   expect(reply.body).toBe(
-    '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Q&amp;A page missing</title><main><h1>Q&amp;A page missing</h1><a href="/app">Open studio</a></main></html>',
+    '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Studio &amp; Co: Q&amp;A page missing</title><main><h1>Q&amp;A page missing</h1><a href="/app">Open studio</a></main></html>',
   );
   expect(warnings).toEqual([]);
 });
@@ -152,10 +154,12 @@ test("a missing workspace page falls back to the default copy and warns when the
   const reply = await visit(`${origin}/app/missing`, { headers: signedIn });
   expect(reply.status).toBe(404);
   expect(reply.body).toContain('<html lang="en-US" dir="ltr">');
+  expect(reply.body).toContain("<title>Page not found | Lectern</title>");
   expect(reply.body).toContain('<h1>Page not found</h1><a href="/app">Back to workspace</a>');
   expect(warnings).toEqual([
     "Workspace not-found page uses the default content: the published content is unavailable (UPSTREAM_ERROR).",
     "Workspace not-found page uses the default localization: the published localization is unavailable (UPSTREAM_ERROR).",
+    "Workspace not-found page uses the default branding: the published branding is unavailable (UPSTREAM_ERROR).",
   ]);
 });
 
