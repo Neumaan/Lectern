@@ -28,6 +28,9 @@ test("CI accepts an explicitly configured disposable Postgres on loopback", () =
       DB_IDLE_TIMEOUT_MS: "10000",
       DB_STATEMENT_TIMEOUT_MS: "5000",
       DB_MAX_CONNECTIONS: "4",
+      MIGRATION_LOCK_KEY: "424242",
+      MIGRATION_LOCK_TIMEOUT_MS: "15000",
+      MIGRATION_LOCK_RETRY_MS: "500",
     }),
   ).toMatchObject({ profile: "production", appUrl });
 });
@@ -43,8 +46,20 @@ test.each(["staging", "production"])("%s binds credentials to their declared dat
     DB_IDLE_TIMEOUT_MS: "10000",
     DB_STATEMENT_TIMEOUT_MS: "5000",
     DB_MAX_CONNECTIONS: "4",
+    MIGRATION_LOCK_KEY: "424242",
+    MIGRATION_LOCK_TIMEOUT_MS: "15000",
+    MIGRATION_LOCK_RETRY_MS: "500",
   };
-  expect(parseDatabaseEnv(database).migrationUrl).toBe(database.MIGRATION_DATABASE_URL);
+  expect(parseDatabaseEnv(database)).toMatchObject({
+    migrationUrl: database.MIGRATION_DATABASE_URL,
+    migrationLock: { key: 424_242, timeoutMs: 15_000, retryMs: 500 },
+  });
+  expect(() => parseDatabaseEnv({ ...database, MIGRATION_LOCK_KEY: undefined })).toThrow(
+    expect.objectContaining({ fields: ["MIGRATION_LOCK_KEY"] }),
+  );
+  expect(() => parseDatabaseEnv({ ...database, MIGRATION_LOCK_TIMEOUT_MS: "0" })).toThrow(
+    expect.objectContaining({ fields: ["MIGRATION_LOCK_TIMEOUT_MS"] }),
+  );
   expect(() => parseDatabaseEnv({ ...database, APP_DATABASE_TARGET: undefined })).toThrow(
     expect.objectContaining({ fields: ["APP_DATABASE_TARGET"] }),
   );
@@ -66,4 +81,46 @@ test("rejects non-decimal or out-of-range numeric database settings", () => {
   expect(() => parseDatabaseEnv({ ...base, DB_MAX_CONNECTIONS: "0x10" })).toThrow();
   expect(() => parseDatabaseEnv({ ...base, DB_CONNECT_TIMEOUT_MS: "10001" })).toThrow();
   expect(parseDatabaseEnv({ ...base, DB_MAX_CONNECTIONS: "12" }).maxConnections).toBe(12);
+});
+
+test.each(["staging", "production"])(
+  "%s refuses a runtime role or endpoint shared with migrations",
+  (environment) => {
+    const database = {
+      APP_ENVIRONMENT: environment,
+      APP_DATABASE_URL: "postgresql://runtime@pool.example.test/isolated",
+      APP_DATABASE_TARGET: "pool.example.test/isolated",
+      MIGRATION_DATABASE_URL: "postgresql://migrator@direct.example.test/isolated",
+      MIGRATION_DATABASE_TARGET: "direct.example.test/isolated",
+      DB_CONNECT_TIMEOUT_MS: "3000",
+      DB_IDLE_TIMEOUT_MS: "10000",
+      DB_STATEMENT_TIMEOUT_MS: "5000",
+      DB_MAX_CONNECTIONS: "4",
+      MIGRATION_LOCK_KEY: "424242",
+      MIGRATION_LOCK_TIMEOUT_MS: "15000",
+      MIGRATION_LOCK_RETRY_MS: "500",
+    };
+    const shared = { fields: ["APP_DATABASE_URL", "MIGRATION_DATABASE_URL"] };
+    expect(() =>
+      parseDatabaseEnv({
+        ...database,
+        MIGRATION_DATABASE_URL: "postgresql://runtime@direct.example.test/isolated",
+      }),
+    ).toThrow(expect.objectContaining(shared));
+    expect(() =>
+      parseDatabaseEnv({
+        ...database,
+        MIGRATION_DATABASE_URL: "postgresql://migrator@pool.example.test/isolated",
+        MIGRATION_DATABASE_TARGET: "pool.example.test/isolated",
+      }),
+    ).toThrow(expect.objectContaining(shared));
+  },
+);
+
+test("local migrations use the configured lock defaults", () => {
+  expect(parseDatabaseEnv({ APP_PROFILE: "local" }).migrationLock).toEqual({
+    key: 8_421_513,
+    timeoutMs: 30_000,
+    retryMs: 250,
+  });
 });

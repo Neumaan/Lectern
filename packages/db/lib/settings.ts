@@ -32,6 +32,8 @@ export type AppDatabaseSettings = {
 
 export type DatabaseSettings = AppDatabaseSettings & {
   readonly migrationUrl: string;
+  /** The advisory lock every migration runner of this database takes before reading the ledger. */
+  readonly migrationLock: { readonly key: number; readonly timeoutMs: number; readonly retryMs: number };
 };
 
 const localAppUrl = "postgresql://slides_app:local-app-password@127.0.0.1:5432/slides_local";
@@ -116,8 +118,38 @@ export function formatDatabaseError(error: unknown, fallback = "Database command
   return error instanceof Error ? error.message : fallback;
 }
 
+// Hosted runtimes reach the pooled endpoint as the runtime role; only migrations use the direct endpoint and role.
+function assertSeparateMigrationAccess(env: EnvRecord, appUrl: string, migrationUrl: string): void {
+  const environment = env["APP_ENVIRONMENT"];
+  if (environment !== "staging" && environment !== "production") return;
+  const app = new URL(appUrl);
+  const migration = new URL(migrationUrl);
+  if (app.username === migration.username || app.host === migration.host) {
+    throw new ValidationFailure({
+      code: "VALIDATION_ERROR",
+      fields: ["APP_DATABASE_URL", "MIGRATION_DATABASE_URL"],
+    });
+  }
+}
+
 export function parseDatabaseEnv(env: EnvRecord, profile: Profile = resolveProfile(env)): DatabaseSettings {
   const app = parseAppDatabaseEnv(env, profile);
   const migrationUrl = readDatabaseUrl(env, profile, "MIGRATION_DATABASE_URL", localMigrationUrl);
-  return { ...app, migrationUrl };
+  assertSeparateMigrationAccess(env, app.appUrl, migrationUrl);
+  const read = (name: string, key: "migrationLockKey" | "migrationLockTimeoutMs" | "migrationLockRetryMs") =>
+    parseSetting(profile, {
+      name,
+      raw: env[name],
+      localFallback: String(defaultLimits[key]),
+      schema: boundedInt(limitsBounds[key]),
+    });
+  return {
+    ...app,
+    migrationUrl,
+    migrationLock: {
+      key: read("MIGRATION_LOCK_KEY", "migrationLockKey"),
+      timeoutMs: read("MIGRATION_LOCK_TIMEOUT_MS", "migrationLockTimeoutMs"),
+      retryMs: read("MIGRATION_LOCK_RETRY_MS", "migrationLockRetryMs"),
+    },
+  };
 }

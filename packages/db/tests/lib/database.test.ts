@@ -26,6 +26,7 @@ const settings: DatabaseSettings = {
   idleTimeoutMs: 10_000,
   statementTimeoutMs: 5_000,
   maxConnections: 4,
+  migrationLock: { key: 8_421_513, timeoutMs: 2_000, retryMs: 50 },
 };
 
 async function migratedHarness() {
