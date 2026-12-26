@@ -54,8 +54,6 @@ export type AccessInput = {
   nowMs?: number;
 };
 
-export const PUBLIC_ARTIFACT_UNAVAILABLE_MESSAGE = "This artifact isn’t available.";
-
 function deny(reason: DenialReason): AccessDecision {
   return { allowed: false, reason };
 }
@@ -112,14 +110,7 @@ export function evaluateArtifactAccess(input: AccessInput): AccessDecision {
   return evaluateGuest(input.actor, input.target, input.action, input.nowMs);
 }
 
-export function toPublicUnavailableResponse(): {
-  status: 404;
-  code: "NOT_FOUND";
-  message: string;
-} {
-  return {
-    status: 404,
-    code: "NOT_FOUND",
-    message: PUBLIC_ARTIFACT_UNAVAILABLE_MESSAGE,
-  };
+/** Denied and missing artifacts look the same. The caller renders `copy.artifactUnavailableMessage`. */
+export function toPublicUnavailableResponse(): { status: 404; code: "NOT_FOUND" } {
+  return { status: 404, code: "NOT_FOUND" };
 }

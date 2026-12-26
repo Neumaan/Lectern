@@ -1,7 +1,6 @@
 import { artifactIdSchema, tenantIdSchema, userIdSchema } from "@acme/ids";
 import { expect, test } from "vitest";
 import {
-  PUBLIC_ARTIFACT_UNAVAILABLE_MESSAGE,
   evaluateArtifactAccess,
   toPublicUnavailableResponse,
   type ArtifactTarget,
@@ -104,11 +103,6 @@ test("rejects mismatched, revoked, expired grants and unpublished artifacts", ()
   expect(check(grant, false)).toEqual({ allowed: false, reason: "NO_PUBLISHED_REVISION" });
 });
 
-test("maps denied and missing artifacts to the same public unavailable response", () => {
-  expect(PUBLIC_ARTIFACT_UNAVAILABLE_MESSAGE).toBe("This artifact isn’t available.");
-  expect(toPublicUnavailableResponse()).toEqual({
-    status: 404,
-    code: "NOT_FOUND",
-    message: "This artifact isn’t available.",
-  });
+test("maps denied and missing artifacts to the same public unavailable code, leaving the copy to the caller", () => {
+  expect(toPublicUnavailableResponse()).toEqual({ status: 404, code: "NOT_FOUND" });
 });

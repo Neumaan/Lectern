@@ -1,20 +1,35 @@
 /// <reference lib="dom" />
 
-import { safeFetch } from "@acme/http";
+import { narrowBudget, safeFetch, type HttpBudget } from "@acme/http";
 import { verifyToken } from "@clerk/backend";
 import { z } from "zod";
-import { createWorkspaceAuth, workspaceSessionLifetimeSeconds, type WorkspaceAuth } from "./workspace-session.ts";
+import { createWorkspaceAuth, type WorkspaceAuth } from "./workspace-session.ts";
 
 type ClerkWorkspaceOptions = {
   issuer: string;
   workspaceOrigin: string;
 };
 
-type ClerkCredentials = ClerkWorkspaceOptions & {
-  jwtKey: string;
-  secretKey: string;
-  onInvalidToken: () => void;
-  onProviderFailure: () => void;
+/** The Clerk settings of one environment, named as `parseProvidersEnv(env).clerk` names them. */
+type ClerkApiSettings = {
+  apiBaseUrl: string;
+  deadlineMs: number;
+  maxAttempts: number;
+  /** The process HTTP budget. The Clerk deadline and attempts narrow it. */
+  http: HttpBudget;
+};
+
+type ClerkCredentials = ClerkWorkspaceOptions &
+  ClerkApiSettings & {
+    jwtKey: string;
+    secretKey: string;
+    onInvalidToken: () => void;
+    onProviderFailure: () => void;
+  };
+
+type WorkspaceSessionOptions = ClerkWorkspaceOptions & {
+  /** How long a minted workspace session and its host cookie last. */
+  lifetimeSeconds: number;
 };
 
 type ClerkSessionProvider = {
@@ -41,15 +56,15 @@ async function clerkSessionApi<T>(
   schema: z.ZodType<T>,
   json?: Record<string, unknown>,
 ) {
-  const result = await safeFetch(`https://api.clerk.com/v1/sessions/${path}`, {
+  // The token mint is a POST, so it gets one attempt whatever the budget allows (see canRetryMethod).
+  const result = await safeFetch(`${options.apiBaseUrl}/sessions/${path}`, {
+    ...narrowBudget(options.http, options),
     headers: {
       authorization: `Bearer ${options.secretKey}`,
       // The live lookup must see revocations even while a session token is still valid.
       ...(json === undefined ? { "cache-control": "no-cache, no-store" } : {}),
     },
     schema,
-    deadlineMs: 1500,
-    maxAttempts: 1,
     ...(json === undefined ? {} : { method: "POST" as const, json }),
   });
   if (result.isOk()) return result.value;
@@ -78,7 +93,7 @@ export function createClerkSessionProvider(options: ClerkCredentials): ClerkSess
 }
 
 export function createClerkWorkspaceAuth(
-  options: ClerkWorkspaceOptions,
+  options: WorkspaceSessionOptions,
   provider: ClerkSessionProvider,
 ): WorkspaceAuth {
   async function activeSession(token: string, browserSession: boolean) {
@@ -95,10 +110,8 @@ export function createClerkWorkspaceAuth(
     async exchange(token) {
       const session = await activeSession(token, true);
       if (session === undefined) return undefined;
-      const minted = mintedTokenSchema.safeParse(await provider.mint(session, workspaceSessionLifetimeSeconds));
-      return minted.success
-        ? { token: minted.data.jwt, maxAgeSeconds: workspaceSessionLifetimeSeconds }
-        : undefined;
+      const minted = mintedTokenSchema.safeParse(await provider.mint(session, options.lifetimeSeconds));
+      return minted.success ? { token: minted.data.jwt, maxAgeSeconds: options.lifetimeSeconds } : undefined;
     },
   });
 }
