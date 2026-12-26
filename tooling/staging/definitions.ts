@@ -1,5 +1,7 @@
 import {
   parseStagingInventory,
+  stagingApiConstants,
+  stagingApiDerivedVariables,
   stagingDeclaration,
   type StagingDeclaration,
   type StagingInventory,
@@ -25,10 +27,10 @@ const scalar = (value: string) =>
  * derive from the owner's inputs or are held in Infisical.
  */
 export function renderVariables(declaration: StagingDeclaration) {
-  const [first, second] = [apiTargetProbe(declaration, "a"), apiTargetProbe(declaration, "b")];
-  const constants = Object.entries(first).filter(([key, value]) => second[key] === value);
-  const derived = Object.keys(first).filter((key) => second[key] !== first[key]);
-  return { constants, synced: [...derived, ...declaration.secrets.api] };
+  return {
+    constants: Object.entries(stagingApiConstants(declaration)),
+    synced: [...stagingApiDerivedVariables, ...declaration.secrets.api],
+  };
 }
 
 /** The Render Blueprint for the staging API. */
@@ -56,22 +58,6 @@ export function renderBlueprint(declaration: StagingDeclaration): string {
     ...synced.flatMap((key) => [`      - key: ${key}`, "        sync: false"]),
     "",
   ].join("\n");
-}
-
-// Two inventories from different synthetic inputs separate declared constants from input-derived values.
-function apiTargetProbe(declaration: StagingDeclaration, variant: "a" | "b") {
-  const issuerHost = `probe-${variant}${declaration.clerk.issuerSuffix}`;
-  return parseStagingInventory(
-    {
-      STAGING_BASE_DOMAIN: `probe-${variant}.invalid`,
-      CLOUDFLARE_ACCOUNT_ID: (variant === "a" ? "a" : "b").repeat(32),
-      NEON_STAGING_HOST: `ep-probe-${variant}${declaration.neon.hostSuffix}`,
-      NEON_STAGING_DATABASE: `probe_${variant}`,
-      CLERK_STAGING_ISSUER: `https://${issuerHost}`,
-      CLERK_STAGING_PUBLISHABLE_KEY: `${declaration.clerk.publishableKeyPrefix}${btoa(`${issuerHost}$`)}`,
-    },
-    declaration,
-  ).targets.api.env;
 }
 
 /** The Wrangler definition of one staging Worker, without hosts. */

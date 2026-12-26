@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { parseStagingDeclaration, parseStagingInventory, stagingDeclaration } from "../../index.ts";
+import {
+  parseStagingDeclaration,
+  parseStagingInventory,
+  stagingApiConstants,
+  stagingApiDerivedVariables,
+  stagingDeclaration,
+} from "../../index.ts";
 
 const issuerHost = "quiet-owl-12.clerk.accounts.dev";
 const inputs = {
@@ -79,6 +85,30 @@ test("gives every target the staging environment and the matching public origins
     VITE_CLERK_PUBLISHABLE_KEY: inputs.CLERK_STAGING_PUBLISHABLE_KEY,
   });
   expect(targets.objects.env["TENANT_OBJECTS_R2_BUCKET"]).toBe("lectern-staging-tenant-objects");
+});
+
+test("declares which API variables are constants and which derive from the owner's inputs", () => {
+  const constants = {
+    APP_ENVIRONMENT: "staging",
+    DB_CONNECT_TIMEOUT_MS: "3000",
+    DB_IDLE_TIMEOUT_MS: "10000",
+    DB_STATEMENT_TIMEOUT_MS: "5000",
+    DB_MAX_CONNECTIONS: "4",
+    AUTH_MODE: "clerk",
+    OPERATOR_HARNESS: "false",
+    PUBLIC_SETTINGS_R2_BUCKET: "lectern-staging-settings",
+  };
+  expect(stagingApiConstants(stagingDeclaration)).toEqual(constants);
+  expect(stagingApiDerivedVariables).toEqual([
+    "APP_DATABASE_TARGET",
+    "WORKSPACE_ORIGIN",
+    "PUBLIC_SITE_ORIGIN",
+    "CLERK_ISSUER",
+    "PUBLIC_SETTINGS_R2_ENDPOINT",
+  ]);
+  const { env } = parseStagingInventory(inputs).targets.api;
+  expect(env).toMatchObject(constants);
+  expect(Object.keys(env).filter((name) => !(name in constants))).toEqual(stagingApiDerivedVariables);
 });
 
 test("requires the base domain and names missing inputs without echoing values", () => {

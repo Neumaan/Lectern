@@ -81,6 +81,8 @@ export {
 export {
   parseStagingDeclaration,
   parseStagingInventory,
+  stagingApiConstants,
+  stagingApiDerivedVariables,
   stagingDeclaration,
   type StagingDeclaration,
   type StagingInventory,
