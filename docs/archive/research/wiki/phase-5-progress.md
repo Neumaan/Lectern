@@ -49,3 +49,18 @@ On 2026-12-26, ticket 14 with `stage` merged in (`slides@c7477bb`) failed one te
 On 2026-12-26, a reviewer rejected WS-4 (`slides@a14d33c`) for three reasons. It breaks `stage` after ticket 12: two TS2345 errors in `tooling/staging/secret-providers.ts`, and three fake tests call `safeFetch` with no deadline. The Clerk and R2 deadlines have no tests, so three mutants survived. It also clamps provider budgets to the process `HTTP_*` budget silently. The orchestrator decided to fail at startup instead of clamping, and to record the rule in `decisions.md` and ADR 0011.
 
 On 2026-12-26, a reviewer rejected WS-1 (`slides@dd6dec3`) on two counts. The published `copy.titleTemplate` reaches only the sign-in page, because `main.tsx` and `workspace-page.tsx` never pass it. Sign-in can also show no method indefinitely: it waits for the content and feature reads, which have no deadline and show no status while waiting. Findings A1–A7, B4–B6 and the copy side of C8 were verified. The fix brief adds a limit for the shell-read deadline and injects the Clerk deadline that is hardcoded at 5000 ms in `packages/auth-browser/index.ts:25` (no audit finding covered it). It exports the code-length constant and adds a publish-driven e2e test.
+
+On 2026-12-26, ticket 14's `RELEASE_IDENTITY` fix landed on its branch at `slides@323fcf0`.
+- Render: `packages/config/lib/release.ts` falls back to Render's `RENDER_GIT_COMMIT`, and refuses to start if a hand-set `RELEASE_IDENTITY` disagrees with it.
+- Workers: `deployArguments` adds `--var RELEASE:<sha>` from the deploy job's environment.
+- No definition, inventory or synced secret holds an identity, and a test fails if one does.
+- The future deploy job (tickets 15 and 17) must give the candidate to the site and workspace builds, deploy Render by `commitId`, and never set `RELEASE_IDENTITY` on the Render service.
+
+On 2026-12-26, a re-review accepted ticket 17 at `slides@0223856`. It now imports ticket 14's schemas and maps smoke categories to revert or stop decisions in `tooling/release/rollback.ts:31-42`. Route, header, cache, indexing, asset and 4xx failures revert. Outages, HTTPS, identity and 5xx failures stop. The reviewer recommended keeping "5xx = stop" for Phase 5 and asking the owner before Phase 15 production whether a 5xx can be attributed to the candidate when the same surface reports the candidate's identity. Follow-ups were sent before merge:
+- tests on the 500/499 boundary;
+- parsing `before` at run time;
+- matching the restore smoke to its release;
+- logging inside the catches;
+- unique evidence file names;
+- the decisions.md question;
+- a ticket comment about the runbook's fault-injection gap.
