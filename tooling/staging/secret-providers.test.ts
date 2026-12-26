@@ -1,3 +1,4 @@
+import { defaultLimits, limitsFor } from "@acme/config";
 import { afterEach, expect, test } from "vitest";
 import { createFakeSecretProviders } from "../../tests/fakes/secret-providers.ts";
 import { createInfisicalSource, createRenderEnv, ProviderFailure } from "./secret-providers.ts";
@@ -21,7 +22,7 @@ const fake = createFakeSecretProviders({
 });
 afterEach(() => fake.close());
 
-const budget = { deadlineMs: 1_000, maxAttempts: 1 };
+const budget = { deadlineMs: 1_000, maxAttempts: 1, http: limitsFor("http", defaultLimits) };
 
 function infisical(origin: string, clientSecret = identity.clientSecret) {
   return createInfisicalSource({

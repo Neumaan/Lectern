@@ -10,11 +10,12 @@ const fake = createFakeSecretProviders({
   render: { apiKey: "render-key", serviceId: "srv-fake", env: { A: "1", B: "2", C: "3" }, pageSize: 2 },
 });
 afterEach(() => fake.close());
+const once = { deadlineMs: 1_000, maxAttempts: 1 } as const;
 
 type Init = { method?: "POST" | "PUT"; json?: unknown; headers?: Record<string, string>; raw: true };
 
 async function status(url: string, options: Init = { raw: true }): Promise<number> {
-  const result = await safeFetch(url, { ...options, raw: true, maxAttempts: 1 });
+  const result = await safeFetch(url, { ...options, raw: true, ...once });
   if (result.isOk()) return result.value.status;
   // A failure without an HTTP response (timeout, network) has no status to compare.
   return result.error._tag === "UpstreamFailure" ? (result.error.status ?? 0) : 0;
@@ -66,7 +67,7 @@ const expectedImport = {
 
 test("lists the scoped secrets and imports in the v4 response shape", async () => {
   const origin = await fake.start();
-  const listed = await safeFetch(`${list(origin)}staging`, { headers: auth, raw: true, maxAttempts: 1 });
+  const listed = await safeFetch(`${list(origin)}staging`, { headers: auth, raw: true, ...once });
   expect(listed.isOk() && JSON.parse(new TextDecoder().decode(listed.value.bytes))).toEqual({
     secrets: [
       {
@@ -92,7 +93,7 @@ test("pages Render env vars by cursor and updates one key", async () => {
   const origin = await fake.start();
   const headers = { authorization: "Bearer render-key" };
   const base = `${origin}/render/services/srv-fake/env-vars`;
-  const page = await safeFetch(`${base}?cursor=B`, { headers, raw: true, maxAttempts: 1 });
+  const page = await safeFetch(`${base}?cursor=B`, { headers, raw: true, ...once });
   expect(page.isOk() && JSON.parse(new TextDecoder().decode(page.value.bytes))).toEqual([
     { envVar: { key: "C", value: "3" }, cursor: "C" },
   ]);

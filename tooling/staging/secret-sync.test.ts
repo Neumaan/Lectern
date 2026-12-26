@@ -1,4 +1,4 @@
-import { parseStagingInventory, stagingDeclaration } from "@acme/config";
+import { defaultLimits, limitsFor, parseStagingInventory, stagingDeclaration } from "@acme/config";
 import { afterEach, expect, test } from "vitest";
 import { createFakeSecretProviders, type FakeSecret } from "../../tests/fakes/secret-providers.ts";
 import { renderVariables } from "./definitions.ts";
@@ -24,7 +24,7 @@ const { synced } = renderVariables(stagingDeclaration);
 let fake: ReturnType<typeof createFakeSecretProviders> | undefined;
 afterEach(() => fake?.close());
 
-const budget = { deadlineMs: 1_000, maxAttempts: 1 };
+const budget = { deadlineMs: 1_000, maxAttempts: 1, http: limitsFor("http", defaultLimits) };
 
 type RunOptions = { apply: boolean; omit?: string[]; old?: string[]; imported?: string[]; renderKey?: string };
 
