@@ -1,10 +1,31 @@
 import { privateSessionPath } from "@acme/api-contract";
 import { workspaceCookieAuthorization } from "@acme/auth";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { APP_ROUTES, GOOGLE_SIGN_IN_CALLBACK_PATH } from "@acme/config";
-import { safeFetch } from "@acme/http";
+import {
+  APP_ROUTES,
+  GOOGLE_SIGN_IN_CALLBACK_PATH,
+  SIGN_IN_SESSION_PATH,
+  defaultLocalization,
+  defaultPublicContent,
+  publicContentPath,
+  publicContentSchema,
+  publicLocalizationPath,
+  publicLocalizationSchema,
+  type ConsumerLimits,
+} from "@acme/config";
+import { safeFetch, type HttpError } from "@acme/http";
 import type { Connect } from "vite";
-import { signInSessionPath, startSignInSession } from "./sign-in-session.ts";
+import { startSignInSession } from "./sign-in-session.ts";
+
+/** The HTML documents the build emits, by the route that serves them. */
+export const shellDocuments = { workspace: "index.html", signIn: "sign-in.html" } as const;
+
+export type WorkspaceGuard = {
+  apiOrigin: string;
+  development: boolean;
+  limits: ConsumerLimits["workspaceAccess"];
+  logger: { warn(message: string): void };
+};
 
 const developmentAssets = /^\/(?:@(?:vite|id|fs)\/|@react-refresh$|src\/|node_modules\/)/u;
 const builtAssets = /^\/assets\/[^/]+\.(?:css|js|woff2?|svg|png|webp)$/u;
@@ -17,14 +38,14 @@ function assetRequest(path: string, request: IncomingMessage, development: boole
   );
 }
 
-async function hasWorkspaceSession(apiOrigin: string, cookies: string | undefined) {
+async function hasWorkspaceSession({ apiOrigin, limits }: WorkspaceGuard, cookies: string | undefined) {
   const authorization = workspaceCookieAuthorization(cookies);
   if (authorization === undefined) return false;
   const session = await safeFetch(`${apiOrigin}${privateSessionPath}`, {
     headers: { authorization },
     empty: true,
     maxAttempts: 1,
-    deadlineMs: 2000,
+    deadlineMs: limits.checkDeadlineMs,
   });
   return session.isOk();
 }
@@ -44,37 +65,36 @@ function rejectedMethod(request: IncomingMessage, response: ServerResponse) {
   return true;
 }
 
-function navigate(
-  { path, signedIn }: { path: string; signedIn: boolean },
+async function navigate(
+  { guard, path, signedIn }: { guard: WorkspaceGuard; path: string; signedIn: boolean },
   request: IncomingMessage,
   response: ServerResponse,
   next: Next,
 ) {
-  if (path === "/sign-in" || path === GOOGLE_SIGN_IN_CALLBACK_PATH) {
+  if (path === APP_ROUTES.signIn || path === GOOGLE_SIGN_IN_CALLBACK_PATH) {
     if (signedIn) redirect(response, APP_ROUTES.workspace);
-    else serveDocument(request, "/sign-in.html", next);
+    else serveDocument(request, `/${shellDocuments.signIn}`, next);
     return;
   }
-  if (!signedIn) return redirect(response, "/sign-in");
-  if (workspacePaths.has(path)) return serveDocument(request, "/index.html", next);
-  sendPage(request, response, {
-    status: 404,
-    title: "Page not found",
-    content: '<a href="/app">Back to workspace</a>',
-  });
+  if (!signedIn) return redirect(response, APP_ROUTES.signIn);
+  if (workspacePaths.has(path)) return serveDocument(request, `/${shellDocuments.workspace}`, next);
+  sendNotFound(request, response, await notFoundPage(guard));
 }
 
-export function guardWorkspace(apiOrigin: string, development: boolean): Connect.NextHandleFunction {
+export function guardWorkspace(guard: WorkspaceGuard): Connect.NextHandleFunction {
   return handleNavigation(async (request, response, next) => {
     const path = URL.parse(request.url ?? "", "http://localhost")?.pathname;
-    if (path === undefined || assetRequest(path, request, development)) return next();
+    if (path === undefined || assetRequest(path, request, guard.development)) return next();
     response.setHeader("cache-control", "no-store");
     response.setHeader("referrer-policy", "no-referrer");
     response.setHeader("x-robots-tag", "noindex, nofollow");
-    if (path === signInSessionPath) return startSignInSession(apiOrigin, request, response);
+    if (path === SIGN_IN_SESSION_PATH) {
+      const target = { apiOrigin: guard.apiOrigin, exchangeDeadlineMs: guard.limits.exchangeDeadlineMs };
+      return startSignInSession(target, request, response);
+    }
     if (rejectedMethod(request, response)) return;
-    const signedIn = await hasWorkspaceSession(apiOrigin, request.headers.cookie);
-    navigate({ path, signedIn }, request, response, next);
+    const signedIn = await hasWorkspaceSession(guard, request.headers.cookie);
+    await navigate({ guard, path, signedIn }, request, response, next);
   });
 }
 
@@ -98,16 +118,46 @@ function handleNavigation(
     void handle(request, response, next);
   };
 }
-function sendPage(
+function fallback<T>(guard: WorkspaceGuard, what: string, error: HttpError, value: T) {
+  guard.logger.warn(
+    `Workspace not-found page uses the default ${what}: the published ${what} is unavailable (${error.code}).`,
+  );
+  return value;
+}
+
+/** Reads the published copy and locale the workspace shell uses, within the navigation's session-check budget. */
+async function notFoundPage(guard: WorkspaceGuard) {
+  const budget = { maxAttempts: 1, deadlineMs: guard.limits.checkDeadlineMs };
+  const [content, localization] = await Promise.all([
+    safeFetch(`${guard.apiOrigin}${publicContentPath}`, { ...budget, schema: publicContentSchema }),
+    safeFetch(`${guard.apiOrigin}${publicLocalizationPath}`, { ...budget, schema: publicLocalizationSchema }),
+  ]);
+  const { copy } = content.isOk()
+    ? content.value
+    : fallback(guard, "content", content.error, defaultPublicContent);
+  const { locale, direction } = localization.isOk()
+    ? localization.value
+    : fallback(guard, "localization", localization.error, defaultLocalization);
+  return { locale, direction, heading: copy.notFoundHeading, backLabel: copy.backToWorkspaceLabel };
+}
+
+const htmlEntities: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
+
+function escapeHtml(text: string) {
+  return text.replace(/[&<>"]/gu, (character) => htmlEntities[character] ?? character);
+}
+
+function sendNotFound(
   request: IncomingMessage,
   response: ServerResponse,
-  { status, title, content = "" }: { status: number; title: string; content?: string },
+  page: Awaited<ReturnType<typeof notFoundPage>>,
 ) {
-  response.statusCode = status;
+  const heading = escapeHtml(page.heading);
+  response.statusCode = 404;
   response.setHeader("content-type", "text/html; charset=utf-8");
   response.end(
     request.method === "HEAD"
       ? undefined
-      : `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><main><h1>${title}</h1>${content}</main></html>`,
+      : `<!doctype html><html lang="${escapeHtml(page.locale)}" dir="${page.direction}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${heading}</title><main><h1>${heading}</h1><a href="${APP_ROUTES.workspace}">${escapeHtml(page.backLabel)}</a></main></html>`,
   );
 }

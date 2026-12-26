@@ -1,0 +1,184 @@
+import { workspaceSessionCookie } from "@acme/auth";
+import { defaultLocalization, defaultPublicContent } from "@acme/config";
+import { request as httpRequest } from "node:http";
+import { afterEach, expect, test, vi } from "vitest";
+import { createFetchHarness } from "../../tests/fakes/fetch-harness.ts";
+import { createLocalHttpServerHarness } from "../../tests/fakes/local-http-server.ts";
+import { guardWorkspace } from "./workspace-access.ts";
+
+const apiOrigin = "http://127.0.0.1:3999";
+const limits = { handoffDeadlineMs: 5000, exchangeDeadlineMs: 400, checkDeadlineMs: 300 };
+const fetchHarness = createFetchHarness();
+const server = createLocalHttpServerHarness();
+
+afterEach(async () => {
+  vi.useRealTimers();
+  fetchHarness.reset();
+  fetchHarness.restore();
+  await server.close();
+});
+
+type Reply = { status: number; location: string | undefined; body: string };
+
+async function startGuard() {
+  const warnings: string[] = [];
+  const guard = guardWorkspace({
+    apiOrigin,
+    development: false,
+    limits,
+    logger: { warn: (m) => warnings.push(m) },
+  });
+  const origin = await server.start((request, response) => {
+    guard(request, response, () => response.end(`document ${request.url ?? ""}`));
+  });
+  return { origin, warnings };
+}
+
+/** Uses node:http so the visitor's request does not pass through the fake fetch the guard calls. */
+function visit(url: string, init: { method?: string; headers?: Record<string, string> } = {}): Promise<Reply> {
+  return new Promise((resolve, reject) => {
+    const outgoing = httpRequest(url, { method: init.method ?? "GET", headers: init.headers }, (response) => {
+      let body = "";
+      response.setEncoding("utf8");
+      response.on("data", (chunk: string) => {
+        body += chunk;
+      });
+      response.on("end", () =>
+        resolve({ status: response.statusCode ?? 0, location: response.headers.location, body }),
+      );
+    });
+    outgoing.on("error", reject);
+    outgoing.end();
+  });
+}
+
+const signedIn = { cookie: `${workspaceSessionCookie}=session-token`, accept: "text/html" };
+
+function apiPath(input: RequestInfo | URL) {
+  return new URL(input instanceof Request ? input.url : String(input)).pathname;
+}
+
+/** An API that never answers until the caller's deadline aborts the request. */
+function stalledApi(calls: string[]) {
+  fetchHarness.respondWith(
+    (input) =>
+      new Promise<Response>((_resolve, reject) => {
+        calls.push(apiPath(input));
+        if (!(input instanceof Request)) return;
+        input.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+      }),
+  );
+}
+
+async function untilCalled(calls: string[]) {
+  while (calls.length === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+/** Sends one request to a stalled API and checks it is answered exactly when `deadlineMs` runs out. */
+async function answeredAtDeadline(deadlineMs: number, send: (origin: string) => Promise<Reply>) {
+  const calls: string[] = [];
+  stalledApi(calls);
+  fetchHarness.install();
+  const { origin } = await startGuard();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  let reply: Reply | undefined;
+  const pending = (async () => {
+    reply = await send(origin);
+  })();
+  await untilCalled(calls);
+  await vi.advanceTimersByTimeAsync(deadlineMs - 1);
+  expect(reply).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(1);
+  vi.useRealTimers();
+  await pending;
+  return { reply, calls };
+}
+
+test("the session check on a navigation gives up at the configured deadline and sends the visitor to sign-in", async () => {
+  const { reply, calls } = await answeredAtDeadline(limits.checkDeadlineMs, (origin) =>
+    visit(`${origin}/app`, { headers: signedIn }),
+  );
+  expect(reply).toMatchObject({ status: 302, location: "/sign-in" });
+  expect(calls).toEqual(["/private/session"]);
+});
+
+test("the session exchange gives up at the configured deadline and refuses the sign-in", async () => {
+  const { reply, calls } = await answeredAtDeadline(limits.exchangeDeadlineMs, (origin) =>
+    visit(`${origin}/sign-in/session`, {
+      method: "POST",
+      headers: { origin, authorization: "Bearer browser-session", "sec-fetch-site": "same-origin" },
+    }),
+  );
+  expect(reply?.status).toBe(401);
+  expect(calls).toEqual(["/private/session/exchange"]);
+});
+
+function signedInApi(content: (path: string) => Response | undefined) {
+  fetchHarness.respondWith((input) => {
+    const path = apiPath(input);
+    if (path === "/private/session") return new Response(null, { status: 204 });
+    return content(path) ?? new Response("unexpected request", { status: 500 });
+  });
+  fetchHarness.install();
+}
+
+test("a missing workspace page uses the published copy, locale and workspace route", async () => {
+  const published = {
+    ...defaultPublicContent,
+    copy: {
+      ...defaultPublicContent.copy,
+      notFoundHeading: "Q&A page missing",
+      backToWorkspaceLabel: "Open studio",
+    },
+  };
+  signedInApi((path) => {
+    if (path === "/public/content") return Response.json(published);
+    if (path === "/public/localization")
+      return Response.json({ ...defaultLocalization, locale: "ar", direction: "rtl" });
+    return undefined;
+  });
+  const { origin, warnings } = await startGuard();
+  const reply = await visit(`${origin}/app/missing`, { headers: signedIn });
+  expect(reply.status).toBe(404);
+  expect(reply.body).toBe(
+    '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Q&amp;A page missing</title><main><h1>Q&amp;A page missing</h1><a href="/app">Open studio</a></main></html>',
+  );
+  expect(warnings).toEqual([]);
+});
+
+test("a missing workspace page falls back to the default copy and warns when the content source fails", async () => {
+  signedInApi(() => new Response("down", { status: 503 }));
+  const { origin, warnings } = await startGuard();
+  const reply = await visit(`${origin}/app/missing`, { headers: signedIn });
+  expect(reply.status).toBe(404);
+  expect(reply.body).toContain('<html lang="en-US" dir="ltr">');
+  expect(reply.body).toContain('<h1>Page not found</h1><a href="/app">Back to workspace</a>');
+  expect(warnings).toEqual([
+    "Workspace not-found page uses the default content: the published content is unavailable (UPSTREAM_ERROR).",
+    "Workspace not-found page uses the default localization: the published localization is unavailable (UPSTREAM_ERROR).",
+  ]);
+});
+
+test("signed-in visitors skip sign-in and reach the workspace document", async () => {
+  signedInApi(() => undefined);
+  const { origin } = await startGuard();
+  expect(await visit(`${origin}/sign-in`, { headers: signedIn })).toMatchObject({ status: 302, location: "/app" });
+  expect(await visit(`${origin}/app`, { headers: signedIn })).toMatchObject({
+    status: 200,
+    body: "document /index.html",
+  });
+});
+
+test("signed-out visitors reach only the sign-in document", async () => {
+  fetchHarness.install();
+  const { origin } = await startGuard();
+  expect(await visit(`${origin}/app`, { headers: { accept: "text/html" } })).toMatchObject({
+    status: 302,
+    location: "/sign-in",
+  });
+  expect(await visit(`${origin}/sign-in`, { headers: { accept: "text/html" } })).toMatchObject({
+    status: 200,
+    body: "document /sign-in.html",
+  });
+  expect(fetchHarness.callCount).toBe(0);
+});
