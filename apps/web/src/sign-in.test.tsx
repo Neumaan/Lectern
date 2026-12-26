@@ -6,6 +6,8 @@ import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
 
 const fetchHarness = createFetchHarness();
 const handoffDeadlineMs = 600;
+/** The first render waits for the page module's cold import on a busy machine. */
+const firstRenderMs = 5_000;
 
 beforeEach(() => {
   vi.stubGlobal("__PUBLIC_SITE_ORIGIN__", "http://127.0.0.1:4321");
@@ -60,7 +62,9 @@ function publishedShell(input: RequestInfo | URL) {
 test("shows the published sign-in copy and offers only the sign-in methods the features enable", async () => {
   fetchHarness.respondWith(publishedShell);
   await import("./sign-in.tsx");
-  await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Welcome back"));
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Welcome back"), {
+    timeout: firstRenderMs,
+  });
   expect(await screen.findByLabelText("Studio email")).not.toBeNull();
   expect(screen.getByText("Studio members sign in with an email code.").tagName).toBe("P");
   expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
@@ -78,7 +82,9 @@ test("holds the sign-in methods back until the published features arrive", async
     return publishedShell(input);
   });
   await import("./sign-in.tsx");
-  await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Welcome back"));
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Welcome back"), {
+    timeout: firstRenderMs,
+  });
   expect(screen.queryByLabelText("Studio email")).toBeNull();
   expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
   release();
