@@ -1,6 +1,7 @@
 import {
   defaultLimits,
   defaultProviders,
+  limitEnvName,
   parseStagingInventory,
   stagingApiConstants,
   stagingApiDerivedVariables,
@@ -82,9 +83,11 @@ function keepAwakeConfig(declaration: StagingDeclaration) {
     triggers: { crons: worker.crons },
     vars: {
       APP_ENVIRONMENT: declaration.environment,
-      KEEP_AWAKE_DEADLINE_MS: String(defaultProviders.keepAwake.deadlineMs),
-      RENDER_MONTHLY_INSTANCE_HOURS: String(defaultLimits.renderMonthlyInstanceHours),
-      RENDER_IDLE_SUSPEND_MINUTES: String(defaultLimits.renderIdleSuspendMinutes),
+      [`${limitEnvName("keepAwake")}_${limitEnvName("deadlineMs")}`]: String(
+        defaultProviders.keepAwake.deadlineMs,
+      ),
+      [limitEnvName("renderMonthlyInstanceHours")]: String(defaultLimits.renderMonthlyInstanceHours),
+      [limitEnvName("renderIdleSuspendMinutes")]: String(defaultLimits.renderIdleSuspendMinutes),
     },
     observability: { enabled: true },
   };

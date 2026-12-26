@@ -1,4 +1,4 @@
-import { resolveProfile, type EnvRecord } from "./deployment-settings.ts";
+import { invalidEnvironmentMessage, resolveProfile, type EnvRecord } from "./deployment-settings.ts";
 import { limitsFor, parseLimitsEnv, type ConsumerLimits } from "./limits.ts";
 import { parseProvidersEnv, readEndpoint, type ProvidersConfig } from "./providers.ts";
 
@@ -17,8 +17,7 @@ export type KeepAwakeEnv = ProvidersConfig["keepAwake"] & {
  * the setting, never its value.
  */
 export function parseKeepAwakeEnv(env: EnvRecord): KeepAwakeEnv {
-  if (env["APP_ENVIRONMENT"] === undefined)
-    throw new Error("Invalid APP_ENVIRONMENT. Supply local, ci, staging or production.");
+  if (env["APP_ENVIRONMENT"] === undefined) throw new Error(invalidEnvironmentMessage);
   resolveProfile(env);
   const targetOrigin = readEndpoint(env, targetName);
   if (new URL(targetOrigin).pathname !== "/")
