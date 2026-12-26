@@ -1,6 +1,6 @@
 import { z } from "zod";
 import providerDefaults from "../defaults/providers.json" with { type: "json" };
-import type { EnvRecord } from "./deployment-settings.ts";
+import { isHosted, type EnvRecord } from "./deployment-settings.ts";
 import { limitEnvName, parseBoundedIntEnv } from "./limits.ts";
 
 /** Reviewed ceilings for provider call budgets. GET calls retry up to `maxAttempts`; other methods never retry. */
@@ -54,7 +54,7 @@ function readBudget<P extends keyof typeof providerBounds>(env: EnvRecord, provi
 function readEndpoint(env: EnvRecord, name: string, fallback: string): string {
   const raw = env[name];
   if (raw === undefined) return fallback;
-  const hosted = env["APP_ENVIRONMENT"] === "staging" || env["APP_ENVIRONMENT"] === "production";
+  const hosted = isHosted(env);
   if (!isEndpoint(raw, hosted)) {
     const scheme = hosted ? "an HTTPS" : "an HTTP or HTTPS";
     throw new Error(`Invalid ${name}. Supply ${scheme} URL without credentials, query or fragment.`);

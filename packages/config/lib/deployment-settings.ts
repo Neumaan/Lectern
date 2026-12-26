@@ -27,12 +27,13 @@ export function resolveProfile(env: EnvRecord): Profile {
   return profile;
 }
 
-function hosted(env: EnvRecord) {
+/** Staging and production. Hosted environments require HTTPS URLs and refuse the offline fixtures. */
+export function isHosted(env: EnvRecord) {
   return env["APP_ENVIRONMENT"] === "staging" || env["APP_ENVIRONMENT"] === "production";
 }
 
 function deploymentUrl<T extends string>(env: EnvRecord, schema: z.ZodType<T>): z.ZodType<T> {
-  return hosted(env) ? schema.refine((url) => url.startsWith("https://")) : schema;
+  return isHosted(env) ? schema.refine((url) => url.startsWith("https://")) : schema;
 }
 
 /** Points the browser at the offline Clerk Frontend API fixture. Hosted builds reject it. */
@@ -51,7 +52,7 @@ function clerkPublishableKeySchema(env: EnvRecord) {
     .string()
     .regex(/^pk_(?:test|live)_[A-Za-z0-9+/]+={0,2}$/u)
     .refine(publishesFrontendApi)
-    .refine((key) => !hosted(env) || key !== offlineClerkPublishableKey);
+    .refine((key) => !isHosted(env) || key !== offlineClerkPublishableKey);
 }
 
 export const portSchema = z.string().regex(/^\d+$/u).transform(Number).pipe(z.number().int().min(1).max(65535));
