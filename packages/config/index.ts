@@ -77,7 +77,15 @@ export {
   type SiteEnv,
   type WebEnv,
 } from "./lib/settings.ts";
-export { parseStagingDeclaration, stagingDeclaration, type StagingDeclaration } from "./lib/staging-inventory.ts";
+export {
+  parseStagingDeclaration,
+  parseStagingInventory,
+  stagingDeclaration,
+  type StagingDeclaration,
+  type StagingInventory,
+  type StagingTarget,
+  type TargetName,
+} from "./lib/staging-inventory.ts";
 export {
   applyAuthorshipTheme,
   authorshipModeSchema,

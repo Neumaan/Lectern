@@ -1,6 +1,16 @@
 import { expect, test } from "vitest";
 import declared from "../../defaults/staging.json" with { type: "json" };
-import { parseStagingDeclaration, stagingDeclaration } from "../../index.ts";
+import { parseStagingDeclaration, parseStagingInventory, stagingDeclaration } from "../../index.ts";
+
+const issuerHost = "quiet-owl-12.clerk.accounts.dev";
+const inputs = {
+  STAGING_BASE_DOMAIN: "owner-domain.example",
+  CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
+  NEON_STAGING_HOST: "ep-quiet-field-a1b2c3.us-east-1.aws.neon.tech",
+  NEON_STAGING_DATABASE: "lectern_staging",
+  CLERK_STAGING_ISSUER: `https://${issuerHost}`,
+  CLERK_STAGING_PUBLISHABLE_KEY: `pk_test_${btoa(`${issuerHost}$`)}`,
+};
 
 function failure(run: () => unknown): string {
   try {
@@ -10,6 +20,107 @@ function failure(run: () => unknown): string {
   }
   return "no error";
 }
+
+test("derives the four staging hosts and origins from the base domain", () => {
+  const inventory = parseStagingInventory(inputs);
+  expect(inventory.hosts).toEqual({
+    site: "staging.owner-domain.example",
+    share: "share-staging.owner-domain.example",
+    workspace: "app-staging.owner-domain.example",
+    api: "api-staging.owner-domain.example",
+  });
+  expect(inventory.origins.workspace).toBe("https://app-staging.owner-domain.example");
+  expect(inventory.workers.site.routes).toEqual([
+    "staging.owner-domain.example",
+    "share-staging.owner-domain.example",
+  ]);
+  expect(inventory.workers.workspace.routes).toEqual(["app-staging.owner-domain.example"]);
+});
+
+test("derives two private buckets on the account endpoint and pooled runtime and direct migration targets", () => {
+  const inventory = parseStagingInventory(inputs);
+  const endpoint = "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com";
+  expect(inventory.buckets).toEqual({
+    settings: { name: "lectern-staging-settings", endpoint },
+    tenantObjects: { name: "lectern-staging-tenant-objects", endpoint },
+  });
+  expect(inventory.targets.api.env["APP_DATABASE_TARGET"]).toBe(
+    "ep-quiet-field-a1b2c3-pooler.us-east-1.aws.neon.tech/lectern_staging",
+  );
+  expect(inventory.targets.migration.env["MIGRATION_DATABASE_TARGET"]).toBe(
+    "ep-quiet-field-a1b2c3.us-east-1.aws.neon.tech/lectern_staging",
+  );
+  expect(inventory.targets.api.secrets).not.toContain("MIGRATION_DATABASE_URL");
+  expect(inventory.targets.api.secrets).not.toContain("TENANT_OBJECTS_R2_SECRET_ACCESS_KEY");
+});
+
+test("gives every target the staging environment and the matching public origins", () => {
+  const { targets } = parseStagingInventory(inputs);
+  for (const target of Object.values(targets)) expect(target.env["APP_ENVIRONMENT"]).toBe("staging");
+  expect(targets.api.env).toMatchObject({
+    AUTH_MODE: "clerk",
+    OPERATOR_HARNESS: "false",
+    WORKSPACE_ORIGIN: "https://app-staging.owner-domain.example",
+    PUBLIC_SITE_ORIGIN: "https://staging.owner-domain.example",
+    CLERK_ISSUER: `https://${issuerHost}`,
+    PUBLIC_SETTINGS_R2_BUCKET: "lectern-staging-settings",
+  });
+  expect(targets.site.env).toMatchObject({
+    PUBLIC_SHARE_ORIGIN: "https://share-staging.owner-domain.example",
+    PUBLIC_WORKSPACE_URL: "https://app-staging.owner-domain.example/app",
+    PUBLIC_API_ORIGIN: "https://api-staging.owner-domain.example",
+  });
+  expect(targets.workspace.env).toMatchObject({
+    VITE_API_ORIGIN: "https://api-staging.owner-domain.example",
+    VITE_CLERK_PUBLISHABLE_KEY: inputs.CLERK_STAGING_PUBLISHABLE_KEY,
+  });
+  expect(targets.objects.env["TENANT_OBJECTS_R2_BUCKET"]).toBe("lectern-staging-tenant-objects");
+});
+
+test("requires the base domain and names missing inputs without echoing values", () => {
+  const message = failure(() => parseStagingInventory({ ...inputs, STAGING_BASE_DOMAIN: undefined }));
+  expect(message).toBe("Invalid staging inventory. Fields: STAGING_BASE_DOMAIN");
+  for (const domain of ["https://owner-domain.example", "localhost", "203.0.113.9", "Owner.Example", "example"]) {
+    const rejected = failure(() => parseStagingInventory({ ...inputs, STAGING_BASE_DOMAIN: domain }));
+    expect(rejected).toBe("Invalid staging inventory. Fields: STAGING_BASE_DOMAIN");
+  }
+  const secretLooking = failure(() =>
+    parseStagingInventory({ ...inputs, CLOUDFLARE_ACCOUNT_ID: "private-value" }),
+  );
+  expect(secretLooking).not.toContain("private-value");
+});
+
+test.each([
+  [
+    "a production Clerk key",
+    { CLERK_STAGING_PUBLISHABLE_KEY: `pk_live_${btoa(`${issuerHost}$`)}` },
+    "CLERK_STAGING_PUBLISHABLE_KEY",
+  ],
+  [
+    "a key from another Clerk instance",
+    { CLERK_STAGING_PUBLISHABLE_KEY: `pk_test_${btoa("other.clerk.accounts.dev$")}` },
+    "CLERK_STAGING_PUBLISHABLE_KEY",
+  ],
+  [
+    "a production Clerk issuer",
+    { CLERK_STAGING_ISSUER: "https://clerk.owner-domain.example" },
+    "CLERK_STAGING_ISSUER, CLERK_STAGING_PUBLISHABLE_KEY",
+  ],
+  [
+    "a Neon host outside Virginia",
+    { NEON_STAGING_HOST: "ep-quiet-field-a1b2c3.eu-central-1.aws.neon.tech" },
+    "NEON_STAGING_HOST",
+  ],
+  [
+    "a pooled Neon host as the direct host",
+    { NEON_STAGING_HOST: "ep-quiet-field-a1b2c3-pooler.us-east-1.aws.neon.tech" },
+    "NEON_STAGING_HOST",
+  ],
+])("rejects %s", (_name, override, field) => {
+  expect(failure(() => parseStagingInventory({ ...inputs, ...override }))).toBe(
+    `Invalid staging inventory. Fields: ${field}`,
+  );
+});
 
 const { hostLabels, r2, workers, secrets } = declared;
 
@@ -62,4 +173,8 @@ test("accepts the committed staging declaration", () => {
   expect(stagingDeclaration).toEqual(parseStagingDeclaration(declared));
   expect(stagingDeclaration.environment).toBe("staging");
   expect(stagingDeclaration.render.region).toBe("virginia");
+});
+
+test("keeps every production identifier out of the derived inventory", () => {
+  expect(JSON.stringify(parseStagingInventory(inputs))).not.toMatch(/\bprod(?:uction)?\b/iu);
 });

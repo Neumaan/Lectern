@@ -1,5 +1,7 @@
 import { z } from "zod";
 import stagingDefaults from "../defaults/staging.json" with { type: "json" };
+import type { EnvRecord } from "./deployment-settings.ts";
+import { APP_ROUTES } from "./routes.ts";
 
 const dnsLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
 const segments = (name: string) => name.split(/[^a-z0-9]+/u);
@@ -88,3 +90,162 @@ export function parseStagingDeclaration(raw: unknown): StagingDeclaration {
 }
 
 export const stagingDeclaration: StagingDeclaration = parseStagingDeclaration(stagingDefaults);
+
+function decodedFrontendApi(key: string, prefix: string) {
+  if (!key.startsWith(prefix)) return undefined;
+  try {
+    const decoded = atob(key.slice(prefix.length));
+    return decoded.endsWith("$") ? decoded.slice(0, -1) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function inputSchema(declaration: StagingDeclaration) {
+  const { neon, clerk } = declaration;
+  return z
+    .object({
+      STAGING_BASE_DOMAIN: z.string().refine((domain) => {
+        const labels = domain.split(".");
+        return (
+          labels.length >= 2 && labels.every((label) => dnsLabel.test(label)) && /[a-z]/u.test(labels.at(-1) ?? "")
+        );
+      }),
+      CLOUDFLARE_ACCOUNT_ID: z.string().regex(/^[0-9a-f]{32}$/u),
+      NEON_STAGING_HOST: z
+        .string()
+        .refine(
+          (host) =>
+            host.endsWith(neon.hostSuffix) && /^ep-[a-z0-9-]+$/u.test(host.slice(0, -neon.hostSuffix.length)),
+        )
+        .refine((host) => !host.slice(0, -neon.hostSuffix.length).endsWith(neon.poolerSuffix)),
+      NEON_STAGING_DATABASE: z.string().regex(/^[a-z_][a-z0-9_]{0,62}$/u),
+      CLERK_STAGING_ISSUER: z
+        .url({ protocol: /^https$/u })
+        .transform((value) => new URL(value))
+        .refine((url) => url.pathname === "/" && url.hostname.endsWith(clerk.issuerSuffix))
+        .transform((url) => url.origin),
+      CLERK_STAGING_PUBLISHABLE_KEY: z.string(),
+    })
+    .superRefine((value, context) => {
+      const frontendApi = decodedFrontendApi(value.CLERK_STAGING_PUBLISHABLE_KEY, clerk.publishableKeyPrefix);
+      if (frontendApi === undefined || `https://${frontendApi}` !== value.CLERK_STAGING_ISSUER) {
+        context.addIssue({ code: "custom", path: ["CLERK_STAGING_PUBLISHABLE_KEY"], message: "invalid" });
+      }
+    });
+}
+
+type StagingInputs = z.infer<ReturnType<typeof inputSchema>>;
+
+function parseInputs(env: EnvRecord, declaration: StagingDeclaration): StagingInputs {
+  const schema = inputSchema(declaration);
+  const result = schema.safeParse(Object.fromEntries(Object.keys(schema.shape).map((name) => [name, env[name]])));
+  if (!result.success) throw new Error(`Invalid staging inventory. Fields: ${fieldList(result.error)}`);
+  return result.data;
+}
+
+function deriveTargets(declaration: StagingDeclaration, input: StagingInputs, origins: Record<Surface, string>) {
+  const endpoint = `https://${input.CLOUDFLARE_ACCOUNT_ID}${declaration.r2.endpointSuffix}`;
+  const directHost = input.NEON_STAGING_HOST;
+  const endpointId = directHost.slice(0, -declaration.neon.hostSuffix.length);
+  const pooledHost = `${endpointId}${declaration.neon.poolerSuffix}${declaration.neon.hostSuffix}`;
+  const runtimeTarget = `${pooledHost}/${input.NEON_STAGING_DATABASE}`;
+  const environment = { APP_ENVIRONMENT: declaration.environment };
+  const settingsBucket = {
+    PUBLIC_SETTINGS_R2_ENDPOINT: endpoint,
+    PUBLIC_SETTINGS_R2_BUCKET: declaration.r2.buckets.settings,
+  };
+  const env = {
+    api: {
+      ...environment,
+      AUTH_MODE: "clerk",
+      OPERATOR_HARNESS: "false",
+      WORKSPACE_ORIGIN: origins.workspace,
+      PUBLIC_SITE_ORIGIN: origins.site,
+      APP_DATABASE_TARGET: runtimeTarget,
+      CLERK_ISSUER: input.CLERK_STAGING_ISSUER,
+      ...settingsBucket,
+    },
+    migration: {
+      ...environment,
+      APP_DATABASE_TARGET: runtimeTarget,
+      MIGRATION_DATABASE_TARGET: `${directHost}/${input.NEON_STAGING_DATABASE}`,
+    },
+    objects: {
+      ...environment,
+      ...settingsBucket,
+      TENANT_OBJECTS_R2_ENDPOINT: endpoint,
+      TENANT_OBJECTS_R2_BUCKET: declaration.r2.buckets.tenantObjects,
+    },
+    site: {
+      ...environment,
+      PUBLIC_SITE_ORIGIN: origins.site,
+      PUBLIC_SHARE_ORIGIN: origins.share,
+      PUBLIC_WORKSPACE_URL: `${origins.workspace}${APP_ROUTES.workspace}`,
+      PUBLIC_API_ORIGIN: origins.api,
+    },
+    workspace: {
+      ...environment,
+      VITE_PUBLIC_SITE_ORIGIN: origins.site,
+      VITE_API_ORIGIN: origins.api,
+      VITE_CLERK_PUBLISHABLE_KEY: input.CLERK_STAGING_PUBLISHABLE_KEY,
+    },
+  };
+  const target = (name: TargetName): StagingTarget => ({ env: env[name], secrets: declaration.secrets[name] });
+  const targets: Record<TargetName, StagingTarget> = {
+    api: target("api"),
+    migration: target("migration"),
+    objects: target("objects"),
+    site: target("site"),
+    workspace: target("workspace"),
+  };
+  return { endpoint, targets };
+}
+
+type Surface = "site" | "share" | "workspace" | "api";
+export type TargetName = "api" | "migration" | "objects" | "site" | "workspace";
+export type StagingTarget = {
+  readonly env: Readonly<Record<string, string>>;
+  readonly secrets: readonly string[];
+};
+
+/**
+ * Derives every staging host, origin, bucket, database target and per-target variable from the base domain
+ * and nonsecret provider identifiers. Errors name fields only, never values.
+ */
+export function parseStagingInventory(env: EnvRecord, declarationInput: unknown = stagingDeclaration) {
+  const declaration = parseStagingDeclaration(declarationInput);
+  const input = parseInputs(env, declaration);
+  const host = (surface: Surface) => `${declaration.hostLabels[surface]}.${input.STAGING_BASE_DOMAIN}`;
+  const hosts: Record<Surface, string> = {
+    site: host("site"),
+    share: host("share"),
+    workspace: host("workspace"),
+    api: host("api"),
+  };
+  const origins: Record<Surface, string> = {
+    site: `https://${hosts.site}`,
+    share: `https://${hosts.share}`,
+    workspace: `https://${hosts.workspace}`,
+    api: `https://${hosts.api}`,
+  };
+  const { endpoint, targets } = deriveTargets(declaration, input, origins);
+  return {
+    environment: declaration.environment,
+    hosts,
+    origins,
+    workers: {
+      site: { ...declaration.workers.site, routes: [hosts.site, hosts.share] },
+      workspace: { ...declaration.workers.workspace, routes: [hosts.workspace] },
+    },
+    render: { ...declaration.render, customDomain: hosts.api },
+    buckets: {
+      settings: { name: declaration.r2.buckets.settings, endpoint },
+      tenantObjects: { name: declaration.r2.buckets.tenantObjects, endpoint },
+    },
+    infisical: declaration.infisical,
+    targets,
+  };
+}
+
+export type StagingInventory = ReturnType<typeof parseStagingInventory>;
