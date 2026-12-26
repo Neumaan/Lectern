@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
 import {
+  FORBIDDEN_ACTION_MESSAGE,
   INTERNAL_ERROR_MESSAGE,
+  RECORD_NOT_FOUND_MESSAGE,
   VALIDATION_ERROR_MESSAGE,
   WORKSPACE_SETTINGS_UNAVAILABLE_MESSAGE,
   publicErrorPayloadSchema,
@@ -118,17 +120,14 @@ const domainErrorMap = new Map<
       status: 403,
       orpcCode: "FORBIDDEN",
       code: "FORBIDDEN",
-      message: "You do not have permission for this action.",
+      message: FORBIDDEN_ACTION_MESSAGE,
     },
   ],
   [
     ValidationFailure,
     { status: 400, orpcCode: "BAD_REQUEST", code: "VALIDATION_ERROR", message: VALIDATION_ERROR_MESSAGE },
   ],
-  [
-    NotFoundFailure,
-    { status: 404, orpcCode: "NOT_FOUND", code: "NOT_FOUND", message: "The requested record was not found." },
-  ],
+  [NotFoundFailure, { status: 404, orpcCode: "NOT_FOUND", code: "NOT_FOUND", message: RECORD_NOT_FOUND_MESSAGE }],
   [
     StaleWriteFailure,
     {
