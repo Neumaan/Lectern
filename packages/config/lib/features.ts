@@ -14,18 +14,27 @@ const featureFlagsSchema = z
   })
   .strict();
 
+const signInRequired = "At least one sign-in method must stay enabled.";
+
 /** Operators sign in through the same page, so turning off every method would lock them out. */
 export const publicFeaturesSchema = featureFlagsSchema.refine(
   (features) => features.emailCodeSignIn || features.googleSignIn,
-  "At least one sign-in method must stay enabled.",
+  signInRequired,
 );
 
-export const featuresOverridesSchema = featureFlagsSchema.partial();
-
 export type PublicFeatures = z.infer<typeof publicFeaturesSchema>;
-export type FeaturesOverrides = z.infer<typeof featuresOverridesSchema>;
 
 export const defaultFeatures: PublicFeatures = publicFeaturesSchema.parse(featureDefaults);
+
+/** Overrides are checked merged over the defaults, so a publish can never turn off every sign-in method. */
+export const featuresOverridesSchema = featureFlagsSchema
+  .partial()
+  .refine(
+    (overrides) => publicFeaturesSchema.safeParse({ ...defaultFeatures, ...overrides }).success,
+    signInRequired,
+  );
+
+export type FeaturesOverrides = z.infer<typeof featuresOverridesSchema>;
 
 export function mergeFeatures(overrides?: {
   [K in keyof PublicFeatures]?: PublicFeatures[K] | undefined;

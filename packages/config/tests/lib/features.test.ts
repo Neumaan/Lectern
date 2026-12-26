@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import {
   defaultFeatures,
   mergeFeatures,
+  productSettingsSchema,
   projectPublicFeatures,
   projectPublicSettings,
   projectPublicTheme,
@@ -47,4 +48,17 @@ test("gates API bootstrap artifacts and theme projection through the same featur
   });
   expect(projectPublicSettings(settings)).toEqual({ appName: "Studio", artifactTypes: [] });
   expect(projectPublicTheme(settings)).toEqual({});
+});
+
+test("refuses settings that would turn off every sign-in method", () => {
+  const base = { appName: "Studio", artifactTypes: [{ key: "slides", label: "Slides", available: true }] };
+  const lockedOut = productSettingsSchema.safeParse({
+    ...base,
+    features: { emailCodeSignIn: false, googleSignIn: false },
+  });
+  expect(lockedOut.success).toBe(false);
+  expect(lockedOut.error?.issues.map((issue) => [issue.path, issue.message])).toEqual([
+    [["features"], "At least one sign-in method must stay enabled."],
+  ]);
+  expect(productSettingsSchema.safeParse({ ...base, features: { googleSignIn: false } }).success).toBe(true);
 });
