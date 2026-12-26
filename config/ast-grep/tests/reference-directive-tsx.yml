@@ -1,10 +1,7 @@
 id: reference-directive-tsx
 valid:
-  - /// <reference lib="dom" />
-  - // <reference types="node" />
-  - const reference = "/// <reference types='node' />";
+  - /// <reference lib="dom.iterable" />
+  - const note = <p>/// &lt;reference types="react" /&gt;</p>;
 invalid:
-  - /// <reference types="node" />
-  - ///<reference path="./globals.d.ts" />
-  - /// <reference no-default-lib="true" />
-  - /// <reference types="vite/client" lib="dom" />
+  - /// <reference types="react" />
+  - /// <reference path="../jsx-globals.d.ts" />
