@@ -75,3 +75,5 @@ On 2026-12-26, a re-review rejected WS-4 at `slides@2da4b55`.
 - Merged with ticket 16, it refused the default `keepAwake` budget.
 
 WS-4 was told to merge ticket 16's branch, to scope the check to the providers each process calls, and to mark D-036 as awaiting owner confirmation, because grade C requires the owner. WS-7 should add a guardrail for `safeFetch` callers in `.astro` files.
+
+On 2026-12-26, ticket 14 was merged into local `stage` at `slides@ee4a988`: 42 files, +2073/−32. The full check passed on `slides@323fcf0`: 864 tests, typecheck, knip, dup, and `workflows:check` with actionlint and zizmor. It ran with one Vitest worker, `GOMAXPROCS=1` and `--builders 1`. `apps/api/src/runtime-settings-service.test.ts` crashed with 0xC0000409 during the suite and passed 6/6 when rerun alone.
