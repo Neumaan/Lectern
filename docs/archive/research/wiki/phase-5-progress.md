@@ -64,3 +64,14 @@ On 2026-12-26, a re-review accepted ticket 17 at `slides@0223856`. It now import
 - unique evidence file names;
 - the decisions.md question;
 - a ticket comment about the runbook's fault-injection gap.
+
+On 2026-12-26, ticket 16 was accepted at `slides@e194c86`. Its follow-ups ended at `slides@3546b81`: `keepAwake.maxAttempts` is typed as the literal 1, `/healthz` is pinned across `probes.ts`, `staging.json` and the Worker, and ADR 0011 now lists `keepAwake`. Ticket 17's follow-ups ended at `slides@ae747df`, adding 500/499 boundary tests, `invalid-versions`, restore-smoke matching, run-ID evidence names and Q55. Its rollback logger is injected but not wired to `@acme/logger` yet. Doing that needs a root `package.json` workspace entry, which the owner must approve.
+
+On 2026-12-26, the first full-check rerun of ticket 14 at `slides@323fcf0` crashed because the host ran out of memory. Vitest and tsgo hit "out of memory" while three subagents were running, though no test assertion failed. It is being rerun with one Vitest worker and `--builders 1`.
+
+On 2026-12-26, a re-review rejected WS-4 at `slides@2da4b55`.
+- Removing `safeFetch`'s default deadline broke the four calls in `apps/site/src/components/RuntimeHead.astro:112-127`: the deadline becomes NaN, so every call fails, and tsc doesn't check `.astro` scripts.
+- `parseOutboundEnv` checked every provider in every process.
+- Merged with ticket 16, it refused the default `keepAwake` budget.
+
+WS-4 was told to merge ticket 16's branch, to scope the check to the providers each process calls, and to mark D-036 as awaiting owner confirmation, because grade C requires the owner. WS-7 should add a guardrail for `safeFetch` callers in `.astro` files.
