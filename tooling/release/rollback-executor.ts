@@ -1,0 +1,110 @@
+import { writeEvidence, type EvidenceDraft, type EvidenceResult } from "./rollback-evidence.ts";
+import { createSteps, rollbackPolicySchema, type ReleaseAdapters, type Steps } from "./rollback-steps.ts";
+import {
+  decideRollback,
+  readPredecessor,
+  servesRelease,
+  type RollbackDecision,
+  type SmokeOutcome,
+  type VersionState,
+} from "./rollback.ts";
+
+export type RollbackExecutorOptions = {
+  readonly adapters: ReleaseAdapters;
+  /** Deadlines and activation attempts, validated against `rollbackPolicySchema`. */
+  readonly policy: unknown;
+  readonly evidenceDirectory: string;
+  readonly clock: () => Date;
+};
+
+type Environment = EvidenceDraft["environment"];
+
+export type RecoveryInput = {
+  readonly environment: Environment;
+  readonly candidate: string;
+  /** The attributed outcome of the candidate's own smoke run. */
+  readonly smoke: SmokeOutcome;
+  /** Ticket 14's predecessor file contents. */
+  readonly predecessor: unknown;
+  /** Versions recorded before the candidate's migrations ran. */
+  readonly before: VersionState;
+};
+
+const resultOf = (decision: RollbackDecision): EvidenceResult =>
+  decision.action === "stop" ? decision.reason : "proceed";
+
+function summarize(raw: unknown): EvidenceDraft["predecessor"] {
+  const record = readPredecessor(raw);
+  return record.status === "available"
+    ? { status: record.status, release: record.release }
+    : { status: record.status };
+}
+
+type Run = {
+  readonly adapters: ReleaseAdapters;
+  readonly policy: ReturnType<typeof rollbackPolicySchema.parse>;
+  record(steps: Steps, draft: Omit<EvidenceDraft, "stepFailures">): Promise<string>;
+};
+
+async function recover(run: Run, input: RecoveryInput) {
+  const steps = createSteps(run.adapters, run.policy);
+  const after = await steps.versions();
+  const decisionInput = { ...input, versions: { before: input.before, after } };
+  const first = decideRollback(decisionInput);
+  const shared = {
+    kind: "rollback",
+    environment: input.environment,
+    candidate: input.candidate,
+    predecessor: summarize(input.predecessor),
+    candidateSmoke: input.smoke,
+  } as const;
+  if (first.action !== "revert") {
+    const draft = {
+      ...shared,
+      versions: { before: input.before, after },
+      activations: [],
+      result: resultOf(first),
+    };
+    return { decision: first, evidenceFile: await run.record(steps, draft) };
+  }
+  const { versions: restored, ...observed } = await steps.deploy(first.release);
+  const decision = decideRollback({ ...decisionInput, restore: { ...observed, versions: restored } });
+  const draft = {
+    ...shared,
+    ...observed,
+    versions: { before: input.before, after, restored },
+    result: resultOf(decision),
+  };
+  return { decision, evidenceFile: await run.record(steps, draft) };
+}
+
+// Serves the intended candidate again after a rehearsal and checks it like any release. It never reverts.
+async function redeploy(run: Run, input: { readonly environment: Environment; readonly candidate: string }) {
+  const steps = createSteps(run.adapters, run.policy);
+  const before = await steps.versions();
+  const deployed = before === undefined ? undefined : await steps.deploy(input.candidate);
+  const verified =
+    before !== undefined && deployed !== undefined && servesRelease(input.candidate, before, deployed);
+  const result = verified ? "redeployed" : "redeploy_failed";
+  const { versions: restored, ...observed } = deployed ?? { activations: [] };
+  const draft = { kind: "redeploy", ...input, ...observed, versions: { before, restored }, result } as const;
+  return { result, evidenceFile: await run.record(steps, draft) };
+}
+
+/**
+ * Restores a verified compatible predecessor when the candidate's smoke calls for it, and redeploys the candidate on
+ * request. Every run writes one sanitized evidence file. Nothing here lowers a migration or settings version: the
+ * adapters can only serve a retained release, run smoke and read versions.
+ */
+export function createRollbackExecutor(options: RollbackExecutorOptions) {
+  const run: Run = {
+    adapters: options.adapters,
+    policy: rollbackPolicySchema.parse(options.policy),
+    record: (steps, draft) =>
+      writeEvidence(options.evidenceDirectory, options.clock(), { ...draft, stepFailures: steps.stepFailures }),
+  };
+  return {
+    recover: (input: RecoveryInput) => recover(run, input),
+    redeploy: (input: Parameters<typeof redeploy>[1]) => redeploy(run, input),
+  };
+}

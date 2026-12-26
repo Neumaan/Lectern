@@ -1,0 +1,193 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { createFakeReleaseProviders } from "../../tests/fakes/release-providers.ts";
+import { createRollbackExecutor } from "./rollback-executor.ts";
+
+const predecessorRelease = "a".repeat(40);
+const candidate = "c".repeat(40);
+const before = { appliedMigrations: ["0001_app_schema.sql", "0002_runtime_settings.sql"], settingsVersion: 4 };
+const after = { appliedMigrations: [...before.appliedMigrations, "0003_webhook_events.sql"], settingsVersion: 5 };
+const recorded = { schemaVersion: 1, candidate, recordedAt: "2026-12-26T08:00:00.000Z" };
+const predecessor = { ...recorded, status: "available", release: predecessorRelease };
+const policy = { activationTimeoutMs: 20, activationAttempts: 2, smokeTimeoutMs: 20, versionsTimeoutMs: 20 };
+const regression = { result: "failed", attribution: "candidate" } as const;
+const everywhere = (release: string) => ({ api: release, site: release, share: release, workspace: release });
+let directory: string;
+
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), "rollback-executor-"));
+});
+
+afterEach(async () => {
+  await rm(directory, { recursive: true, force: true });
+});
+
+// Staging serves the failing candidate; both releases stay retained on every provider.
+function staging(regressedRevisions = [candidate]) {
+  const fake = createFakeReleaseProviders({
+    retained: {
+      site: [predecessorRelease, candidate],
+      workspace: [predecessorRelease, candidate],
+      api: [predecessorRelease, candidate],
+    },
+    active: { site: candidate, workspace: candidate, api: candidate },
+    versions: after,
+    regressedRevisions,
+  });
+  const executor = createRollbackExecutor({
+    adapters: fake.adapters,
+    policy,
+    evidenceDirectory: directory,
+    clock: () => new Date("2026-12-26T09:30:00.000Z"),
+  });
+  return { fake, executor };
+}
+
+const evidence = async (file: string): Promise<unknown> => JSON.parse(await readFile(file, "utf8"));
+const recover = (executor: ReturnType<typeof staging>["executor"], overrides = {}) =>
+  executor.recover({ environment: "staging", candidate, smoke: regression, predecessor, before, ...overrides });
+
+test("reverts both Workers and Render after a candidate regression, repeats smoke and records the versions", async () => {
+  const { fake, executor } = staging();
+  const { decision, evidenceFile } = await recover(executor);
+  expect(decision).toEqual({ action: "stop", reason: "candidate_reverted" });
+  expect(fake.served()).toEqual(everywhere(predecessorRelease));
+  expect(fake.calls).toEqual([
+    "versions",
+    `cloudflare activate site ${predecessorRelease}`,
+    `cloudflare activate workspace ${predecessorRelease}`,
+    `render activate api ${predecessorRelease}`,
+    "smoke",
+    "versions",
+  ]);
+  expect(await evidence(evidenceFile)).toMatchObject({
+    kind: "rollback",
+    candidate,
+    predecessor: { status: "available", release: predecessorRelease },
+    candidateSmoke: regression,
+    versions: { before, after, restored: after },
+    smoke: { result: "passed" },
+    identities: everywhere(predecessorRelease),
+    result: "candidate_reverted",
+  });
+});
+
+test.each([
+  [
+    "an ambiguous failure",
+    { smoke: { result: "failed", attribution: "unknown" } },
+    "ambiguous_failure",
+    "available",
+  ],
+  ["a missing predecessor", { predecessor: undefined }, "missing_predecessor", "missing"],
+  [
+    "a gate record with no safe release",
+    { predecessor: { ...recorded, status: "none", reason: "unverified" } },
+    "missing_predecessor",
+    "none",
+  ],
+  [
+    "an unreadable predecessor",
+    { predecessor: { ...predecessor, token: "secret-value" } },
+    "invalid_predecessor",
+    "invalid",
+  ],
+])(
+  "stops promotion on %s without touching any provider and keeps the evidence",
+  async (_case, overrides, reason, status) => {
+    const { fake, executor } = staging();
+    const { decision, evidenceFile } = await recover(executor, overrides);
+    expect(decision).toEqual({ action: "stop", reason });
+    expect(fake.calls).toEqual(["versions"]);
+    expect(fake.served()).toEqual(everywhere(candidate));
+    const written = await readFile(evidenceFile, "utf8");
+    expect(JSON.parse(written)).toMatchObject({ predecessor: { status }, activations: [], result: reason });
+    expect(written).not.toContain("secret-value");
+  },
+);
+
+test("stops promotion with sanitized evidence when Render refuses the predecessor on every attempt", async () => {
+  const { fake, executor } = staging();
+  fake.fail("api", "error", "error");
+  const { decision, evidenceFile } = await recover(executor);
+  expect(decision).toEqual({ action: "stop", reason: "restore_failed" });
+  expect(fake.calls).not.toContain("smoke");
+  const written = await readFile(evidenceFile, "utf8");
+  const parsed: unknown = JSON.parse(written);
+  expect(parsed).toMatchObject({
+    activations: [
+      { target: "site", outcome: "activated" },
+      { target: "workspace", outcome: "activated" },
+      {
+        target: "api",
+        provider: "render",
+        release: predecessorRelease,
+        attempts: 2,
+        outcome: "failed",
+        failure: "error",
+      },
+    ],
+  });
+  expect(written).not.toContain("secret-value");
+});
+
+test("reverts once and stops when the restored release also fails smoke, so recovery cannot loop", async () => {
+  const { fake, executor } = staging([candidate, predecessorRelease]);
+  const { decision } = await recover(executor);
+  expect(decision).toEqual({ action: "stop", reason: "restore_failed" });
+  expect(fake.calls.filter((call) => call.includes("activate"))).toHaveLength(3);
+});
+
+test("stops before any revert when the versions after the candidate cannot be read", async () => {
+  const { fake, executor } = staging();
+  fake.fail("versions", "hang");
+  const { decision, evidenceFile } = await recover(executor);
+  expect(decision).toEqual({ action: "stop", reason: "versions_unavailable" });
+  expect(await evidence(evidenceFile)).toMatchObject({
+    stepFailures: [{ step: "versions", failure: "timeout" }],
+    versions: { before },
+    activations: [],
+  });
+});
+
+test("redeploys the intended candidate after the rehearsal and verifies every hostname serves it", async () => {
+  const { fake, executor } = staging([]);
+  await fake.adapters.cloudflare.activate({
+    target: "site",
+    release: predecessorRelease,
+    signal: new AbortController().signal,
+  });
+  const { result, evidenceFile } = await executor.redeploy({ environment: "staging", candidate });
+  expect(result).toBe("redeployed");
+  expect(fake.served()).toEqual(everywhere(candidate));
+  expect(await evidence(evidenceFile)).toMatchObject({
+    kind: "redeploy",
+    identities: everywhere(candidate),
+    versions: { before: after, restored: after },
+    result: "redeployed",
+  });
+});
+
+test("reports a failed redeploy without reverting when the candidate still fails smoke", async () => {
+  const { fake, executor } = staging();
+  const { result } = await executor.redeploy({ environment: "staging", candidate });
+  expect(result).toBe("redeploy_failed");
+  expect(fake.calls.filter((call) => call.includes("activate")).every((call) => call.endsWith(candidate))).toBe(
+    true,
+  );
+});
+
+test("refuses a policy that is not valid before any provider call", () => {
+  const { fake } = staging();
+  expect(() =>
+    createRollbackExecutor({
+      adapters: fake.adapters,
+      policy: { ...policy, activationAttempts: 99 },
+      evidenceDirectory: directory,
+      clock: () => new Date(0),
+    }),
+  ).toThrow();
+  expect(fake.calls).toEqual([]);
+});
