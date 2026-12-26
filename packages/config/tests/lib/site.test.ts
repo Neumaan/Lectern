@@ -1,0 +1,46 @@
+import { expect, test } from "vitest";
+import {
+  defaultBranding,
+  formatDateTime,
+  localOrigins,
+  mergeLocalization,
+  parseApiEnv,
+  parseSiteEnv,
+  parseWebEnv,
+  productSettingsSchema,
+  projectPublicBranding,
+} from "../../index.ts";
+
+const base = { appName: "Studio", artifactTypes: [{ key: "slides", label: "Slides", available: true }] };
+
+test("builds every local origin from the local stack, with the workspace on its own host", () => {
+  expect(localOrigins).toEqual({
+    site: "http://127.0.0.1:4321",
+    guest: "http://localhost:4321",
+    workspace: "http://workspace.localhost:5173",
+    workspaceUrl: "http://workspace.localhost:5173/app",
+    api: "http://127.0.0.1:3000",
+  });
+  expect(parseApiEnv({ APP_PROFILE: "local" }).workspaceOrigin).toBe(localOrigins.workspace);
+  expect(parseSiteEnv({ APP_PROFILE: "local" }).workspaceUrl).toBe(localOrigins.workspaceUrl);
+  const web = parseWebEnv({ APP_PROFILE: "local" });
+  expect([web.publicSiteOrigin, web.apiOrigin]).toEqual([localOrigins.site, localOrigins.api]);
+});
+
+test("publishes the favicon with the rest of the branding", () => {
+  expect(defaultBranding).toEqual({ faviconUrl: "/favicon.png" });
+  expect(projectPublicBranding(base)).toEqual({ appName: "Studio", faviconUrl: "/favicon.png" });
+  const branded = { ...base, branding: { faviconUrl: "https://cdn.example.com/icon.png" } };
+  expect(projectPublicBranding(branded).faviconUrl).toBe("https://cdn.example.com/icon.png");
+  for (const faviconUrl of ["javascript:alert(1)", "//evil.example/icon.png", "http://cdn.example.com/icon.png"]) {
+    expect(() => productSettingsSchema.parse({ ...base, branding: { faviconUrl } })).toThrow();
+  }
+});
+
+test("formats dates with the published date and time style", () => {
+  const when = "2026-12-26T09:30:00.000Z";
+  expect(formatDateTime(when)).toBe("Dec 26, 2026, 9:30 AM");
+  expect(formatDateTime(when, mergeLocalization({ dateStyle: "long", timeStyle: "medium" }))).toBe(
+    "December 26, 2026 at 9:30:00 AM",
+  );
+});

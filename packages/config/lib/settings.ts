@@ -10,6 +10,7 @@ import {
 } from "./content.ts";
 import { featuresOverridesSchema, mergeFeatures, type PublicFeatures } from "./features.ts";
 import { runtimeLimitsOverridesSchema } from "./limits.ts";
+import { brandingOverridesSchema, mergeBranding } from "./site.ts";
 import { localizationOverridesSchema, mergeLocalization, type PublicLocalization } from "./locales.ts";
 import { authorshipModeSchema, authorshipThemeSchema, defaultAuthorshipTheme, themeModeSchema } from "./ui.ts";
 
@@ -57,6 +58,7 @@ export const productSettingsSchema = z
     features: featuresOverridesSchema.optional(),
     localization: localizationOverridesSchema.optional(),
     limits: runtimeLimitsOverridesSchema.optional(),
+    branding: brandingOverridesSchema.optional(),
   })
   .strict()
   .refine(
@@ -81,7 +83,10 @@ export const publicSettingsSchema = z
   .strict();
 
 export const publicThemeSchema = z.object({ theme: authorshipThemeSchema.optional() }).strict();
-export const publicBrandingSchema = publicSettingsSchema.pick({ appName: true }).extend(publicThemeSchema.shape);
+export const publicBrandingSchema = publicSettingsSchema
+  .pick({ appName: true })
+  .extend({ faviconUrl: z.string().min(1) })
+  .extend(publicThemeSchema.shape);
 
 export type ArtifactType = z.infer<typeof artifactTypeSchema>;
 export type PublicArtifactType = z.infer<typeof publicArtifactTypeSchema>;
@@ -123,6 +128,14 @@ export function projectPublicTheme(settings: ProductSettings) {
       light: { ...defaultAuthorshipTheme.light, ...settings.theme.light },
       dark: { ...defaultAuthorshipTheme.dark, ...settings.theme.dark },
     },
+  });
+}
+
+export function projectPublicBranding(settings: ProductSettings) {
+  return publicBrandingSchema.parse({
+    appName: settings.appName,
+    faviconUrl: mergeBranding(settings.branding).faviconUrl,
+    ...projectPublicTheme(settings),
   });
 }
 

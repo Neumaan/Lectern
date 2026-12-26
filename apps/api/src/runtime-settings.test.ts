@@ -75,6 +75,7 @@ test("serves branding, bootstrap, and content from durable copy with no-store he
     await writeFile(path, JSON.stringify(revisedEnvelope));
     expect((await api.inject({ url: "/public/branding", headers: { origin: site } })).json()).toEqual({
       appName: "Revised",
+      faviconUrl: "/favicon.png",
     });
     expect((await api.inject("/rpc/workspace/bootstrap")).json()).toEqual({
       json: { appName: "Revised", artifactTypes: [] },

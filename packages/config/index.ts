@@ -89,6 +89,7 @@ export {
   changedSettingsFields,
   defaultProductSettings,
   productSettingsSchema,
+  projectPublicBranding,
   projectPublicContent,
   projectPublicFeatures,
   projectPublicLocalization,
@@ -106,6 +107,7 @@ export {
   type PublicSettings,
   type PublishedSettingsEnvelope,
 } from "./lib/settings.ts";
+export { defaultBranding, localOrigins, type SiteBranding } from "./lib/site.ts";
 export {
   applyAuthorshipTheme,
   authorshipModeSchema,

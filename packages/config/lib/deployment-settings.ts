@@ -1,6 +1,8 @@
 import { createEnv } from "@t3-oss/env-core";
 import { z } from "zod";
+import { localStack } from "@acme/local-stack";
 import { defaultProductSettings, productSettingsSchema, type ProductSettings } from "./settings.ts";
+import { localOrigins } from "./site.ts";
 
 export type EnvRecord = Readonly<Record<string, string | undefined>>;
 export const profileSchema = z.enum(["production", "local"]);
@@ -58,15 +60,6 @@ export const httpOriginSchema = httpUrlSchema
   .transform((value) => new URL(value))
   .refine((url) => url.pathname === "/" && !url.username && !url.password && !url.search && !url.hash)
   .transform((url) => url.origin);
-
-const localOrigins = {
-  host: "127.0.0.1",
-  apiPort: 3000,
-  siteOrigin: "http://127.0.0.1:4321",
-  workspaceOrigin: "http://127.0.0.1:5173",
-  workspaceUrl: "http://127.0.0.1:5173/app",
-  apiOrigin: "http://127.0.0.1:3000",
-} as const;
 
 function parseSetting<T>(schema: z.ZodType<T>, raw: unknown, message: string): T {
   const result = schema.safeParse(raw);
@@ -135,17 +128,17 @@ export function parseApiEnv(env: EnvRecord): ApiEnv {
   const port = parseProfileSetting({
     name: "PORT",
     raw: env["PORT"],
-    localFallback: String(localOrigins.apiPort),
+    localFallback: String(localStack.ports.api),
     profile,
     schema: portSchema,
     invalidDetail: "Supply a decimal port from 1 to 65535.",
   });
-  const rawHost = env["HOST"] ?? (profile === "local" ? localOrigins.host : "0.0.0.0");
+  const rawHost = env["HOST"] ?? (profile === "local" ? localStack.host : "0.0.0.0");
   const host = parseSetting(z.string().min(1), rawHost, "Invalid HOST. Supply a non-empty host.");
   const workspaceOrigin = parseProfileSetting({
     name: "WORKSPACE_ORIGIN",
     raw: env["WORKSPACE_ORIGIN"],
-    localFallback: localOrigins.workspaceOrigin,
+    localFallback: localOrigins.workspace,
     profile,
     schema: deploymentUrl(env, httpOriginSchema),
     invalidDetail: "Must be an HTTP or HTTPS origin.",
@@ -165,7 +158,7 @@ export function parseSiteEnv(env: EnvRecord): SiteEnv {
   const siteOrigin = parseProfileSetting({
     name: "PUBLIC_SITE_ORIGIN",
     raw: env["PUBLIC_SITE_ORIGIN"],
-    localFallback: localOrigins.siteOrigin,
+    localFallback: localOrigins.site,
     profile,
     schema: deploymentUrl(env, httpUrlSchema),
     invalidDetail: "Must be an HTTP or HTTPS URL.",
@@ -193,7 +186,7 @@ export function parseWebEnv(env: EnvRecord): WebEnv {
   const publicSiteOrigin = parseProfileSetting({
     name: "VITE_PUBLIC_SITE_ORIGIN",
     raw: env["VITE_PUBLIC_SITE_ORIGIN"],
-    localFallback: localOrigins.siteOrigin,
+    localFallback: localOrigins.site,
     profile,
     schema: deploymentUrl(env, httpOriginSchema),
     invalidDetail: "Must be an HTTP or HTTPS origin.",
@@ -201,7 +194,7 @@ export function parseWebEnv(env: EnvRecord): WebEnv {
   const apiOrigin = parseProfileSetting({
     name: "VITE_API_ORIGIN",
     raw: env["VITE_API_ORIGIN"],
-    localFallback: localOrigins.apiOrigin,
+    localFallback: localOrigins.api,
     profile,
     schema: deploymentUrl(env, httpOriginSchema),
     invalidDetail: "Must be an HTTP or HTTPS origin.",
