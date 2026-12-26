@@ -147,17 +147,6 @@ test("retries a GET exactly as often as the injected budget allows, with its bac
   expect(exhausted.isErr() ? exhausted.error.code : undefined).toBe("UPSTREAM_ERROR");
   expect(calls).toBe(7);
   expect(delays).toEqual([20, 30, 30, 30, 30, 30]);
-
-  calls = 0;
-  const zero = await safeFetch(`${base}/down`, {
-    ...budget,
-    schema: z.object({ ok: z.boolean() }),
-    maxAttempts: 0,
-    deadlineMs: 1_234,
-    now: () => clock,
-  });
-  expect(zero.isErr() && zero.error._tag === "TimeoutFailure" ? zero.error.deadlineMs : -1).toBe(1_234);
-  expect(calls).toBe(0);
 });
 
 test("gives a write one attempt whatever budget it is handed", async () => {
@@ -203,4 +192,23 @@ test("sends binary bodies and returns raw status, headers and bytes for object r
     { method: "PUT", bytes: [1, 2] },
     { method: "HEAD", bytes: [] },
   ]);
+});
+
+// A missing deadline reached safeFetch as undefined, became NaN and failed every call as CONNECTION_FAILED.
+test.each([
+  [{ deadlineMs: Number.NaN, maxAttempts: 1 }, ["deadlineMs"]],
+  [{ deadlineMs: Number.POSITIVE_INFINITY, maxAttempts: 1 }, ["deadlineMs"]],
+  [{ deadlineMs: 0, maxAttempts: 1 }, ["deadlineMs"]],
+  [{ deadlineMs: -5, maxAttempts: 1 }, ["deadlineMs"]],
+  [{ ...budget, maxAttempts: 0 }, ["maxAttempts"]],
+  [{ ...budget, maxAttempts: 1.5 }, ["maxAttempts"]],
+] as const)("rejects the budget %o before sending a request", async (callBudget, fields) => {
+  let requests = 0;
+  const base = await server.start((_req, res) => {
+    requests += 1;
+    res.writeHead(204).end();
+  });
+  const result = await safeFetch(`${base}/never`, { ...callBudget, empty: true });
+  expect(result.isErr() ? result.error : undefined).toMatchObject({ code: "VALIDATION_ERROR", fields });
+  expect(requests).toBe(0);
 });

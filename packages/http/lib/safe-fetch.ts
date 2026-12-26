@@ -6,6 +6,7 @@ import {
   Result,
   TimeoutFailure,
   UpstreamFailure,
+  ValidationFailure,
   type AppResult,
 } from "@acme/errors";
 import ky, { HTTPError, TimeoutError } from "ky";
@@ -25,7 +26,8 @@ export type HttpError =
   | InvalidResponseFailure
   | RateLimitedFailure
   | TimeoutFailure
-  | UpstreamFailure;
+  | UpstreamFailure
+  | ValidationFailure;
 
 export type SafeFetchBaseOptions = CallBudget & {
   method?: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -241,6 +243,17 @@ async function runAttempt<T>(
   }
 }
 
+/**
+ * The budget options a caller got wrong. A deadline left out of a script that no type checker reads would
+ * otherwise become NaN and fail every call as a connection failure.
+ */
+function invalidBudgetFields({ deadlineMs, maxAttempts }: CallBudget): string[] {
+  return [
+    ...(Number.isFinite(deadlineMs) && deadlineMs > 0 ? [] : ["deadlineMs"]),
+    ...(Number.isSafeInteger(maxAttempts) && maxAttempts > 0 ? [] : ["maxAttempts"]),
+  ];
+}
+
 // Source: https://github.com/sindresorhus/ky#options
 export async function safeFetch(
   url: string,
@@ -258,6 +271,8 @@ export async function safeFetch<T>(
   url: string,
   options: SafeFetchOptions<T>,
 ): Promise<AppResult<T | RawResponse | undefined, HttpError>> {
+  const fields = invalidBudgetFields(options);
+  if (fields.length > 0) return Result.err(new ValidationFailure({ code: "VALIDATION_ERROR", fields }));
   const state = createRetryState(options);
   for (let attempt = 1; attempt <= state.maxAttempts; attempt += 1) {
     const outcome = await runAttempt(url, attempt, state);
