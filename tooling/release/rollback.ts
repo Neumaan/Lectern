@@ -1,21 +1,11 @@
+import { releaseIdentitySchema } from "@acme/config";
 import { z } from "zod";
+import { releasePredecessorSchema } from "./predecessor.ts";
+import type { ReleaseIdentities, SmokeFinding, SmokeReport } from "./smoke.ts";
 
-/** What a revert redeploys: the site Worker (which also serves the share hostname), the workspace Worker and the Render API. */
+/** What a revert redeploys: the site Worker (which also serves the guest hostname), the workspace Worker and the Render API. */
 export const deployTargets = ["site", "workspace", "api"] as const;
 export type DeployTarget = (typeof deployTargets)[number];
-
-/** A full, lowercase Git object ID, as ticket 14's `releaseIdentitySchema` defines it. */
-export const releaseIdentitySchema = z.string().regex(/^(?!0+$)(?:[0-9a-f]{40}|[0-9a-f]{64})$/u);
-
-/** The release each hostname reports, keyed as ticket 14's `ReleaseIdentities`. `null` means none was observed. */
-const observedIdentity = releaseIdentitySchema.nullable();
-export const releaseIdentitiesSchema = z.strictObject({
-  api: observedIdentity,
-  site: observedIdentity,
-  share: observedIdentity,
-  workspace: observedIdentity,
-});
-type ReleaseIdentities = z.infer<typeof releaseIdentitiesSchema>;
 
 const migrationNameSchema = z.string().regex(/^\d{4}_[a-z0-9_]+(?:\.concurrent)?\.sql$/u);
 export const versionStateSchema = z.strictObject({
@@ -24,25 +14,58 @@ export const versionStateSchema = z.strictObject({
 });
 export type VersionState = z.infer<typeof versionStateSchema>;
 
+type SmokeCategory = SmokeFinding["category"];
+
+/**
+ * Which smoke findings show that the new release itself is at fault. Decision Q35: revert only when smoke fails
+ * because of the new release and a verified compatible predecessor exists; otherwise stop promotion for review.
+ *
+ * - `release`: `isolation`, `admin-route`, `redirect`, `cache`, `indexing`, `asset`, and `status` when the probe
+ *   answered below 500. The deployed code chose the wrong route, status, header or build output.
+ * - `ambiguous`: `unreachable` (a provider outage, DNS or the network look the same), `status` answered 5xx (a
+ *   gateway error and a crashed process look the same), `https` (origin configuration, not the release) and
+ *   `identity` (a surface serves another release, so the deployment is mixed and reverting may not help).
+ *
+ * One ambiguous finding makes the whole failure ambiguous.
+ */
+const findingCause = {
+  unreachable: "ambiguous",
+  status: "release",
+  isolation: "release",
+  "admin-route": "release",
+  redirect: "release",
+  cache: "release",
+  indexing: "release",
+  asset: "release",
+  https: "ambiguous",
+  identity: "ambiguous",
+} as const satisfies Record<SmokeCategory, "release" | "ambiguous">;
+
+const smokeCategorySchema = z.custom<SmokeCategory>(
+  (value) => typeof value === "string" && Object.hasOwn(findingCause, value),
+);
+
+/** What rollback keeps of a smoke report: whether it passed and, if not, its cause and finding categories. */
 export const smokeOutcomeSchema = z.discriminatedUnion("result", [
   z.strictObject({ result: z.literal("passed") }),
-  z.strictObject({ result: z.literal("failed"), attribution: z.enum(["candidate", "provider", "unknown"]) }),
+  z.strictObject({
+    result: z.literal("failed"),
+    cause: z.enum(["release", "ambiguous"]),
+    categories: z.array(smokeCategorySchema).max(Object.keys(findingCause).length),
+  }),
 ]);
 export type SmokeOutcome = z.infer<typeof smokeOutcomeSchema>;
 
-const recorded = { schemaVersion: z.literal(1), candidate: releaseIdentitySchema, recordedAt: z.iso.datetime() };
-const noPredecessorReasons = [
-  "mixed-revisions",
-  "unidentified-surface",
-  "candidate-already-deployed",
-  "not-an-ancestor",
-  "unverified",
-] as const;
-/** The record ticket 14's release gate writes when it admits `candidate`. Field for field the same schema. */
-const releasePredecessorSchema = z.discriminatedUnion("status", [
-  z.strictObject({ ...recorded, status: z.literal("available"), release: releaseIdentitySchema }),
-  z.strictObject({ ...recorded, status: z.literal("none"), reason: z.enum(noPredecessorReasons) }),
-]);
+const causeOf = (finding: SmokeFinding) =>
+  finding.category === "status" && finding.observed >= 500 ? "ambiguous" : findingCause[finding.category];
+
+/** Attributes a smoke report's findings. A report that names no finding but did not qualify is ambiguous. */
+export function summarizeSmoke(report: SmokeReport): SmokeOutcome {
+  if (report.qualified && report.findings.length === 0) return { result: "passed" };
+  const categories = [...new Set(report.findings.map(({ category }) => category))].toSorted();
+  const blamesRelease = report.findings.length > 0 && report.findings.every((f) => causeOf(f) === "release");
+  return { result: "failed", cause: blamesRelease ? "release" : "ambiguous", categories };
+}
 
 /** What the reverted release served once every target was activated. `undefined` marks a step that could not finish. */
 export type RestoreObservation = {
@@ -53,8 +76,9 @@ export type RestoreObservation = {
 
 export type RollbackInput = {
   readonly candidate: string;
-  readonly smoke: SmokeOutcome;
-  /** Ticket 14's predecessor file contents, validated here. */
+  /** The candidate's smoke report, as `parseSmokeReport` returns it. */
+  readonly smoke: SmokeReport;
+  /** Ticket 14's predecessor record, validated here. */
   readonly predecessor: unknown;
   /** Versions recorded before the candidate's migrations, and read after its deployment. */
   readonly versions: { readonly before: VersionState; readonly after: VersionState | undefined };
@@ -62,16 +86,20 @@ export type RollbackInput = {
   readonly restore?: RestoreObservation | undefined;
 };
 
-type StopReason =
-  | "version_regressed"
-  | "versions_unavailable"
-  | "provider_outage"
-  | "ambiguous_failure"
-  | "missing_predecessor"
-  | "invalid_predecessor"
-  | "incompatible_predecessor"
-  | "restore_failed"
-  | "candidate_reverted";
+/** Why recovery stopped. Kebab-case, like every release reason. */
+export const rollbackStopReasons = [
+  "invalid-candidate",
+  "version-regressed",
+  "versions-unavailable",
+  "unmatched-smoke",
+  "ambiguous-failure",
+  "missing-predecessor",
+  "invalid-predecessor",
+  "incompatible-predecessor",
+  "restore-failed",
+  "candidate-reverted",
+] as const;
+type StopReason = (typeof rollbackStopReasons)[number];
 
 export type RollbackDecision =
   | { readonly action: "proceed" }
@@ -79,7 +107,6 @@ export type RollbackDecision =
   | { readonly action: "stop"; readonly reason: StopReason };
 
 const stop = (reason: StopReason): RollbackDecision => ({ action: "stop", reason });
-const unattributed = { provider: "provider_outage", unknown: "ambiguous_failure" } as const;
 
 // Migrations are additive and published settings stay current, so a later state must keep every earlier version.
 function regresses(from: VersionState, to: VersionState): boolean {
@@ -101,7 +128,7 @@ type PredecessorSummary =
   | { readonly status: "available"; readonly candidate: string; readonly release: string }
   | { readonly status: "none" | "missing" | "invalid" };
 
-/** Validates ticket 14's predecessor file contents and keeps only what rollback and its evidence use. */
+/** Validates ticket 14's predecessor record and keeps only what rollback and its evidence use. */
 export function readPredecessor(raw: unknown): PredecessorSummary {
   if (raw === undefined || raw === null) return { status: "missing" };
   const parsed = releasePredecessorSchema.safeParse(raw);
@@ -113,36 +140,40 @@ export function readPredecessor(raw: unknown): PredecessorSummary {
 }
 
 const unusable = {
-  none: "missing_predecessor",
-  missing: "missing_predecessor",
-  invalid: "invalid_predecessor",
+  none: "missing-predecessor",
+  missing: "missing-predecessor",
+  invalid: "invalid-predecessor",
 } as const;
 
 function chooseRevert(input: RollbackInput): RollbackDecision {
   const record = readPredecessor(input.predecessor);
   if (record.status !== "available") return stop(unusable[record.status]);
   if (record.candidate !== input.candidate || record.release === input.candidate) {
-    return stop("incompatible_predecessor");
+    return stop("incompatible-predecessor");
   }
   return { action: "revert", targets: deployTargets, release: record.release };
 }
 
 function beforeRestore(input: RollbackInput): RollbackDecision {
-  if (input.smoke.result === "passed") return { action: "proceed" };
-  if (input.smoke.attribution !== "candidate") return stop(unattributed[input.smoke.attribution]);
+  if (input.smoke.candidate !== input.candidate) return stop("unmatched-smoke");
+  const smoke = summarizeSmoke(input.smoke);
+  if (smoke.result === "passed") return { action: "proceed" };
+  if (smoke.cause !== "release") return stop("ambiguous-failure");
   return chooseRevert(input);
 }
 
 /**
- * Decides one step of recovery. Call it with the candidate's smoke to learn whether to proceed, revert or stop;
- * after a revert, call it again with `restore`. A revert is only ever followed by a stop, so recovery cannot loop.
+ * Decides one step of recovery. Call it with the candidate's smoke report to learn whether to proceed, revert or
+ * stop; after a revert, call it again with `restore`. A revert is only ever followed by a stop, so recovery cannot
+ * loop.
  */
 export function decideRollback(input: RollbackInput): RollbackDecision {
+  if (!releaseIdentitySchema.safeParse(input.candidate).success) return stop("invalid-candidate");
   const { before, after } = input.versions;
-  if (after === undefined) return stop("versions_unavailable");
-  if (regresses(before, after)) return stop("version_regressed");
+  if (after === undefined) return stop("versions-unavailable");
+  if (regresses(before, after)) return stop("version-regressed");
   const decision = beforeRestore(input);
   if (input.restore === undefined) return decision;
-  if (decision.action !== "revert") return stop("restore_failed");
-  return stop(servesRelease(decision.release, after, input.restore) ? "candidate_reverted" : "restore_failed");
+  if (decision.action !== "revert") return stop("restore-failed");
+  return stop(servesRelease(decision.release, after, input.restore) ? "candidate-reverted" : "restore-failed");
 }
