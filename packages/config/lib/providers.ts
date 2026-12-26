@@ -41,7 +41,10 @@ const providersSchema = z
     // The staging operator tooling calls these two; no app does.
     render: budgetSchema(providerBounds.render).extend({ apiBaseUrl: endpointSchema }).strict(),
     infisical: budgetSchema(providerBounds.infisical).extend({ apiBaseUrl: endpointSchema }).strict(),
-    keepAwake: budgetSchema(providerBounds.keepAwake),
+    // Our own Worker's ping, not a third-party provider. One attempt is its type, not only its bound.
+    keepAwake: budgetSchema(providerBounds.keepAwake)
+      .extend({ maxAttempts: z.literal(providerBounds.keepAwake.maxAttempts.max) })
+      .strict(),
   })
   .strict();
 
@@ -49,8 +52,12 @@ export type ProvidersConfig = z.infer<typeof providersSchema>;
 
 export const defaultProviders: ProvidersConfig = providersSchema.parse(providerDefaults);
 
-function readBudget<P extends keyof typeof providerBounds>(env: EnvRecord, provider: P) {
-  const budget = { ...defaultProviders[provider] };
+function readBudget(env: EnvRecord, provider: keyof typeof providerBounds) {
+  const defaults = defaultProviders[provider];
+  const budget: Record<"deadlineMs" | "maxAttempts", number> = {
+    deadlineMs: defaults.deadlineMs,
+    maxAttempts: defaults.maxAttempts,
+  };
   for (const option of ["deadlineMs", "maxAttempts"] as const) {
     const name = `${limitEnvName(provider)}_${limitEnvName(option)}`;
     const raw = env[name];
@@ -86,6 +93,6 @@ export function parseProvidersEnv(env: EnvRecord): ProvidersConfig {
     r2: readBudget(env, "r2"),
     render: readService(env, "render"),
     infisical: readService(env, "infisical"),
-    keepAwake: readBudget(env, "keepAwake"),
+    keepAwake: providersSchema.shape.keepAwake.parse(readBudget(env, "keepAwake")),
   };
 }

@@ -3,7 +3,7 @@ import { safeFetch, type HttpError } from "@acme/http";
 import { assessRenderBudget, cronIntervalMinutes } from "./render-budget.ts";
 
 /** The API's process-only liveness probe. The keep-awake Worker never calls readiness. */
-const livenessPath = "/healthz";
+export const livenessPath = "/healthz";
 
 type ScheduledRun = { cron: string; scheduledTime: number };
 

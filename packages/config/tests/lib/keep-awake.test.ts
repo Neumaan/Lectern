@@ -1,5 +1,5 @@
-import { expect, test } from "vitest";
-import { parseKeepAwakeEnv } from "../../index.ts";
+import { expect, expectTypeOf, test } from "vitest";
+import { defaultProviders, parseKeepAwakeEnv, parseProvidersEnv, type KeepAwakeEnv } from "../../index.ts";
 
 const staging = { APP_ENVIRONMENT: "staging", KEEP_AWAKE_TARGET_ORIGIN: "https://api-staging.example.test" };
 
@@ -58,4 +58,13 @@ test("requires the target and the environment marker that decides whether HTTPS 
     "Invalid APP_ENVIRONMENT. Supply local, ci, staging or production.",
   );
   expect(() => parseKeepAwakeEnv({ ...staging, APP_ENVIRONMENT: "prod" })).toThrow("Invalid APP_ENVIRONMENT.");
+});
+
+test("types the ping budget as a single attempt, so it fits a call budget that forbids retries", () => {
+  // A budget with one attempt carries no backoff; any other attempt count must name its backoff.
+  type SingleAttempt = { deadlineMs: number; maxAttempts: 1 };
+  expectTypeOf<Pick<KeepAwakeEnv, "deadlineMs" | "maxAttempts">>().toEqualTypeOf<SingleAttempt>();
+  expectTypeOf(parseProvidersEnv({}).keepAwake).toEqualTypeOf<SingleAttempt>();
+  expectTypeOf(defaultProviders.keepAwake.maxAttempts).toEqualTypeOf<1>();
+  expect(parseProvidersEnv({ KEEP_AWAKE_MAX_ATTEMPTS: "1" }).keepAwake.maxAttempts).toBe(1);
 });
