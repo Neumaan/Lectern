@@ -1,6 +1,3 @@
-// Linted on its own, this spec imports nothing that loads the Node types its `process.env` reads need.
-/// <reference types="node" />
-
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "../playwright/workspace.ts";
 import { localStack as local } from "@acme/local-stack";
