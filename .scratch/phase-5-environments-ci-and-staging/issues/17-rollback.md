@@ -38,3 +38,17 @@ Status: ready-for-agent
 - Every stop reason, evidence result, activation outcome and step failure is kebab-case, and `tooling/release/reasons.test.ts` enforces it.
 - A contract test reads a record written by `writeReleasePredecessor` and a report from `parseSmokeReport`, and checks that `decideRollback` accepts both.
 - Review fixes: evidence for a candidate that is not a revision is still written, with `candidate: null`. Redeploying such a candidate stops before any provider call. A revert stops at the first target that fails to activate and records the later targets as `skipped`.
+
+### 2026-12-26 — Rehearsal step 1 cannot inject a working fault yet
+
+Step 1 of the [Rollback rehearsal](../../../docs/testing.md#rollback-rehearsal) asks for a controlled failure kept outside the candidate's build, so that the same revision can be redeployed later. Neither placement works. A fault outside the build, such as a Cloudflare rule or a Render setting, also hits the predecessor, so the restore fails smoke and stops as `restore-failed`. A fault inside the build comes back when the candidate is redeployed. The ticket that builds the live Cloudflare and Render adapters must decide how to inject a fault that only the candidate serves and that redeploy can remove, and then update step 1. Until then, the rehearsal cannot show a successful revert followed by a clean redeploy.
+
+### 2026-12-26 — Re-review follow-ups
+
+**Merged `t3/manual-release-gate-smoke` at 323fcf0, which brings in the `RELEASE_IDENTITY` fix. Not merged into `stage`, not pushed.**
+
+- Tests now cover `status` findings at 500 (stop) and 499 (revert), so the 5xx boundary is pinned. The 5xx stop rule stays for Phase 5. [Q55](../decisions.md#open-questions) is open for Phase 15.
+- `recover` parses `before` with `versionStateSchema`. A malformed value stops as `invalid-versions` before any provider call and still writes sanitized evidence.
+- `deploy` compares the restore or redeploy smoke report's `candidate` with the release it just activated. A mismatch records an `unmatched-smoke` step failure, so the restore or redeploy fails.
+- `createSteps` and the executor take an injected `RollbackLog`, the `warn(fields, message)` of an `@acme/logger` instance. Every caught failure is logged by step, target, attempt and failure kind. The operator command that will pass `createLogger()` is not built yet. Importing `@acme/logger` from `tooling/` needs a root `workspace:*` entry and a lockfile change, which need approval first.
+- The executor takes an injected `runId` generator. Each evidence file carries the ID in its name and body, so reruns in the same millisecond keep separate files.

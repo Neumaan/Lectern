@@ -211,6 +211,7 @@ Run the rehearsal outside the [ticket 16](../.scratch/phase-5-environments-ci-an
 - The candidate's smoke report, read with `parseSmokeReport`.
 - The applied migration names and the active published settings version recorded before the candidate's migrations ran.
 - The rollback policy: `activationTimeoutMs`, `activationAttempts`, `smokeTimeoutMs` and `versionsTimeoutMs`. The executor refuses a policy outside `rollbackPolicySchema`.
+- An `@acme/logger` instance, which receives each caught step failure by kind and never the provider's message, and a run ID generator. Each evidence file is named by its time and run ID, so reruns in the same millisecond keep separate files.
 
 ### Procedure
 
@@ -222,7 +223,7 @@ Run the rehearsal outside the [ticket 16](../.scratch/phase-5-environments-ci-an
 
 Recovery reverts only when every smoke finding blames the release: `isolation`, `admin-route`, `redirect`, `cache`, `indexing`, `asset`, or `status` below 500. An `unreachable`, `https` or `identity` finding, or a `status` of 500 or more, makes the failure ambiguous, and promotion stops. The mapping is documented at `smokeOutcomeSchema` in `tooling/release/rollback.ts`. A revert stops at the first target that fails to activate, and the evidence lists the later targets as `skipped`.
 
-A result of `restore-failed`, `versions-unavailable`, `version-regressed`, `unmatched-smoke` or `invalid-candidate` stops the rehearsal. Keep the evidence file, leave promotion stopped and review the failure before retrying.
+A result of `restore-failed`, `versions-unavailable`, `version-regressed`, `unmatched-smoke`, `invalid-candidate` or `invalid-versions` stops the rehearsal. Keep the evidence file, leave promotion stopped and review the failure before retrying.
 
 ## Public launch rehearsal
 
