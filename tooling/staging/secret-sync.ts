@@ -33,23 +33,31 @@ export type SyncInput = {
 export type SyncReport = {
   mode: "dry-run" | "apply";
   missing: Partial<Record<TargetName, string[]>>;
-  stale: string[];
+  /** `unknownAge` names declared secrets that Infisical lists without an update time, which are imported ones. */
+  rotation: { stale: string[]; unknownAge: string[] };
   render: { sync: string[]; unexpected: string[]; written: string[] };
   failedStep?: string;
 };
 
 const dayMs = 86_400_000;
 
-function staleNames(declaration: StagingDeclaration, metadata: readonly SecretMetadata[], nowMs: number) {
+const sortedNames = (entries: readonly SecretMetadata[]) =>
+  entries.map(({ name }) => name).sort((a, b) => a.localeCompare(b));
+
+function rotationCheck(declaration: StagingDeclaration, metadata: readonly SecretMetadata[], nowMs: number) {
   const declared = new Set(Object.values(declaration.secrets).flat());
   const oldest = nowMs - declaration.rotationDays * dayMs;
-  return metadata
-    .filter(({ name, updatedAt }) => {
-      const updated = Date.parse(updatedAt);
-      return declared.has(name) && (Number.isNaN(updated) || updated < oldest);
-    })
-    .map(({ name }) => name)
-    .sort((a, b) => a.localeCompare(b));
+  const checked = metadata.filter(({ name }) => declared.has(name));
+  return {
+    stale: sortedNames(
+      checked.filter(({ updatedAt }) => {
+        if (updatedAt === undefined) return false;
+        const updated = Date.parse(updatedAt);
+        return Number.isNaN(updated) || updated < oldest;
+      }),
+    ),
+    unknownAge: sortedNames(checked.filter(({ updatedAt }) => updatedAt === undefined)),
+  };
 }
 
 function missingNames(inventory: StagingInventory, present: ReadonlySet<string>) {
@@ -81,13 +89,13 @@ export async function syncStagingSecrets(input: SyncInput): Promise<SyncReport> 
   const report: SyncReport = {
     mode: input.apply ? "apply" : "dry-run",
     missing: {},
-    stale: [],
+    rotation: { stale: [], unknownAge: [] },
     render: { sync: synced, unexpected: [], written: [] },
   };
   try {
     const metadata = await input.source.list();
     report.missing = missingNames(input.inventory, new Set(metadata.map(({ name }) => name)));
-    report.stale = staleNames(input.declaration, metadata, input.now());
+    report.rotation = rotationCheck(input.declaration, metadata, input.now());
     const known = new Set([...synced, ...constants.map(([name]) => name)]);
     report.render.unexpected = (await input.render.names()).filter((name) => !known.has(name));
     if (input.apply && report.missing.api === undefined) await writeRender(input, synced, report);
@@ -99,7 +107,9 @@ export async function syncStagingSecrets(input: SyncInput): Promise<SyncReport> 
 }
 
 export const syncSucceeded = (report: SyncReport) =>
-  report.failedStep === undefined && Object.keys(report.missing).length === 0 && report.stale.length === 0;
+  report.failedStep === undefined &&
+  Object.keys(report.missing).length === 0 &&
+  report.rotation.stale.length === 0;
 
 const operatorSchema = z.object({
   INFISICAL_CLIENT_ID: z.string().min(1),

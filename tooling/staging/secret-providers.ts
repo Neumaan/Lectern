@@ -10,7 +10,8 @@ export class ProviderFailure extends Error {
   }
 }
 
-export type SecretMetadata = { readonly name: string; readonly updatedAt: string };
+/** Infisical returns no update time for an imported secret, so `updatedAt` is absent for one. */
+export type SecretMetadata = { readonly name: string; readonly updatedAt?: string };
 
 type InfisicalOptions = {
   baseUrl: string;
@@ -23,8 +24,25 @@ type InfisicalOptions = {
 };
 
 const loginSchema = z.object({ accessToken: z.string().min(1) });
-const metadataSchema = z.object({ secrets: z.array(z.object({ secretKey: z.string(), updatedAt: z.string() })) });
-const valuesSchema = z.object({ secrets: z.array(z.object({ secretKey: z.string(), secretValue: z.string() })) });
+// The v4 response lists the environment's own secrets, then each import with its secrets. Imported entries have
+// no createdAt or updatedAt.
+const listingSchema = <T extends z.ZodRawShape>(own: T) =>
+  z.object({
+    secrets: z.array(z.object({ secretKey: z.string(), ...own })),
+    imports: z
+      .array(z.object({ secrets: z.array(z.object({ secretKey: z.string(), secretValue: z.string() })) }))
+      .default([]),
+  });
+const metadataSchema = listingSchema({ updatedAt: z.string() });
+const valuesSchema = listingSchema({ secretValue: z.string() });
+
+type ImportedSecret = { secretKey: string; secretValue: string };
+
+// A secret of the environment overrides an imported one with the same name.
+function importedOnly(own: readonly { secretKey: string }[], imports: readonly { secrets: ImportedSecret[] }[]) {
+  const ownNames = new Set(own.map(({ secretKey }) => secretKey));
+  return imports.flatMap(({ secrets }) => secrets).filter(({ secretKey }) => !ownNames.has(secretKey));
+}
 
 async function call<T>(step: string, url: string, options: SafeFetchJsonOptions<T>): Promise<T> {
   const result = await safeFetch<T>(url, options);
@@ -65,17 +83,24 @@ export function createInfisicalSource(options: InfisicalOptions) {
 
   return {
     async list(): Promise<SecretMetadata[]> {
-      const { secrets } = await list("infisical-list", metadataSchema);
-      return secrets.map(({ secretKey, updatedAt }) => ({ name: secretKey, updatedAt }));
+      const { secrets, imports } = await list("infisical-list", metadataSchema);
+      const imported = new Set(importedOnly(secrets, imports).map(({ secretKey }) => secretKey));
+      return [
+        ...secrets.map(({ secretKey, updatedAt }) => ({ name: secretKey, updatedAt })),
+        ...[...imported].map((name) => ({ name })),
+      ];
     },
     async values(names: readonly string[]): Promise<Map<string, string>> {
-      const wanted = new Set(names);
-      const { secrets } = await list("infisical-read", valuesSchema);
-      return new Map(
-        secrets
-          .filter(({ secretKey }) => wanted.has(secretKey))
-          .map(({ secretKey, secretValue }) => [secretKey, secretValue]),
-      );
+      const { secrets, imports } = await list("infisical-read", valuesSchema);
+      const values = new Map<string, string>();
+      for (const name of names) {
+        const own = secrets.find(({ secretKey }) => secretKey === name);
+        const sources = own ? [own] : importedOnly(secrets, imports).filter(({ secretKey }) => secretKey === name);
+        // The v4 reference does not say which import wins, so two imports of one name stop the read.
+        if (sources.length > 1) throw new ProviderFailure("infisical-read", "AmbiguousImport");
+        if (sources[0]) values.set(name, sources[0].secretValue);
+      }
+      return values;
     },
   };
 }

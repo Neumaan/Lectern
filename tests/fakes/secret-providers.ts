@@ -4,11 +4,14 @@ import { z } from "zod";
 import { createLocalHttpServerHarness, readRequestBody } from "./local-http-server.ts";
 
 export type FakeSecret = { value: string; updatedAt: string };
+/** A secret import of the scoped environment. Values only: v4 returns no update time for imported secrets. */
+export type FakeImport = { environment: string; secretPath: string; secrets: Record<string, string> };
 
 type FakeOptions = {
   identity: { clientId: string; clientSecret: string };
   project: { id: string; environment: string; secretPath: string };
   secrets: Record<string, FakeSecret>;
+  imports?: readonly FakeImport[];
   render: { apiKey: string; serviceId: string; env: Record<string, string>; pageSize: number };
 };
 
@@ -61,7 +64,30 @@ function listSecrets({ options }: State, req: IncomingMessage, url: URL, reply: 
     createdAt: secret.updatedAt,
     updatedAt: secret.updatedAt,
   }));
-  return reply(200, { secrets, imports: [] });
+  return reply(200, {
+    secrets,
+    imports: (options.imports ?? []).map((entry, index) => importBody(id, entry, index)),
+  });
+}
+
+function importBody(projectId: string, entry: FakeImport, index: number) {
+  return {
+    secretPath: entry.secretPath,
+    environment: entry.environment,
+    folderId: `fake-folder-${index + 1}`,
+    secrets: Object.entries(entry.secrets).map(([secretKey, secretValue], position) => ({
+      id: `fake-import-${index + 1}-${position + 1}`,
+      _id: `fake-import-${index + 1}-${position + 1}`,
+      workspace: projectId,
+      environment: entry.environment,
+      version: 1,
+      type: "shared",
+      secretKey,
+      secretValue,
+      secretComment: "",
+      secretValueHidden: false,
+    })),
+  };
 }
 
 function listRenderEnv({ options, renderEnv }: State, url: URL, reply: Reply) {

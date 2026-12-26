@@ -10,6 +10,13 @@ const fake = createFakeSecretProviders({
     READINESS_TOKEN: { value: "synthetic-readiness", updatedAt: "2026-12-01T00:00:00.000Z" },
     CLERK_SECRET_KEY: { value: "synthetic-clerk", updatedAt: "2026-09-01T00:00:00.000Z" },
   },
+  imports: [
+    {
+      environment: "shared",
+      secretPath: "/",
+      secrets: { CLERK_SECRET_KEY: "synthetic-imported-clerk", CLERK_JWT_KEY: "synthetic-imported-jwt" },
+    },
+  ],
   render: { apiKey: "render-api-key", serviceId: "srv-staging", env: { A: "1", B: "2", C: "3" }, pageSize: 2 },
 });
 afterEach(() => fake.close());
@@ -41,12 +48,42 @@ test("lists Infisical names and update times without values, and reads only requ
   expect(listed).toEqual([
     { name: "READINESS_TOKEN", updatedAt: "2026-12-01T00:00:00.000Z" },
     { name: "CLERK_SECRET_KEY", updatedAt: "2026-09-01T00:00:00.000Z" },
+    { name: "CLERK_JWT_KEY" },
   ]);
   expect(JSON.stringify(listed)).not.toContain("synthetic");
   expect([...(await source.values(["READINESS_TOKEN"])).entries()]).toEqual([
     ["READINESS_TOKEN", "synthetic-readiness"],
   ]);
   expect(fake.requests.filter(({ path }) => path.endsWith("/login"))).toHaveLength(1);
+});
+
+test("reads an imported secret, and a secret of the environment itself overrides an imported one", async () => {
+  const values = await infisical(await fake.start()).values(["CLERK_SECRET_KEY", "CLERK_JWT_KEY"]);
+  expect(Object.fromEntries(values)).toEqual({
+    CLERK_SECRET_KEY: "synthetic-clerk",
+    CLERK_JWT_KEY: "synthetic-imported-jwt",
+  });
+});
+
+test("refuses to pick between two imports of one name", async () => {
+  const twoImports = createFakeSecretProviders({
+    identity,
+    project: { id: "project-1", environment: "staging", secretPath: "/" },
+    secrets: {},
+    imports: [
+      { environment: "shared", secretPath: "/", secrets: { CLERK_JWT_KEY: "synthetic-first" } },
+      { environment: "shared", secretPath: "/clerk", secrets: { CLERK_JWT_KEY: "synthetic-second" } },
+    ],
+    render: { apiKey: "render-api-key", serviceId: "srv-staging", env: {}, pageSize: 2 },
+  });
+  try {
+    const source = infisical(await twoImports.start());
+    expect(await source.list()).toEqual([{ name: "CLERK_JWT_KEY" }]);
+    const failure = await source.values(["CLERK_JWT_KEY"]).catch((error: unknown) => error);
+    expect(failure instanceof ProviderFailure && failure.message).toBe("infisical-read failed: AmbiguousImport");
+  } finally {
+    await twoImports.close();
+  }
 });
 
 test("reports a failed login by step and type without the credential", async () => {

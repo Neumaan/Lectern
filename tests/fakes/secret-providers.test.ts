@@ -6,6 +6,7 @@ const fake = createFakeSecretProviders({
   identity: { clientId: "client", clientSecret: "client-secret" },
   project: { id: "project", environment: "staging", secretPath: "/" },
   secrets: { READINESS_TOKEN: { value: "synthetic", updatedAt: "2026-12-01T00:00:00.000Z" } },
+  imports: [{ environment: "shared", secretPath: "/clerk", secrets: { CLERK_JWT_KEY: "synthetic-jwt" } }],
   render: { apiKey: "render-key", serviceId: "srv-fake", env: { A: "1", B: "2", C: "3" }, pageSize: 2 },
 });
 afterEach(() => fake.close());
@@ -52,7 +53,28 @@ test("issues an Infisical token only to the identity and lists only the scoped e
         updatedAt: "2026-12-01T00:00:00.000Z",
       },
     ],
-    imports: [],
+    // Imported secrets carry no createdAt or updatedAt in the v4 schema.
+    imports: [
+      {
+        secretPath: "/clerk",
+        environment: "shared",
+        folderId: "fake-folder-1",
+        secrets: [
+          {
+            id: "fake-import-1-1",
+            _id: "fake-import-1-1",
+            workspace: "project",
+            environment: "shared",
+            version: 1,
+            type: "shared",
+            secretKey: "CLERK_JWT_KEY",
+            secretValue: "synthetic-jwt",
+            secretComment: "",
+            secretValueHidden: false,
+          },
+        ],
+      },
+    ],
   });
   expect(await status(`${list}production`, { headers: auth, raw: true })).toBe(403);
   expect(await status(`${list}staging`, { raw: true })).toBe(401);

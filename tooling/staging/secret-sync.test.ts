@@ -24,16 +24,21 @@ const { synced } = renderVariables(stagingDeclaration);
 let fake: ReturnType<typeof createFakeSecretProviders> | undefined;
 afterEach(() => fake?.close());
 
-async function run(options: { apply: boolean; omit?: string[]; old?: string[]; renderKey?: string }) {
+type RunOptions = { apply: boolean; omit?: string[]; old?: string[]; imported?: string[]; renderKey?: string };
+
+async function run(options: RunOptions) {
   const secrets: Record<string, FakeSecret> = {};
+  const imported: Record<string, string> = {};
   for (const name of declared.filter((secret) => !options.omit?.includes(secret))) {
-    secrets[name] = { value: secretValue(name), updatedAt: options.old?.includes(name) ? expired : fresh };
+    if (options.imported?.includes(name)) imported[name] = secretValue(name);
+    else secrets[name] = { value: secretValue(name), updatedAt: options.old?.includes(name) ? expired : fresh };
   }
   const renderEnv = { APP_ENVIRONMENT: "staging", LEGACY_FLAG: "1" };
   fake = createFakeSecretProviders({
     identity: { clientId: "identity", clientSecret: "identity-secret" },
     project: { id: "project-1", environment: "staging", secretPath: "/" },
     secrets,
+    imports: [{ environment: "shared", secretPath: "/", secrets: imported }],
     render: { apiKey: "render-key", serviceId: "srv-staging", env: renderEnv, pageSize: 100 },
   });
   const origin = await fake.start();
@@ -70,7 +75,7 @@ test("a dry run reports names only and writes nothing", async () => {
   expect(report).toEqual({
     mode: "dry-run",
     missing: { objects: ["TENANT_OBJECTS_R2_SECRET_ACCESS_KEY"] },
-    stale: [],
+    rotation: { stale: [], unknownAge: [] },
     render: { sync: synced, unexpected: ["LEGACY_FLAG"], written: [] },
   });
   expect(syncSucceeded(report)).toBe(false);
@@ -101,8 +106,19 @@ test("apply writes nothing while an API secret is missing from Infisical", async
 
 test("reports secrets older than the rotation window by name", async () => {
   const { report } = await run({ apply: false, old: ["READINESS_TOKEN", "MIGRATION_DATABASE_URL"] });
-  expect(report.stale).toEqual(["MIGRATION_DATABASE_URL", "READINESS_TOKEN"]);
+  expect(report.rotation.stale).toEqual(["MIGRATION_DATABASE_URL", "READINESS_TOKEN"]);
   expect(syncSucceeded(report)).toBe(false);
+});
+
+test("syncs an imported secret and reports that Infisical gives no update time for it", async () => {
+  const { report, fake: server } = await run({
+    apply: true,
+    imported: ["CLERK_JWT_KEY", "MIGRATION_DATABASE_URL"],
+  });
+  expect(report.missing).toEqual({});
+  expect(report.rotation).toEqual({ stale: [], unknownAge: ["CLERK_JWT_KEY", "MIGRATION_DATABASE_URL"] });
+  expect(server.renderEnv.get("CLERK_JWT_KEY")).toBe(secretValue("CLERK_JWT_KEY"));
+  expect(syncSucceeded(report)).toBe(true);
 });
 
 test("names the failed provider step and stops before writing", async () => {
