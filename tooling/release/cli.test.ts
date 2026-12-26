@@ -96,6 +96,7 @@ test("keeps a sanitized smoke report that does not qualify an unreachable releas
     expect(await read(files.summary)).toContain(`- unreachable: api ${method} ${path} was unreachable.`);
   }
   expect(await read(files.summary)).toContain(`Release smoke: not qualified for ${candidate}.`);
+  expect(await read(files.output)).toBe(`qualified=false\nreport=${JSON.stringify(report)}\n`);
 });
 
 test.each(["failure", "cancelled", "skipped"])(

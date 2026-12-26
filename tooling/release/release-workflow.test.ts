@@ -41,3 +41,12 @@ test("both jobs name the guest host with the glossary term", () => {
     expect(block, name).not.toMatch(/share/iu);
   }
 });
+
+test("rollback can read the predecessor and the smoke report from job outputs", () => {
+  const { gate = "", smoke = "" } = jobs;
+  expect(gate).toContain("      predecessor: ${{ steps.gate.outputs.predecessor }}\n");
+  expect(smoke).toContain(
+    "    outputs:\n      qualified: ${{ steps.smoke.outputs.qualified }}\n      report: ${{ steps.smoke.outputs.report }}\n",
+  );
+  expect(smoke).toContain("      - id: smoke\n        run: node tooling/release/cli.ts smoke\n");
+});

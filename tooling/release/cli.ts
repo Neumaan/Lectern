@@ -122,7 +122,10 @@ async function smoke(settings: z.infer<typeof smokeSettings>) {
   await writeFile(settings.RELEASE_SMOKE_REPORT, `${JSON.stringify(report, null, 2)}\n`);
   const findings = report.findings.map((finding) => `- ${finding.category}: ${describeSmokeFinding(finding)}`);
   const verdict = report.qualified ? "qualified" : "not qualified";
-  await publish(settings, [`Release smoke: ${verdict} for ${report.candidate}.`, ...findings].join("\n"));
+  await publish(settings, [`Release smoke: ${verdict} for ${report.candidate}.`, ...findings].join("\n"), {
+    qualified: String(report.qualified),
+    report: JSON.stringify(report),
+  });
   return report.qualified ? 0 : 1;
 }
 

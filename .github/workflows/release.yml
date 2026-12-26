@@ -63,6 +63,9 @@ jobs:
       contents: read
     env:
       HUSKY: "0"
+    outputs:
+      qualified: ${{ steps.smoke.outputs.qualified }}
+      report: ${{ steps.smoke.outputs.report }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,7 +77,8 @@ jobs:
           node-version-file: package.json
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
-      - run: node tooling/release/cli.ts smoke
+      - id: smoke
+        run: node tooling/release/cli.ts smoke
         env:
           RELEASE_CANDIDATE: ${{ inputs.candidate }}
           RELEASE_API_ORIGIN: ${{ vars.RELEASE_API_ORIGIN }}
