@@ -8,9 +8,12 @@ import { createMigratedPgliteDatabase } from "../../tests/fakes/runtime-config-h
 import {
   createHttpTransport,
   observeReleaseIdentities,
+  parseSmokeReport,
   releaseSurfaces,
   runReleaseSmoke,
+  type SmokeFinding,
   type SmokePlan,
+  type SmokeReport,
 } from "./smoke.ts";
 
 const candidate = "5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e";
@@ -89,31 +92,24 @@ const plan = (origins: SmokePlan["origins"] = hosted): SmokePlan => ({
   adminRoutes: [{ method: "GET", path: "/internal/config/history" }],
 });
 
-const noFindings = {
-  "release-identity": [],
-  smoke: [],
-  https: [],
-  cache: [],
-  indexing: [],
-  "route-isolation": [],
-  "admin-routes": [],
-};
+const only = (report: SmokeReport, category: SmokeFinding["category"]) =>
+  report.findings.filter((finding) => finding.category === category);
 
 test("qualifies a release whose surfaces all serve the candidate with the expected policies", async () => {
   const report = await runReleaseSmoke(plan(), await startStack());
-  expect(report.findings).toEqual(noFindings);
+  expect(report.findings).toEqual([]);
   expect(report.qualified).toBe(true);
   expect(report.identities).toEqual({ api: candidate, site: candidate, share: candidate, workspace: candidate });
+  expect(parseSmokeReport(JSON.parse(JSON.stringify(report)))).toEqual(report);
 });
 
 test("refuses a mixed deployment even when every other smoke check passes", async () => {
   const transport = await startStack({ workspace: previous });
   const report = await runReleaseSmoke(plan(), transport);
   expect(report.qualified).toBe(false);
-  expect(report.findings).toEqual({
-    ...noFindings,
-    "release-identity": [`workspace serves ${previous}, expected ${candidate}.`],
-  });
+  expect(report.findings).toEqual([
+    { category: "identity", surface: "workspace", expected: candidate, observed: previous },
+  ]);
   expect(await observeReleaseIdentities(hosted, guestPath, transport)).toEqual({
     api: candidate,
     site: candidate,
@@ -125,33 +121,55 @@ test("refuses a mixed deployment even when every other smoke check passes", asyn
 test("reports exposed admin routes and broken host isolation without naming hosts", async () => {
   const report = await runReleaseSmoke(plan(), await startStack({ adminRoutesPresent: true, crossServe: true }));
   expect(report.qualified).toBe(false);
-  expect(report.findings["admin-routes"]).toEqual([
-    "api GET /internal/config/history answered 403, expected 404.",
+  const route = (surface: string, method: string, path: string) => ({ surface, method, path });
+  expect(only(report, "admin-route")).toEqual([
+    { category: "admin-route", ...route("api", "GET", "/internal/config/history"), expected: 404, observed: 403 },
   ]);
-  expect(report.findings["route-isolation"]).toEqual([
-    `share GET ${asset} answered 200, expected 404.`,
-    "share GET / answered 200, expected 404.",
+  expect(only(report, "isolation")).toEqual([
+    { category: "isolation", ...route("share", "GET", asset), expected: 404, observed: 200 },
+    { category: "isolation", ...route("share", "GET", "/"), expected: 404, observed: 200 },
   ]);
-  expect(report.findings.cache).toEqual([
-    `share GET ${asset} sent cache-control public, max-age=31536000, immutable, expected no-store.`,
-    "share GET / sent cache-control public, no-cache, expected no-store.",
+  expect(only(report, "cache")).toEqual([
+    {
+      category: "cache",
+      ...route("share", "GET", asset),
+      expected: "no-store",
+      observed: "public, max-age=31536000, immutable",
+    },
+    { category: "cache", ...route("share", "GET", "/"), expected: "no-store", observed: "public, no-cache" },
   ]);
+  expect(only(report, "status")).toEqual([]);
   expect(JSON.stringify(report)).not.toContain("release.test");
 }, 30_000);
 
-test("refuses plain HTTP origins and unreachable surfaces", async () => {
+test("refuses plain HTTP origins and keeps unreachable surfaces apart from wrong statuses", async () => {
   const transport = await startStack();
   const insecure = { ...hosted, workspace: "http://127.0.0.1:9" };
   const report = await runReleaseSmoke(plan(insecure), transport);
   expect(report.qualified).toBe(false);
-  expect(report.findings.https).toEqual(["workspace origin does not use HTTPS."]);
-  expect(report.findings.smoke).toEqual([
-    "workspace GET /sign-in was unreachable.",
-    "workspace GET /app was unreachable.",
-    "workspace GET /app/unknown-destination was unreachable.",
-  ]);
-  expect(report.findings["release-identity"]).toEqual([
-    `workspace serves no release identity, expected ${candidate}.`,
+  expect(only(report, "https")).toEqual([{ category: "https", surface: "workspace" }]);
+  expect(only(report, "unreachable")).toEqual(
+    ["/sign-in", "/app", "/app/unknown-destination"].map((path) => ({
+      category: "unreachable",
+      surface: "workspace",
+      method: "GET",
+      path,
+    })),
+  );
+  expect(only(report, "status")).toEqual([]);
+  expect(only(report, "identity")).toEqual([
+    { category: "identity", surface: "workspace", expected: candidate, observed: null },
   ]);
   expect(report.identities.workspace).toBeNull();
+});
+
+test("rejects a smoke report whose findings are free text", () => {
+  const report = {
+    candidate,
+    qualified: false,
+    identities: { api: null, site: null, share: null, workspace: null },
+  };
+  expect(() => parseSmokeReport({ ...report, findings: ["workspace GET /sign-in was unreachable."] })).toThrow(
+    "Invalid release smoke report.",
+  );
 });

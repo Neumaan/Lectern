@@ -6,7 +6,13 @@ import { EVENT_STATE_PATH, EVENT_STREAM_PATH } from "../../apps/api/src/event-st
 import { evaluateReleaseGate } from "./gate.ts";
 import { createGitHubClient } from "./github.ts";
 import { writeReleasePredecessor } from "./predecessor.ts";
-import { createHttpTransport, observeReleaseIdentities, runReleaseSmoke, type SmokePlan } from "./smoke.ts";
+import {
+  createHttpTransport,
+  describeSmokeFinding,
+  observeReleaseIdentities,
+  runReleaseSmoke,
+  type SmokePlan,
+} from "./smoke.ts";
 
 const surfaceSettings = {
   RELEASE_CANDIDATE: z.string(),
@@ -114,9 +120,7 @@ async function smoke(settings: z.infer<typeof smokeSettings>) {
     createHttpTransport({ deadlineMs: settings.RELEASE_REQUEST_TIMEOUT_MS }),
   );
   await writeFile(settings.RELEASE_SMOKE_REPORT, `${JSON.stringify(report, null, 2)}\n`);
-  const findings = Object.entries(report.findings).flatMap(([check, list]) =>
-    list.map((item) => `- ${check}: ${item}`),
-  );
+  const findings = report.findings.map((finding) => `- ${finding.category}: ${describeSmokeFinding(finding)}`);
   const verdict = report.qualified ? "qualified" : "not qualified";
   await publish(settings, [`Release smoke: ${verdict} for ${report.candidate}.`, ...findings].join("\n"));
   return report.qualified ? 0 : 1;

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, expect, onTestFinished, test } from "vitest";
 import { createGitHubApiFake } from "../../tests/fakes/github-api.ts";
 import { runRelease } from "./cli.ts";
+import { parseSmokeReport } from "./smoke.ts";
 
 const candidate = "3".repeat(40);
 const fake = createGitHubApiFake({
@@ -78,17 +79,20 @@ test("refuses an automatic trigger and writes no predecessor", async () => {
 test("keeps a sanitized smoke report that does not qualify an unreachable release", async () => {
   const { env, files, read } = await environment();
   expect(await runRelease("smoke", env, clock)).toBe(1);
-  const report: unknown = JSON.parse(await read(files.report));
+  const report = parseSmokeReport(JSON.parse(await read(files.report)));
   expect(report).toMatchObject({ candidate, qualified: false, identities: { api: null } });
-  const https = ["api", "site", "share", "workspace"].map((surface) => `${surface} origin does not use HTTPS.`);
-  expect(report).toMatchObject({ findings: { "admin-routes": [], https } });
+  expect(report.findings.filter((finding) => finding.category === "https")).toEqual(
+    ["api", "site", "share", "workspace"].map((surface) => ({ category: "https", surface })),
+  );
+  expect(report.findings.filter((finding) => finding.category === "admin-route")).toEqual([]);
   expect(await read(files.report)).not.toContain("127.0.0.1");
-  for (const route of [
-    "POST /internal/config/publish",
-    "GET /internal/config/history",
-    "GET /internal/events/state",
+  for (const [method, path] of [
+    ["POST", "/internal/config/publish"],
+    ["GET", "/internal/config/history"],
+    ["GET", "/internal/events/state"],
   ]) {
-    expect(await read(files.report)).toContain(`api ${route} was unreachable.`);
+    expect(report.findings).toContainEqual({ category: "unreachable", surface: "api", method, path });
+    expect(await read(files.summary)).toContain(`- unreachable: api ${method} ${path} was unreachable.`);
   }
   expect(await read(files.summary)).toContain(`Release smoke: not qualified for ${candidate}.`);
 });
