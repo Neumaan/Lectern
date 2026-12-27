@@ -17,6 +17,7 @@ const settings = { appName: "Studio", artifactTypes: [{ key: "slides", label: "S
 test("serves sign-in copy and UI labels as published content sections", () => {
   expect(defaultPublicContent.signIn.heading).toBe("Sign in");
   expect(defaultPublicContent.signIn.sendCodeLabel).toBe("Send code");
+  expect(defaultPublicContent.signIn.loadingMethods).toBe("Loading sign-in options…");
   expect(defaultPublicContent.uiLabels.close).toBe("Close");
   expect(defaultPublicContent.uiLabels.toggleSidebar).toBe("Toggle Sidebar");
   const projected = projectPublicContent({
