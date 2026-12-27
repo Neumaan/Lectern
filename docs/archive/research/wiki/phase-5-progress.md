@@ -188,3 +188,5 @@ On 2026-12-28, the Phase 5 ticket statuses were updated to match `slides@33efb95
 - `done`: tickets 01, 03–08 and 20–23. Their code is merged on `stage` and verified.
 - `ready-for-human`: tickets 02, 09–17 and 19. Their code or procedure is merged, but each still needs the owner. Tickets 09 and 19 need a real R2 check. Tickets 10 and 11 need a human review of their workflows. Tickets 12–17 need live staging accounts. Ticket 02 needs the recovery rehearsal the owner waived on 2026-12-26.
 - `ready-for-agent`: ticket 18, the phase gate. It can run only after the live steps.
+
+On 2026-12-28, at the owner's request, `AGENTS.md` added `done` to the triage labels, for a ticket merged into `stage` and verified. Phases 1–4 already used it. Until then, Phase 5 tickets kept their `Status:` line when done, because the table had no done state (see the 2026-12-25 entry for ticket 19).
