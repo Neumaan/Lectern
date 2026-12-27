@@ -146,4 +146,6 @@ test("the runtime settings script reads within the build's HTTP deadline", async
   // The page already shows the built defaults, so each read gets one attempt within the build's deadline.
   expect(runtimeHead[0]).toMatch(/\{deadlineMs:4321,maxAttempts:1\}/u);
   expect(sources.some((source) => source.includes("__RUNTIME_CONFIG_DEADLINE_MS__"))).toBe(false);
+  // The published favicon replaces the built one after load.
+  expect(runtimeHead[0]).toContain(`link[rel~="icon"]`);
 });

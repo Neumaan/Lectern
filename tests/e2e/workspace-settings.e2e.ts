@@ -16,7 +16,9 @@ const changedSettings = {
   copy: { homeTitle: "Studio Home", helpTitle: "Support", workspaceHeading: "Studio" },
   features: { helpPage: false, publicSiteLink: false, artifactCatalog: false, themeSync: true },
   localization: { locale: "ar", direction: "rtl" as const },
+  branding: { faviconUrl: "/runtime-studio-icon.svg" },
 };
+const pageIcon = `link[rel~="icon"]`;
 const publishedBackground = "light-dark(#EEF2FF, #10122A)";
 
 async function publish(
@@ -35,6 +37,7 @@ async function publish(
 
 async function expectPublishedSettings(publicPage: Page, workspace: Page, request: APIRequestContext) {
   await expect(publicPage).toHaveTitle("Studio Home | Runtime Canvas");
+  await expect(publicPage.locator(pageIcon)).toHaveAttribute("href", "/runtime-studio-icon.svg");
   await expect(publicPage.getByRole("link", { name: "Launch studio", exact: true })).toBeVisible();
   await expect(publicPage.getByRole("link", { name: "Get help", exact: true })).toBeHidden();
   await expect(workspace).toHaveTitle("Studio | Runtime Canvas");
@@ -53,6 +56,7 @@ async function expectPublishedSettings(publicPage: Page, workspace: Page, reques
 
 async function expectOriginalSettings(publicPage: Page, workspace: Page) {
   await expect(publicPage).toHaveTitle("Home | Lectern");
+  await expect(publicPage.locator(pageIcon)).toHaveAttribute("href", "/favicon.png");
   await expect(publicPage.getByRole("link", { name: "Open workspace", exact: true })).toBeVisible();
   await expect(publicPage.getByRole("link", { name: "Get help", exact: true })).toBeVisible();
   await expect(workspace).toHaveTitle("Workspace | Lectern");

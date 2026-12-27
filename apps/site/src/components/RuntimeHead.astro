@@ -8,7 +8,6 @@ import Head from "@astrojs/starlight/components/Head.astro";
   import {
     APP_ROUTES,
     PUBLIC_SITE_ROUTE_METADATA,
-    applyAuthorshipTheme,
     httpOriginSchema,
     publicBrandingPath,
     publicBrandingSchema,
@@ -22,23 +21,12 @@ import Head from "@astrojs/starlight/components/Head.astro";
   } from "@acme/config";
   import { safeFetch } from "@acme/http";
   import { PUBLIC_API_ORIGIN } from "astro:env/client";
+  import { applyBranding } from "./runtime-branding.ts";
 
   /** `limitsFor("http").deadlineMs` of the deployment, passed in by the build. */
   declare const __RUNTIME_CONFIG_DEADLINE_MS__: number;
   // The page already shows the built defaults, so a slow or failed read keeps them rather than retrying.
   const readBudget = { deadlineMs: __RUNTIME_CONFIG_DEADLINE_MS__, maxAttempts: 1 } as const;
-
-  function applyBranding(appName: string, theme: Parameters<typeof applyAuthorshipTheme>[0] | undefined) {
-    if (theme) applyAuthorshipTheme(theme, document.documentElement.style);
-    const label = document.querySelector(".site-title span");
-    if (!label) return;
-    const initialName = label.textContent ?? "";
-    label.textContent = appName;
-    if (initialName && document.title.endsWith(initialName)) {
-      document.title = document.title.slice(0, -initialName.length) + appName;
-    }
-    document.querySelector('meta[property="og:site_name"]')?.setAttribute("content", appName);
-  }
 
   function applyTextMap(selector: string, attribute: string, values: Readonly<Record<string, string>>) {
     for (const element of document.querySelectorAll(selector)) {
@@ -134,7 +122,7 @@ import Head from "@astrojs/starlight/components/Head.astro";
     if (localizationResult.isOk()) applyLocalization(localizationResult.value);
     if (contentResult.isOk()) applyContent(contentResult.value);
     if (featuresResult.isOk()) applyFeatures(featuresResult.value);
-    if (brandingResult.isOk()) applyBranding(brandingResult.value.appName, brandingResult.value.theme);
+    if (brandingResult.isOk()) applyBranding(document, brandingResult.value);
   }
 
   void refreshRuntimeConfig();
