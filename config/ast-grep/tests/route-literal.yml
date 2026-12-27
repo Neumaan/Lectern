@@ -5,6 +5,8 @@ valid:
   - 'const asset = "/assets/app.js";'
   - 'const other = "/application";'
   - 'const label = "app";'
+  - "<a href={APP_ROUTES.signIn}>{copy.signInLabel}</a>"
+  - '<img src="/assets/logo.svg" alt={labels.logo} />'
 invalid:
   - 'const home = "/app";'
   - "const help = '/help/';"
@@ -13,3 +15,5 @@ invalid:
   - 'const page = "/sign-in.html";'
   - "const link = `/app/${artifactId}`;"
   - 'const query = "/app?tab=history";'
+  - '<a href="/sign-in">{copy.signInLabel}</a>'
+  - "<a href={`/app/${artifact.id}`}>{artifact.title}</a>"

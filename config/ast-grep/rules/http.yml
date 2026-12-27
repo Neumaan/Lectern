@@ -1,7 +1,7 @@
 id: raw-outbound-http
 message: Use the shared HTTP boundary for outbound requests.
 severity: error
-language: TypeScript
+language: Tsx
 files: ["apps/**", "packages/**"]
 ignores: ["packages/http/**"]
 rule:

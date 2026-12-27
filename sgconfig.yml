@@ -2,6 +2,7 @@ ruleDirs:
   - config/ast-grep/rules
 testConfigs:
   - testDir: config/ast-grep/tests
+# Every script file parses with the Tsx grammar, so one `language: Tsx` rule covers .ts and .tsx
+# files. No rule may declare `language: TypeScript`: no file is left for it to read.
 languageGlobs:
-  typescript: ["*.js", "*.mjs", "*.cjs"]
-  tsx: ["*.jsx"]
+  tsx: ["*.ts", "*.mts", "*.cts", "*.js", "*.mjs", "*.cjs", "*.jsx"]
