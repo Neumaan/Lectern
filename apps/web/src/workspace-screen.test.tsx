@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
 import { defaultPublicContent } from "@acme/config";
 import { screen } from "@testing-library/dom";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
+
+const fetchHarness = createFetchHarness();
 
 const { titleTemplate } = defaultPublicContent.copy;
 
 afterEach(() => {
   cleanup();
+  fetchHarness.reset();
+  fetchHarness.restore();
   vi.unstubAllGlobals();
   vi.resetModules();
 });
@@ -64,4 +69,30 @@ test("titles the page with the published title template", async () => {
     </WorkspaceScreen>,
   );
   expect(document.title).toBe("Studio · Sign in");
+});
+
+test("cancels the published reads when React Query cancels their queries", async () => {
+  vi.stubGlobal("__PUBLIC_SITE_ORIGIN__", "http://127.0.0.1:4321");
+  vi.stubGlobal("__API_ORIGIN__", "http://127.0.0.1:3000");
+  vi.stubGlobal("__SHELL_DEADLINE_MS__", 10_000);
+  const sent = new Map<string, AbortSignal>();
+  fetchHarness.respondWith((input, init) => {
+    const signal = input instanceof Request ? input.signal : init?.signal;
+    if (signal) sent.set(new URL(input instanceof Request ? input.url : String(input)).pathname, signal);
+    return new Promise<Response>(() => undefined);
+  });
+  // The oRPC link captures globalThis.fetch when the module constructs its client.
+  fetchHarness.install();
+  const { useRuntimeShell } = await import("./workspace-screen.tsx");
+  const { workspaceClient } = await import("./workspace-client.ts");
+  function Shell() {
+    useRuntimeShell();
+    return null;
+  }
+  render(<Shell />);
+  const reads = ["/rpc/workspace/content", "/rpc/workspace/features"];
+  await waitFor(() => expect(reads.filter((path) => sent.has(path))).toEqual(reads));
+  expect(reads.map((path) => sent.get(path)?.aborted)).toEqual([false, false]);
+  await workspaceClient.queryClient.cancelQueries();
+  expect(reads.map((path) => sent.get(path)?.aborted)).toEqual([true, true]);
 });

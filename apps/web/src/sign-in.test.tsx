@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { defaultFeatures, defaultLocalization, defaultPublicContent } from "@acme/config";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
@@ -80,16 +80,22 @@ test("shows the published sign-in copy and offers only the sign-in methods the f
   expect(document.documentElement.lang).toBe("fr");
 }, 30_000);
 
-test("holds the sign-in methods back until the published features arrive", async () => {
+/** Answers every shell read except `held`, which waits until the returned release is called. */
+async function loadWithHeldRead(held: string) {
   let release: () => void = () => undefined;
-  const features = new Promise<void>((resolve) => {
+  const answer = new Promise<void>((resolve) => {
     release = resolve;
   });
   fetchHarness.respondWith(async (input) => {
-    if (requestPath(input) === "/rpc/workspace/features") await features;
+    if (requestPath(input) === held) await answer;
     return publishedShell(input);
   });
   await import("./sign-in.tsx");
+  return release;
+}
+
+test("holds the sign-in methods back until the published features arrive", async () => {
+  const release = await loadWithHeldRead("/rpc/workspace/features");
   await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Welcome back"), {
     timeout: firstRenderMs,
   });
@@ -99,6 +105,25 @@ test("holds the sign-in methods back until the published features arrive", async
   release();
   expect(await screen.findByLabelText("Studio email")).not.toBeNull();
   expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
+}, 30_000);
+
+test("holds the sign-in methods back until the published copy arrives, so the default copy never shows", async () => {
+  const release = await loadWithHeldRead("/rpc/workspace/content");
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Loading sign-in options…"), {
+    timeout: firstRenderMs,
+  });
+  const { orpc, queryClient } = (await import("./workspace-client.ts")).workspaceClient;
+  await waitFor(() =>
+    expect(queryClient.getQueryState(orpc.workspace.features.queryKey())?.status).toBe("success"),
+  );
+  // The features answered; let their batched query notification reach the page. The methods still wait for the
+  // copy their labels use.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  expect(screen.queryByLabelText("Email address")).toBeNull();
+  expect(screen.queryByRole("button", { name: defaultPublicContent.signIn.sendCodeLabel })).toBeNull();
+  release();
+  expect(await screen.findByLabelText("Studio email")).not.toBeNull();
+  expect(screen.queryByLabelText("Email address")).toBeNull();
 }, 30_000);
 
 async function untilRequested(paths: string[], expected: number) {
