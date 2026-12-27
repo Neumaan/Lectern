@@ -1,18 +1,16 @@
 import starlight from "@astrojs/starlight";
 import { defineConfig, envField } from "astro/config";
-import { APP_ROUTES } from "@acme/config";
-import { localStack as local } from "@acme/local-stack";
+import { localOrigins } from "@acme/config";
 import { fileURLToPath } from "node:url";
 import { loadPublicSiteEnv } from "./src/env.ts";
 
 const settings = loadPublicSiteEnv();
-const workspaceDefault = `http://${local.workspaceHost}:${local.ports.web}${APP_ROUTES.workspace}`;
 
 export const starlightOptions = {
-  title: settings.productSettings.appName,
+  title: settings.branding.appName,
   customCss: ["@acme/ui/tokens.css"],
   expressiveCode: false,
-  favicon: "/favicon.png",
+  favicon: settings.branding.faviconUrl,
   pagefind: false,
   components: { Head: fileURLToPath(new URL("./src/components/RuntimeHead.astro", import.meta.url)) },
 };
@@ -27,13 +25,13 @@ export default defineConfig({
         context: "client",
         access: "public",
         url: true,
-        ...(settings.profile === "local" ? { default: `http://${local.host}:${local.ports.api}` } : {}),
+        ...(settings.profile === "local" ? { default: localOrigins.api } : {}),
       }),
       PUBLIC_WORKSPACE_URL: envField.string({
         context: "server",
         access: "public",
         optional: true,
-        default: workspaceDefault,
+        default: settings.workspaceUrl,
         url: true,
         startsWith: "http",
       }),

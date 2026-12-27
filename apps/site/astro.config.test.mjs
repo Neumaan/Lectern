@@ -69,6 +69,33 @@ test("declares the optional PUBLIC_WORKSPACE_URL server env contract", async () 
   });
 });
 
+test("defaults the local API origin to the local stack", async () => {
+  vi.stubEnv("APP_PROFILE", "local");
+  const local = (await import("./astro.config.mjs")).default.env?.schema;
+  expect(local && "PUBLIC_API_ORIGIN" in local ? local["PUBLIC_API_ORIGIN"] : undefined).toEqual({
+    type: "string",
+    context: "client",
+    access: "public",
+    url: true,
+    default: "http://127.0.0.1:3000",
+  });
+});
+
+test("takes the product name and favicon from the build's settings", async () => {
+  vi.stubEnv("APP_PROFILE", "local");
+  vi.stubEnv(
+    "PRODUCT_SETTINGS_JSON",
+    JSON.stringify({
+      appName: "Studio",
+      artifactTypes: [{ key: "slides", label: "Slides", available: true }],
+      branding: { faviconUrl: "https://cdn.example.test/studio.svg" },
+    }),
+  );
+  const { starlightOptions } = await import("./astro.config.mjs");
+  expect(starlightOptions.title).toBe("Studio");
+  expect(starlightOptions.favicon).toBe("https://cdn.example.test/studio.svg");
+});
+
 test("uses PUBLIC_SITE_ORIGIN for the canonical URL and rejects other protocols", async () => {
   vi.stubEnv("APP_PROFILE", "local");
   vi.stubEnv("PUBLIC_SITE_ORIGIN", "https://slides.example/");

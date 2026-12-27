@@ -26,7 +26,20 @@ beforeAll(async () => {
   vi.stubEnv("PUBLIC_WORKSPACE_URL", workspaceUrl);
   vi.stubEnv(
     "PRODUCT_SETTINGS_JSON",
-    JSON.stringify({ appName: "Canvas & Co", artifactTypes: [{ key: "deck", label: "Deck", available: true }] }),
+    JSON.stringify({
+      appName: "Canvas & Co",
+      artifactTypes: [{ key: "deck", label: "Deck", available: true }],
+      copy: {
+        homeTitle: "Studio Home",
+        homeDescription: "Start in the studio.",
+        homeLead: "Pick up where your team left off.",
+        helpTitle: "Support",
+        helpDescription: "Get unstuck in the studio.",
+        helpOpenHeading: "Go to the studio",
+        notFoundSiteMessage: "Nothing lives at this address.",
+      },
+      branding: { faviconUrl: "/brand/studio-icon.svg" },
+    }),
   );
   try {
     await build(config);
@@ -73,8 +86,11 @@ function request(path) {
 test("home serves usable HTML with links to help and the workspace", async () => {
   const response = await request("/");
   expect(response.status).toBe(200);
-  expect(response.text).toContain("<title>Home | Canvas & Co</title>");
-  expect(response.text).toMatch(/<h1[^>]*>Home<\/h1>/u);
+  expect(response.text).toContain("<title>Studio Home | Canvas & Co</title>");
+  expect(response.text).toMatch(/<h1[^>]*>Studio Home<\/h1>/u);
+  expect(response.text).toContain('<meta name="description" content="Start in the studio."/>');
+  expect(response.text).toContain('<meta property="og:title" content="Studio Home"/>');
+  expect(response.text).toContain("Pick up where your team left off.");
   expect(response.text).toContain('aria-label="Site navigation"');
   expect(response.text).toContain('href="/help"');
   expect(response.text).toContain(`href="${workspaceUrl}"`);
@@ -83,9 +99,10 @@ test("home serves usable HTML with links to help and the workspace", async () =>
 test("help serves documentation with links to home and the workspace", async () => {
   const response = await request("/help");
   expect(response.status).toBe(200);
-  expect(response.text).toContain("<title>Help | Canvas & Co</title>");
-  expect(response.text).toMatch(/<h1[^>]*>Help<\/h1>/u);
-  expect(response.text).toContain("Open the workspace");
+  expect(response.text).toContain("<title>Support | Canvas & Co</title>");
+  expect(response.text).toMatch(/<h1[^>]*>Support<\/h1>/u);
+  expect(response.text).toContain('<meta name="description" content="Get unstuck in the studio."/>');
+  expect(response.text).toContain("Go to the studio");
   expect(response.text).toContain("Find your way back");
   expect(response.text).toContain('href="/"');
   expect(response.text).toContain(`href="${workspaceUrl}"`);
@@ -94,7 +111,7 @@ test("help serves documentation with links to home and the workspace", async () 
 test("unknown pages explain the error and offer a way home", async () => {
   const response = await request("/missing-page");
   expect(response.status).toBe(404);
-  expect(response.text).toContain("Page not found. Check the URL or return to the homepage.");
+  expect(response.text).toContain("Nothing lives at this address.");
   expect(response.text).toContain('href="/"');
 });
 
@@ -103,7 +120,16 @@ test("missing assets return an HTTP error", async () => {
   expect(response.status).toBe(404);
 });
 
-test("the favicon is available in the static output", async () => {
+test("pages link the favicon of the build's branding", async () => {
+  for (const path of ["/", "/help", "/missing-page"]) {
+    const response = await request(path);
+    expect(response.text).toContain(
+      '<link rel="shortcut icon" href="/brand/studio-icon.svg" type="image/svg+xml"/>',
+    );
+  }
+});
+
+test("the default favicon asset is available in the static output", async () => {
   const response = await request("/favicon.png");
   expect(response.status).toBe(200);
   expect(response.contentType).toBe("image/png");
