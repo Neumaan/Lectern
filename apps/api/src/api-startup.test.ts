@@ -46,27 +46,14 @@ async function startFromEnv(overrides: NodeJS.ProcessEnv) {
   return api;
 }
 
+const attempts = (count: string) => ({ SETTINGS_DELIVERY_MAX_ATTEMPTS: count });
+
 // Each refused write is a conditional PUT that R2 answered 412, so the write did not happen and a retry is safe.
 test.each([
   ["the limits.json delivery attempts", {}, 2, { status: 200, puts: 3, appName: "LiveBrand" }],
-  [
-    "fewer delivery attempts",
-    { SETTINGS_DELIVERY_MAX_ATTEMPTS: "2" },
-    2,
-    { status: 202, puts: 2, appName: "Lectern" },
-  ],
-  [
-    "a single delivery attempt",
-    { SETTINGS_DELIVERY_MAX_ATTEMPTS: "1" },
-    1,
-    { status: 202, puts: 1, appName: "Lectern" },
-  ],
-  [
-    "more delivery attempts",
-    { SETTINGS_DELIVERY_MAX_ATTEMPTS: "4" },
-    3,
-    { status: 200, puts: 4, appName: "LiveBrand" },
-  ],
+  ["fewer delivery attempts", attempts("2"), 2, { status: 202, puts: 2, appName: "Lectern" }],
+  ["a single delivery attempt", attempts("1"), 1, { status: 202, puts: 1, appName: "Lectern" }],
+  ["more delivery attempts", attempts("4"), 3, { status: 200, puts: 4, appName: "LiveBrand" }],
 ] as const)(
   "delivers published settings within %s from the environment",
   async (_label, env, refused, expected) => {

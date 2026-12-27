@@ -29,7 +29,7 @@ const makeEnvelope = (settingsVersion: number, appName: string): PublishedSettin
 test("initializes envelope, prevents stale overwrites, and reports missing or invalid copies", async () => {
   const folder = await mkdtemp(join(tmpdir(), "slides-copy-store-"));
   const filePath = join(folder, "public-copy.json");
-  const store = createFilePublicSettingsStore(filePath, delivery);
+  const store = createFilePublicSettingsStore(delivery, filePath);
   try {
     await expect(store.read()).rejects.toMatchObject({ reason: "MISSING_COPY" });
     await initializePublicCopy(filePath, defaultProductSettings, "2026-12-23T10:00:00.000Z");
@@ -48,11 +48,11 @@ test("initializes envelope, prevents stale overwrites, and reports missing or in
     expect((await store.read()).settings.appName).toBe("VersionTwo");
 
     await writeFile(filePath, "{broken", "utf8");
-    await expect(createFilePublicSettingsStore(filePath, delivery).read()).rejects.toBeInstanceOf(
+    await expect(createFilePublicSettingsStore(delivery, filePath).read()).rejects.toBeInstanceOf(
       PublicSettingsUnavailableError,
     );
     await rm(filePath);
-    await expect(createFilePublicSettingsStore(filePath, delivery).read()).rejects.toMatchObject({
+    await expect(createFilePublicSettingsStore(delivery, filePath).read()).rejects.toMatchObject({
       reason: "MISSING_COPY",
     });
   } finally {
@@ -66,13 +66,10 @@ test("preserves previous valid copy when delivery write fails", async () => {
   try {
     await initializePublicCopy(filePath, defaultProductSettings, "2026-12-23T10:00:00.000Z");
     const storage = createFileCopyStorage(filePath);
-    const failing = createPublicSettingsStore(
-      {
-        get: () => storage.get(),
-        put: () => Promise.reject(new Error("disk full")),
-      },
-      delivery,
-    );
+    const failing = createPublicSettingsStore(delivery, {
+      get: () => storage.get(),
+      put: () => Promise.reject(new Error("disk full")),
+    });
     expect(await failing.deliver(makeEnvelope(1, "ShouldNotLand"))).toEqual({ status: "pending_delivery" });
     expect((await failing.read()).settings.appName).toBe("Lectern");
   } finally {
@@ -83,7 +80,7 @@ test("preserves previous valid copy when delivery write fails", async () => {
 test("rejects invalid initialization input without creating a usable copy", async () => {
   const folder = await mkdtemp(join(tmpdir(), "slides-copy-invalid-init-"));
   const filePath = join(folder, "public-copy.json");
-  const store = createFilePublicSettingsStore(filePath, delivery);
+  const store = createFilePublicSettingsStore(delivery, filePath);
   try {
     await expect(
       initializePublicCopy(filePath, { appName: "<bad>", artifactTypes: [] }, "2026-12-23T10:00:00.000Z"),
@@ -97,7 +94,7 @@ test("rejects invalid initialization input without creating a usable copy", asyn
 test("initializes the copy explicitly once and a repeat leaves existing settings unchanged", async () => {
   const folder = await mkdtemp(join(tmpdir(), "slides-copy-init-once-"));
   const filePath = join(folder, "public-copy.json");
-  const store = createFilePublicSettingsStore(filePath, delivery);
+  const store = createFilePublicSettingsStore(delivery, filePath);
   try {
     expect(await initializePublicCopy(filePath, defaultProductSettings, "2026-12-23T10:00:00.000Z")).toEqual({
       status: "initialized",
@@ -123,7 +120,7 @@ test("initializes the copy explicitly once and a repeat leaves existing settings
 test("treats an equal-version replay as delivered and refuses conflicting content for that version", async () => {
   const folder = await mkdtemp(join(tmpdir(), "slides-copy-replay-"));
   const filePath = join(folder, "public-copy.json");
-  const store = createFilePublicSettingsStore(filePath, delivery);
+  const store = createFilePublicSettingsStore(delivery, filePath);
   try {
     await initializePublicCopy(filePath, defaultProductSettings, "2026-12-23T10:00:00.000Z");
     expect(await store.deliver(makeEnvelope(4, "Four"))).toEqual({
@@ -151,19 +148,16 @@ test("re-reads after losing a conditional write and keeps the newest version und
   try {
     await initializePublicCopy(storage, defaultProductSettings, "2026-12-23T10:00:00.000Z");
     let competitorLanded = false;
-    const contended = createPublicSettingsStore(
-      {
-        get: () => storage.get(),
-        async put(body, condition) {
-          if (!competitorLanded) {
-            competitorLanded = true;
-            await createPublicSettingsStore(storage, delivery).deliver(makeEnvelope(6, "Competitor"));
-          }
-          return storage.put(body, condition);
-        },
+    const contended = createPublicSettingsStore(delivery, {
+      get: () => storage.get(),
+      async put(body, condition) {
+        if (!competitorLanded) {
+          competitorLanded = true;
+          await createPublicSettingsStore(delivery, storage).deliver(makeEnvelope(6, "Competitor"));
+        }
+        return storage.put(body, condition);
       },
-      delivery,
-    );
+    });
     expect(await contended.deliver(makeEnvelope(5, "Loser"))).toEqual({
       status: "delivered",
       activeVersion: 6,
@@ -171,14 +165,14 @@ test("re-reads after losing a conditional write and keeps the newest version und
     });
 
     const racers = [9, 7, 10, 8].map((version) =>
-      createPublicSettingsStore(createFileCopyStorage(filePath), delivery).deliver(
+      createPublicSettingsStore(delivery, createFileCopyStorage(filePath)).deliver(
         makeEnvelope(version, `V${version}`),
       ),
     );
     await Promise.all(racers);
-    const delayed = await createFilePublicSettingsStore(filePath, delivery).deliver(makeEnvelope(3, "Delayed"));
+    const delayed = await createFilePublicSettingsStore(delivery, filePath).deliver(makeEnvelope(3, "Delayed"));
     expect(delayed).toEqual({ status: "delivered", activeVersion: 10, skippedAsStale: true });
-    expect(await createFilePublicSettingsStore(filePath, delivery).read()).toEqual(makeEnvelope(10, "V10"));
+    expect(await createFilePublicSettingsStore(delivery, filePath).read()).toEqual(makeEnvelope(10, "V10"));
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
@@ -192,6 +186,7 @@ test("leaves delivery pending after bounded contention without changing the copy
     await initializePublicCopy(storage, defaultProductSettings, "2026-12-23T10:00:00.000Z");
     let attempts = 0;
     const alwaysContended = createPublicSettingsStore(
+      { maxAttempts: 2 },
       {
         get: () => storage.get(),
         put: () => {
@@ -199,11 +194,10 @@ test("leaves delivery pending after bounded contention without changing the copy
           return Promise.resolve("precondition_failed" as const);
         },
       },
-      { maxAttempts: 2 },
     );
     expect(await alwaysContended.deliver(makeEnvelope(2, "Never"))).toEqual({ status: "pending_delivery" });
     expect(attempts).toBe(2);
-    expect((await createFilePublicSettingsStore(filePath, delivery).read()).settingsVersion).toBe(0);
+    expect((await createFilePublicSettingsStore(delivery, filePath).read()).settingsVersion).toBe(0);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
@@ -220,17 +214,17 @@ test("serves the last valid copy from memory only after a valid read and never m
   };
   try {
     storageOnline = false;
-    await expect(createPublicSettingsStore(flaky, delivery).read()).rejects.toMatchObject({
+    await expect(createPublicSettingsStore(delivery, flaky).read()).rejects.toMatchObject({
       reason: "UNREADABLE_COPY",
     });
     storageOnline = true;
     await writeFile(filePath, JSON.stringify(makeEnvelope(4, "Four")));
-    const warm = createPublicSettingsStore(flaky, delivery);
+    const warm = createPublicSettingsStore(delivery, flaky);
     expect((await warm.read()).settingsVersion).toBe(4);
 
     await writeFile(filePath, "{corrupt");
     expect(await warm.read()).toEqual(makeEnvelope(4, "Four"));
-    await expect(createPublicSettingsStore(flaky, delivery).read()).rejects.toMatchObject({
+    await expect(createPublicSettingsStore(delivery, flaky).read()).rejects.toMatchObject({
       reason: "INVALID_COPY",
     });
     storageOnline = false;

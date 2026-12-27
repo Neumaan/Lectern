@@ -37,7 +37,7 @@ async function createTestHarness() {
   );
   const api = createApi(undefined, {
     database: await createMigratedPgliteDatabase(),
-    publicSettingsStore: createFilePublicSettingsStore(filePath, delivery),
+    publicSettingsStore: createFilePublicSettingsStore(delivery, filePath),
     operatorHarness: {
       enabled: true,
       resolveActor: (request) =>

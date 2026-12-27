@@ -187,8 +187,8 @@ async function deliverConditionally(
  * Delivery uses conditional writes, re-reads after contention and never lowers the version.
  */
 export function createPublicSettingsStore(
-  storage: PublicCopyStorage,
   delivery: DeliveryBudget,
+  storage: PublicCopyStorage,
   logger: StoreLogger = createLogger(),
 ): PublicSettingsStore {
   const context: DeliveryContext = { storage, memory: createVersionMemory(logger), logger };
@@ -208,11 +208,11 @@ export function createPublicSettingsStore(
 }
 
 export function createFilePublicSettingsStore(
-  filePath: string,
   delivery: DeliveryBudget,
+  filePath: string,
   logger: StoreLogger = createLogger(),
 ): PublicSettingsStore {
-  return createPublicSettingsStore(createFileCopyStorage(filePath), delivery, logger);
+  return createPublicSettingsStore(delivery, createFileCopyStorage(filePath), logger);
 }
 
 /** A durable copy and the delivery budget its conditional writes run within, which comes with it. */
@@ -229,13 +229,13 @@ export function createDurablePublicSettingsStore(
 ): PublicSettingsStore | undefined {
   if (target.publicSettingsBucket !== undefined) {
     return createPublicSettingsStore(
-      createR2CopyStorage(target.publicSettingsBucket),
       target.settingsDelivery,
+      createR2CopyStorage(target.publicSettingsBucket),
       logger,
     );
   }
   if (target.publicSettingsCopyFile === undefined) return undefined;
-  return createFilePublicSettingsStore(target.publicSettingsCopyFile, target.settingsDelivery, logger);
+  return createFilePublicSettingsStore(target.settingsDelivery, target.publicSettingsCopyFile, logger);
 }
 
 /** Used when no durable copy is configured outside the local profile. Nothing is seeded. */
