@@ -42,7 +42,13 @@ export type SafeFetchBaseOptions = CallBudget & {
 
 export type SafeFetchJsonOptions<T> = SafeFetchBaseOptions & { schema: z.ZodType<T>; empty?: false; raw?: false };
 export type SafeFetchEmptyOptions = SafeFetchBaseOptions & { empty: true; schema?: undefined; raw?: false };
-export type SafeFetchRawOptions = SafeFetchBaseOptions & { raw: true; empty?: undefined; schema?: undefined };
+export type SafeFetchRawOptions = SafeFetchBaseOptions & {
+  raw: true;
+  /** Return every status, including redirects, as received instead of following redirects or failing. */
+  observe?: true;
+  empty?: undefined;
+  schema?: undefined;
+};
 export type SafeFetchOptions<T> = SafeFetchJsonOptions<T> | SafeFetchEmptyOptions | SafeFetchRawOptions;
 export type RawResponse = { status: number; headers: Headers; bytes: Uint8Array };
 
@@ -159,6 +165,9 @@ function buildRequestOptions<T>(state: RetryState<T>, remainingMs: number, attem
     ...(state.options.headers === undefined ? {} : { headers: state.options.headers }),
     ...(state.options.json === undefined ? {} : { json: state.options.json }),
     ...(state.options.body === undefined ? {} : { body: state.options.body }),
+    ...(state.options.raw === true && state.options.observe === true
+      ? { redirect: "manual" as const, throwHttpErrors: false }
+      : {}),
   };
 }
 

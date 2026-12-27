@@ -1,4 +1,7 @@
+import { createClerkSessionProvider, createClerkWorkspaceAuth } from "@acme/auth";
 import { limitsFor, parseOutboundEnv } from "@acme/config";
+import type { createLogger } from "@acme/logger";
+import type { loadApiEnv } from "./env.ts";
 
 /** The providers the API calls. Render and Infisical belong to the staging operator tooling. */
 const calledProviders = ["clerk", "r2"] as const;
@@ -18,3 +21,20 @@ export function loadOutboundBudgets(env: NodeJS.ProcessEnv) {
 }
 
 export type OutboundBudgets = ReturnType<typeof loadOutboundBudgets>;
+
+/** Workspace sign-in through Clerk within the Clerk and session budgets, or `undefined` without Clerk settings. */
+export function configureWorkspaceAuth(
+  settings: ReturnType<typeof loadApiEnv>,
+  budgets: OutboundBudgets,
+  logger: ReturnType<typeof createLogger>,
+) {
+  if (!settings.clerk) return undefined;
+  const options = { ...settings.clerk, workspaceOrigin: settings.api.workspaceOrigin };
+  const provider = createClerkSessionProvider({
+    ...options,
+    ...budgets.clerk,
+    onInvalidToken: () => logger.debug("Clerk rejected the session token"),
+    onProviderFailure: () => logger.warn("Clerk session service unavailable"),
+  });
+  return createClerkWorkspaceAuth({ ...options, ...budgets.workspaceSession }, provider);
+}

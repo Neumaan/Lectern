@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
 import { createLocalHttpServerHarness, readRequestBody } from "./local-http-server.ts";

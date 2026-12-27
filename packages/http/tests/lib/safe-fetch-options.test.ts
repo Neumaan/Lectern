@@ -212,3 +212,26 @@ test.each([
   expect(result.isErr() ? result.error : undefined).toMatchObject({ code: "VALIDATION_ERROR", fields });
   expect(requests).toBe(0);
 });
+
+test("observes redirects and error statuses exactly when asked, without following or retrying", async () => {
+  let calls = 0;
+  const base = await server.start((req, res) => {
+    calls += 1;
+    if (req.url === "/private") res.writeHead(302, { location: "/sign-in", "x-release-identity": "r1" });
+    else res.writeHead(503, { "cache-control": "no-store" });
+    res.end("body");
+  });
+  const redirect = await safeFetch(`${base}/private`, { ...budget, raw: true, observe: true });
+  expect(redirect.isOk() ? [redirect.value.status, redirect.value.headers.get("location")] : undefined).toEqual([
+    302,
+    "/sign-in",
+  ]);
+  expect(redirect.isOk() ? redirect.value.headers.get("x-release-identity") : undefined).toBe("r1");
+  const unavailable = await safeFetch(`${base}/down`, { ...budget, raw: true, observe: true });
+  expect(
+    unavailable.isOk() ? [unavailable.value.status, unavailable.value.headers.get("cache-control")] : 0,
+  ).toEqual([503, "no-store"]);
+  expect(calls).toBe(2);
+  const followed = await safeFetch(`${base}/down`, { raw: true, deadlineMs: budget.deadlineMs, maxAttempts: 1 });
+  expect(followed.isErr() && followed.error._tag === "UpstreamFailure" ? followed.error.status : -1).toBe(503);
+});

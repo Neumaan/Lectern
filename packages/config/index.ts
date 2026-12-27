@@ -76,6 +76,7 @@ export {
   type PublicLocalization,
   type TextDirection,
 } from "./lib/locales.ts";
+export { cacheControl } from "./lib/cache-control.ts";
 export {
   defaultProviders,
   parseOutboundEnv,
@@ -83,6 +84,12 @@ export {
   ProviderBudgetError,
   type ProvidersConfig,
 } from "./lib/providers.ts";
+export {
+  parseReleaseIdentity,
+  releaseIdentityHeader,
+  releaseIdentitySchema,
+  requireReleaseIdentity,
+} from "./lib/release.ts";
 export {
   APP_ROUTES,
   GOOGLE_SIGN_IN_CALLBACK_PATH,
