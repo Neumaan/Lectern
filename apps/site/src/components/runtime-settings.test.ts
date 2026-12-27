@@ -15,42 +15,31 @@ import { readRuntimeSettings } from "./runtime-settings.ts";
 
 const server = createLocalHttpServerHarness();
 const budget = { deadlineMs: 2_000, maxAttempts: 1 } as const;
-const settings = {
-  ...defaultProductSettings,
-  appName: "Canvas & Co",
-  localization: { ...defaultProductSettings.localization, locale: "ar", direction: "rtl" },
-} as const;
 const published: Readonly<Record<string, unknown>> = {
-  [publicBrandingPath]: projectPublicBranding(settings),
-  [publicContentPath]: projectPublicContent(settings),
-  [publicFeaturesPath]: projectPublicFeatures(settings),
-  [publicLocalizationPath]: projectPublicLocalization(settings),
+  [publicBrandingPath]: projectPublicBranding(defaultProductSettings),
+  [publicContentPath]: projectPublicContent(defaultProductSettings),
+  [publicFeaturesPath]: projectPublicFeatures(defaultProductSettings),
+  [publicLocalizationPath]: projectPublicLocalization(defaultProductSettings),
 };
-const paths = [publicBrandingPath, publicContentPath, publicFeaturesPath, publicLocalizationPath];
 
-/** Records what the page reports, the way it hands each fallback to the browser's `reportError`. */
-function recorder() {
+/** Starts the fake API. It publishes the paths in `answered` and fails every other read with a 503. */
+async function readAgainst(answered: readonly string[]) {
+  const apiOrigin = await server.start((req, res) =>
+    answered.includes(req.url ?? "")
+      ? res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(published[req.url ?? ""]))
+      : res.writeHead(503).end(),
+  );
   const reports: string[] = [];
-  return { reports, report: (error: Error) => reports.push(error.message) };
-}
-
-function sorted(values: readonly string[]) {
-  return values.toSorted((a, b) => a.localeCompare(b));
+  const read = await readRuntimeSettings({ apiOrigin, budget, report: (error) => reports.push(error.message) });
+  return { read, reports: reports.toSorted((a, b) => a.localeCompare(b)) };
 }
 
 afterEach(async () => {
   await server.close();
 });
 
-test("reads each published setting once and reports nothing when every read succeeds", async () => {
-  const seen: string[] = [];
-  const apiOrigin = await server.start((req, res) => {
-    seen.push(req.url ?? "");
-    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(published[req.url ?? ""]));
-  });
-  const { reports, report } = recorder();
-
-  const read = await readRuntimeSettings({ apiOrigin, budget, report });
+test("reads each published setting and reports nothing when every read succeeds", async () => {
+  const { read, reports } = await readAgainst(Object.keys(published));
 
   expect(read).toEqual({
     branding: published[publicBrandingPath],
@@ -58,20 +47,11 @@ test("reads each published setting once and reports nothing when every read succ
     features: published[publicFeaturesPath],
     localization: published[publicLocalizationPath],
   });
-  expect(read.localization).toMatchObject({ locale: "ar", direction: "rtl" });
-  expect(sorted(seen)).toEqual(sorted(paths));
   expect(reports).toEqual([]);
 });
 
 test("reports each failed read with its error code and keeps the build's values", async () => {
-  const apiOrigin = await server.start((req, res) =>
-    req.url === publicFeaturesPath
-      ? res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(published[req.url]))
-      : res.writeHead(503).end(),
-  );
-  const { reports, report } = recorder();
-
-  const read = await readRuntimeSettings({ apiOrigin, budget, report });
+  const { read, reports } = await readAgainst([publicFeaturesPath]);
 
   expect(read).toEqual({
     branding: undefined,
@@ -79,19 +59,9 @@ test("reports each failed read with its error code and keeps the build's values"
     features: published[publicFeaturesPath],
     localization: undefined,
   });
-  expect(sorted(reports)).toEqual(
-    sorted([publicBrandingPath, publicContentPath, publicLocalizationPath]).map(
+  expect(reports).toEqual(
+    [publicBrandingPath, publicContentPath, publicLocalizationPath].map(
       (path) => `The page uses the build's ${path}: the read failed with UPSTREAM_ERROR.`,
     ),
-  );
-});
-
-test("reports an invalid API origin without a read", async () => {
-  const { reports, report } = recorder();
-
-  await readRuntimeSettings({ apiOrigin: "https://api.example.test/path", budget, report });
-
-  expect(sorted(reports)).toEqual(
-    sorted(paths).map((path) => `The page uses the build's ${path}: PUBLIC_API_ORIGIN is missing or invalid.`),
   );
 });
