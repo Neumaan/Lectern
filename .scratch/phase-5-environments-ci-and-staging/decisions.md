@@ -49,6 +49,10 @@
 - **Q53.** Redirect every signed-out workspace navigation, including unknown paths, to `/sign-in` without a return URL. Always open `/app` after successful sign-in.
 - **Q54.** Show signed-in users the same generic 404 for inaccessible and missing resources. Private APIs return a generic 401 without a valid session and the same generic 404 for inaccessible and missing resources with a valid session. [Workspace routes](../phase-8-public-website-and-onboarding/spec.md#signed-in-workspace) · [Verification](../../docs/testing.md#test-environments-and-provider-boundaries)
 
+### Open questions
+
+- **Q55.** Open, and the owner must settle it before Phase 15 production. Does a 5xx smoke `status` finding count as caused by the release when that surface reports the candidate's identity with no `identity` finding and the other surfaces answer normally? Until then, every 5xx is ambiguous and stops promotion without a revert, as Q34–Q37 require for an unclear cause. [Ticket 17](issues/17-rollback.md) · [Rollback rehearsal](../../docs/testing.md#rollback-rehearsal)
+
 ## D-011 — Main app and converter are separate processes
 
 - **Grade:** C — confirmed in grilling rounds 2 and 4
