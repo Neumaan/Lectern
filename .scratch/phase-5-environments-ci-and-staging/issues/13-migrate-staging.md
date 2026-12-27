@@ -67,3 +67,13 @@ On 2026-12-27, every box stays unticked. Box 1 waits for isolated Neon, because 
 On 2026-12-27, the review findings on `0982280` were fixed. The lock test's fake clock now starts at 10 000 ms, and every try and sleep is checked against that start. With the mutant `const deadline = lock.timeoutMs`, 4 of 5 tests fail. A new test runs the default clock with a 20 ms retry and checks that at least 19 ms of `performance.now()` time passes between tries. With a `sleep` that resolves at once, that test fails at 0.09 ms. Both tests pass again once the mutants are reverted. ADR 0011 now names the whole `@acme/db` package as the `@acme/config` exception, for its env parser and its published-settings store. `stage` at `e382bfc` was merged in, and WS-1's two `workspaceAccess` deadlines now use the `read(...)` form. `ValidationFailure` takes only `code` and `fields`, so the `MIGRATION_LOCK_*` parse failure still drops the original error.
 
 The Postgres 18 evidence was not re-run for the elapsed-time loop. Docker Desktop is installed on this machine, but its engine was not running, and only 1.8 GB of 7.8 GB of memory was free while other agents were working, so the engine was not started. `pnpm db:verify:pg` failed all 9 tests with `connect ECONNREFUSED 127.0.0.1:5432`. The Postgres 18 run above still reflects the earlier try-count loop. Run it again on a machine with a Postgres 18 server before box 1 is ticked. No box is ticked.
+
+On 2026-12-27, `APP_PROFILE=local pnpm db:verify:pg` ran on `stage` at `19aff02` against the disposable `postgres:18` container from `tooling/db/compose.yaml`, using the elapsed-time lock wait. All 9 tests passed:
+- two concurrent runners apply each migration exactly once;
+- two concurrent CLI runs share the work and report their role and versions;
+- a runner that waits past the lock timeout applies nothing;
+- a failed migration exits non-zero, stops the dependent release step and keeps the ledger consistent;
+- the pooled runtime role is restricted and the migration role is not;
+- the 4 tenant-boundary checks pass.
+
+This replaces the earlier note that the rerun was owed. No box is ticked, because each still needs isolated Neon.
