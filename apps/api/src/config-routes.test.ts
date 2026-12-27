@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ConfigActor } from "@acme/authz";
+import { defaultLimits, limitsFor } from "@acme/config";
 import { tenantIdSchema, userIdSchema } from "@acme/ids";
 import { afterEach, expect, test } from "vitest";
 import { createMigratedPgliteDatabase } from "../../../tests/fakes/runtime-config-harness.ts";
@@ -10,6 +11,7 @@ import { createFilePublicSettingsStore, initializePublicCopy } from "./public-se
 
 const tenantId = tenantIdSchema.parse("0199f0c0-0000-7000-8000-0000000000a1");
 const userId = userIdSchema.parse("0199f0c0-0000-7000-8000-000000000001");
+const delivery = limitsFor("settingsDelivery", defaultLimits);
 const cleanup: Array<() => Promise<unknown>> = [];
 const actors = new Map<string, ConfigActor>([
   ["reviewer", { kind: "staff", tenantId, userId, permissions: ["config:history"] }],
@@ -35,7 +37,7 @@ async function createTestHarness() {
   );
   const api = createApi(undefined, {
     database: await createMigratedPgliteDatabase(),
-    publicSettingsStore: createFilePublicSettingsStore(filePath),
+    publicSettingsStore: createFilePublicSettingsStore(filePath, delivery),
     operatorHarness: {
       enabled: true,
       resolveActor: (request) =>

@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ConfigActor } from "@acme/authz";
-import { publishedSettingsEnvelopeSchema } from "@acme/config";
+import { defaultLimits, limitsFor, publishedSettingsEnvelopeSchema } from "@acme/config";
 import { UnknownCommitOutcomeFailure, type Database } from "@acme/db";
 import { ForbiddenFailure, ValidationFailure } from "@acme/errors";
 import { tenantIdSchema, userIdSchema } from "@acme/ids";
@@ -24,6 +24,7 @@ const staff = (permissions: ConfigActor["permissions"]): ConfigActor => ({
   userId,
   permissions,
 });
+const delivery = limitsFor("settingsDelivery", defaultLimits);
 const cleanup: Array<() => Promise<unknown>> = [];
 
 afterEach(async () => {
@@ -47,11 +48,14 @@ async function setupServiceEnv() {
 function createToggleableStore(filePath: string) {
   let failWrites = true;
   const storage = createFileCopyStorage(filePath);
-  const store = createPublicSettingsStore({
-    get: () => storage.get(),
-    put: (body, condition) =>
-      failWrites ? Promise.reject(new Error("storage offline")) : storage.put(body, condition),
-  });
+  const store = createPublicSettingsStore(
+    {
+      get: () => storage.get(),
+      put: (body, condition) =>
+        failWrites ? Promise.reject(new Error("storage offline")) : storage.put(body, condition),
+    },
+    delivery,
+  );
   return {
     store,
     allowWrites: () => {
@@ -94,7 +98,7 @@ test("recovers pending delivery, prevents stale overwrite, and checks revoked pe
 
 test("supports review, rollback, explicit repair, and version pinning for in-flight work", async () => {
   const { filePath, database } = await setupServiceEnv();
-  const store = createFilePublicSettingsStore(filePath);
+  const store = createFilePublicSettingsStore(filePath, delivery);
   const service = createRuntimeSettingsService({ database, publicCopy: store });
   const operator = staff(["config:history", "config:publish", "config:rollback"]);
   const alpha = {
@@ -129,7 +133,7 @@ test("supports review, rollback, explicit repair, and version pinning for in-fli
 
 test("refuses a publish that would turn off every sign-in method and keeps the published state", async () => {
   const { filePath, database } = await setupServiceEnv();
-  const store = createFilePublicSettingsStore(filePath);
+  const store = createFilePublicSettingsStore(filePath, delivery);
   const service = createRuntimeSettingsService({ database, publicCopy: store });
   const operator = staff(["config:history", "config:publish"]);
   const lockedOut = {
@@ -171,7 +175,7 @@ function withLostNextCommit(database: Database) {
 
 test("reconciles an unknown commit outcome against the durable receipt without duplicating writes", async () => {
   const { filePath, database } = await setupServiceEnv();
-  const store = createFilePublicSettingsStore(filePath);
+  const store = createFilePublicSettingsStore(filePath, delivery);
   const flaky = withLostNextCommit(database);
   flaky.loseNextCommit();
   const service = createRuntimeSettingsService({ database: flaky.database, publicCopy: store });
@@ -225,7 +229,10 @@ test("repairs pending delivery explicitly, denies reviewer rollback, and reconci
 
 test("repairs an invalidated copy from Postgres without duplicating history and refuses a conflicting copy", async () => {
   const { filePath, database } = await setupServiceEnv();
-  const service = createRuntimeSettingsService({ database, publicCopy: createFilePublicSettingsStore(filePath) });
+  const service = createRuntimeSettingsService({
+    database,
+    publicCopy: createFilePublicSettingsStore(filePath, delivery),
+  });
   const operator = staff(["config:history", "config:publish"]);
   await service.publish(operator, {
     expectedVersion: 0,
@@ -242,7 +249,7 @@ test("repairs an invalidated copy from Postgres without duplicating history and 
   });
   const history = await service.getHistory(operator);
   expect([history.activeVersion, history.versions.length, history.audit.length]).toEqual([1, 1, 1]);
-  expect((await createFilePublicSettingsStore(filePath).read()).settings.appName).toBe("Published");
+  expect((await createFilePublicSettingsStore(filePath, delivery).read()).settings.appName).toBe("Published");
 
   const forged = {
     ...publishedSettingsEnvelopeSchema.parse(JSON.parse(await readFile(filePath, "utf8"))),
@@ -253,6 +260,6 @@ test("repairs an invalidated copy from Postgres without duplicating history and 
     status: "pending_delivery",
     targetVersion: 1,
   });
-  expect((await createFilePublicSettingsStore(filePath).read()).settings.appName).toBe("Forged");
+  expect((await createFilePublicSettingsStore(filePath, delivery).read()).settings.appName).toBe("Forged");
   expect((await service.getHistory(operator)).versions).toHaveLength(1);
 }, 30_000);
