@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import { Calendar, Carousel, Chart, DatePicker } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 import {
   installJsdomObservers,
   installSynchronousAnimationFrame,
@@ -20,7 +21,7 @@ function query(root: ParentNode, selector: string): Element {
 
 test("renders Calendar classes for caption, weekdays, weeks, buttons and selected days", () => {
   const chosen: number[] = [];
-  render(<Calendar month={12} onSelectDay={(day) => chosen.push(day)} selectedDay={5} year={2026} />);
+  renderWithUiKit(<Calendar month={12} onSelectDay={(day) => chosen.push(day)} selectedDay={5} year={2026} />);
   const calendar = query(document, '[data-slot="calendar"]');
   expect(calendar.className).toBe("w-fit rounded-md border border-border bg-surface-elevated p-3");
   expect(query(calendar, ".mb-2").className).toContain(
@@ -31,11 +32,11 @@ test("renders Calendar classes for caption, weekdays, weeks, buttons and selecte
     "grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground",
   );
   expect(query(calendar, "tbody tr").className).toBe("grid grid-cols-7 gap-1");
-  const day = screen.getByRole("button", { name: /^12, .*December 2026$/i });
+  const day = screen.getByRole("button", { name: "Dec 12, 2026" });
   expect(day.className).toBe("size-8 rounded-sm text-xs tabular-nums text-foreground hover:bg-accent");
   fireEvent.click(day);
   expect(chosen).toEqual([12]);
-  const selected = screen.getByRole("button", { name: /^5, .*December 2026$/i });
+  const selected = screen.getByRole("button", { name: "Dec 5, 2026" });
   expect(query(calendar, '[data-day="2026-12-05"]').className).toBe(
     "rdp-day rounded-sm bg-primary text-primary-foreground",
   );
@@ -45,42 +46,42 @@ test("renders Calendar classes for caption, weekdays, weeks, buttons and selecte
 
 test("renders Calendar without a selected day and maps the selected month and year", () => {
   const chosen: number[] = [];
-  render(<Calendar month={1} onSelectDay={(day) => chosen.push(day)} year={2026} />);
+  renderWithUiKit(<Calendar month={1} onSelectDay={(day) => chosen.push(day)} year={2026} />);
   const calendar = document.querySelector('[data-slot="calendar"]');
   expect(calendar?.textContent).toContain("January 2026");
   expect(calendar?.querySelector(".bg-primary")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: /^3, .*January 2026$/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Jan 3, 2026" }));
   expect(chosen).toEqual([3]);
 });
 
-test("renders DatePicker placeholder and formats selected dates with padded month and day", () => {
-  render(
+test("renders DatePicker placeholder and formats selected dates in the configured date style", () => {
+  renderWithUiKit(
     <div>
       <DatePicker month={3} onSelectDay={() => {}} selectedDay={5} year={2026} />
       <DatePicker month={11} onSelectDay={() => {}} selectedDay={9} year={2026} />
       <DatePicker month={3} onSelectDay={() => {}} year={2026} />
     </div>,
   );
-  expect(screen.getByRole("button", { name: "2026-03-05" }).textContent).toBe("2026-03-05");
-  expect(screen.getByRole("button", { name: "2026-11-09" }).textContent).toBe("2026-11-09");
+  expect(screen.getByRole("button", { name: "Mar 5, 2026" }).textContent).toBe("Mar 5, 2026");
+  expect(screen.getByRole("button", { name: "Nov 9, 2026" }).textContent).toBe("Nov 9, 2026");
   expect(screen.getByRole("button", { name: "Select date" }).textContent).toBe("Select date");
 });
 
 test("opens DatePicker popovers with and without a selected day and selects a day", async () => {
   const user = userEvent.setup();
   const chosen: number[] = [];
-  render(
+  renderWithUiKit(
     <div>
       <DatePicker month={12} onSelectDay={(day) => chosen.push(day)} selectedDay={5} year={2026} />
       <DatePicker month={12} onSelectDay={(day) => chosen.push(day)} year={2026} />
     </div>,
   );
-  await user.click(screen.getByRole("button", { name: "2026-12-05" }));
+  await user.click(screen.getByRole("button", { name: "Dec 5, 2026" }));
   const popover = await screen.findByRole("dialog");
   expect(popover.getAttribute("data-slot")).toBe("popover-content");
   expect(popover.className).toContain("w-auto p-0");
   expect(popover.querySelector(".bg-primary")).not.toBeNull();
-  await user.click(screen.getByRole("button", { name: /^14, .*December 2026$/i }));
+  await user.click(screen.getByRole("button", { name: "Dec 14, 2026" }));
   expect(chosen).toEqual([14]);
   await user.keyboard("{Escape}");
   await user.click(screen.getByRole("button", { name: "Select date" }));
@@ -89,7 +90,7 @@ test("opens DatePicker popovers with and without a selected day and selects a da
 });
 
 test("renders Carousel classes and clamps index between first and last slides", () => {
-  render(
+  renderWithUiKit(
     <Carousel
       items={[<p key="a">Card A</p>, <p key="b">Card B</p>, <p key="c">Card C</p>]}
       label="Preview cards"
@@ -123,7 +124,7 @@ test("renders Carousel classes and clamps index between first and last slides", 
 });
 
 test("renders Chart figure, palette cycling fills and rounded bar paths", async () => {
-  render(
+  renderWithUiKit(
     <Chart
       series={[
         { label: "One", value: 1 },

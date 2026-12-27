@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { Button, type ButtonProps } from "./button.tsx";
+import { useUiLabels } from "./ui-kit.tsx";
 import { cn } from "./utils.ts";
 
 type CarouselOrientation = "horizontal" | "vertical";
@@ -138,6 +139,7 @@ export function Carousel({ items, label, orientation = "horizontal", className, 
   const state = useCarouselState(items?.length ?? 0, orientation);
   const regionRef = useRef<HTMLElement>(null);
   const { scrollPrev, scrollNext } = state;
+  const labels = useUiLabels();
 
   useEffect(() => {
     const element = regionRef.current;
@@ -152,7 +154,7 @@ export function Carousel({ items, label, orientation = "horizontal", className, 
       <section
         ref={regionRef}
         aria-label={label}
-        aria-roledescription="carousel"
+        aria-roledescription={labels.carousel}
         className={cn("grid gap-3", className)}
         data-orientation={orientation}
         data-slot="carousel"
@@ -179,9 +181,10 @@ export function CarouselContent({ className, children, ...props }: ComponentProp
 }
 
 export function CarouselItem({ className, ...props }: ComponentProps<"div">) {
+  const labels = useUiLabels();
   return (
     <div
-      aria-roledescription="slide"
+      aria-roledescription={labels.slide}
       className={cn("min-w-0 shrink-0 basis-full p-4", className)}
       data-slot="carousel-item"
       {...props}
@@ -191,8 +194,15 @@ export function CarouselItem({ className, ...props }: ComponentProps<"div">) {
 
 function CarouselStepButton({ direction, props }: { direction: "prev" | "next"; props: ButtonProps }) {
   const { canScrollPrev, canScrollNext, scrollPrev, scrollNext } = useCarousel();
+  const labels = useUiLabels();
   const isPrev = direction === "prev";
-  const { variant = "outline", size = "sm", children = isPrev ? "Previous" : "Next", onClick, ...rest } = props;
+  const {
+    variant = "outline",
+    size = "sm",
+    children = isPrev ? labels.previous : labels.next,
+    onClick,
+    ...rest
+  } = props;
   return (
     <Button
       data-slot={isPrev ? "carousel-previous" : "carousel-next"}

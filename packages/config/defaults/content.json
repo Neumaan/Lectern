@@ -95,6 +95,23 @@
     "jumpToLatest": "Jump to latest",
     "details": "Details",
     "trace": "Trace",
-    "resizePanels": "Resize panels"
+    "resizePanels": "Resize panels",
+    "searchCommands": "Search commands...",
+    "noCommands": "No commands found.",
+    "noMatches": "No matches found.",
+    "carousel": "carousel",
+    "slide": "slide",
+    "calendarNavigation": "Navigation bar",
+    "previousMonth": "Go to the Previous Month",
+    "nextMonth": "Go to the Next Month",
+    "sidebar": "Sidebar",
+    "removeItem": "Remove {name}",
+    "messageFrom": "Message from {sender}",
+    "selectRow": "Select row {row}",
+    "pageOfTotal": "Page {page} of {totalPages}",
+    "sliderThumb": "Thumb {index}",
+    "labelledSliderThumb": "{label} thumb {index}",
+    "otpDigit": "Digit {index}",
+    "labelledOtpDigit": "{label}, digit {index}"
   }
 }

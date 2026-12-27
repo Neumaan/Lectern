@@ -2,6 +2,7 @@ import { Command as CommandPrimitive } from "cmdk";
 import { Search } from "lucide-react";
 import type { ComponentProps, ReactElement } from "react";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./dialog.tsx";
+import { useUiLabels } from "./ui-kit.tsx";
 import { cn, focusRingClass, menuItemClass, overlaySurfaceClass } from "./utils.ts";
 
 // Source: https://ui.shadcn.com/docs/components/base/command#api-reference
@@ -109,17 +110,19 @@ export function CommandShortcut({ className, ...props }: ComponentProps<"span">)
 export function Command({
   label,
   items,
-  placeholder = "Search commands...",
+  placeholder,
 }: {
   label: string;
   items: readonly CommandItem[];
   placeholder?: string;
 }) {
+  const labels = useUiLabels();
+  const prompt = placeholder ?? labels.searchCommands;
   return (
     <CommandRoot label={label}>
-      <CommandPrimitive.Input aria-label={placeholder} className={commandInputClass} placeholder={placeholder} />
+      <CommandPrimitive.Input aria-label={prompt} className={commandInputClass} placeholder={prompt} />
       <CommandPrimitive.List className="max-h-72 overflow-y-auto">
-        <CommandEmpty>No commands found.</CommandEmpty>
+        <CommandEmpty>{labels.noCommands}</CommandEmpty>
         {items.map((item) => (
           <CommandEntry key={item.id} onSelect={item.onSelect} value={item.label}>
             {item.label}

@@ -14,6 +14,7 @@
     "storybook:test": "vitest run --config ../../tooling/storybook/vitest.storybook.config.ts"
   },
   "dependencies": {
+    "@acme/config": "workspace:*",
     "@base-ui/react": "1.10.0",
     "@fontsource-variable/albert-sans": "5.3.1",
     "@fontsource-variable/geist-mono": "5.3.1",

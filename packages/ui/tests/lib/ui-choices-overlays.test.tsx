@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import { Combobox, Select } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 
 afterEach(cleanup);
 
@@ -17,7 +18,7 @@ const items = [
 test("opens Select listbox with popup, option and trigger classes and reports selection", async () => {
   const user = userEvent.setup();
   const changes: (string | null)[] = [];
-  render(<Select items={items} label="Artifact" onValueChange={(value) => changes.push(value)} />);
+  renderWithUiKit(<Select items={items} label="Artifact" onValueChange={(value) => changes.push(value)} />);
   const trigger = screen.getByRole("combobox", { name: "Artifact" });
   expect(trigger.getAttribute("data-slot")).toBe("select-trigger");
   expect(trigger.textContent).toBe("Artifact");
@@ -38,7 +39,7 @@ test("opens Select listbox with popup, option and trigger classes and reports se
 });
 
 test("passes controlled Select values and change handlers through to select root", () => {
-  render(
+  renderWithUiKit(
     <div>
       <Select items={items} label="Controlled" value="docs" />
       <Select items={items} label="Interactive" onValueChange={() => {}} value="slides" />
@@ -56,7 +57,7 @@ test("passes controlled Select values and change handlers through to select root
 
 test("opens Combobox with popup and item classes and filters items", async () => {
   const user = userEvent.setup();
-  render(<Combobox items={["Authorship", "Executive"]} label="Theme" />);
+  renderWithUiKit(<Combobox items={["Authorship", "Executive"]} label="Theme" />);
   const input = screen.getByRole("combobox", { name: "Theme" });
   expect(input.getAttribute("data-slot")).toBe("combobox-input");
   expect(input.getAttribute("placeholder")).toBe("Theme");
@@ -77,7 +78,7 @@ test("opens Combobox with popup and item classes and filters items", async () =>
 });
 
 test("renders Combobox with a custom placeholder instead of the label", () => {
-  render(<Combobox items={["Alpha"]} label="Theme" placeholder="Search themes" />);
+  renderWithUiKit(<Combobox items={["Alpha"]} label="Theme" placeholder="Search themes" />);
   const input = screen.getByRole("combobox", { name: "Theme" });
   expect(input.getAttribute("placeholder")).toBe("Search themes");
 });

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import {
   Field,
@@ -15,11 +15,12 @@ import {
   NativeSelect,
   Textarea,
 } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 
 afterEach(cleanup);
 
 test("renders Label, Input and Textarea with exact classes and Input type default", () => {
-  render(
+  renderWithUiKit(
     <div>
       <Label htmlFor="notes">Notes</Label>
       <Input placeholder="Untitled" />
@@ -46,7 +47,7 @@ test("renders Label, Input and Textarea with exact classes and Input type defaul
 });
 
 test("renders NativeSelect with wrapper, select and chevron classes", () => {
-  render(
+  renderWithUiKit(
     <NativeSelect aria-label="Type" defaultValue="slides">
       <option value="slides">Slides</option>
     </NativeSelect>,
@@ -67,7 +68,7 @@ test("renders NativeSelect with wrapper, select and chevron classes", () => {
 });
 
 test("renders InputGroup parts with exact classes and slots", () => {
-  render(
+  renderWithUiKit(
     <InputGroup>
       <InputGroupAddon>https://</InputGroupAddon>
       <InputGroupInput aria-label="Domain" />
@@ -92,7 +93,7 @@ test("renders InputGroup parts with exact classes and slots", () => {
 });
 
 test("renders InputOtp roots, per-digit aria labels and input classes", () => {
-  render(<InputOtp aria-label="Code" length={3} />);
+  renderWithUiKit(<InputOtp aria-label="Code" length={3} />);
   const root = screen.getByRole("group", { name: "Code" });
   expect(root.getAttribute("data-slot")).toBe("input-otp");
   expect(root.className).toBe("flex items-center gap-2");
@@ -112,7 +113,7 @@ test("renders InputOtp roots, per-digit aria labels and input classes", () => {
 });
 
 test("renders Field label, description and error state through Base UI", () => {
-  render(
+  renderWithUiKit(
     <Field invalid>
       <FieldLabel>Deck title</FieldLabel>
       <Input />

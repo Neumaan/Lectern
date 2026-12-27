@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { screen } from "@testing-library/dom";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import {
@@ -14,12 +14,13 @@ import {
   Toggle,
   ToggleGroup,
 } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 
 afterEach(cleanup);
 
 test("toggles checkbox, switch and toggle controls via keyboard", async () => {
   const user = userEvent.setup();
-  render(
+  renderWithUiKit(
     <div>
       <Checkbox aria-label="Allow download" />
       <Switch aria-label="Live updates" />

@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { Checkbox, RadioGroup, RadioGroupItem, Slider, Switch, Toggle, ToggleGroup } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 
 afterEach(cleanup);
 
 test("renders Checkbox and Switch classes", () => {
-  render(
+  renderWithUiKit(
     <div>
       <Checkbox aria-label="Enable export" />
       <Switch aria-label="Auto save" />
@@ -27,7 +28,7 @@ test("renders Checkbox and Switch classes", () => {
 });
 
 test("renders Toggle, ToggleGroup, RadioGroup and RadioGroupItem classes", () => {
-  render(
+  renderWithUiKit(
     <div>
       <Toggle aria-label="Italic">Italic</Toggle>
       <ToggleGroup aria-label="Alignment">
@@ -52,7 +53,7 @@ test("renders Toggle, ToggleGroup, RadioGroup and RadioGroupItem classes", () =>
 });
 
 test("toggles checked and pressed states on click", () => {
-  render(
+  renderWithUiKit(
     <div>
       <Checkbox aria-label="Allow copy" />
       <Switch aria-label="Compact mode" />
@@ -71,7 +72,7 @@ test("toggles checked and pressed states on click", () => {
 });
 
 test("renders Slider structure and applies its exact classes", () => {
-  render(<Slider aria-label="Zoom" defaultValue={30} />);
+  renderWithUiKit(<Slider aria-label="Zoom" defaultValue={30} />);
   const slider = screen.getByRole("group", { name: "Zoom" });
   expect(slider.getAttribute("data-slot")).toBe("slider");
   expect(slider.className).toBe(

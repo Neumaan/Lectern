@@ -1,6 +1,7 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { Check } from "lucide-react";
 import type { ComponentProps } from "react";
+import { useUiLabels } from "./ui-kit.tsx";
 import { cn, controlBorderClass, focusRingClass, menuItemClass, overlaySurfaceClass } from "./utils.ts";
 
 // Source: https://ui.shadcn.com/docs/components/base/combobox#api-reference
@@ -84,11 +85,12 @@ export function Combobox({
   items: readonly string[];
   placeholder?: string;
 }) {
+  const labels = useUiLabels();
   return (
     <ComboboxRoot items={[...items]}>
       <ComboboxInput aria-label={label} placeholder={placeholder ?? label} />
       <ComboboxContent>
-        <ComboboxEmpty>No matches found.</ComboboxEmpty>
+        <ComboboxEmpty>{labels.noMatches}</ComboboxEmpty>
         <ComboboxList>
           {(item: string) => (
             <ComboboxItem key={item} value={item}>

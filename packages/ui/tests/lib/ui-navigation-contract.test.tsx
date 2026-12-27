@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import {
   Accordion,
@@ -18,6 +18,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 import { installOffsetWidthStub } from "../../../../tests/fakes/jsdom-layout.ts";
 import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
 
@@ -25,7 +26,7 @@ installJsdomObservers();
 afterEach(cleanup);
 
 test("renders Separator defaults and vertical orientation with exact classes", () => {
-  render(
+  renderWithUiKit(
     <div>
       <Separator aria-label="Default separator" />
       <Separator aria-label="Vertical separator" orientation="vertical" />
@@ -43,7 +44,7 @@ test("renders Separator defaults and vertical orientation with exact classes", (
 });
 
 test("renders Accordion trigger and panel classes and content", () => {
-  render(
+  renderWithUiKit(
     <Accordion defaultValue={["one"]}>
       <AccordionItem value="one">
         <AccordionHeader>
@@ -65,7 +66,7 @@ test("renders Accordion trigger and panel classes and content", () => {
 });
 
 test("renders Tabs list, trigger and content with exact classes", () => {
-  render(
+  renderWithUiKit(
     <Tabs defaultValue="one">
       <TabsList>
         <TabsTrigger value="one">One</TabsTrigger>
@@ -90,7 +91,7 @@ test("renders Tabs list, trigger and content with exact classes", () => {
 });
 
 test("renders Breadcrumb current, linked and plain items with separators", () => {
-  render(
+  renderWithUiKit(
     <Breadcrumb
       items={[{ label: "First", href: "/first" }, { label: "Middle" }, { label: "Current", href: "/current" }]}
     />,
@@ -121,7 +122,9 @@ test("renders Breadcrumb current, linked and plain items with separators", () =>
 
 test("updates Pagination triggers around page boundaries", () => {
   const changes: number[] = [];
-  const { rerender } = render(<Pagination onPageChange={(next) => changes.push(next)} page={1} totalPages={3} />);
+  const { rerender } = renderWithUiKit(
+    <Pagination onPageChange={(next) => changes.push(next)} page={1} totalPages={3} />,
+  );
   const nav = screen.getByRole("navigation", { name: "Pagination" });
   expect(nav.getAttribute("data-slot")).toBe("pagination");
   expect(nav.className).toBe("inline-flex items-center justify-center gap-2");
@@ -149,7 +152,7 @@ test("updates Pagination triggers around page boundaries", () => {
 test("renders ScrollArea, Sidebar and Resizable with classes and split percentages", () => {
   const restoreWidth = installOffsetWidthStub(1000);
   try {
-    render(
+    renderWithUiKit(
       <div>
         <ScrollArea>Scroll content</ScrollArea>
         <Sidebar label="Deck sidebar">Sidebar content</Sidebar>

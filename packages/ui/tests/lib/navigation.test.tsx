@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { screen } from "@testing-library/dom";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import { Breadcrumb, Pagination, Resizable, Tabs, TabsContent, TabsList, TabsTrigger } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
 
 installJsdomObservers();
@@ -12,7 +13,7 @@ afterEach(cleanup);
 test("switches tabs, updates pagination and resizes panels via keyboard", async () => {
   const user = userEvent.setup();
   let page = 1;
-  render(
+  renderWithUiKit(
     <div>
       <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Deck" }]} />
       <Tabs defaultValue="one">

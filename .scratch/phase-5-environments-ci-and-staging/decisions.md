@@ -164,3 +164,17 @@ These attempts are not HTTP retries and are not compared with `HTTP_MAX_ATTEMPTS
 ### Consequences
 
 `createPublicSettingsStore` takes the budget as a required argument, and `ApiOptions` accepts a durable copy only together with `settingsDelivery`, so no copy is configured with a literal attempt count. `loadApiStartup` reads it with the other startup budgets in one `parseOutboundEnv` call.
+
+## D-040 — The UI kit's labels include every string it renders
+
+- **Grade:** pending owner confirmation — decided in the WS-5 UI kit config contract branch
+- **Evidence:** [config audit](config-audit.md) A21; [ADR 0011](../../docs/adr/0011-config-contract-ownership.md); `packages/ui/lib/**`
+- **Status:** applied in WS-5, awaiting owner confirmation
+
+### Decision
+
+The audit listed about 20 UI kit labels, and WS-0 added 22 `uiLabels` keys for them. A sweep of `packages/ui/lib` found seventeen more strings that the kit renders or announces: the command search prompt, the command and combobox empty states, the carousel and slide role descriptions, the calendar navigation and month step names that react-day-picker announces in English, the mobile sidebar title, and eight templated labels. `uiLabels` gains `searchCommands`, `noCommands`, `noMatches`, `carousel`, `slide`, `calendarNavigation`, `previousMonth`, `nextMonth`, `sidebar`, `removeItem` (`{name}`), `messageFrom` (`{sender}`), `selectRow` (`{row}`), `pageOfTotal` (`{page}`, `{totalPages}`), `sliderThumb` (`{index}`), `labelledSliderThumb` (`{label}`, `{index}`), `otpDigit` (`{index}`) and `labelledOtpDigit` (`{label}`, `{index}`). The kit writes every number it fills into a label, such as a page or a digit position, with the configured locale's digits. A templated label must keep its tokens and add no others, as the sign-in templates do. The data table's filter placeholder reuses `filterRows`, so it reads "Filter rows" instead of "Filter rows...". A trace step's duration is formatted with `Intl.NumberFormat` in the millisecond unit, so it needs no label.
+
+### Consequences
+
+A published version can override any of the 39 labels. The OpenAPI baseline gains the seventeen fields. The `literal-ui-copy` guardrail (WS-7) can cover `packages/ui/lib/**` with no allow-list.

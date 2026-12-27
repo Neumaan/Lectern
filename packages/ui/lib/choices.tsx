@@ -4,7 +4,9 @@ import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group";
 import { Slider as SliderPrimitive } from "@base-ui/react/slider";
 import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
 import { Check } from "lucide-react";
+import { formatCopy, formatNumber } from "@acme/config";
 import type { ComponentProps } from "react";
+import { useUiLabels, useUiLocalization } from "./ui-kit.tsx";
 import { cn, controlBorderClass, focusRingClass } from "./utils.ts";
 
 export function Checkbox({ className, ...props }: ComponentProps<typeof CheckboxPrimitive.Root>) {
@@ -71,10 +73,16 @@ function sliderThumbIndices(value: unknown, defaultValue: unknown) {
   return [0];
 }
 
-function sliderThumbAriaLabel(index: number, count: number, ariaLabel: string | undefined) {
-  if (count === 1) return ariaLabel;
-  if (ariaLabel === undefined) return `Thumb ${index + 1}`;
-  return `${ariaLabel} thumb ${index + 1}`;
+/** Names each thumb of a range by its position, written in the configured locale's digits. */
+function useSliderThumbLabel(count: number, ariaLabel: string | undefined) {
+  const labels = useUiLabels();
+  const localization = useUiLocalization();
+  return (index: number) => {
+    if (count === 1) return ariaLabel;
+    const position = formatNumber(index + 1, localization);
+    if (ariaLabel === undefined) return formatCopy(labels.sliderThumb, { index: position });
+    return formatCopy(labels.labelledSliderThumb, { label: ariaLabel, index: position });
+  };
 }
 
 export function Slider({
@@ -85,6 +93,7 @@ export function Slider({
   ...props
 }: ComponentProps<typeof SliderPrimitive.Root>) {
   const thumbIndices = sliderThumbIndices(value, defaultValue);
+  const thumbLabel = useSliderThumbLabel(thumbIndices.length, ariaLabel);
   return (
     <SliderPrimitive.Root
       aria-label={ariaLabel}
@@ -103,7 +112,7 @@ export function Slider({
           {thumbIndices.map((index) => (
             <SliderPrimitive.Thumb
               key={index}
-              aria-label={sliderThumbAriaLabel(index, thumbIndices.length, ariaLabel)}
+              aria-label={thumbLabel(index)}
               className={cn(
                 "block size-4 shrink-0 rounded-full border-2 border-primary bg-surface-elevated transition-colors data-[disabled]:cursor-not-allowed data-[disabled]:border-disabled-foreground data-[disabled]:bg-disabled-bg",
                 focusRingClass,

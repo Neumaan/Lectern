@@ -1,5 +1,6 @@
 import { Loader2 } from "lucide-react";
 import type { ComponentProps } from "react";
+import { useUiLabels } from "./ui-kit.tsx";
 import { cn } from "./utils.ts";
 
 export function Skeleton({ className, ...props }: ComponentProps<"div">) {
@@ -13,11 +14,12 @@ export function Skeleton({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-export function Spinner({ label = "Loading", className }: { label?: string; className?: string }) {
+export function Spinner({ label, className }: { label?: string; className?: string }) {
+  const labels = useUiLabels();
   return (
     <output className={cn("inline-flex items-center gap-2", className)} data-slot="spinner">
       <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-      <span className="sr-only">{label}</span>
+      <span className="sr-only">{label ?? labels.loading}</span>
     </output>
   );
 }
