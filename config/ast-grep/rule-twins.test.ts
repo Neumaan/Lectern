@@ -23,18 +23,32 @@ function expectedTwin(rule: string, source: string): string {
   return [`id: ${rule}-tsx`, ...twinHeader(rule), ...tsxBody, "# jscpd:ignore-end", ""].join("\n");
 }
 
-/** The rules whose Tsx twin repeats them, which the jscpd markers show. */
-async function twinRules(): Promise<string[]> {
+type TwinPair = { readonly rule: string; readonly source: string; readonly twin: string };
+
+/** The rules whose Tsx twin differs from the twin its TypeScript rule calls for. */
+function driftedTwins(pairs: readonly TwinPair[]): string[] {
+  return pairs.filter(({ rule, source, twin }) => twin !== expectedTwin(rule, source)).map(({ rule }) => rule);
+}
+
+/** The rules whose Tsx twin repeats them, which the jscpd markers show, with both files' text. */
+async function twinPairs(): Promise<TwinPair[]> {
   const twins = (await readdir(rulesDir)).filter((file) => file.endsWith("-tsx.yml"));
-  const sources = await Promise.all(twins.map(async (file) => readFile(join(rulesDir, file), "utf8")));
-  return twins
-    .filter((_file, index) => sources[index]?.includes("# jscpd:ignore-start"))
-    .map((file) => file.replace(/-tsx\.yml$/u, ""));
+  const pairs = await Promise.all(
+    twins.map(async (file) => {
+      const rule = file.replace(/-tsx\.yml$/u, "");
+      const twin = await readFile(join(rulesDir, file), "utf8");
+      const source = twin.includes("# jscpd:ignore-start")
+        ? await readFile(join(rulesDir, `${rule}.yml`), "utf8")
+        : "";
+      return { rule, source, twin };
+    }),
+  );
+  return pairs.filter(({ source }) => source !== "");
 }
 
 test("every Tsx twin repeats its TypeScript rule with only the id and language changed", async () => {
-  const rules = await twinRules();
-  expect(rules).toEqual([
+  const pairs = await twinPairs();
+  expect(pairs.map(({ rule }) => rule)).toEqual([
     "brand-literal",
     "duration-constant-outside-config",
     "hard-coded-locale",
@@ -42,18 +56,19 @@ test("every Tsx twin repeats its TypeScript rule with only the id and language c
     "route-literal",
     "safe-fetch-budget",
   ]);
-  for (const rule of rules) {
-    const source = await readFile(join(rulesDir, `${rule}.yml`), "utf8");
-    const twin = await readFile(join(rulesDir, `${rule}-tsx.yml`), "utf8");
-    expect({ rule, twin }).toEqual({ rule, twin: expectedTwin(rule, source) });
-  }
+  expect(driftedTwins(pairs)).toEqual([]);
 });
 
-test("a twin that drifts from its TypeScript rule no longer matches", () => {
+test("the twin comparison reports a twin whose body drifts from its TypeScript rule", () => {
   const source = "id: route-literal\nseverity: error\nlanguage: TypeScript\nrule:\n  kind: string\n";
   const twin = expectedTwin("route-literal", source);
   expect(twin.split("\n").slice(0, 2)).toEqual(["id: route-literal-tsx", "# jscpd:ignore-start"]);
   expect(twin).toContain("\nlanguage: Tsx\nrule:\n  kind: string\n# jscpd:ignore-end\n");
-  expect(twin).not.toBe(expectedTwin("route-literal", source.replace("kind: string", "kind: template_string")));
+  const drifted = twin.replace("kind: string", "kind: template_string");
+  expect(driftedTwins([{ rule: "route-literal", source, twin }])).toEqual([]);
+  expect(driftedTwins([{ rule: "route-literal", source, twin: drifted }])).toEqual(["route-literal"]);
+  expect(
+    driftedTwins([{ rule: "route-literal", source, twin: twin.replace("language: Tsx", "language: TypeScript") }]),
+  ).toEqual(["route-literal"]);
   expect(() => expectedTwin("brand-literal", source)).toThrow("brand-literal.yml must start with its id.");
 });
