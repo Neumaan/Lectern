@@ -1,0 +1,7 @@
+id: reference-directive-tsx
+valid:
+  - /// <reference lib="dom.iterable" />
+  - const note = <p>/// &lt;reference types="react" /&gt;</p>;
+invalid:
+  - /// <reference types="react" />
+  - /// <reference path="../jsx-globals.d.ts" />
