@@ -25,7 +25,9 @@ test("the cleared variables include every repository variable that git itself li
 test("a test repository is created in its folder and the repository variables leave the process", async () => {
   const elsewhere = await folder();
   const directory = await folder();
-  onTestFinished(() => vi.unstubAllEnvs());
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
   for (const name of repositoryEnvVars) vi.stubEnv(name, join(elsewhere, name));
   initTestRepository(directory);
   expect(existsSync(join(directory, ".git", "HEAD"))).toBe(true);

@@ -40,7 +40,9 @@ test("the GIT_* variables a git hook exports cannot send the fixture's git comma
   victim.git("add", ".");
   victim.git("commit", "-qm", "Victim");
   const before = await snapshot(join(victim.repo, ".git"));
-  onTestFinished(() => vi.unstubAllEnvs());
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
   vi.stubEnv("GIT_DIR", join(victim.repo, ".git"));
   vi.stubEnv("GIT_WORK_TREE", victim.repo);
   vi.stubEnv("GIT_INDEX_FILE", join(victim.repo, ".git", "index"));
