@@ -1,3 +1,4 @@
+import type { QueryResultRow } from "pg";
 import { expect, onTestFinished, test } from "vitest";
 import { createPgliteMigrationExecutor } from "../../../../tests/fakes/pglite-pool.ts";
 import {
@@ -140,10 +141,10 @@ test("without an injected clock the runner really waits retryMs between tries", 
   const askedAt: number[] = [];
   const executor: MigrationExecutor = {
     ...pglite,
-    async query(sql, values) {
-      if (!sql.includes("pg_try_advisory_lock")) return pglite.query(sql, values);
+    async query<T extends QueryResultRow>(sql: string, values?: readonly unknown[]) {
+      if (!sql.includes("pg_try_advisory_lock")) return pglite.query<T>(sql, values);
       askedAt.push(performance.now());
-      const rows = await pglite.query(`SELECT ${askedAt.length === 2} AS locked`);
+      const rows = await pglite.query<T>(`SELECT ${askedAt.length === 2} AS locked`);
       answeredAt.push(performance.now());
       return rows;
     },
