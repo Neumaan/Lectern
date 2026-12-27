@@ -98,50 +98,52 @@ test("the site's Astro templates and MDX pages write no copy, language or origin
   }
 });
 
+/** Each form a template could use to write its own copy: a name, a file, its source and what the check reports. */
+const literalCases: readonly (readonly [string, string, string, readonly string[]])[] = [
+  ["visible text", "page.astro", "<h1>{heading}</h1><p>Shown here</p>", ["Shown", "here"]],
+  ["an aria label", "page.astro", '<nav aria-label="Site navigation"></nav>', ['aria-label="Site navigation"']],
+  ["a title attribute", "page.astro", "<a title='Main links' href={home}></a>", ["title='Main links'"]],
+  ["alt text", "page.astro", '<img alt="Lectern logo" src={logo} />', ['alt="Lectern logo"']],
+  ["a language", "page.astro", '<html lang="en"></html>', ['lang="en"']],
+  ["a placeholder", "page.astro", "<input placeholder=Email />", ["placeholder=Email"]],
+  ["a meta content", "page.astro", '<meta name="description" content="About us" />', ['content="About us"']],
+  [
+    "a literal origin",
+    "page.astro",
+    '<a href="http://127.0.0.1:4321">{home}</a>',
+    ['href="http://127.0.0.1:4321"'],
+  ],
+  [
+    "a literal asset",
+    "page.astro",
+    '<img src="https://cdn.example.test/logo.png" alt={label} />',
+    ['src="https://cdn.example.test/logo.png"'],
+  ],
+  ["a string expression", "page.astro", '<p>{"Ask the Lectern team"}</p>', ['"Ask the Lectern team"']],
+  ["a template expression", "page.astro", "<p>{`Back to Lectern`}</p>", ["`Back to Lectern`"]],
+  ["copy around a placeholder", "page.astro", "<p>{`Back to ${appName}`}</p>", ["`Back to ${appName}`"]],
+  ["a string in an attribute expression", "page.astro", "<nav aria-label={'Links'}></nav>", ["'Links'"]],
+  [
+    "a string in the frontmatter",
+    "page.astro",
+    '---\nconst heading = "Welcome";\n---\n<h1>{heading}</h1>',
+    ['"Welcome"'],
+  ],
+  ["a frontmatter title", "page.mdx", "---\ntitle: Help\n---\n", ["title:"]],
+  ["a quoted frontmatter key", "page.mdx", '---\n"title": Help\n---\n', ['"title":']],
+  ["a nested frontmatter title", "page.mdx", "---\nhero:\n  title: Hi\n---\n", ["  title:"]],
+  ["a CRLF frontmatter title", "page.mdx", "---\r\ndescription: About\r\n---\r\n", ["description:"]],
+  ["a bracketed key with spaces", "page.astro", '<p>{labels["Ask us"]}</p>', ['"Ask us"']],
+  [
+    "an MDX export string",
+    "page.mdx",
+    'export const lead = "Read this first.";\n\n{lead}',
+    ['"Read this first."'],
+  ],
+];
+
 describe("the copy check finds", () => {
-  const cases: readonly (readonly [string, string, string, readonly string[]])[] = [
-    ["visible text", "page.astro", "<h1>{heading}</h1><p>Shown here</p>", ["Shown", "here"]],
-    ["an aria label", "page.astro", '<nav aria-label="Site navigation"></nav>', ['aria-label="Site navigation"']],
-    ["a title attribute", "page.astro", "<a title='Main links' href={home}></a>", ["title='Main links'"]],
-    ["alt text", "page.astro", '<img alt="Lectern logo" src={logo} />', ['alt="Lectern logo"']],
-    ["a language", "page.astro", '<html lang="en"></html>', ['lang="en"']],
-    ["a placeholder", "page.astro", "<input placeholder=Email />", ["placeholder=Email"]],
-    ["a meta content", "page.astro", '<meta name="description" content="About us" />', ['content="About us"']],
-    [
-      "a literal origin",
-      "page.astro",
-      '<a href="http://127.0.0.1:4321">{home}</a>',
-      ['href="http://127.0.0.1:4321"'],
-    ],
-    [
-      "a literal asset",
-      "page.astro",
-      '<img src="https://cdn.example.test/logo.png" alt={label} />',
-      ['src="https://cdn.example.test/logo.png"'],
-    ],
-    ["a string expression", "page.astro", '<p>{"Ask the Lectern team"}</p>', ['"Ask the Lectern team"']],
-    ["a template expression", "page.astro", "<p>{`Back to Lectern`}</p>", ["`Back to Lectern`"]],
-    ["copy around a placeholder", "page.astro", "<p>{`Back to ${appName}`}</p>", ["`Back to ${appName}`"]],
-    ["a string in an attribute expression", "page.astro", "<nav aria-label={'Links'}></nav>", ["'Links'"]],
-    [
-      "a string in the frontmatter",
-      "page.astro",
-      '---\nconst heading = "Welcome";\n---\n<h1>{heading}</h1>',
-      ['"Welcome"'],
-    ],
-    ["a frontmatter title", "page.mdx", "---\ntitle: Help\n---\n", ["title:"]],
-    ["a quoted frontmatter key", "page.mdx", '---\n"title": Help\n---\n', ['"title":']],
-    ["a nested frontmatter title", "page.mdx", "---\nhero:\n  title: Hi\n---\n", ["  title:"]],
-    ["a CRLF frontmatter title", "page.mdx", "---\r\ndescription: About\r\n---\r\n", ["description:"]],
-    ["a bracketed key with spaces", "page.astro", '<p>{labels["Ask us"]}</p>', ['"Ask us"']],
-    [
-      "an MDX export string",
-      "page.mdx",
-      'export const lead = "Read this first.";\n\n{lead}',
-      ['"Read this first."'],
-    ],
-  ];
-  test.each(cases)("%s", (_name, file, source, literals) => {
+  test.each(literalCases)("%s", (_name, file, source, literals) => {
     expect(findLiterals(file, source)).toEqual(literals);
   });
 });
