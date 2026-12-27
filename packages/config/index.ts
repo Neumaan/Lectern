@@ -141,7 +141,7 @@ export {
   type TargetName,
 } from "./lib/staging-inventory.ts";
 export { stagingApiConstants, stagingApiDerivedVariables } from "./lib/staging-api-variables.ts";
-export { workerDeployment, type WorkerApp } from "./lib/worker-deployment.ts";
+export { parseSiteWorkerBindings, workerDeployment, type WorkerApp } from "./lib/worker-deployment.ts";
 export {
   applyAuthorshipTheme,
   authorshipModeSchema,
