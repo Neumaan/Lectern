@@ -34,7 +34,7 @@ pnpm db:down                        # stop the local container
 - `DB_MAX_CONNECTIONS` (1–20)
 - `MIGRATION_LOCK_KEY` (1–2147483647), `MIGRATION_LOCK_TIMEOUT_MS` (1–600000) and `MIGRATION_LOCK_RETRY_MS` (10–10000), for `pnpm db:migrate` only
 
-Invalid values fail fast with the setting name and never print credentials. A missing or out-of-range database value reports `VALIDATION_ERROR`, and an out-of-range lock value reports its bounds from `limitsBounds` in `@acme/config`.
+Invalid values fail fast with `VALIDATION_ERROR` and the setting name without printing credentials. The bounds come from `limitsBounds` in `@acme/config`.
 
 ## Real Postgres 18 evidence suite
 

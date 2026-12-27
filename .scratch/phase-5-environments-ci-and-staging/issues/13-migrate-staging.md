@@ -59,3 +59,7 @@ After those runs, the sanitized outcome lines were:
 {"command":"migrate","role":"slides_migrator","outcome":"migrated","applied":[],"skipped":5}
 {"command":"runtime-role","role":"slides_app","restricted":true,"attributes":{"superuser":false,"createRole":false,"createDb":false,"bypassRls":false,"replication":false},"ddl":"refused","ledger":"refused"}
 ```
+
+On 2026-12-27, review rejected `af61247` because the lock wait slept on the wall clock and no routine test covered it. `runMigrations` now takes an injected clock with `now` and `sleep`, and the wait ends once another `retryMs` sleep would pass `timeoutMs`. `packages/db/tests/lib/migration-lock.test.ts` pins the attempt count, every sleep, the timeout, success when the lock frees at attempt k, and a wait that stays within budget when lock queries are slow. Mutants that ignore `timeoutMs`, ignore `retryMs`, or bound the wait by attempt count all fail it. Out-of-range `MIGRATION_LOCK_*` values now name their fields at the CLI. A failed lock release logs through the executor's logger. `limitKeysFor("migrationLock")` is the one owner of the lock key list.
+
+On 2026-12-27, every box stays unticked. Box 1 waits for isolated Neon, because "direct migration role" means Neon's direct endpoint as opposed to its pooled one, and a local Postgres 18 server cannot show that.
