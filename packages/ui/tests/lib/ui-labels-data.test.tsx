@@ -4,7 +4,7 @@ import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { CodeBlock, Combobox, Command, DataTable, DatePicker } from "../../index.ts";
 import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
-import { markedLabels, renderWithUiKit } from "../ui-kit.tsx";
+import { markedLabels, publishedLocalization, renderWithUiKit } from "../ui-kit.tsx";
 
 installJsdomObservers();
 afterEach(cleanup);
@@ -67,4 +67,17 @@ test("prompts and reports empty results in the command palette and combobox with
   expect((await screen.findByText("noMatches: No matches found.")).textContent).toBe(
     "noMatches: No matches found.",
   );
+});
+
+test("writes the data table's page count in the configured locale's digits", () => {
+  renderWithUiKit(
+    <DataTable
+      caption="Templates"
+      columns={[{ key: "heading", label: "Heading" }]}
+      pageSize={1}
+      rows={[{ heading: "Pitch" }, { heading: "Retro" }]}
+    />,
+    { localization: publishedLocalization({ locale: "hi-IN-u-nu-deva" }) },
+  );
+  expect(screen.getByText("Page १ of २").tagName).toBe("SPAN");
 });

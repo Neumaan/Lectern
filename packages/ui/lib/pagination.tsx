@@ -1,8 +1,7 @@
-import { formatCopy } from "@acme/config";
 import { ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
 import type { ComponentProps } from "react";
 import { buttonVariants } from "./button.tsx";
-import { useUiLabels } from "./ui-kit.tsx";
+import { usePageCount, useUiLabels } from "./ui-kit.tsx";
 import { cn } from "./utils.ts";
 
 // Source: https://ui.shadcn.com/docs/components/base/pagination#api-reference
@@ -104,6 +103,7 @@ function MonolithicPagination({
   onPageChange: (next: number) => void;
 }) {
   const labels = useUiLabels();
+  const pageCount = usePageCount(page, totalPages);
   return (
     <>
       <button
@@ -114,9 +114,7 @@ function MonolithicPagination({
       >
         {labels.previous}
       </button>
-      <span className="px-2 text-sm tabular-nums text-muted-foreground">
-        {formatCopy(labels.pageOfTotal, { page, totalPages })}
-      </span>
+      <span className="px-2 text-sm tabular-nums text-muted-foreground">{pageCount}</span>
       <button
         className={buttonVariants({ variant: "outline", size: "sm" })}
         disabled={page >= totalPages}

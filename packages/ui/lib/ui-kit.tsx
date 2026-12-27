@@ -1,4 +1,4 @@
-import type { PublicLocalization, UiLabels } from "@acme/config";
+import { formatCopy, formatNumber, type PublicLocalization, type UiLabels } from "@acme/config";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 
 type UiKitSettings = { labels: UiLabels; localization: PublicLocalization };
@@ -28,4 +28,13 @@ export function useUiLabels(): UiLabels {
 
 export function useUiLocalization(): PublicLocalization {
   return useUiKit().localization;
+}
+
+/** The published page count, such as "Page 2 of 5", with both numbers in the configured locale's digits. */
+export function usePageCount(page: number, totalPages: number): string {
+  const { labels, localization } = useUiKit();
+  return formatCopy(labels.pageOfTotal, {
+    page: formatNumber(page, localization),
+    totalPages: formatNumber(totalPages, localization),
+  });
 }

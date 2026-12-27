@@ -11,7 +11,7 @@ import {
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import type { ReactNode } from "react";
-import { useUiLabels } from "./ui-kit.tsx";
+import { usePageCount, useUiLabels } from "./ui-kit.tsx";
 import { Button } from "./button.tsx";
 import { cn, focusRingClass } from "./utils.ts";
 
@@ -175,12 +175,13 @@ export function DataTablePagination({
   onPageChange: (next: number) => void;
 }) {
   const labels = useUiLabels();
+  const pageCount = usePageCount(page + 1, totalPages);
   return (
     <div
       className="flex items-center justify-between gap-2 text-xs text-muted-foreground"
       data-slot="data-table-pagination"
     >
-      <span className="tabular-nums">{formatCopy(labels.pageOfTotal, { page: page + 1, totalPages })}</span>
+      <span className="tabular-nums">{pageCount}</span>
       <div className="flex gap-2">
         <Button
           disabled={page <= 0}

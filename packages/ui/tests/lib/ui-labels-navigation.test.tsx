@@ -23,7 +23,7 @@ import {
   SidebarTrigger,
 } from "../../index.ts";
 import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
-import { markedLabels, renderWithUiKit } from "../ui-kit.tsx";
+import { markedLabels, publishedLocalization, renderWithUiKit } from "../ui-kit.tsx";
 
 installJsdomObservers();
 afterEach(cleanup);
@@ -125,4 +125,11 @@ test("describes the carousel, its slides and its steps with the published labels
     "carousel-previous",
   );
   expect(screen.getByRole("button", { name: "next: Next" }).getAttribute("data-slot")).toBe("carousel-next");
+});
+
+test("writes the page count in the configured locale's digits", () => {
+  renderWithUiKit(<Pagination onPageChange={() => undefined} page={2} totalPages={5} />, {
+    localization: publishedLocalization({ locale: "hi-IN-u-nu-deva" }),
+  });
+  expect(screen.getByText("Page २ of ५").tagName).toBe("SPAN");
 });
