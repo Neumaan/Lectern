@@ -1,6 +1,6 @@
 # 22. Name the site Worker per environment, without the brand
 
-Status: needs-triage
+Status: ready-for-agent
 
 **What to build** — The site Worker's deploy name stops carrying the product brand as a literal and gets a name per environment, as the [config audit](../config-audit.md) asks in B3.
 
@@ -21,3 +21,5 @@ On 2026-12-27, WS-6 (branch `t3/deployment-config`) fixed it. [ADR 0012](../../.
 - Box 3: `packages/config/tests/lib/worker-deployment.test.ts` checks that every Worker's staging and production names differ, and that local, ci, staging and production are four distinct names. `apps/site/src/env.test.ts` builds a staging env and a production env and checks the two site Worker names.
 
 Production names are derived until Phase 15 declares them. Nothing deploys the Workers yet. That belongs to tickets 14 and 15.
+
+On 2026-12-27, the WS-6 review fixes set this ticket to `ready-for-agent`, because all three boxes are proven on the unmerged branch. The owner approved keeping `tests/fakes/workers-assets.ts`, the fake of Cloudflare's asset binding that the workspace Worker tests use. A workerd e2e for the workspace Worker belongs to tickets 14 and 15.
