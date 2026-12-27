@@ -22,6 +22,8 @@ const synthetic: Record<string, string> = {
   PRODUCT_SETTINGS_JSON: JSON.stringify(defaultProductSettings),
   PUBLIC_SETTINGS_R2_ACCESS_KEY_ID: "settings-key",
   PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY: "settings-secret",
+  TENANT_OBJECTS_R2_ACCESS_KEY_ID: "objects-key",
+  TENANT_OBJECTS_R2_SECRET_ACCESS_KEY: "objects-secret",
 };
 
 // The commit a release deploys. Render reports it as RENDER_GIT_COMMIT; the Worker deploy job receives it.
