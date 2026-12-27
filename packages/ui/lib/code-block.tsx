@@ -1,6 +1,7 @@
 import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "./button.tsx";
+import { useUiLabels } from "./ui-kit.tsx";
 import { cn } from "./utils.ts";
 
 export type CodeBlockProps = {
@@ -33,6 +34,7 @@ function CodeLines({ code, showLineNumbers }: { code: string; showLineNumbers: b
 }
 
 function CopyCodeButton({ code }: { code: string }) {
+  const labels = useUiLabels();
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -52,7 +54,7 @@ function CopyCodeButton({ code }: { code: string }) {
 
   return (
     <Button
-      aria-label={copied ? "Copied" : "Copy code"}
+      aria-label={copied ? labels.copied : labels.copyCode}
       className="h-7 gap-1 px-2 text-xs"
       onClick={() => void handleCopy()}
       size="xs"
@@ -64,7 +66,7 @@ function CopyCodeButton({ code }: { code: string }) {
       ) : (
         <Copy aria-hidden="true" className="size-3.5" />
       )}
-      <output aria-live="polite">{copied ? "Copied" : "Copy"}</output>
+      <output aria-live="polite">{copied ? labels.copied : labels.copy}</output>
     </Button>
   );
 }

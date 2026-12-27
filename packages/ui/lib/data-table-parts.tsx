@@ -1,3 +1,4 @@
+import { formatCopy } from "@acme/config";
 import {
   createSortedRowModel,
   flexRender,
@@ -10,6 +11,7 @@ import {
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import type { ReactNode } from "react";
+import { useUiLabels } from "./ui-kit.tsx";
 import { Button } from "./button.tsx";
 import { cn, focusRingClass } from "./utils.ts";
 
@@ -76,6 +78,7 @@ export function DataTableHeader<T extends RowRecord>({
   allSelected: boolean;
   onToggleAll: () => void;
 }) {
+  const labels = useUiLabels();
   return (
     <thead className="bg-surface">
       {headerGroups.map((group) => (
@@ -83,7 +86,7 @@ export function DataTableHeader<T extends RowRecord>({
           {selectable && (
             <th className="w-10 border-b border-border px-3 py-2 text-start" scope="col">
               <input
-                aria-label="Select all rows"
+                aria-label={labels.selectAllRows}
                 checked={allSelected}
                 className={cn("size-4 rounded-sm accent-primary", focusRingClass)}
                 onChange={onToggleAll}
@@ -107,13 +110,14 @@ function DataTableRow<T extends RowRecord>({
   row: Row<DataTableFeatures, T>;
   selection?: { selected: ReadonlySet<string>; onToggle: (id: string) => void };
 }) {
+  const labels = useUiLabels();
   const isSelected = selection?.selected.has(row.id) ?? false;
   return (
     <tr className="border-b border-border last:border-b-0" {...(isSelected ? { "data-state": "selected" } : {})}>
       {selection !== undefined && (
         <td className="w-10 px-3 py-2">
           <input
-            aria-label={`Select row ${row.id}`}
+            aria-label={formatCopy(labels.selectRow, { row: row.id })}
             checked={isSelected}
             className={cn("size-4 rounded-sm accent-primary", focusRingClass)}
             onChange={() => selection.onToggle(row.id)}
@@ -170,14 +174,13 @@ export function DataTablePagination({
   totalPages: number;
   onPageChange: (next: number) => void;
 }) {
+  const labels = useUiLabels();
   return (
     <div
       className="flex items-center justify-between gap-2 text-xs text-muted-foreground"
       data-slot="data-table-pagination"
     >
-      <span className="tabular-nums">
-        Page {page + 1} of {totalPages}
-      </span>
+      <span className="tabular-nums">{formatCopy(labels.pageOfTotal, { page: page + 1, totalPages })}</span>
       <div className="flex gap-2">
         <Button
           disabled={page <= 0}
@@ -186,7 +189,7 @@ export function DataTablePagination({
           type="button"
           variant="outline"
         >
-          Previous
+          {labels.previous}
         </Button>
         <Button
           disabled={page >= totalPages - 1}
@@ -195,7 +198,7 @@ export function DataTablePagination({
           type="button"
           variant="outline"
         >
-          Next
+          {labels.next}
         </Button>
       </div>
     </div>
