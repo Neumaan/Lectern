@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, vi } from "vitest";
+import { initTestRepository } from "../ci/test-repository.ts";
 import { analyze, missingTests, run } from "./test-policy.ts";
 
 test("C2 distinguishes disabled statements from prose and marked examples", () => {
@@ -103,9 +104,8 @@ test("run returns 0 on clean input and writes to stderr by default", () => {
 
 test("CLI checks an isolated repository via import.meta.main", () => {
   const root = mkdtempSync(join(tmpdir(), "slides-policy-cli-"));
-  const runGit = (args: string[]) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
   try {
-    assert.equal(runGit(["init", "--quiet"]).status, 0);
+    initTestRepository(root);
     writeFileSync(join(root, "ok.ts"), "export const ok = 1;\n");
     writeFileSync(join(root, "ok.test.ts"), 'test("ok", () => { expect(result()).toBe(1); });\n');
     const cli = spawnSync(process.execPath, [fileURLToPath(new URL("./test-policy.ts", import.meta.url))], {

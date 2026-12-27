@@ -10,19 +10,21 @@ import { gitFixture } from "./git-fixture.ts";
 const script = fileURLToPath(new URL("./pr-checks.ts", import.meta.url));
 // Each test spawns the CLI, and most build a git repository, so they need more than the 5 s default on a loaded machine.
 vi.setConfig({ testTimeout: 30_000 });
+// The CLI sees only these variables. The revision test reads HEAD with them too, so a GIT_DIR
+// from a hook cannot make the test and the CLI read different repositories.
+const cliEnv = Object.fromEntries(
+  ["PATH", "Path", "SystemRoot"].flatMap((name) =>
+    process.env[name] === undefined ? [] : [[name, process.env[name]]],
+  ),
+);
 async function run(command: string, extra: Record<string, string>, cwd = process.cwd(), args: string[] = []) {
   const folder = await mkdtemp(join(tmpdir(), "slides-pr-checks-"));
   onTestFinished(() => rm(folder, { recursive: true, force: true }));
   const summary = join(folder, "summary.md");
   const output = join(folder, "output.txt");
-  const base = Object.fromEntries(
-    ["PATH", "Path", "SystemRoot"].flatMap((name) =>
-      process.env[name] === undefined ? [] : [[name, process.env[name]]],
-    ),
-  );
   const result = spawnSync(process.execPath, [script, command, ...args], {
     cwd,
-    env: { ...base, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output, ...extra },
+    env: { ...cliEnv, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output, ...extra },
     encoding: "utf8",
     timeout: 10_000,
   });
@@ -43,7 +45,11 @@ test("the offline command fails the job and names the provider setting without i
 });
 
 test("the revision and verdict commands record the checked-out head in the job summary", async () => {
-  const head = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", timeout: 10_000 }).stdout.trim();
+  const head = spawnSync("git", ["rev-parse", "HEAD"], {
+    env: cliEnv,
+    encoding: "utf8",
+    timeout: 10_000,
+  }).stdout.trim();
   const tested = await run("revision", { HEAD_SHA: head });
   expect(tested).toEqual({
     status: 0,

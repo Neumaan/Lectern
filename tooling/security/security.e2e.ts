@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { initTestRepository } from "../ci/test-repository.ts";
 
 const preCommit = new URL("../../.husky/pre-commit", import.meta.url);
 const workflow = fileURLToPath(new URL("../../.github/workflows/complexity.yml", import.meta.url));
@@ -44,7 +45,7 @@ function commitFixture(directory: string) {
 
 await test("pre-commit rejects a staged synthetic token even after it is removed from the working tree", () => {
   withFixture((directory) => {
-    assert.equal(run("git", ["init", "--quiet"], directory).status, 0);
+    initTestRepository(directory);
     mkdirSync(join(directory, ".githooks"));
     writeFileSync(join(directory, ".githooks", "pre-commit"), `#!/bin/sh\n${readFileSync(preCommit, "utf8")}`, {
       mode: 0o755,
