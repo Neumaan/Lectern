@@ -4,6 +4,7 @@ import { parseProductSettingsEnv, resolveProfile } from "@acme/config";
 import { localStack } from "@acme/local-stack";
 import { createLogger } from "@acme/logger";
 import { isHosted, loadPublicSettingsEnv, loadSettingsBucketEnv } from "./env.ts";
+import { loadOutboundBudgets } from "./outbound-budgets.ts";
 import { createFileCopyStorage, createR2CopyStorage, type PublicCopyStorage } from "./public-copy-storage.ts";
 import { initializePublicCopy } from "./public-settings-store.ts";
 
@@ -16,7 +17,9 @@ type InitLogger = {
 function resolveCopyStorage(env: NodeJS.ProcessEnv): PublicCopyStorage {
   const { PUBLIC_SETTINGS_COPY_FILE } = loadPublicSettingsEnv(env);
   const settingsBucket = loadSettingsBucketEnv(env, isHosted(env));
-  if (settingsBucket !== undefined) return createR2CopyStorage({ binding: settingsBucket });
+  if (settingsBucket !== undefined) {
+    return createR2CopyStorage({ binding: settingsBucket, ...loadOutboundBudgets(env).r2 });
+  }
   if (PUBLIC_SETTINGS_COPY_FILE !== undefined) return createFileCopyStorage(PUBLIC_SETTINGS_COPY_FILE);
   if (resolveProfile(env) === "local")
     return createFileCopyStorage(join(tmpdir(), localStack.publicSettingsCopyName));

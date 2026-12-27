@@ -1,16 +1,17 @@
 import { contract, workspaceRpcMethods } from "@acme/api-contract";
-import { createClerkSessionProvider, createClerkWorkspaceAuth, type WorkspaceAuth } from "@acme/auth";
+import type { WorkspaceAuth } from "@acme/auth";
 import {
   defaultProductSettings,
   portSchema,
+  projectPublicBranding,
   projectPublicContent,
   projectPublicFeatures,
   projectPublicLocalization,
   projectPublicSettings,
   projectPublicTheme,
   publicBrandingPath,
-  publicBrandingSchema,
   publicContentPath,
+  releaseIdentityHeader,
   publicContentSchema,
   publicFeaturesPath,
   publicFeaturesSchema,
@@ -20,6 +21,7 @@ import {
 } from "@acme/config";
 import { createDatabase, formatDatabaseError, type Database } from "@acme/db";
 import { createLogger } from "@acme/logger";
+import type { R2ObjectStoreOptions } from "@acme/storage";
 import { implement, type AnyRouter } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fastify";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -42,6 +44,7 @@ import {
   type ApiRequestContext,
 } from "./error-handler.ts";
 import { loadApiEnv, loadPublicSettingsEnv, loadSettingsBucketEnv } from "./env.ts";
+import { configureWorkspaceAuth, loadOutboundBudgets } from "./outbound-budgets.ts";
 import { livenessPath, readinessHandler, readinessPath } from "./probes.ts";
 import { applyCors, isPrivateRequest, registerPrivateRoutes } from "./request-policy.ts";
 import {
@@ -66,7 +69,7 @@ export type ApiOptions = {
   workspaceOrigin?: string;
   siteOrigin?: string | undefined;
   publicSettingsCopyFile?: string | undefined;
-  publicSettingsBucket?: ReturnType<typeof loadSettingsBucketEnv>;
+  publicSettingsBucket?: R2ObjectStoreOptions | undefined;
   publicSettingsStore?: PublicSettingsStore;
   /** Serve only a durable copy. Without one, bootstrap is unavailable instead of using `productSettings`. */
   requireDurableCopy?: boolean;
@@ -74,6 +77,8 @@ export type ApiOptions = {
   extraRouter?: Record<string, AnyRouter>;
   database?: Database;
   readinessToken?: string | undefined;
+  /** The commit this process was built from, sent on every response. */
+  release?: string | undefined;
   operatorHarness?: LocalOperatorHarness;
   webhookHarness?: LocalWebhookHarness;
   eventStreamSource?: EventStateSource<unknown>;
@@ -136,6 +141,7 @@ function publicRequestHook(options: ApiOptions, handler: ReturnType<typeof creat
     const path = request.url.split("?", 1)[0] ?? "";
     const route = request.routeOptions.url;
     const privateRequest = isPrivateRequest(path);
+    if (options.release !== undefined) reply.header(releaseIdentityHeader, options.release);
     if (privateRequest || requiresNoStore(path, route)) reply.header("cache-control", "no-store");
     if (route === readinessPath) return undefined;
     const isPublicSitePath = publicSitePaths.has(path);
@@ -163,7 +169,7 @@ function registerPublicRoutes(
 ) {
   api.get(publicBrandingPath, async () => {
     const { settings } = await store.read();
-    return publicBrandingSchema.parse({ appName: settings.appName, ...projectPublicTheme(settings) });
+    return projectPublicBranding(settings);
   });
   api.get(publicContentPath, async () => {
     const { settings } = await store.read();
@@ -246,32 +252,25 @@ function bindShutdown(api: Api, signals: SignalHost) {
   signals.once("SIGTERM", close);
 }
 
-function configureWorkspaceAuth(settings: ReturnType<typeof loadApiEnv>, logger: ReturnType<typeof createLogger>) {
-  if (!settings.clerk) return undefined;
-  const options = { ...settings.clerk, workspaceOrigin: settings.api.workspaceOrigin };
-  const provider = createClerkSessionProvider({
-    ...options,
-    onInvalidToken: () => logger.debug("Clerk rejected the session token"),
-    onProviderFailure: () => logger.warn("Clerk session service unavailable"),
-  });
-  return createClerkWorkspaceAuth(options, provider);
-}
 export async function start(api?: Api, env: NodeJS.ProcessEnv = process.env, signals: SignalHost = process) {
   let instance = api;
   const logger = createLogger();
   try {
     const settings = loadApiEnv(env);
     const publicSettings = loadPublicSettingsEnv(env);
+    const budgets = loadOutboundBudgets(env);
+    const settingsBucket = loadSettingsBucketEnv(env);
     instance ??= createApi(logger, {
       workspaceOrigin: settings.api.workspaceOrigin,
       productSettings: settings.api.productSettings,
       requireDurableCopy: settings.api.profile !== "local",
       publicSettingsCopyFile: publicSettings.PUBLIC_SETTINGS_COPY_FILE,
-      publicSettingsBucket: loadSettingsBucketEnv(env),
+      publicSettingsBucket: settingsBucket && { binding: settingsBucket, ...budgets.r2 },
       siteOrigin: publicSettings.PUBLIC_SITE_ORIGIN,
       database: createDatabase(settings.database, undefined, logger),
       readinessToken: settings.readinessToken,
-      workspaceAuth: configureWorkspaceAuth(settings, logger),
+      release: settings.release,
+      workspaceAuth: configureWorkspaceAuth(settings, budgets, logger),
     });
     await instance.listen({ host: settings.api.host, port: settings.api.port });
     bindShutdown(instance, signals);

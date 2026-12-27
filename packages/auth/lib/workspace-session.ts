@@ -1,5 +1,4 @@
 export const workspaceSessionCookie = "lectern_session";
-export const workspaceSessionLifetimeSeconds = 8 * 60 * 60;
 const sessionTokenPattern = /^[A-Za-z0-9._~-]{1,4096}$/u;
 
 export type WorkspaceSessionGrant = { token: string; maxAgeSeconds: number };

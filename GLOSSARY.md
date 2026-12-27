@@ -104,6 +104,14 @@ Model consumption confirmed by the provider for an approved billable AI action, 
 
 An immutable set of Lectern operating settings recorded when an operator publishes a change or restores earlier settings. The active **Published settings version** supplies settings for new work, and work already in progress keeps the version it started with.
 
+**Runtime setting**
+
+A setting an operator changes by publishing a new **Published settings version**, without a redeploy, such as copy, features, theme or a business limit. Each setting is either a **Runtime setting** or a **Deployment setting**, never both.
+
+**Deployment setting**
+
+A setting fixed for one environment and changed only by a redeploy, such as an origin, a call deadline or the **Workspace session** lifetime.
+
 **Approved tester**
 
 A person the owner has allowed to sign in to a pre-launch environment. Sign-in never registers anyone else, and removing approval ends existing access.
@@ -111,3 +119,11 @@ A person the owner has allowed to sign in to a pre-launch environment. Sign-in n
 **Workspace session**
 
 The signed-in state that opens the workspace. Lectern creates it on the workspace host after the identity provider verifies a sign-in, and checks it against the identity provider's session on every private request.
+
+**Release identity**
+
+The full commit SHA a deployed surface was built from, reported on its responses. A release qualifies only when every surface reports the candidate's identity. It is unrelated to an **Artifact**'s saved or published revisions.
+
+**Compatible predecessor**
+
+The release every surface served when a candidate was admitted, recorded so rollback can restore it. It must be an earlier commit on the release branch whose required checks passed. Without one, a failed release stops for review instead of rolling back.

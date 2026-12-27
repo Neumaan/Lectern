@@ -16,6 +16,14 @@ test("validates default operational limits and enforces bounds", () => {
     httpMaxBackoffMs: 2000,
     temporaryCopyTtlMs: 86400000,
     maxSignedUrlLifetimeMs: 86400000,
+    signInSessionDeadlineMs: 5000,
+    sessionExchangeDeadlineMs: 3000,
+    sessionCheckDeadlineMs: 2000,
+    workspaceSessionLifetimeSeconds: 28800,
+    settingsDeliveryMaxAttempts: 3,
+    eventReplayHistory: 10,
+    renderMonthlyInstanceHours: 750,
+    renderIdleSuspendMinutes: 15,
   });
   expect(() => limitsSchema.parse({ ...defaultLimits, dbConnectTimeoutMs: 0 })).toThrow();
   expect(() => limitsSchema.parse({ ...defaultLimits, httpMaxAttempts: 99 })).toThrow();

@@ -34,7 +34,11 @@ test("pins the Starlight shell, workspace link default, and strict preview ports
   const config = loaded.default;
   expect(config.site).toBe("http://127.0.0.1:4321");
   expect(config.prefetch).toBe(false);
-  expect(config.vite).toEqual({ server: { strictPort: true }, preview: { strictPort: true } });
+  expect(config.vite).toEqual({
+    define: { __RUNTIME_CONFIG_DEADLINE_MS__: "8000" },
+    server: { strictPort: true },
+    preview: { strictPort: true },
+  });
   const integrations = config.integrations ?? [];
   expect(integrations).toHaveLength(1);
   const integration = integrations[0];

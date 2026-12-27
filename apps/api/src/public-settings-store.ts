@@ -1,4 +1,4 @@
-import type { ObjectBucketBinding } from "@acme/storage";
+import type { R2ObjectStoreOptions } from "@acme/storage";
 import {
   createFileCopyStorage,
   createR2CopyStorage,
@@ -208,11 +208,11 @@ export function createFilePublicSettingsStore(
 
 /** The configured durable copy: the private settings bucket when bound, else a file. */
 export function createDurablePublicSettingsStore(
-  target: { publicSettingsBucket?: ObjectBucketBinding | undefined; publicSettingsCopyFile?: string | undefined },
+  target: { publicSettingsBucket?: R2ObjectStoreOptions | undefined; publicSettingsCopyFile?: string | undefined },
   logger: StoreLogger = createLogger(),
 ): PublicSettingsStore | undefined {
   if (target.publicSettingsBucket !== undefined) {
-    return createPublicSettingsStore(createR2CopyStorage({ binding: target.publicSettingsBucket }), logger);
+    return createPublicSettingsStore(createR2CopyStorage(target.publicSettingsBucket), logger);
   }
   if (target.publicSettingsCopyFile === undefined) return undefined;
   return createFilePublicSettingsStore(target.publicSettingsCopyFile, logger);

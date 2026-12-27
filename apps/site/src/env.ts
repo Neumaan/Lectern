@@ -1,8 +1,13 @@
-import { httpOriginSchema, parseSiteEnv } from "@acme/config";
+import { httpOriginSchema, limitsFor, parseLimitsEnv, parseReleaseIdentity, parseSiteEnv } from "@acme/config";
 import { localStack } from "@acme/local-stack";
 
 export function loadPublicSiteEnv(env: NodeJS.ProcessEnv = process.env) {
-  return { ...parseSiteEnv(env), staging: env["APP_ENVIRONMENT"] === "staging" };
+  return {
+    ...parseSiteEnv(env),
+    staging: env["APP_ENVIRONMENT"] === "staging",
+    /** The page reads the published settings once each, within the deployment's HTTP deadline. */
+    runtimeConfigDeadlineMs: limitsFor("http", parseLimitsEnv(env)).deadlineMs,
+  };
 }
 
 export function loadSiteWorkerEnv(env: NodeJS.ProcessEnv = process.env) {
@@ -23,5 +28,10 @@ export function loadSiteWorkerEnv(env: NodeJS.ProcessEnv = process.env) {
     const hosts = new Set([site.hostname, share.hostname, workspace.hostname, api.hostname]);
     if (hosts.size !== 4) throw new Error("Public, guest, workspace and API origins must use separate hosts.");
   }
-  return { publicHost: site.host, shareHost: share.host, staging: settings.staging };
+  return {
+    publicHost: site.host,
+    shareHost: share.host,
+    staging: settings.staging,
+    release: parseReleaseIdentity(env),
+  };
 }

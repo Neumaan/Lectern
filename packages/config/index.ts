@@ -1,17 +1,43 @@
 export {
   copyOverridesSchema,
   defaultPublicContent,
+  formatCopy,
   mergePublicContent,
   navigationOverridesSchema,
   publicContentPath,
   publicContentSchema,
   publicCopySchema,
   publicNavigationSchema,
+  signInCopySchema,
+  signInIntro,
+  signInProblemCopy,
+  uiLabelsSchema,
+  type ContentOverrides,
   type PublicContent,
   type PublicCopy,
   type PublicNavigation,
+  type SignInCopy,
+  type SignInProblem,
+  type UiLabels,
 } from "./lib/content.ts";
-export { profileSchema, resolveProfile, type EnvRecord, type Profile } from "./lib/deployment-settings.ts";
+export { decodeClerkPublishableKey, type ClerkPublishableKey } from "./lib/clerk-key.ts";
+export {
+  httpOriginSchema,
+  httpUrlSchema,
+  parseApiEnv,
+  parseProductSettingsEnv,
+  parseSiteEnv,
+  parseWebEnv,
+  portSchema,
+  profileSchema,
+  resolveProfile,
+  type ApiEnv,
+  type EnvRecord,
+  type Profile,
+  type SiteEnv,
+  type WebEnv,
+} from "./lib/deployment-settings.ts";
+export { zodFieldList } from "./lib/field-list.ts";
 export {
   defaultFeatures,
   featuresOverridesSchema,
@@ -21,7 +47,21 @@ export {
   type FeaturesOverrides,
   type PublicFeatures,
 } from "./lib/features.ts";
-export { defaultLimits, limitsBounds, limitsSchema, type LimitsConfig } from "./lib/limits.ts";
+export { parseKeepAwakeEnv, type KeepAwakeEnv } from "./lib/keep-awake.ts";
+export {
+  applyRuntimeLimits,
+  defaultLimits,
+  limitConsumers,
+  limitEnvName,
+  limitsBounds,
+  limitsFor,
+  limitsSchema,
+  parseLimitsEnv,
+  type ConsumerLimits,
+  type LimitConsumer,
+  type LimitsConfig,
+  type RuntimeLimitsOverrides,
+} from "./lib/limits.ts";
 export {
   defaultLocalization,
   formatCurrency,
@@ -36,10 +76,25 @@ export {
   type PublicLocalization,
   type TextDirection,
 } from "./lib/locales.ts";
+export { cacheControl } from "./lib/cache-control.ts";
+export {
+  defaultProviders,
+  parseOutboundEnv,
+  parseProvidersEnv,
+  ProviderBudgetError,
+  type ProvidersConfig,
+} from "./lib/providers.ts";
+export {
+  parseReleaseIdentity,
+  releaseIdentityHeader,
+  releaseIdentitySchema,
+  requireReleaseIdentity,
+} from "./lib/release.ts";
 export {
   APP_ROUTES,
   GOOGLE_SIGN_IN_CALLBACK_PATH,
   PUBLIC_SITE_ROUTE_METADATA,
+  SIGN_IN_SESSION_PATH,
   publicSiteHref,
   publicSiteRouteSchema,
   type PublicSiteRoute,
@@ -48,15 +103,10 @@ export {
   SETTINGS_SCHEMA_VERSION,
   artifactTypeKeySchema,
   artifactTypeSchema,
+  changedSettingsFields,
   defaultProductSettings,
-  httpOriginSchema,
-  httpUrlSchema,
-  parseApiEnv,
-  parseProductSettingsEnv,
-  parseSiteEnv,
-  parseWebEnv,
-  portSchema,
   productSettingsSchema,
+  projectPublicBranding,
   projectPublicContent,
   projectPublicFeatures,
   projectPublicLocalization,
@@ -68,15 +118,23 @@ export {
   publicSettingsSchema,
   publicThemeSchema,
   publishedSettingsEnvelopeSchema,
-  type ApiEnv,
   type ArtifactType,
   type ProductSettings,
   type PublicArtifactType,
   type PublicSettings,
   type PublishedSettingsEnvelope,
-  type SiteEnv,
-  type WebEnv,
 } from "./lib/settings.ts";
+export { defaultBranding, localOrigins, type SiteBranding } from "./lib/site.ts";
+export {
+  parseStagingDeclaration,
+  parseStagingInventory,
+  stagingDeclaration,
+  type StagingDeclaration,
+  type StagingInventory,
+  type StagingTarget,
+  type TargetName,
+} from "./lib/staging-inventory.ts";
+export { stagingApiConstants, stagingApiDerivedVariables } from "./lib/staging-api-variables.ts";
 export {
   applyAuthorshipTheme,
   authorshipModeSchema,

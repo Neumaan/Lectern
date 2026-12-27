@@ -60,6 +60,20 @@ Staging and production keep the copy as `public-settings.json` in the private se
 
 Offline checks run the same storage contract over the file adapter and over the R2 adapter against `tests/fakes/r2-bucket-server.ts`, which honors conditional writes and returns ETags as S3 does. Run `pnpm exec vitest run apps/api/src/public-copy-storage.test.ts apps/api/src/initialize-public-settings.test.ts`.
 
+### Staging services
+
+Every staging name comes from one declaration, `packages/config/defaults/staging.json`. It covers the host labels, Worker and Render names, the Virginia region, both private buckets, the Infisical scope and the secret names each target receives. `parseStagingInventory` in `@acme/config` derives every host, origin, bucket endpoint, database target and target variable from that declaration and six nonsecret inputs. The inputs are `STAGING_BASE_DOMAIN`, `CLOUDFLARE_ACCOUNT_ID`, `NEON_STAGING_HOST` (the direct host), `NEON_STAGING_DATABASE`, `CLERK_STAGING_ISSUER` and `CLERK_STAGING_PUBLISHABLE_KEY`. The repository contains no real domain. The inventory refuses production names, shared hosts or buckets, a Neon host outside Virginia, a pooled host given as the direct one, and a Clerk key or issuer that is not from the development instance. Errors name fields only.
+
+The API runtime gets the pooled Neon target and the settings bucket. The migration target gets the direct Neon target. Only the operator's tenant-object exercise gets the tenant-object bucket. Production stays empty until Phase 15.
+
+1. Run `bash tooling/staging/provision-wizard.sh` from the repository root. It walks the owner through Infisical, Cloudflare and R2, Neon roles, the Clerk development instance and callbacks, the Render Blueprint, and access checks for Sentry and Upstash. It stops before any step that could add a charge until the owner approves. It saves only the nonsecret inputs, outside the repository, in `~/.lectern-staging-inventory.env` or `STAGING_INVENTORY_FILE`. Secret values go straight from each dashboard into the Infisical staging environment.
+2. `render.yaml` and the three `wrangler.jsonc` files (site, workspace and keep-awake) are generated. Run `node tooling/staging/definitions.ts write` after you change the declaration, and `node tooling/staging/definitions.ts check` to find drift. The definitions contain no host. `node tooling/staging/definitions.ts deploy-args site` prints the custom-domain, host-variable and `RELEASE` flags for a Worker deploy. It reads the deployed commit from `RELEASE_IDENTITY` and refuses to run without a full SHA. It refuses the workspace until `apps/web/worker.ts` exists, so the workspace assets are never served without the access check.
+3. Load the inputs (`set -a; . ~/.lectern-staging-inventory.env; set +a`). Export `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET` and `RENDER_API_KEY` from the password manager. Then run `node tooling/staging/secret-sync.ts`. The dry run writes nothing. It reads the staging environment through Infisical's `GET /api/v4/secrets`, including imported secrets. A secret of the staging environment overrides an imported one, and two imports of one name stop the run. It lists, by name only, each target's missing secrets, the rotation check, the Render variables it would set and any Render variable the Blueprint does not declare. It exits 1 on a missing or stale secret or a failed step. The Render and Infisical endpoints and call budgets come from `providers.json` in `@acme/config`. `RENDER_API_BASE_URL`, `INFISICAL_API_BASE_URL`, `RENDER_DEADLINE_MS`, `INFISICAL_MAX_ATTEMPTS` and the like override them, and the sync requires HTTPS endpoints.
+   - The rotation check is weak. Infisical publishes no rotation time, so the check uses each secret's `updatedAt`. Any edit to a secret changes `updatedAt`, not only a new value. `rotation.stale` lists secrets not edited within `rotationDays`. A secret missing from that list may still hold an old value. `rotation.unknownAge` lists imported secrets, which Infisical returns without an update time. Check those in the environment that defines them. Confirm each rotation from the provider's own key or password history.
+4. When the dry run reports no missing API secret, run `node tooling/staging/secret-sync.ts --apply`. It sets each synced Render variable from the inventory or Infisical, and refuses to write anything while an API secret is missing. Repeat the dry run after each rotation. The API reads only its own environment at startup, so an Infisical outage after a sync does not stop it.
+
+Offline checks run the sync over the approved fake in `tests/fakes/secret-providers.ts`. They also pass each target's variables through the API, migration, site and workspace env parsers. Run `pnpm exec vitest run packages/config/tests/lib/staging-inventory.test.ts tooling/staging tests/fakes/secret-providers.test.ts`. The fake follows the published Infisical v4 list-secrets schema. The live listing, the Render Blueprint form and the deploy flags still need a live check. Record only the date and result of each stage.
+
 ### Migrate staging and initialize settings
 
 `pnpm db:migrate` takes a database-wide advisory lock on its single direct session before it reads the migration ledger. A second runner polls for the lock and holds no transaction open while it waits, so the first runner's `CREATE INDEX CONCURRENTLY` cannot deadlock against it. When the lock frees, the second runner finds every migration recorded and skips it. If the lock stays held past `MIGRATION_LOCK_TIMEOUT_MS`, the runner applies nothing and reports `lock_timeout`. A failed migration rolls back alone, and the migrations applied before it in the same run stay recorded. The command then prints one JSON line naming the session role, the migration versions and the outcome, and exits 1. It never prints a URL, host or credential.
@@ -79,6 +93,29 @@ To bring up fresh staging, the operator runs these steps once. Later releases re
 4. Run `node --env-file=<synced file> tooling/db/cli.ts runtime-role`. Expect exit 0 with `"restricted":true`, `"ddl":"refused"`, `"ledger":"refused"`, every role attribute `false` and the runtime role name. In the Neon console, confirm that `APP_DATABASE_TARGET` is the pooled host.
 5. On fresh setup only, run `node --env-file=<synced file> tooling/settings/cli.ts`. Expect `"status":"initialized"`. Run it again and expect `"status":"already_initialized"` with the copy unchanged. Never run it as part of a deploy. Ticket 19's live checks also belong here: a second create returns 412, and a replace with a stale ETag returns 412 without overwriting the copy.
 6. Delete the synced file. Record only the date, revision, role names, migration versions and outcomes.
+
+### Staging keep-awake and idle Neon
+
+A Cloudflare Worker in `apps/site/src/keep-awake/` keeps the staging API awake. Its `wrangler.jsonc` is generated like the other staging definitions. `workers.keepAwake` in `staging.json` declares the Worker name and the five-minute Cron Trigger. The file sets `APP_ENVIRONMENT=staging`. `@acme/config` owns every other setting under [ADR 0011](adr/0011-config-contract-ownership.md). The `keepAwake` entry in `providers.json` sets the ping deadline and one attempt. `limits.json` sets the Render allowance (`renderMonthlyInstanceHours`) and idle suspension (`renderIdleSuspendMinutes`). The generator copies those defaults into `KEEP_AWAKE_DEADLINE_MS`, `RENDER_MONTHLY_INSTANCE_HOURS` and `RENDER_IDLE_SUSPEND_MINUTES` as overrides. A Worker test fails if they differ from the defaults, and `definitions.ts check` fails if the file was edited by hand. Each run sends one `GET /healthz` with no credentials and no retry, and it never calls `/readyz`. A failed run throws a message such as `Keep-awake ping failed: upstream_error 5xx after 240 ms.`, and Cloudflare records it as that invocation's exception. The message names only the failure category, the status class and the duration. It never carries the target, headers or a response body. Configuration errors name the setting, never its value. A run also fails, after its ping, if the schedule no longer keeps the API awake within the Render budget. The five-minute ping keeps the API awake for 744 hours in a 31-day month against the 750-hour workspace allowance. Only the API counts against that allowance, so adding another always-on Render service to the workspace needs owner approval first. [Phase 5 decisions](../.scratch/phase-5-environments-ci-and-staging/decisions.md#round-2-decisions)
+
+Offline checks run the Worker against a local HTTP server: `pnpm exec vitest run --maxWorkers=2 apps/site/src/keep-awake packages/config/tests/lib/keep-awake.test.ts`.
+
+The definition contains no host. `node tooling/staging/definitions.ts deploy-args keepAwake` prints `--var KEEP_AWAKE_TARGET_ORIGIN:<API origin>`, taken from the staging inventory's API origin (`https://api-staging.<base domain>`). Pass it to every deploy of this Worker, from `apps/site/src/keep-awake/`. The keep-awake Worker reads no release identity, so this deploy needs no `RELEASE_IDENTITY` and sets no `RELEASE`. With `APP_ENVIRONMENT=staging` the Worker refuses a plain HTTP target, a path, a query or credentials.
+
+#### Quiet-window capture
+
+Run this after the staging release in [ticket 14](../.scratch/phase-5-environments-ci-and-staging/issues/14-manual-release.md), with the keep-awake Worker deployed and running.
+
+1. Reserve the window. Pause staging deploys, migrations, smoke tests, k6, ZAP and manual readiness calls, and tell other testers. Do not open the Neon SQL editor or table views, because they start the compute.
+2. Wait until the Neon console shows the staging compute as idle (suspended). Record that time in UTC as the start of the window.
+3. Leave the window running for at least 30 minutes, which is at least six Cron runs. Afterwards, collect:
+   - each run's outcome and any exception message from the Worker's Cron events or Workers Logs;
+   - the matching `GET /healthz` 200 lines, with request IDs, from the Render API logs;
+   - the Neon compute state for the whole window, plus the compute graph or compute-time figure. Both must show no activity after the start time.
+4. If anything other than the pings reached staging during the window, discard it and start again at step 2.
+5. Separately, wake Neon through authorized readiness. Load `READINESS_TOKEN` from the secret store into the shell without echoing it, then run `curl -sS -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $READINESS_TOKEN" https://<staging-api-origin>/readyz`. Expect `200`. Confirm that the Neon compute becomes active at that time, then returns to idle after its suspend delay.
+
+Record in the ticket: the UTC window times, the run count with outcomes, any sanitized failure messages, the Neon state at the start and end, the readiness status code and the time compute started. Keep tokens, account IDs, request headers and dashboard links out of the record.
 
 ## Pull request checks
 
@@ -163,6 +200,33 @@ When enforcement becomes available, add a ruleset for `main` and `stage` that re
 
 Hosted CI does not run mutation testing or diff coverage. Before opening the `stage` to `main` pull request, run `pnpm verify:local origin/main` on the exact `stage` commit. Attach the tested commit and base, full Stryker results, changed-file mutation results with any surviving mutants explained, and diff branch coverage. The owner checks that the attached commit matches the pull request head before merging.
 
+## Staging release
+
+An operator releases one `stage` commit to staging by hand. A successful build alone never qualifies a release.
+
+### Release identity
+
+Each surface sends the commit SHA it was built from in the `x-release-identity` response header. The API, the Astro site and guest Worker, and the workspace read it from `RELEASE_IDENTITY`, and the API on Render from `RENDER_GIT_COMMIT`, through `parseReleaseIdentity` in `@acme/config`. Staging and production builds refuse to start or build without a full lowercase 40- or 64-character SHA. Local and CI builds may omit it, in which case no header is sent. The API sets the header in its request hook, so `/healthz` reports it without any storage, auth or database work.
+
+No definition, inventory target or synced secret holds the identity, because it changes with every deploy.
+
+- **API.** Render sets `RENDER_GIT_COMMIT` to the deployed commit at build time and run time ([Render default environment variables](https://render.com/docs/environment-variables)). The API reads it when `RELEASE_IDENTITY` is absent. If both are set and differ, the API refuses to start, so a `RELEASE_IDENTITY` saved on the service cannot outlive the next deploy. Deploy the candidate by its commit, not the branch head.
+- **Site and workspace Workers.** The deploy job sets `RELEASE_IDENTITY` to the candidate SHA for both the build and `deploy-args`. The build reads it through `loadSiteWorkerEnv` and `vite.config.ts`, and `deploy-args` passes it as the Worker's `RELEASE` variable.
+
+### Operator flow
+
+1. Choose a `stage` commit whose required checks passed. Use its full SHA, not a branch name or short ID.
+2. In GitHub Actions, run **Staging release** from `stage` and enter the SHA as `candidate`. The workflow runs only on `workflow_dispatch`. Runs are serialized and never cancel each other, so migrations cannot overlap.
+3. **Release gate** refuses the candidate if any of these is true: the SHA is not a full commit ID, the run was not started by hand, the SHA is not on `stage`'s first-parent history (a commit merged in from a side branch is refused, because check runs attach only to the commits `stage` itself records), or the latest run of a check named in `RELEASE_REQUIRED_CHECKS` did not conclude `success` on that SHA. The gate needs `MIGRATION_RESULT` and stops with invalid settings without it. The gate before migrations passes `not-run`. A gate after migrations passes the migration job's result and refuses anything other than `success`, including `skipped` and `cancelled`. Each refusal carries a `reason` from `gateRefusalReasons` in `tooling/release/gate.ts` and a sentence for the job summary. Every release reason, verdict and finding category is kebab-case.
+4. When the gate admits the candidate, it reads each surface's release identity and records the compatible predecessor. That is the release every surface serves now, provided it is an ancestor of the candidate on `stage` and its own required checks passed. The record is written to `RELEASE_PREDECESSOR_FILE` and to the job output `predecessor`. Its schema is defined once in `tooling/release/predecessor.ts`; read the file with `readReleasePredecessor`, which rejects any record that does not match. `"status":"available"` names `release`. `"status":"none"` gives a `reason`: `mixed-revisions`, `unidentified-surface`, `candidate-already-deployed`, `not-an-ancestor` or `unverified`. With no predecessor, a failed smoke stops promotion for review instead of rolling back.
+5. After deployment, **Release smoke** qualifies the release only when it reports no findings. It checks that every surface serves the candidate's identity, that all origins use HTTPS, that probes, public bootstrap and sign-in respond, and that cache and `X-Robots-Tag` headers match the [staging host policy](../.scratch/phase-5-environments-ci-and-staging/spec.md#browser-and-api-behavior). It also checks that hosts serve only their own routes, that signed-out workspace paths redirect to exactly `/sign-in`, and that every operator route answers 404. The operator routes are the `/internal/` routes in the internal contract plus the event harness. Each finding is a typed record with a kebab-case `category` (`unreachable`, `status`, `isolation`, `admin-route`, `redirect`, `cache`, `indexing`, `asset`, `https` or `identity`) defined by `smokeFindingSchema` in `tooling/release/smoke.ts`. Findings name surfaces and paths, never hosts. Read a report with `parseSmokeReport`. The run keeps the report in `RELEASE_SMOKE_REPORT` and in the job summary, and exposes it as the job outputs `report` (the report as JSON) and `qualified` (`true` or `false`). Later jobs, such as rollback, read the gate's `predecessor` and smoke's `report` outputs through `needs`; files in the runner temp folder do not outlive the job.
+
+The workflow reads these repository variables, which hold no secrets: `RELEASE_REQUIRED_CHECKS` (one check name per line), `RELEASE_API_ORIGIN`, `RELEASE_SITE_ORIGIN`, `RELEASE_GUEST_ORIGIN`, `RELEASE_WORKSPACE_ORIGIN`, `RELEASE_GUEST_PATH` (a two-segment guest content path) and `RELEASE_REQUEST_TIMEOUT_MS`, the deadline of each single-attempt probe of a Slides surface. The gate's GitHub reads use the process HTTP budget instead (`HTTP_DEADLINE_MS`, `HTTP_MAX_ATTEMPTS` and the backoff limits, with the `limits.json` defaults unless the job sets them), and retry within it because they are all GETs. The gate uses the job token with `checks: read` and `contents: read`.
+
+The migration ([ticket 13](../.scratch/phase-5-environments-ci-and-staging/issues/13-migrate-staging.md)), deployment and rollback ([ticket 17](../.scratch/phase-5-environments-ci-and-staging/issues/17-rollback.md)) jobs are not in the workflow yet. Until they are added, smoke checks whatever staging currently serves.
+
+To run the steps by hand, set the same variables plus `GITHUB_EVENT_NAME`, `GITHUB_REPOSITORY`, `GITHUB_API_URL` and `GITHUB_TOKEN`, then run `node tooling/release/cli.ts gate` or `node tooling/release/cli.ts smoke`. Exit code 0 continues the release, 1 stops it, and 2 means the settings are invalid. Offline checks run the gate against `tests/fakes/github-api.ts`, and run smoke against the real API, workspace guard and site headers on loopback servers. Run `pnpm exec vitest run tooling/release tests/fakes/github-api.test.ts`.
+
 ## Access and billing checks
 
 - Exercise the access rules at the API and database boundaries. Verify accounts cannot access each other's decks, uploads, exports, billing or credits. Verify valid view and comment grants, denied actions under view-only grants, and denial after revocation. Verify Postgres row-level security using the application role.
@@ -174,6 +238,35 @@ Hosted CI does not run mutation testing or diff coverage. Before opening the `st
 - Buy a credit pack and advance across subscription renewal with a test clock. Verify its cutoff is based on its purchase date, stays fixed through renewal and appears before purchase and in the wallet.
 - Run A2UI clarification, source research and outline review and verify the wallet remains unchanged. For generation, AI slide insertion, AI revisions and Ask Deck, verify the estimate is shown, the action waits for approval and the ledger records the reservation, confirmed charge and unused credits released.
 - Run repo-wide Stryker and diff branch coverage locally, then attach the results to the pull request. [Quality gates](../.scratch/phase-1-monorepo-and-quality-baseline/decisions.md#consequences-3)
+
+## Rollback rehearsal
+
+The operator rehearses Phase 5 recovery on isolated staging. The executor in `tooling/release/rollback-executor.ts` serves a retained release through Cloudflare and Render adapters, repeats smoke and writes one sanitized evidence file per run. Its offline tests use the approved fakes in `tests/fakes/release-providers.ts`. The live adapters and the operator command that passes them to the executor are not built yet, so this rehearsal cannot run until they exist. [Ticket 17](../.scratch/phase-5-environments-ci-and-staging/issues/17-rollback.md) · [Release and recovery](../.scratch/phase-5-environments-ci-and-staging/spec.md#release-and-recovery)
+
+### Schedule
+
+Run the rehearsal outside the [ticket 16](../.scratch/phase-5-environments-ci-and-staging/issues/16-idle-and-monitoring.md) idle-compute window. Reading migration and settings versions wakes Neon, so a rehearsal inside the window invalidates that capture. Confirm no idle capture is running and none starts until the rehearsal ends. If the two overlap, repeat the idle capture.
+
+### Inputs
+
+- Two identifiable compatible releases: a predecessor that a manual release already qualified on every surface, and a candidate that descends from it on `stage` with passing required checks.
+- The predecessor record that the ticket 14 release gate wrote when it admitted the candidate, read with `readReleasePredecessor` or `parseReleasePredecessor`. Its `status` is `available` and its `release` names the predecessor.
+- The candidate's smoke report, read with `parseSmokeReport`.
+- The applied migration names and the active published settings version recorded before the candidate's migrations ran.
+- The rollback policy: `activationTimeoutMs`, `activationAttempts`, `smokeTimeoutMs` and `versionsTimeoutMs`. The executor refuses a policy outside `rollbackPolicySchema`.
+- An `@acme/logger` instance, which receives each caught step failure by kind and never the provider's message, and a run ID generator. Each evidence file is named by its time and run ID, so reruns in the same millisecond keep separate files.
+
+### Procedure
+
+1. Release the candidate through the manual release. Introduce a controlled failure that smoke reports with a finding that blames the release, such as `isolation` or `cache`, and that changes no data or settings. Keep the fault outside the candidate's build, so the same revision can be redeployed after the fault is removed. Record what you introduced.
+2. Run recovery with the candidate's smoke report. Expect the result `candidate-reverted`. In the evidence file, check that the API, site, guest and workspace hostnames all report the predecessor, that `versions.restored` keeps every migration in `versions.after`, and that the settings version did not go back.
+3. Remove the fault and redeploy the candidate. Expect `redeployed`, with every hostname reporting the candidate.
+4. Run recovery once with a predecessor record whose `status` is `none`, and once with a smoke report holding an `unreachable` finding. Expect `missing-predecessor` and `ambiguous-failure`, and confirm neither run activated any provider. Offline tests cover a failed restore. Do not provoke one on staging.
+5. Read every evidence file. It must hold only revisions, enum values, smoke finding categories, migration names and counts, with no hostnames, tokens, provider messages or account details. Record the date and each result in the ticket 17 comments.
+
+Recovery reverts only when every smoke finding blames the release: `isolation`, `admin-route`, `redirect`, `cache`, `indexing`, `asset`, or `status` below 500. An `unreachable`, `https` or `identity` finding, or a `status` of 500 or more, makes the failure ambiguous, and promotion stops. The mapping is documented at `smokeOutcomeSchema` in `tooling/release/rollback.ts`. A revert stops at the first target that fails to activate, and the evidence lists the later targets as `skipped`.
+
+A result of `restore-failed`, `versions-unavailable`, `version-regressed`, `unmatched-smoke`, `invalid-candidate` or `invalid-versions` stops the rehearsal. Keep the evidence file, leave promotion stopped and review the failure before retrying.
 
 ## Public launch rehearsal
 

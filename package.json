@@ -23,6 +23,7 @@
     "lint": "oxlint --type-aware --deny-warnings apps packages tooling tests config playwright.config.ts .dependency-cruiser.cjs .dependency-cruiser.test.ts",
     "lint:boundaries": "depcruise --config .dependency-cruiser.cjs apps packages tooling tests config playwright.config.ts .dependency-cruiser.cjs .dependency-cruiser.test.ts",
     "typecheck": "tsc -b tsconfig.json tsconfig.playwright.json config/tsconfig.json apps/web/tsconfig.json apps/web/tsconfig.node.json apps/site/tsconfig.json",
+    "check:changed": "node tooling/ci/check-changed.ts",
     "check": "pnpm format:check && pnpm lint && pnpm deps:check && pnpm quality && pnpm test:quality && pnpm typecheck",
     "deps:check": "syncpack lint && pnpm lint:boundaries",
     "dup": "jscpd --threshold 0 --fail-on-empty --no-tips tooling apps packages config tests playwright.config.ts .dependency-cruiser.cjs .dependency-cruiser.test.ts",
@@ -34,6 +35,7 @@
     "test:quality": "vitest run --maxWorkers=4 --exclude=**/.stryker-tmp/** && ast-grep test --skip-snapshot-tests",
     "test:coverage": "vitest run --maxWorkers=4 --exclude=**/.stryker-tmp/** --coverage --coverage.reporter=json --coverage.include={tooling,apps,packages,config}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs} --coverage.include=playwright.config.ts --coverage.include=tests/playwright/setup.ts --coverage.exclude=**/*.{test,spec,e2e}.* --coverage.exclude=**/{node_modules,dist,coverage,vendor,.astro,.turbo}/** --coverage.exclude=**/*.d.{ts,mts,cts}",
     "test:mutation": "stryker run",
+    "pr:size": "node tooling/ci/pr-checks.ts size",
     "verify:local": "node tooling/evidence/local-evidence.ts --verify",
     "knip": "node --input-type=module -e \"import { spawnSync } from 'node:child_process'; const r = spawnSync(process.execPath, ['node_modules/knip/bin/knip.js', '--no-progress'], { stdio: 'inherit', env: { ...process.env, APP_PROFILE: process.env.APP_PROFILE ?? 'local', KNIP_DISABLE_RAW_TRANSFER: '1' } }); process.exit(r.status ?? 1);\"",
     "db:up": "docker compose -f tooling/db/compose.yaml up -d",
@@ -45,8 +47,8 @@
     "db:verify:runtime": "node tooling/db/cli.ts runtime-role"
   },
   "lint-staged": {
-    "{apps,packages,tooling,tests,config}/**/*.{astro,cjs,css,cts,html,js,json,jsonc,jsx,md,mdx,mjs,mts,scss,ts,tsx,yaml,yml}": "oxfmt --check",
-    "./{package.json,pnpm-workspace.yaml,turbo.json,knip.json,sgconfig.yml,.oxfmtrc.json,.oxlintrc.json,.syncpackrc.json,tsconfig*.json,playwright.config.ts}": "oxfmt --check",
+    "{apps,packages,tooling,tests,config,.github}/**/*.{astro,cjs,css,cts,html,js,json,jsonc,jsx,md,mdx,mjs,mts,scss,ts,tsx,yaml,yml}": "oxfmt --check",
+    "./{package.json,pnpm-workspace.yaml,turbo.json,knip.json,sgconfig.yml,.oxfmtrc.json,.oxlintrc.json,.syncpackrc.json,tsconfig*.json,playwright.config.ts,.dependency-cruiser.*}": "oxfmt --check",
     "{apps,packages,tooling,tests,config}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}": [
       "oxlint --type-aware --deny-warnings",
       "ast-grep scan"
@@ -55,6 +57,7 @@
       "oxlint --type-aware --deny-warnings",
       "ast-grep scan"
     ],
+    "./.dependency-cruiser.{cjs,test.ts}": "oxlint --type-aware --deny-warnings",
     ".github/workflows/*.{yaml,yml}": [
       "actionlint",
       "zizmor --offline --strict-collection --collect=workflows --"
@@ -74,6 +77,7 @@
     "@acme/http": "workspace:*",
     "@acme/ids": "workspace:*",
     "@acme/local-stack": "workspace:*",
+    "@acme/logger": "workspace:*",
     "@acme/storage": "workspace:*",
     "@ast-grep/cli": "0.51.4",
     "@astrojs/compiler-rs": "0.6.0",

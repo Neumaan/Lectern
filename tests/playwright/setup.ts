@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { defaultProductSettings } from "@acme/config";
+import { defaultLimits, defaultProductSettings, limitsFor } from "@acme/config";
 import { tenantIdSchema, userIdSchema } from "@acme/ids";
 import { localStack } from "@acme/local-stack";
 import { createClerkWorkspaceAuth } from "@acme/auth";
@@ -54,7 +54,10 @@ async function createBrowserApi(path: string, token: string) {
   const clerk = clerkFixture(workspaceOrigin);
   const api = createApi(undefined, {
     workspaceOrigin,
-    workspaceAuth: createClerkWorkspaceAuth(clerk.options, clerk.provider),
+    workspaceAuth: createClerkWorkspaceAuth(
+      { ...clerk.options, ...limitsFor("workspaceSession", defaultLimits) },
+      clerk.provider,
+    ),
     siteOrigin: `http://${host}:${ports.site}`,
     publicSettingsCopyFile: path,
     database,

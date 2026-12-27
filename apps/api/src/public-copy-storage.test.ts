@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, onTestFinished, test } from "vitest";
 import { settingsCredentials, startFakeR2Bucket } from "../../../tests/fakes/r2-bucket-server.ts";
+import { loadOutboundBudgets } from "./outbound-budgets.ts";
 import { createFileCopyStorage, createR2CopyStorage, type PublicCopyStorage } from "./public-copy-storage.ts";
 
 async function isolatedFolder() {
@@ -14,7 +15,7 @@ async function isolatedFolder() {
 async function fakeSettingsBucket() {
   const { server, binding } = await startFakeR2Bucket("public-settings", settingsCredentials);
   onTestFinished(() => server.close());
-  return { server, open: () => createR2CopyStorage({ binding }) };
+  return { server, open: () => createR2CopyStorage({ binding, ...loadOutboundBudgets({}).r2 }) };
 }
 
 type Adapter = { open(): PublicCopyStorage; storedBodies(): Promise<string[]> };

@@ -11,6 +11,21 @@ const safeTextSchema = (max: number) =>
     .max(max)
     .regex(/^[^<>]+$/u);
 
+const copyTokenPattern = /\{([A-Za-z]+)\}/gu;
+
+/** Copy with `{token}` placeholders. Every required token must appear, and no other token may. */
+const templateTextSchema = (max: number, required: readonly string[], optional: readonly string[] = []) =>
+  safeTextSchema(max).refine(
+    (text) => {
+      const tokens = new Set([...text.matchAll(copyTokenPattern)].map((match) => match[1]));
+      const allowed = new Set([...required, ...optional]);
+      return (
+        required.every((token) => tokens.has(token)) && [...tokens].every((token) => allowed.has(token ?? ""))
+      );
+    },
+    `Use the placeholders ${[...required, ...optional].map((token) => `{${token}}`).join(", ")} only.`,
+  );
+
 export const publicNavigationSchema = z
   .object({
     siteNavLabel: safeTextSchema(80),
@@ -49,6 +64,78 @@ export const publicCopySchema = z
     referenceLabel: safeTextSchema(60),
     settingsErrorMessage: safeTextSchema(240),
     settingsFallbackMessage: safeTextSchema(240),
+    titleTemplate: templateTextSchema(120, ["heading"], ["appName"]),
+    guestUnavailableHeading: safeTextSchema(120),
+    artifactUnavailableMessage: safeTextSchema(240),
+    sourceUnavailableMessage: safeTextSchema(240),
+  })
+  .strict();
+
+const label = safeTextSchema(80);
+const message = safeTextSchema(240);
+
+export const signInCopySchema = z
+  .object({
+    heading: label,
+    introEmailAndGoogle: message,
+    introEmailOnly: message,
+    introGoogleOnly: message,
+    completingGoogle: message,
+    noscriptMessage: message,
+    emailLabel: label,
+    sendCodeLabel: label,
+    sendingCodeLabel: label,
+    resendCodeLabel: label,
+    resendingCodeLabel: label,
+    changeEmailLabel: label,
+    codePrompt: templateTextSchema(240, ["email"], ["codeLength"]),
+    codeResentTitle: label,
+    codeResentBody: message,
+    codeLabel: label,
+    verifyLabel: label,
+    verifyingLabel: label,
+    googleLabel: label,
+    googleOpeningLabel: label,
+    notApprovedTitle: label,
+    notApprovedBody: message,
+    incorrectTitle: label,
+    incorrectBody: message,
+    expiredTitle: label,
+    expiredBody: message,
+    unavailableTitle: label,
+    unavailableBody: message,
+    googleNotApprovedTitle: label,
+    googleNotApprovedBody: message,
+    cancelledTitle: label,
+    cancelledBody: message,
+  })
+  .strict();
+
+/** Accessible names and visible labels of the shared UI kit. */
+export const uiLabelsSchema = z
+  .object({
+    close: label,
+    loading: label,
+    selectDate: label,
+    previous: label,
+    next: label,
+    previousPage: label,
+    nextPage: label,
+    morePages: label,
+    pagination: label,
+    breadcrumb: label,
+    more: label,
+    toggleSidebar: label,
+    copy: label,
+    copyCode: label,
+    copied: label,
+    filterRows: label,
+    selectAllRows: label,
+    messages: label,
+    jumpToLatest: label,
+    details: label,
+    trace: label,
+    resizePanels: label,
   })
   .strict();
 
@@ -56,25 +143,67 @@ export const publicContentSchema = z
   .object({
     navigation: publicNavigationSchema,
     copy: publicCopySchema,
+    signIn: signInCopySchema,
+    uiLabels: uiLabelsSchema,
   })
   .strict();
 
 export const navigationOverridesSchema = publicNavigationSchema.partial();
 export const copyOverridesSchema = publicCopySchema.partial();
+export const signInOverridesSchema = signInCopySchema.partial();
+export const uiLabelsOverridesSchema = uiLabelsSchema.partial();
 
 export type PublicNavigation = z.infer<typeof publicNavigationSchema>;
 export type PublicCopy = z.infer<typeof publicCopySchema>;
+export type SignInCopy = z.infer<typeof signInCopySchema>;
+export type UiLabels = z.infer<typeof uiLabelsSchema>;
 export type PublicContent = z.infer<typeof publicContentSchema>;
+export type ContentOverrides = {
+  [S in keyof PublicContent]?: { [K in keyof PublicContent[S]]?: PublicContent[S][K] | undefined } | undefined;
+};
 
 export const defaultPublicContent: PublicContent = publicContentSchema.parse(contentDefaults);
 
-export function mergePublicContent(overrides?: {
-  navigation?: { [K in keyof PublicNavigation]?: PublicNavigation[K] | undefined } | undefined;
-  copy?: { [K in keyof PublicCopy]?: PublicCopy[K] | undefined } | undefined;
-}): PublicContent {
+export function mergePublicContent(overrides?: ContentOverrides): PublicContent {
   if (!overrides) return defaultPublicContent;
   return publicContentSchema.parse({
     navigation: { ...defaultPublicContent.navigation, ...overrides.navigation },
     copy: { ...defaultPublicContent.copy, ...overrides.copy },
+    signIn: { ...defaultPublicContent.signIn, ...overrides.signIn },
+    uiLabels: { ...defaultPublicContent.uiLabels, ...overrides.uiLabels },
   });
+}
+
+/** Fills `{token}` placeholders. A placeholder without a value is an error, so it never reaches the page. */
+export function formatCopy(template: string, values: Readonly<Record<string, string | number>>): string {
+  return template.replace(copyTokenPattern, (_match, token: string) => {
+    const value = values[token];
+    if (value === undefined) throw new RangeError(`Missing copy value for {${token}}.`);
+    return String(value);
+  });
+}
+
+const signInProblemKeys = {
+  "not-approved": ["notApprovedTitle", "notApprovedBody"],
+  incorrect: ["incorrectTitle", "incorrectBody"],
+  expired: ["expiredTitle", "expiredBody"],
+  unavailable: ["unavailableTitle", "unavailableBody"],
+  "google-not-approved": ["googleNotApprovedTitle", "googleNotApprovedBody"],
+  cancelled: ["cancelledTitle", "cancelledBody"],
+} as const satisfies Record<string, readonly [keyof SignInCopy, keyof SignInCopy]>;
+
+export type SignInProblem = keyof typeof signInProblemKeys;
+
+export function signInProblemCopy(copy: SignInCopy, problem: SignInProblem): { title: string; body: string } {
+  const [title, body] = signInProblemKeys[problem];
+  return { title: copy[title], body: copy[body] };
+}
+
+/** The intro sentence names only the sign-in methods the features enable. */
+export function signInIntro(
+  copy: SignInCopy,
+  methods: { readonly emailCodeSignIn: boolean; readonly googleSignIn: boolean },
+): string {
+  if (methods.emailCodeSignIn && methods.googleSignIn) return copy.introEmailAndGoogle;
+  return methods.emailCodeSignIn ? copy.introEmailOnly : copy.introGoogleOnly;
 }

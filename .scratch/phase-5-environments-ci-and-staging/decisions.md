@@ -49,6 +49,10 @@
 - **Q53.** Redirect every signed-out workspace navigation, including unknown paths, to `/sign-in` without a return URL. Always open `/app` after successful sign-in.
 - **Q54.** Show signed-in users the same generic 404 for inaccessible and missing resources. Private APIs return a generic 401 without a valid session and the same generic 404 for inaccessible and missing resources with a valid session. [Workspace routes](../phase-8-public-website-and-onboarding/spec.md#signed-in-workspace) · [Verification](../../docs/testing.md#test-environments-and-provider-boundaries)
 
+### Open questions
+
+- **Q55.** Open, and the owner must settle it before Phase 15 production. Does a 5xx smoke `status` finding count as caused by the release when that surface reports the candidate's identity with no `identity` finding and the other surfaces answer normally? Until then, every 5xx is ambiguous and stops promotion without a revert, as Q34–Q37 require for an unclear cause. [Ticket 17](issues/17-rollback.md) · [Rollback rehearsal](../../docs/testing.md#rollback-rehearsal)
+
 ## D-011 — Main app and converter are separate processes
 
 - **Grade:** C — confirmed in grilling rounds 2 and 4
@@ -94,3 +98,21 @@ Langfuse remains optional. When enabled at launch, use the [Langfuse Cloud Hobby
 ### Consequences
 
 Configure sampling, bounded buffering and timeouts so a telemetry outage does not block generation. Export timing, status and usage metadata by default. Raw prompts, uploaded content and generated text require a separately configured redaction policy. D-025 keeps the authoritative billing ledger in Postgres. The Langfuse server and its storage run outside the Slides and converter processes. Instrumentation and trace buffering in the Slides process still need measurement.
+
+## D-036 — Provider budgets never exceed the process HTTP budget
+
+- **Grade:** pending owner confirmation — decided by the orchestrator in the WS-4 config contract review
+- **Evidence:** [ADR 0011](../../docs/adr/0011-config-contract-ownership.md); [config audit](config-audit.md)
+- **Status:** applied in WS-4, awaiting owner confirmation
+
+### Decision
+
+For the providers a process calls, a provider deadline or attempt count must not exceed the matching process HTTP budget (`HTTP_DEADLINE_MS` or `HTTP_MAX_ATTEMPTS`). `parseOutboundEnv` in `@acme/config` takes the providers the process calls and throws `ProviderBudgetError`, naming both env vars, when one of their budgets exceeds the HTTP budget. The API names Clerk and R2, the staging secret sync names Render and Infisical, and the private-object exercise names R2. Each process refuses to start rather than quietly lowering the provider value. A provider the process does not call is not checked, so the API starts with `HTTP_MAX_ATTEMPTS=2` although Render and Infisical allow 3 attempts.
+
+The release gate's GitHub reads are not a provider entry: they use the process HTTP budget itself, so there is nothing to compare. A provider entry would need `GITHUB_*` env vars, a prefix GitHub Actions reserves.
+
+The keep-awake ping (`KEEP_AWAKE_*`) is exempt. Its Worker runs in its own process with no HTTP budget and makes a single attempt, so `parseOutboundEnv` does not accept it.
+
+### Consequences
+
+An operator who raises a provider budget must raise the HTTP budget of each process that calls that provider in the same change. Server packages still apply `narrowBudget` to each call, but with a validated configuration it never changes the provider value. Non-idempotent calls keep a single attempt whatever the configured budget allows.
