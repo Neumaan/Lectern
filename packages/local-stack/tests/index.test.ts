@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
-import { localDatabaseUrl, localStack } from "../index.ts";
+import { localDatabase, localDatabaseUrl, localStack } from "../index.ts";
 
 test("publishes the documented loopback ports and local settings copy name", () => {
-  expect(localStack).toMatchObject({
+  expect(localStack).toEqual({
     host: "127.0.0.1",
     guestHost: "localhost",
     workspaceHost: "workspace.localhost",
@@ -11,8 +11,9 @@ test("publishes the documented loopback ports and local settings copy name", () 
   });
 });
 
-test("owns the local database's name, port and development roles", () => {
-  const { name, port, roles } = localStack.database;
+test("owns the local database's name, port and development roles, apart from the stack's hosts", () => {
+  const { name, port, roles } = localDatabase;
+  expect(Object.keys(localDatabase)).toEqual(["port", "name", "roles"]);
   expect([name, port]).toEqual(["slides_local", 5432]);
   expect(Object.entries(roles).map(([role, { user }]) => `${role}:${user}`)).toEqual([
     "admin:slides_admin",

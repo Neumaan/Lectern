@@ -1,9 +1,9 @@
-import { localStack } from "@acme/local-stack";
+import { localDatabase, localStack } from "@acme/local-stack";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8");
-const { port, name, roles } = localStack.database;
+const { port, name, roles } = localDatabase;
 
 test("starts the compose database with the name, port and admin role that local-stack owns", () => {
   const compose = read("./compose.yaml");
