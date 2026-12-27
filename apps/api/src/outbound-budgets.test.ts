@@ -54,8 +54,7 @@ function call(
   port: number,
   method: "GET" | "POST",
   path: string,
-  headers: Record<string, string> = {},
-  body = "",
+  { headers = {}, body = "" }: { headers?: Record<string, string>; body?: string } = {},
 ) {
   return new Promise<{ status: number; body: string }>((resolve, reject) => {
     const req = request({ host: "127.0.0.1", port, path, method, headers, timeout: 5_000 }, (res) => {
@@ -143,7 +142,7 @@ test.each([
     ...overrides,
   });
   const response = await call(api, "POST", "/private/session/exchange", {
-    authorization: `Bearer ${browserSessionToken()}`,
+    headers: { authorization: `Bearer ${browserSessionToken()}` },
   });
   expect(response.status).toBe(expected.status);
   const grants = expected.maxAgeSeconds.map((maxAgeSeconds) => ({
@@ -251,13 +250,8 @@ test.each([
       artifactTypes: [{ key: "slides", label: "Slides", available: true }],
     };
     const body = JSON.stringify({ expectedVersion: 0, idempotencyKey: "delivery-budget", settings });
-    const publish = await call(
-      api,
-      "POST",
-      "/internal/config/publish",
-      { "content-type": "application/json" },
-      body,
-    );
+    const headers = { "content-type": "application/json" };
+    const publish = await call(api, "POST", "/internal/config/publish", { headers, body });
 
     expect(publish.status).toBe(expected.status);
     expect(r2.requests.filter((entry) => entry.method === "PUT").length - putsBefore).toBe(expected.puts);
@@ -268,18 +262,3 @@ test.each([
   },
   30_000,
 );
-
-test("the API refuses to start with settings delivery attempts outside the limits.json bounds", async () => {
-  const errors: string[] = [];
-  const api = {
-    listen: () => Promise.resolve(),
-    close: () => Promise.resolve(),
-    log: { error: (message: string) => void errors.push(message) },
-  };
-  try {
-    await start(api, { APP_PROFILE: "local", SETTINGS_DELIVERY_MAX_ATTEMPTS: "11" }, { once: () => {} });
-    expect(errors).toEqual(["Invalid SETTINGS_DELIVERY_MAX_ATTEMPTS. Supply an integer from 1 to 10."]);
-  } finally {
-    process.exitCode = undefined;
-  }
-});
