@@ -1,108 +1,14 @@
-// This check reads Astro and MDX with regular expressions, not a parser, so it cannot see:
-// - markup inside an expression, such as `{cond && <p>…</p>}` or a ternary that returns markup;
-// - strings inside `<script>` blocks, which it skips;
-// - a `{` or `}` inside a string, which throws off its expression depth count.
-// The config audit's WS-7 guardrails track these gaps.
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { siteTemplates } from "./template-ast.ts";
+import { findLiterals } from "./template-copy.ts";
 
 const siteRoot = join(import.meta.dirname, "..");
 
-async function templates(): Promise<string[]> {
-  const files = await Promise.all(
-    ["guest", "src"].map(async (dir) =>
-      (await readdir(join(siteRoot, dir), { recursive: true }))
-        .filter((file) => file.endsWith(".astro") || file.endsWith(".mdx"))
-        .map((file) => join(dir, file)),
-    ),
-  );
-  return files.flat();
-}
-
-const letters = /\p{L}{2,}/u;
-const textAttribute =
-  /^(aria-[\w-]+|alt|title|placeholder|label|lang|content|description|text|tagline|heading|value|set:text|set:html)$/u;
-/** Starlight frontmatter keys that hold copy: the page's, the splash hero's, its actions', the banner's and the sidebar's. */
-const copyFrontmatterKey = /^\s*(?:-\s+)?["']?(title|description|tagline|text|content|label)["']?\s*:/gmu;
-/** A start tag, end tag or doctype. A `>` inside a quoted attribute value does not end it. */
-const tagPattern = /<[!/]?[A-Za-z](?:"[^"]*"|'[^']*'|[^>"'])*>/gu;
-const urlAttribute = /^(href|src)$/u;
-const absoluteUrl = /^(?:[a-z][a-z\d+.-]*:|\/\/)/iu;
-const ariaToken = /^(true|false)$/u;
-
-function withoutComments(code: string): string {
-  return code.replace(/\/\*[\s\S]*?\*\//gu, "").replace(/(^|\s)\/\/.*$/gmu, "$1");
-}
-
-/**
- * String and template literals with copy in them. A template literal's placeholders are not copy, and neither is
- * an identifier used as a property key, as in `PublicLocalization["locale"]`.
- */
-function stringLiterals(code: string): string[] {
-  const source = withoutComments(code).replace(/\[\s*(["'])[A-Za-z_$][\w$]*\1\s*\]/gu, "[]");
-  const literals = source.match(/(["'`])(?:\\.|(?!\1)[\s\S])*?\1/gu) ?? [];
-  return literals.filter((literal) => letters.test(literal.replace(/\$\{[^}]*\}/gu, "")));
-}
-
-/** Splits markup into its `{…}` expressions, which may nest, and the markup with each replaced by `{}`. */
-function splitExpressions(source: string): { markup: string; expressions: string[] } {
-  const expressions: string[] = [];
-  let markup = "";
-  let expression = "";
-  let depth = 0;
-  for (const char of source) {
-    if (char === "{" && depth++ === 0) continue;
-    if (char === "}" && depth > 0 && --depth === 0) {
-      expressions.push(expression);
-      expression = "";
-      markup += "{}";
-      continue;
-    }
-    if (depth > 0) expression += char;
-    else markup += char;
-  }
-  return { markup, expressions };
-}
-
-function literalAttributes(tag: string): string[] {
-  const viewport = /\bname\s*=\s*["']?viewport\b/u.test(tag);
-  const attributes = tag.matchAll(/([A-Za-z_:][-\w:.]*)\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`{}]+)/gu);
-  return [...attributes]
-    .filter(([, name = "", quoted = ""]) => {
-      const value = quoted.replace(/^["']|["']$/gu, "");
-      if (urlAttribute.test(name)) return absoluteUrl.test(value);
-      if (!textAttribute.test(name) || value === "") return false;
-      if (name.startsWith("aria-")) return !ariaToken.test(value);
-      return !(name === "content" && viewport);
-    })
-    .map(([attribute = ""]) => attribute);
-}
-
-/** Copy, languages and origins a template writes itself instead of taking from the config contract. */
-function findLiterals(file: string, source: string): string[] {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u.exec(source);
-  const frontmatter = match?.[1] ?? "";
-  let body = source.slice(match?.[0].length ?? 0).replace(/<(script|style)\b[\s\S]*?<\/\1>/gu, "");
-  const findings: string[] = [];
-  if (file.endsWith(".mdx")) {
-    findings.push(...(frontmatter.match(copyFrontmatterKey) ?? []));
-    const statements = body.match(/^(?:import|export)\b.*$/gmu) ?? [];
-    findings.push(...statements.filter((line) => line.startsWith("export")).flatMap(stringLiterals));
-    body = body.replace(/^(?:import|export)\b.*$/gmu, "");
-  } else {
-    findings.push(...stringLiterals(frontmatter.replace(/^\s*import\b.*$/gmu, "")));
-  }
-  const { markup, expressions } = splitExpressions(body);
-  findings.push(...expressions.flatMap(stringLiterals));
-  findings.push(...(markup.match(tagPattern) ?? []).flatMap(literalAttributes));
-  const text = markup.replace(tagPattern, " ").replace(/\{\}/gu, " ");
-  return [...findings, ...text.split(/\s+/u).filter((word) => letters.test(word))];
-}
-
 // tsc and ast-grep read neither Astro nor MDX, so this check keeps copy out of the site's templates.
 test("the site's Astro templates and MDX pages write no copy, language or origin of their own", async () => {
-  for (const file of await templates()) {
+  for (const file of await siteTemplates(siteRoot)) {
     const source = await readFile(join(siteRoot, file), "utf8");
     expect({ file, literals: findLiterals(file, source) }).toEqual({ file, literals: [] });
   }
@@ -166,6 +72,41 @@ const literalCases: readonly (readonly [string, string, string, readonly string[
     'export const lead = "Read this first.";\n\n{lead}',
     ['"Read this first."'],
   ],
+  ["markup after a logical operator", "page.astro", "<div>{open && <p>Shown here</p>}</div>", ["Shown", "here"]],
+  [
+    "markup in both branches of a ternary",
+    "page.astro",
+    "<p>{open ? <b>Open now</b> : <i>Closed</i>}</p>",
+    ["Open", "now", "Closed"],
+  ],
+  [
+    "an attribute on markup in an expression",
+    "page.astro",
+    '<div>{logo && <img alt="Logo" />}</div>',
+    ['alt="Logo"'],
+  ],
+  ["markup in an MDX expression", "page.mdx", "{open ? <b>Open now</b> : null}", ["Open", "now"]],
+  [
+    "a brace inside a string",
+    "page.astro",
+    '<p>{fallback ?? "Closing } brace"}</p><p>{label}</p>',
+    ['"Closing } brace"'],
+  ],
+  ["a brace inside a frontmatter string", "page.astro", '---\nconst open = "{";\n---\n<p>Stray</p>', ["Stray"]],
+  ["a string in a script", "page.astro", '<script>const note = "Saved";</script>', ['"Saved"']],
+  [
+    "copy a script writes",
+    "page.astro",
+    "<script>el.textContent = `Hello ${name}`;</script>",
+    ["`Hello ${name}`"],
+  ],
+  [
+    "an attribute value a script sets",
+    "page.astro",
+    '<script>el.setAttribute("aria-label", "Close");</script>',
+    ['"Close"'],
+  ],
+  ["a template the parser rejects", "page.astro", "<p>{open &&</p>", ["parse error: Unexpected token"]],
 ];
 
 describe("the copy check finds", () => {
@@ -174,7 +115,7 @@ describe("the copy check finds", () => {
   });
 });
 
-test("the copy check accepts expressions, protocol attributes, imports and scripts", () => {
+test("the copy check accepts expressions, protocol attributes, imports, types, styles and DOM names", () => {
   const page = [
     "---",
     'import Head from "./Head.astro";',
@@ -185,7 +126,16 @@ test("the copy check accepts expressions, protocol attributes, imports and scrip
     '<meta name="viewport" content="width=device-width, initial-scale=1" /></head>',
     '<body><nav aria-hidden="true" data-config-nav="homeLabel" class="site-nav">',
     "<a href={APP_ROUTES.home} aria-label={labels.home}>{labels.home}</a></nav>",
-    '<script>const selector = ".site-title span";</script></body></html>',
+    "<!-- A comment is not copy -->",
+    "<style>.site-nav { display: flex }</style>",
+    "<script>",
+    'import { safeFetch } from "@acme/http";',
+    'const title = document.querySelector(".site-title span");',
+    'title?.setAttribute("data-state", copy["notFoundSiteMessage"]);',
+    'applyTextMap("[data-config-copy]", "data-config-copy", copy);',
+    'link.style.display = hidden ? "none" : "";',
+    'function applyLocalization(direction: "ltr" | "rtl") {}',
+    "</script></body></html>",
   ].join("\n");
   expect(findLiterals("page.astro", page)).toEqual([]);
   const mdx = [

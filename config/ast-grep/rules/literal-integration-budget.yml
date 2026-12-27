@@ -1,0 +1,17 @@
+id: literal-integration-budget
+message: Take call budgets from `limitsFor`, `parseLimitsEnv` or `parseProvidersEnv` in `@acme/config`.
+note: >-
+  `maxAttempts: 1` is allowed: a call that is not idempotent must not retry. A test may pass its own
+  budget.
+severity: error
+language: TypeScript
+files: ["apps/**", "packages/**"]
+ignores: ["packages/config/**", "**/tests/**", "**/*.test.*", "**/*.e2e.*", "**/*.spec.*"]
+rule:
+  any:
+    - kind: pair
+      regex: ^["'`]?(deadlineMs|maxAttempts|timeoutMs|maxHistory|ttlMs)["'`]?\s*:\s*[-+(]*\d[\d_.\s()*/%+-]*$
+    - any: [kind: required_parameter, kind: optional_parameter, kind: object_assignment_pattern]
+      regex: ^\w*(Attempts|Ms|History)\??(\s*:\s*number)?\s*=\s*[-+(]*\d[\d_.\s()*/%+-]*$
+  not:
+    regex: ^["'`]?maxAttempts["'`]?\??(\s*:\s*number)?\s*[:=]\s*1$

@@ -1,0 +1,69 @@
+id: literal-ui-copy
+message: Take UI copy from the published copy or `uiLabels` in `@acme/config`, not a literal.
+note: >-
+  Visible text, a string an element renders from an expression, and the value of an `aria-label`,
+  `title`, `placeholder`, `alt` or `label` attribute are copy, also when a ternary branch or a
+  `??`, `||` or `&&` operand picks them.
+severity: error
+language: Tsx
+files: ["apps/**/src/**/*.tsx", "packages/ui/lib/**/*.tsx"]
+ignores: ["**/*.test.tsx", "**/*.stories.tsx", "**/stories/**"]
+utils:
+  # A place whose value is shown: an element's child expression or a copy attribute's value. A string
+  # nested in a call, a lookup or a comparison is a key, not copy.
+  shown:
+    any:
+      - inside:
+          kind: jsx_attribute
+          has:
+            kind: property_identifier
+            regex: ^(aria-label|title|placeholder|alt|label)$
+      - inside:
+          kind: jsx_expression
+          any:
+            - inside:
+                kind: jsx_element
+            - inside:
+                kind: jsx_attribute
+                has:
+                  kind: property_identifier
+                  regex: ^(aria-label|title|placeholder|alt|label)$
+      - inside:
+          kind: ternary_expression
+          field: consequence
+          matches: shown
+      - inside:
+          kind: ternary_expression
+          field: alternative
+          matches: shown
+      - inside:
+          kind: binary_expression
+          has:
+            field: operator
+            regex: ^(\?\?|\|\||&&)$
+          matches: shown
+      - inside:
+          kind: parenthesized_expression
+          matches: shown
+rule:
+  any:
+    - kind: jsx_text
+      regex: "[A-Za-z]{2,}"
+    - any:
+        - kind: string
+          regex: "[A-Za-z]{2,}"
+        - kind: template_string
+          has:
+            kind: string_fragment
+            regex: "[A-Za-z]{2,}"
+      matches: shown
+  # A `<style>` element's content is a stylesheet, which the page never shows as text.
+  not:
+    inside:
+      stopBy: end
+      kind: jsx_element
+      has:
+        kind: jsx_opening_element
+        has:
+          field: name
+          regex: ^style$

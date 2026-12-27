@@ -1,0 +1,7 @@
+id: literal-integration-budget-tsx
+valid:
+  - "useQuery({ queryKey, queryFn: () => read({ deadlineMs: limits.checkDeadlineMs, maxAttempts: 1 }) })"
+  - "function Panel({ deadlineMs }: Props) { return <p>{deadlineMs}</p>; }"
+invalid:
+  - "useQuery({ queryKey, queryFn: () => read({ deadlineMs: 2500 }) })"
+  - "function Panel({ maxHistory = 50 }: Props) { return <p>{maxHistory}</p>; }"

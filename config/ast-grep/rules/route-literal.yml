@@ -1,0 +1,11 @@
+id: route-literal
+message: Take routes from `APP_ROUTES` and the path constants in `@acme/config`.
+severity: error
+language: TypeScript
+files: ["apps/**", "packages/**"]
+ignores: ["packages/config/lib/routes.ts", "**/tests/**", "**/*.test.*", "**/*.e2e.*", "**/*.spec.*"]
+rule:
+  any:
+    - kind: string
+    - kind: template_string
+  regex: ^["'`]/(app|help|sign-in)([/."'`?#$])

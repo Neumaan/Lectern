@@ -1,0 +1,38 @@
+id: literal-ui-copy
+valid:
+  - <p>{copy.signInHeading}</p>
+  - <button aria-label={uiLabels.close}>{icon}</button>
+  - <input placeholder={copy[keys.email]} />
+  - <img alt={t("logo")} src={logo} />
+  - <p title={labels["Sign in"]}>{label}</p>
+  - <p className="text-sm" data-state="open" role="status">{message}</p>
+  - <span>{count} · {total}</span>
+  - "<p>{open ? <b>{labels.open}</b> : <i>{labels.closed}</i>}</p>"
+  - '<p title={mode === "edit" ? labels.a : labels.b}>{label}</p>'
+  - '<p>{status === "ready" ? labels.ready : labels.waiting}</p>'
+  - '<p>{format("date", value)}</p>'
+  - '<style>{`[data-chart="${id}"] { color: ${color} }`}</style>'
+  - '<style>{".title { font-weight: bold }"}</style>'
+invalid:
+  - <p>Sign in to continue</p>
+  - <button aria-label="Close dialog">{icon}</button>
+  - <a title='Main links' href={home}>{label}</a>
+  - <input placeholder="you@example.com" />
+  - <img alt="Lectern logo" src={logo} />
+  - <Field label="Email" />
+  - <Field label={"Email"} />
+  - <Field label={`Email ${suffix}`} />
+  - '<input placeholder={open ? "Search" : hint} />'
+  - <input placeholder={hint ?? "Search"} />
+  - <div>{cond && <p>Shown here</p>}</div>
+  - "<div>{open ? <b>Open now</b> : null}</div>"
+  - "<div>{open ? null : <i>Closed</i>}</div>"
+  - <ul>{items.map((item) => <li key={item.id}>Item</li>)}</ul>
+  - '<p>{"Save"}</p>'
+  - '<p>{saving ? "Saving" : "Save"}</p>'
+  - '<p>{error ?? "Try again"}</p>'
+  - '<button>{props.sending ? "Sending code…" : "Send code"}</button>'
+  - '<p>{failed && ("Try again")}</p>'
+  - '<>{"Save"}</>'
+  - "<div><style>{css}</style><p>Chart legend</p></div>"
+  - '<Style>{"Shown as text"}</Style>'

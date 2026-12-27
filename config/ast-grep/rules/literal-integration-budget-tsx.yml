@@ -1,0 +1,23 @@
+id: literal-integration-budget-tsx
+# jscpd:ignore-start
+# One ast-grep rule reads one language, so this rule repeats literal-integration-budget.yml for .tsx files.
+# Sharing one body needs `utilDirs` in sgconfig.yml, which an owner must approve
+# (.scratch/phase-5-environments-ci-and-staging/issues/23-share-ast-grep-rule-bodies.md).
+# config/ast-grep/rule-twins.test.ts fails if this file stops matching its twin.
+message: Take call budgets from `limitsFor`, `parseLimitsEnv` or `parseProvidersEnv` in `@acme/config`.
+note: >-
+  `maxAttempts: 1` is allowed: a call that is not idempotent must not retry. A test may pass its own
+  budget.
+severity: error
+language: Tsx
+files: ["apps/**", "packages/**"]
+ignores: ["packages/config/**", "**/tests/**", "**/*.test.*", "**/*.e2e.*", "**/*.spec.*"]
+rule:
+  any:
+    - kind: pair
+      regex: ^["'`]?(deadlineMs|maxAttempts|timeoutMs|maxHistory|ttlMs)["'`]?\s*:\s*[-+(]*\d[\d_.\s()*/%+-]*$
+    - any: [kind: required_parameter, kind: optional_parameter, kind: object_assignment_pattern]
+      regex: ^\w*(Attempts|Ms|History)\??(\s*:\s*number)?\s*=\s*[-+(]*\d[\d_.\s()*/%+-]*$
+  not:
+    regex: ^["'`]?maxAttempts["'`]?\??(\s*:\s*number)?\s*[:=]\s*1$
+# jscpd:ignore-end

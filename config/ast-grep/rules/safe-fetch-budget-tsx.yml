@@ -1,0 +1,45 @@
+id: safe-fetch-budget-tsx
+# jscpd:ignore-start
+# One ast-grep rule reads one language, so this rule repeats safe-fetch-budget.yml for .tsx files.
+# Sharing one body needs `utilDirs` in sgconfig.yml, which an owner must approve
+# (.scratch/phase-5-environments-ci-and-staging/issues/23-share-ast-grep-rule-bodies.md).
+# config/ast-grep/rule-twins.test.ts fails if this file stops matching its twin.
+message: Pass `safeFetch` a `deadlineMs` and a `maxAttempts` read from `@acme/config`, not literals.
+note: >-
+  A spread such as `...limitsFor("http", limits)` passes both. `maxAttempts: 1` is allowed for a call
+  that must not retry. `apps/site/src/template-budgets.test.ts` checks `<script>` blocks in `.astro` files.
+severity: error
+language: Tsx
+files: ["apps/**", "packages/**", "tooling/**"]
+ignores:
+  # `@acme/http` defines safeFetch, and its own tests call it with the budgets they exercise.
+  - packages/http/**
+  # A test may pass its own budget.
+  - "**/tests/**"
+  - "**/*.test.*"
+  - "**/*.e2e.*"
+  - "**/*.spec.*"
+rule:
+  any:
+    - pattern: safeFetch($$$)
+    - pattern: $CLIENT.safeFetch($$$)
+  has:
+    field: arguments
+    any:
+      - not:
+          has:
+            nthChild: 2
+      - has:
+          nthChild: 2
+          kind: object
+          any:
+            - not:
+                has:
+                  any: [kind: spread_element, regex: ^deadlineMs\b]
+            - not:
+                has:
+                  any: [kind: spread_element, regex: ^maxAttempts\b]
+            - has:
+                kind: pair
+                regex: ^(deadlineMs\s*:\s*[-+(]*\d|maxAttempts\s*:\s*[-+(]*(\d\d|[02-9]))
+# jscpd:ignore-end

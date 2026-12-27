@@ -1,0 +1,21 @@
+id: literal-integration-budget
+valid:
+  - 'safeFetch(url, { schema, ...limitsFor("http", limits) })'
+  - "safeFetch(url, { schema, deadlineMs: providers.clerk.deadlineMs, maxAttempts })"
+  - "safeFetch(url, { schema, deadlineMs: budget.deadlineMs, maxAttempts: 1 })"
+  - "const once = { maxAttempts: 1 };"
+  - "function read({ deadlineMs, maxAttempts = 1 }) {}"
+  - "function read(deadlineMs = limits.httpDeadlineMs) {}"
+  - "const page = { size: 50, offset: 0 };"
+invalid:
+  - "safeFetch(url, { schema, deadlineMs: 5000 })"
+  - "safeFetch(url, { schema, maxAttempts: 3 })"
+  - "const budget = { timeoutMs: 30 * 1000 };"
+  - "const stream = { maxHistory: 100 };"
+  - "const copy = { ttlMs: 60_000 };"
+  - 'const quoted = { "deadlineMs": 2500 };'
+  - "function read(deadlineMs = 5000) {}"
+  - "function read(deadlineMs: number = 5000) {}"
+  - "function read(retryAttempts?: number = 3) {}"
+  - "function read({ maxHistory = 100 }) {}"
+  - "const read = ({ deadlineMs = 2_500 }) => deadlineMs;"
