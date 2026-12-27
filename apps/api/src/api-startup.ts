@@ -28,3 +28,29 @@ export function loadApiStartup(env: NodeJS.ProcessEnv, logger: ReturnType<typeof
     },
   };
 }
+
+export type SignalHost = {
+  once(event: "SIGINT" | "SIGTERM", listener: () => void): unknown;
+};
+
+/** Closes the API once, on the first SIGINT or SIGTERM. */
+export function bindShutdown(
+  api: { close(): Promise<unknown>; log: { error(message: string): void } },
+  signals: SignalHost,
+) {
+  let closing = false;
+  const close = () => {
+    if (closing) return;
+    closing = true;
+    void (async () => {
+      try {
+        await api.close();
+      } catch {
+        api.log.error("API shutdown failed");
+        process.exitCode = 1;
+      }
+    })();
+  };
+  signals.once("SIGINT", close);
+  signals.once("SIGTERM", close);
+}

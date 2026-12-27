@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "vitest";
 import { createFakeR2Server, settingsCredentials } from "../../../tests/fakes/r2-bucket-server.ts";
 import { createMigratedPgliteDatabase } from "../../../tests/fakes/runtime-config-harness.ts";
 import { loadApiStartup } from "./api-startup.ts";
-import { createApi } from "./index.ts";
+import { createApiFromEnv } from "./index.ts";
 import { runPublicSettingsInit } from "./initialize-public-settings.ts";
 
 const publisher = {
@@ -25,7 +25,7 @@ afterEach(async () => {
   await r2.close();
 });
 
-/** Builds the API from the environment alone, as `start` does, with a migrated database and the operator harness. */
+/** Builds the API through `createApiFromEnv`, as `start` does, with a migrated database and the operator harness. */
 async function startFromEnv(overrides: NodeJS.ProcessEnv) {
   const env = {
     APP_PROFILE: "local",
@@ -36,9 +36,7 @@ async function startFromEnv(overrides: NodeJS.ProcessEnv) {
     ...overrides,
   };
   expect(await runPublicSettingsInit(env, quietLogger)).toBe(0);
-  const startup = loadApiStartup(env);
-  const api = createApi(undefined, {
-    ...startup.options,
+  const { api } = createApiFromEnv(env, undefined, {
     database: await createMigratedPgliteDatabase(),
     operatorHarness: { enabled: true, resolveActor: () => publisher },
   });
@@ -48,7 +46,9 @@ async function startFromEnv(overrides: NodeJS.ProcessEnv) {
 
 const attempts = (count: string) => ({ SETTINGS_DELIVERY_MAX_ATTEMPTS: count });
 
-// Each refused write is a conditional PUT that R2 answered 412, so the write did not happen and a retry is safe.
+// R2 refuses a conditional PUT's precondition with 412, 409 or 404. Each means nothing was written, so a retry is safe.
+const refusals = [412, 409, 404] as const;
+
 test.each([
   ["the limits.json delivery attempts", {}, 2, { status: 200, puts: 3, appName: "LiveBrand" }],
   ["fewer delivery attempts", attempts("2"), 2, { status: 202, puts: 2, appName: "Lectern" }],
@@ -59,7 +59,7 @@ test.each([
   async (_label, env, refused, expected) => {
     const api = await startFromEnv(env);
     const putsBefore = r2.requests.filter((entry) => entry.method === "PUT").length;
-    for (let refusal = 0; refusal < refused; refusal += 1) r2.failNext("PUT", 412);
+    for (const status of refusals.slice(0, refused)) r2.failNext("PUT", status);
 
     const publish = await api.inject({
       method: "POST",

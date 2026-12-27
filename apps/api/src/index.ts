@@ -42,7 +42,7 @@ import {
   toSanitizedOrpcError,
   type ApiRequestContext,
 } from "./error-handler.ts";
-import { loadApiStartup } from "./api-startup.ts";
+import { bindShutdown, loadApiStartup, type SignalHost } from "./api-startup.ts";
 import { livenessPath, readinessHandler, readinessPath } from "./probes.ts";
 import { applyCors, isPrivateRequest, registerPrivateRoutes } from "./request-policy.ts";
 import {
@@ -85,10 +85,6 @@ export type ApiOptions = PublicSettingsCopyOptions & {
   webhookHarness?: LocalWebhookHarness;
   eventStreamSource?: EventStateSource<unknown>;
   workspaceAuth?: WorkspaceAuth | undefined;
-};
-
-type SignalHost = {
-  once(event: "SIGINT" | "SIGTERM", listener: () => void): unknown;
 };
 
 const publicSitePaths = new Set([
@@ -236,34 +232,29 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
   return api;
 }
 
-function bindShutdown(api: Api, signals: SignalHost) {
-  let closing = false;
-  const close = () => {
-    if (closing) return;
-    closing = true;
-    void (async () => {
-      try {
-        await api.close();
-      } catch {
-        api.log.error("API shutdown failed");
-        process.exitCode = 1;
-      }
-    })();
-  };
-  signals.once("SIGINT", close);
-  signals.once("SIGTERM", close);
+/** What only the running process holds. Every setting still comes from the environment. */
+type ProcessResources = { database?: Database; operatorHarness?: LocalOperatorHarness };
+
+/** The API that `start` serves, composed from the environment alone. Tests build it through the same call. */
+export function createApiFromEnv(
+  env: NodeJS.ProcessEnv,
+  logger = createLogger(),
+  resources: ProcessResources = {},
+) {
+  const startup = loadApiStartup(env, logger);
+  const database = resources.database ?? createDatabase(startup.database, undefined, logger);
+  const harness = resources.operatorHarness && { operatorHarness: resources.operatorHarness };
+  return { api: createApi(logger, { ...startup.options, database, ...harness }), listen: startup.listen };
 }
 
 export async function start(api?: Api, env: NodeJS.ProcessEnv = process.env, signals: SignalHost = process) {
   let instance = api;
   const logger = createLogger();
   try {
-    const startup = loadApiStartup(env, logger);
-    instance ??= createApi(logger, {
-      ...startup.options,
-      database: createDatabase(startup.database, undefined, logger),
-    });
-    await instance.listen(startup.listen);
+    const built =
+      api === undefined ? createApiFromEnv(env, logger) : { api, listen: loadApiStartup(env, logger).listen };
+    instance = built.api;
+    await instance.listen(built.listen);
     bindShutdown(instance, signals);
   } catch (error) {
     (instance?.log ?? logger).error(formatDatabaseError(error, "API startup failed"));
