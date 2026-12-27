@@ -1,9 +1,12 @@
-import { APP_ROUTES, PUBLIC_SITE_ROUTE_METADATA, publicSiteRouteSchema, type PublicContent } from "@acme/config";
+import {
+  APP_ROUTES,
+  PUBLIC_SITE_ROUTE_METADATA,
+  publicSiteRouteSchema,
+  type PublicContent,
+  type PublicLocalization,
+} from "@acme/config";
 import { docsLoader } from "@astrojs/starlight/loaders";
 import type { Loader } from "astro/loaders";
-
-/** The language tag Starlight gives the site when no `locales` are configured. */
-const starlightLang = "en";
 
 /** The title and description of a site route's docs entry come from the copy, so the frontmatter has none. */
 export function routeFrontmatter(id: string, content: PublicContent): { title?: string; description?: string } {
@@ -29,7 +32,15 @@ export function siteDocsLoader(content: PublicContent): Loader {
   };
 }
 
-/** Starlight's UI strings that the copy owns. */
-export function siteTranslations(content: PublicContent) {
-  return [{ id: starlightLang, "404.text": content.copy.notFoundSiteMessage }];
+/** Starlight's UI strings that the copy owns, under the language tag of the site's root locale. */
+export function siteTranslations(content: PublicContent, localization: PublicLocalization) {
+  return [
+    {
+      id: localization.locale,
+      "404.text": content.copy.notFoundSiteMessage,
+      "skipLink.label": content.navigation.skipToContentLabel,
+      "page.nextLink": content.uiLabels.next,
+      "page.previousLink": content.uiLabels.previous,
+    },
+  ];
 }

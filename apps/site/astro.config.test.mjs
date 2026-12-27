@@ -48,6 +48,7 @@ test("pins the Starlight shell, workspace link default, and strict preview ports
     customCss: ["@acme/ui/tokens.css"],
     expressiveCode: false,
     favicon: "/favicon.png",
+    locales: { root: { label: "American English", lang: "en-US", dir: "ltr" } },
     pagefind: false,
     components: { Head: join(import.meta.dirname, "src", "components", "RuntimeHead.astro") },
   });

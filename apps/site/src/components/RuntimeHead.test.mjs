@@ -39,6 +39,9 @@ beforeAll(async () => {
         notFoundSiteMessage: "Nothing lives at this address.",
       },
       branding: { faviconUrl: "/brand/studio-icon.svg" },
+      localization: { locale: "ar", direction: "rtl" },
+      navigation: { skipToContentLabel: "Jump to the page" },
+      uiLabels: { next: "Onward", previous: "Back a page" },
     }),
   );
   try {
@@ -118,6 +121,20 @@ test("unknown pages explain the error and offer a way home", async () => {
 test("missing assets return an HTTP error", async () => {
   const response = await request("/_astro/missing.js");
   expect(response.status).toBe(404);
+});
+
+test("pages declare the language and direction of the build's localization", async () => {
+  for (const path of ["/", "/help", "/missing-page"]) {
+    const response = await request(path);
+    expect(response.text).toMatch(/^<!DOCTYPE html><html lang="ar" dir="rtl"/u);
+  }
+});
+
+test("Starlight's skip and pagination links use the copy, not Starlight's translation of the locale", async () => {
+  const home = await request("/");
+  expect(home.text).toMatch(/<a class="sl-skip-link"[^>]*>Jump to the page<\/a>/u);
+  expect(home.text).toContain("Onward");
+  expect((await request("/help")).text).toContain("Back a page");
 });
 
 test("pages link the favicon of the build's branding", async () => {

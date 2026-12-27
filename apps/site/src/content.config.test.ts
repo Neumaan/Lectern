@@ -25,7 +25,13 @@ test("registers the docs collection with the copy-aware loader and the i18n stri
   }
   expect(docs.loader.name).toBe("site-docs-loader");
   expect(await inlineEntries(i18n.loader)).toEqual([
-    { id: "en", "404.text": defaultPublicContent.copy.notFoundSiteMessage },
+    {
+      id: "en-US",
+      "404.text": defaultPublicContent.copy.notFoundSiteMessage,
+      "skipLink.label": defaultPublicContent.navigation.skipToContentLabel,
+      "page.nextLink": defaultPublicContent.uiLabels.next,
+      "page.previousLink": defaultPublicContent.uiLabels.previous,
+    },
   ]);
   expect(docs.schema).not.toBe(i18n.schema);
 });
@@ -38,10 +44,11 @@ test("the i18n strings follow the build's settings", async () => {
       appName: "Lectern",
       artifactTypes: [{ key: "slides", label: "Slides", available: true }],
       copy: { notFoundSiteMessage: "No page here." },
+      localization: { locale: "ar", direction: "rtl" },
     }),
   );
   const { collections } = await import("./content.config.ts");
   const { i18n } = collections;
   if (!("loader" in i18n)) throw new Error("Expected a content layer collection.");
-  expect(await inlineEntries(i18n.loader)).toEqual([{ id: "en", "404.text": "No page here." }]);
+  expect(await inlineEntries(i18n.loader)).toMatchObject([{ id: "ar", "404.text": "No page here." }]);
 });

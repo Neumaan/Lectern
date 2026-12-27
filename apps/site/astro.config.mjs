@@ -5,12 +5,21 @@ import { fileURLToPath } from "node:url";
 import { loadPublicSiteEnv } from "./src/env.ts";
 
 const settings = loadPublicSiteEnv();
+const { locale, direction } = settings.localization;
 
 export const starlightOptions = {
   title: settings.branding.appName,
   customCss: ["@acme/ui/tokens.css"],
   expressiveCode: false,
   favicon: settings.branding.faviconUrl,
+  // One root locale in the build's language. Starlight shows the label only when a site has several locales.
+  locales: {
+    root: {
+      label: new Intl.DisplayNames([locale], { type: "language" }).of(locale) ?? locale,
+      lang: locale,
+      dir: direction,
+    },
+  },
   pagefind: false,
   components: { Head: fileURLToPath(new URL("./src/components/RuntimeHead.astro", import.meta.url)) },
 };
