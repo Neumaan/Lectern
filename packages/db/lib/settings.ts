@@ -1,12 +1,14 @@
 import {
   defaultLimits,
   limitEnvName,
+  limitKeysFor,
   limitsBounds,
   limitsFor,
   parseLimitsEnv,
   resolveProfile,
   type ConsumerLimits,
   type EnvRecord,
+  type LimitsConfig,
   type Profile,
 } from "@acme/config";
 import { ValidationFailure } from "@acme/errors";
@@ -149,16 +151,24 @@ export function parseDatabaseEnv(env: EnvRecord, profile: Profile = resolveProfi
   return { ...app, migrationUrl, migrationLock: readMigrationLock(env, profile) };
 }
 
-const migrationLockKeys = ["migrationLockKey", "migrationLockTimeoutMs", "migrationLockRetryMs"] as const;
-
 // Every runner of one database must share the key, so hosted profiles name all three settings instead of relying on defaults.
 function readMigrationLock(env: EnvRecord, profile: Profile): ConsumerLimits["migrationLock"] {
-  const lockEnv: Record<string, string> = {};
-  for (const key of migrationLockKeys) {
+  const values: Partial<LimitsConfig> = {};
+  const invalid: string[] = [];
+  for (const key of limitKeysFor("migrationLock")) {
     const name = limitEnvName(key);
     const raw = env[name];
-    if (raw !== undefined) lockEnv[name] = raw;
-    else if (profile !== "local") throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: [name] });
+    if (raw === undefined) {
+      if (profile !== "local") invalid.push(name);
+      continue;
+    }
+    try {
+      values[key] = parseLimitsEnv({ [name]: raw })[key];
+    } catch {
+      // parseLimitsEnv applies the bounds in limitsBounds. The typed failure below names the field for the CLI.
+      invalid.push(name);
+    }
   }
-  return limitsFor("migrationLock", parseLimitsEnv(lockEnv));
+  if (invalid.length > 0) throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: invalid });
+  return limitsFor("migrationLock", { ...defaultLimits, ...values });
 }

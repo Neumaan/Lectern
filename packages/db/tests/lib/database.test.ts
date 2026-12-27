@@ -32,6 +32,7 @@ const settings: DatabaseSettings = {
 async function migratedHarness() {
   const harness = createPglitePoolHarness();
   const executor: MigrationExecutor = {
+    logger: { error: () => undefined },
     async inTransaction(sql, values, followUp) {
       await harness.pool.query("BEGIN");
       try {

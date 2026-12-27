@@ -59,10 +59,10 @@ test.each(["staging", "production"])("%s binds credentials to their declared dat
   );
   // The bounds come from limitsBounds in @acme/config, the one owner of these settings.
   expect(() => parseDatabaseEnv({ ...database, MIGRATION_LOCK_TIMEOUT_MS: "0" })).toThrow(
-    "Invalid MIGRATION_LOCK_TIMEOUT_MS. Supply an integer from 1 to 600000.",
+    expect.objectContaining({ code: "VALIDATION_ERROR", fields: ["MIGRATION_LOCK_TIMEOUT_MS"] }),
   );
   expect(() => parseDatabaseEnv({ ...database, MIGRATION_LOCK_RETRY_MS: "1e3" })).toThrow(
-    "Invalid MIGRATION_LOCK_RETRY_MS. Supply an integer from 10 to 10000.",
+    expect.objectContaining({ code: "VALIDATION_ERROR", fields: ["MIGRATION_LOCK_RETRY_MS"] }),
   );
   expect(() => parseDatabaseEnv({ ...database, APP_DATABASE_TARGET: undefined })).toThrow(
     expect.objectContaining({ fields: ["APP_DATABASE_TARGET"] }),

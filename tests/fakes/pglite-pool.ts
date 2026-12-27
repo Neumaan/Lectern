@@ -70,9 +70,15 @@ export function createPglitePoolHarness(): PglitePoolHarness {
   };
 }
 
-export function createPgliteMigrationExecutor(): { db: PGlite; executor: MigrationExecutor } {
+export function createPgliteMigrationExecutor(): {
+  db: PGlite;
+  executor: MigrationExecutor;
+  logged: readonly string[];
+} {
   const db = new PGlite();
+  const logged: string[] = [];
   const executor: MigrationExecutor = {
+    logger: { error: (message) => void logged.push(message) },
     async inTransaction(sql, values, followUp) {
       await db.exec("BEGIN");
       try {
@@ -96,5 +102,5 @@ export function createPgliteMigrationExecutor(): { db: PGlite; executor: Migrati
     },
     close: () => db.close(),
   };
-  return { db, executor };
+  return { db, executor, logged };
 }

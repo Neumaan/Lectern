@@ -5,7 +5,6 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import type { Profile } from "@acme/config";
 import { ValidationFailure } from "@acme/errors";
-import { createLogger } from "@acme/logger";
 import type { QueryResultRow } from "pg";
 import { MigrationFailure, MigrationLockTimeoutFailure } from "./errors.ts";
 
@@ -21,7 +20,11 @@ export type MigrationFollowUp = {
   readonly values: readonly unknown[];
 };
 
+/** The part of `@acme/logger` a migration run needs. Messages carry no SQL, URL or credential. */
+type MigrationLogger = { error(message: string): void };
+
 export type MigrationExecutor = {
+  readonly logger: MigrationLogger;
   inTransaction(sql: string, values?: readonly unknown[], followUp?: MigrationFollowUp): Promise<void>;
   outsideTransaction(sql: string): Promise<void>;
   query<T extends QueryResultRow>(sql: string, values?: readonly unknown[]): Promise<readonly T[]>;
@@ -34,6 +37,14 @@ export type MigrationLock = {
   readonly timeoutMs: number;
   readonly retryMs: number;
 };
+
+/** The time source of the lock wait. Runs use the monotonic system clock; tests inject their own. */
+export type MigrationClock = {
+  now(): number;
+  sleep(ms: number): Promise<void>;
+};
+
+const systemClock: MigrationClock = { now: () => performance.now(), sleep: (ms) => delay(ms) };
 
 export type MigrationResult = {
   readonly applied: readonly string[];
@@ -149,14 +160,20 @@ function sqlStateOf(error: unknown): string | undefined {
 
 // A blocking pg_advisory_lock keeps a snapshot open while it waits, and the lock holder's
 // CREATE INDEX CONCURRENTLY waits for that snapshot: a deadlock. Polling holds no snapshot between tries.
-async function acquireMigrationLock(executor: MigrationExecutor, lock: MigrationLock): Promise<void> {
-  const attempts = Math.max(1, Math.ceil(lock.timeoutMs / lock.retryMs));
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
-    if (attempt > 0) await delay(lock.retryMs);
+// The budget is elapsed time, not a try count, so slow lock queries cannot stretch the wait past timeoutMs.
+async function acquireMigrationLock(
+  executor: MigrationExecutor,
+  lock: MigrationLock,
+  clock: MigrationClock,
+): Promise<void> {
+  const deadline = clock.now() + lock.timeoutMs;
+  for (;;) {
     const [row] = await executor.query<{ locked: boolean }>("SELECT pg_try_advisory_lock($1) AS locked", [
       lock.key,
     ]);
     if (row?.locked === true) return;
+    if (deadline - clock.now() < lock.retryMs) break;
+    await clock.sleep(lock.retryMs);
   }
   throw new MigrationLockTimeoutFailure({ code: "MIGRATION_LOCK_TIMEOUT", timeoutMs: lock.timeoutMs });
 }
@@ -166,7 +183,7 @@ async function releaseMigrationLock(executor: MigrationExecutor, lock: Migration
     await executor.inTransaction("SELECT pg_advisory_unlock($1)", [lock.key]);
   } catch {
     // Closing the migration session releases a session lock, so the caller's close still frees it.
-    createLogger().error("Migration lock release failed");
+    executor.logger.error("Migration lock release failed");
   }
 }
 
@@ -179,8 +196,9 @@ export async function runMigrations(
   executor: MigrationExecutor,
   migrations: readonly Migration[],
   lock: MigrationLock,
+  clock: MigrationClock = systemClock,
 ): Promise<MigrationResult> {
-  await acquireMigrationLock(executor, lock);
+  await acquireMigrationLock(executor, lock, clock);
   try {
     return await applyPendingMigrations(executor, migrations);
   } finally {

@@ -141,39 +141,42 @@ export type ConsumerLimits = {
 
 export type LimitConsumer = keyof ConsumerLimits;
 
-const consumerOptions: { readonly [C in LimitConsumer]: (limits: LimitsConfig) => ConsumerLimits[C] } = {
-  database: (limits) => ({
-    connectTimeoutMs: limits.dbConnectTimeoutMs,
-    idleTimeoutMs: limits.dbIdleTimeoutMs,
-    statementTimeoutMs: limits.dbStatementTimeoutMs,
-    maxConnections: limits.dbMaxConnections,
+type ReadLimit = (key: keyof LimitsConfig) => number;
+
+/** Which limits.json key feeds each option of each consumer. `limitsFor` and `limitKeysFor` both read this table. */
+const consumerOptions: { readonly [C in LimitConsumer]: (read: ReadLimit) => ConsumerLimits[C] } = {
+  database: (read) => ({
+    connectTimeoutMs: read("dbConnectTimeoutMs"),
+    idleTimeoutMs: read("dbIdleTimeoutMs"),
+    statementTimeoutMs: read("dbStatementTimeoutMs"),
+    maxConnections: read("dbMaxConnections"),
   }),
-  migrationLock: (limits) => ({
-    key: limits.migrationLockKey,
-    timeoutMs: limits.migrationLockTimeoutMs,
-    retryMs: limits.migrationLockRetryMs,
+  migrationLock: (read) => ({
+    key: read("migrationLockKey"),
+    timeoutMs: read("migrationLockTimeoutMs"),
+    retryMs: read("migrationLockRetryMs"),
   }),
-  http: (limits) => ({
-    deadlineMs: limits.httpDeadlineMs,
-    maxAttempts: limits.httpMaxAttempts,
-    baseBackoffMs: limits.httpBaseBackoffMs,
-    maxBackoffMs: limits.httpMaxBackoffMs,
+  http: (read) => ({
+    deadlineMs: read("httpDeadlineMs"),
+    maxAttempts: read("httpMaxAttempts"),
+    baseBackoffMs: read("httpBaseBackoffMs"),
+    maxBackoffMs: read("httpMaxBackoffMs"),
   }),
-  storage: (limits) => ({
-    temporaryCopyTtlMs: limits.temporaryCopyTtlMs,
-    maxSignedUrlLifetimeMs: limits.maxSignedUrlLifetimeMs,
+  storage: (read) => ({
+    temporaryCopyTtlMs: read("temporaryCopyTtlMs"),
+    maxSignedUrlLifetimeMs: read("maxSignedUrlLifetimeMs"),
   }),
-  workspaceAccess: (limits) => ({
-    handoffDeadlineMs: limits.signInSessionDeadlineMs,
-    exchangeDeadlineMs: limits.sessionExchangeDeadlineMs,
-    checkDeadlineMs: limits.sessionCheckDeadlineMs,
+  workspaceAccess: (read) => ({
+    handoffDeadlineMs: read("signInSessionDeadlineMs"),
+    exchangeDeadlineMs: read("sessionExchangeDeadlineMs"),
+    checkDeadlineMs: read("sessionCheckDeadlineMs"),
   }),
-  workspaceSession: (limits) => ({ lifetimeSeconds: limits.workspaceSessionLifetimeSeconds }),
-  settingsDelivery: (limits) => ({ maxAttempts: limits.settingsDeliveryMaxAttempts }),
-  eventStream: (limits) => ({ maxHistory: limits.eventReplayHistory }),
-  renderBudget: (limits) => ({
-    monthlyInstanceHours: limits.renderMonthlyInstanceHours,
-    idleSuspendMinutes: limits.renderIdleSuspendMinutes,
+  workspaceSession: (read) => ({ lifetimeSeconds: read("workspaceSessionLifetimeSeconds") }),
+  settingsDelivery: (read) => ({ maxAttempts: read("settingsDeliveryMaxAttempts") }),
+  eventStream: (read) => ({ maxHistory: read("eventReplayHistory") }),
+  renderBudget: (read) => ({
+    monthlyInstanceHours: read("renderMonthlyInstanceHours"),
+    idleSuspendMinutes: read("renderIdleSuspendMinutes"),
   }),
 };
 
@@ -194,5 +197,15 @@ export const limitConsumers: readonly LimitConsumer[] = [
  * so server packages never import this package.
  */
 export function limitsFor<C extends LimitConsumer>(consumer: C, limits: LimitsConfig): ConsumerLimits[C] {
-  return consumerOptions[consumer](limits);
+  return consumerOptions[consumer]((key) => limits[key]);
+}
+
+/** The limits.json keys one consumer reads, in its option order. Env readers and generators use these names. */
+export function limitKeysFor(consumer: LimitConsumer): readonly (keyof LimitsConfig)[] {
+  const keys: (keyof LimitsConfig)[] = [];
+  consumerOptions[consumer]((key) => {
+    keys.push(key);
+    return defaultLimits[key];
+  });
+  return keys;
 }

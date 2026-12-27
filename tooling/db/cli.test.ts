@@ -91,6 +91,22 @@ test("describes unexpected failures without connection details", () => {
   expect(describeCliFailure("thrown text")).toBe("Database command failed");
 });
 
+test("names an out-of-range lock setting at the CLI without printing its value", async () => {
+  const deps: CliDeps = {
+    env: { APP_PROFILE: "local", MIGRATION_LOCK_RETRY_MS: "5", MIGRATION_LOCK_TIMEOUT_MS: "600001" },
+    createExecutor: () => pgliteExecutor(() => {}),
+    write: () => {},
+  };
+  const failure = await runDatabaseCli(["migrate"], deps).catch((error: unknown) => error);
+  expect(failure).toMatchObject({
+    code: "VALIDATION_ERROR",
+    fields: ["MIGRATION_LOCK_TIMEOUT_MS", "MIGRATION_LOCK_RETRY_MS"],
+  });
+  expect(describeCliFailure(failure)).toBe(
+    "Invalid configuration. Supply valid values within configured bounds. Fields: MIGRATION_LOCK_TIMEOUT_MS, MIGRATION_LOCK_RETRY_MS",
+  );
+});
+
 test("rejects reset outside local databases and unknown commands", async () => {
   let closed = 0;
   const deps: CliDeps = {

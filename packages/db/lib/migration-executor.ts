@@ -79,6 +79,7 @@ export function createPgMigrationExecutor(settings: DatabaseSettings, logger = c
   });
   const session = pinSession(pool, logger);
   return {
+    logger,
     inTransaction: (sql, values, followUp) => runClientTransaction(session, sql, values, followUp),
     async outsideTransaction(sql) {
       const client = await session.client();

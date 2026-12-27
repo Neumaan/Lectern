@@ -41,6 +41,7 @@ export {
   runMigrations,
   splitSqlStatements,
   type Migration,
+  type MigrationClock,
   type MigrationExecutor,
   type MigrationFollowUp,
   type MigrationLock,
