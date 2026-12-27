@@ -136,3 +136,16 @@ On 2026-12-27, the WS-5 review rejected `slides@1fb75ba` for two reasons. Three 
 On 2026-12-27, WS-5 was merged into local `stage` at `slides@4b0055d`: 81 files, +1169/−254. The review fixes (`slides@3c71998`) label the slider thumbs, one-time-code digits and mobile sidebar from the provider, write page counts in the locale's digits and pin a west-of-UTC host for the calendar names. The orchestrator reviewed them and accepted them without another review. On `slides@3c71998` the full check passed 1180/1180 tests, ast-grep 9/9, typecheck, lint, quality, knip and dup, and after `pnpm build:local` the UI, smoke and web e2e passed 43/43.
 
 On 2026-12-27, the WS-7 review rejected `slides@996dfe8` for three reasons. `literal-ui-copy` missed strings rendered as JSX children and false-positived on ternary conditions. The warning-severity `brand-literal-deploy-name` broke "no new warnings". `hard-coded-locale` missed an `undefined` locale. Its full check had passed on `slides@996dfe8`: 1176/1176 tests, ast-grep 23/23, the scan, typecheck, lint, quality, knip, dup, the build and 13/13 site e2e. The fixes (`slides@a56f956`) were accepted on their targeted checks, with 0 scan warnings and mutant M3 killed. The last step adds `packages/ui` to the rule scopes on top of WS-5.
+
+On 2026-12-27, WS-7 was merged into local `stage` at `slides@02c071b`: 36 files, +1199/−101. Its last step (`slides@c32a79c`) adds `packages/ui/lib` to `literal-ui-copy` and `hard-coded-locale`. The only hit was the `chart.tsx` stylesheet, now excluded by a narrow `<style>`-element rule. An injected literal and a default locale in `calendar.tsx` both failed the scan. With WS-0 to WS-7 merged, `stage` at `slides@02c071b` passed the full check:
+- format, lint, deps:check and quality
+- 1207/1207 tests
+- ast-grep 22/22 and a clean scan
+- typecheck on all six projects
+- knip and dup
+- `pnpm build:local`
+- 54/54 e2e: smoke, workspace-settings, authorship-theme, playwright setup and config, ui, apps/web and apps/site
+
+Local `stage` is 362 files and +16456/−1422 ahead of `origin/stage`, and nothing has been pushed.
+
+On 2026-12-27, the retro found three repeated frictions. Two subagents (WS-3, WS-5) lost uncommitted edits by reverting mutants with `git checkout`. Commit messages failed commitlint's 100-character line limit. Git Bash drops `TZ`, so one time-zone run silently used the host zone. Future briefs ask subagents to commit before mutating and to revert by copying the file back, and state the line limit. Running the orchestrator's full check while a branch's review is still running saved one cycle on WS-5 and WS-7.
