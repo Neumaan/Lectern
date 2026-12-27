@@ -8,6 +8,9 @@ valid:
   - <p className="text-sm" data-state="open" role="status">{message}</p>
   - <span>{count} · {total}</span>
   - "<p>{open ? <b>{labels.open}</b> : <i>{labels.closed}</i>}</p>"
+  - '<p title={mode === "edit" ? labels.a : labels.b}>{label}</p>'
+  - '<p>{status === "ready" ? labels.ready : labels.waiting}</p>'
+  - '<p>{format("date", value)}</p>'
 invalid:
   - <p>Sign in to continue</p>
   - <button aria-label="Close dialog">{icon}</button>
@@ -23,3 +26,9 @@ invalid:
   - "<div>{open ? <b>Open now</b> : null}</div>"
   - "<div>{open ? null : <i>Closed</i>}</div>"
   - <ul>{items.map((item) => <li key={item.id}>Item</li>)}</ul>
+  - '<p>{"Save"}</p>'
+  - '<p>{saving ? "Saving" : "Save"}</p>'
+  - '<p>{error ?? "Try again"}</p>'
+  - '<button>{props.sending ? "Sending code…" : "Send code"}</button>'
+  - '<p>{failed && ("Try again")}</p>'
+  - '<>{"Save"}</>'

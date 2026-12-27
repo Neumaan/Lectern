@@ -1,12 +1,50 @@
 id: literal-ui-copy
 message: Take UI copy from the published copy or `uiLabels` in `@acme/config`, not a literal.
 note: >-
-  Visible text and the value of an `aria-label`, `title`, `placeholder`, `alt` or `label` attribute
-  are copy, also when a ternary or logical branch picks them.
+  Visible text, a string an element renders from an expression, and the value of an `aria-label`,
+  `title`, `placeholder`, `alt` or `label` attribute are copy, also when a ternary branch or a
+  `??`, `||` or `&&` operand picks them.
 severity: error
 language: Tsx
 files: ["apps/**/src/**/*.tsx"]
 ignores: ["**/*.test.tsx", "**/*.stories.tsx", "**/stories/**"]
+utils:
+  # A place whose value is shown: an element's child expression or a copy attribute's value. A string
+  # nested in a call, a lookup or a comparison is a key, not copy.
+  shown:
+    any:
+      - inside:
+          kind: jsx_attribute
+          has:
+            kind: property_identifier
+            regex: ^(aria-label|title|placeholder|alt|label)$
+      - inside:
+          kind: jsx_expression
+          any:
+            - inside:
+                kind: jsx_element
+            - inside:
+                kind: jsx_attribute
+                has:
+                  kind: property_identifier
+                  regex: ^(aria-label|title|placeholder|alt|label)$
+      - inside:
+          kind: ternary_expression
+          field: consequence
+          matches: shown
+      - inside:
+          kind: ternary_expression
+          field: alternative
+          matches: shown
+      - inside:
+          kind: binary_expression
+          has:
+            field: operator
+            regex: ^(\?\?|\|\||&&)$
+          matches: shown
+      - inside:
+          kind: parenthesized_expression
+          matches: shown
 rule:
   any:
     - kind: jsx_text
@@ -18,16 +56,4 @@ rule:
           has:
             kind: string_fragment
             regex: "[A-Za-z]{2,}"
-      inside:
-        kind: jsx_attribute
-        has:
-          kind: property_identifier
-          regex: ^(aria-label|title|placeholder|alt|label)$
-        # Only the attribute's own value: a string nested in a call or a lookup is a key, not copy.
-        stopBy:
-          not:
-            any:
-              - kind: jsx_expression
-              - kind: parenthesized_expression
-              - kind: ternary_expression
-              - kind: binary_expression
+      matches: shown
