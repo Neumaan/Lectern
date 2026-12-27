@@ -1,3 +1,4 @@
+import { defaultPublicContent } from "@acme/config";
 import { localStack } from "@acme/local-stack";
 import { expect, test } from "@playwright/test";
 
@@ -7,10 +8,13 @@ test("revalidates public HTML and caches only fingerprinted public assets immuta
 }) => {
   const site = `http://${localStack.host}:${localStack.ports.site}`;
   const share = `http://${localStack.guestHost}:${localStack.ports.site}`;
-  expect((await request.get(share + "/help")).status()).toBe(404);
+  const unrouted = await request.get(share + "/help");
+  expect(unrouted.status()).toBe(404);
+  expect(await unrouted.text()).toBe(defaultPublicContent.copy.notFoundSiteMessage);
   const help = await request.get(site + "/help");
   expect(help.status()).toBe(200);
   expect(help.headers()["cache-control"]).toBe("public, no-cache");
+  expect(help.headers()["x-content-type-options"]).toBe("nosniff");
   expect((await request.get(share + "/help")).status()).toBe(404);
 
   const asset = /href="(\/_astro\/[^"/]+\.css)"/u.exec(await help.text())?.[1];
