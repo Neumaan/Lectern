@@ -36,7 +36,7 @@ export type WorkspaceGuard = {
  * What the access check decided for one request. The Vite servers and the Worker each serve an `asset` or a
  * shell `document` from their own build output, and send a `response` as it is.
  */
-export type GuardDecision =
+type GuardDecision =
   | { kind: "asset" }
   | { kind: "document"; path: string }
   | { kind: "response"; response: Response };

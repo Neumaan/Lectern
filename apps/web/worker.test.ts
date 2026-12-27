@@ -1,8 +1,8 @@
 import { workspaceSessionCookie } from "@acme/auth";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { createFetchHarness } from "../../tests/fakes/fetch-harness.ts";
 import { createAssetsBinding } from "../../tests/fakes/workers-assets.ts";
-import { createWorkspaceWorker, loadWorkspaceWorkerEnv } from "./worker.ts";
+import workspaceWorker, { createWorkspaceWorker, loadWorkspaceWorkerEnv } from "./worker.ts";
 
 const origin = "https://app-staging.example.test";
 const apiOrigin = "https://api-staging.example.test";
@@ -10,6 +10,7 @@ const release = "5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e";
 const fetchHarness = createFetchHarness();
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   fetchHarness.reset();
   fetchHarness.restore();
 });
@@ -25,6 +26,16 @@ function startWorker() {
   const env = { ASSETS: assets, APP_ENVIRONMENT: "staging", API_ORIGIN: apiOrigin, RELEASE: release };
   const visit = (path: string, init?: RequestInit) => worker.fetch(new Request(`${origin}${path}`, init), env);
   return { assets, reports, visit };
+}
+
+/** The session check passes, and every published read fails, so a not-found page falls back to its defaults. */
+function signedInWithPublicReadsDown() {
+  fetchHarness.respondWith((input) =>
+    String(input instanceof Request ? input.url : input).endsWith("/private/session")
+      ? new Response(null, { status: 204 })
+      : new Response("down", { status: 503 }),
+  );
+  fetchHarness.install();
 }
 
 const signedIn = { cookie: `${workspaceSessionCookie}=session-token`, accept: "text/html" };
@@ -91,12 +102,7 @@ test("sets the workspace session cookie from a same-origin sign-in on the Worker
 });
 
 test("reports a not-found page's fallback copy instead of failing the response", async () => {
-  fetchHarness.respondWith((input) =>
-    String(input instanceof Request ? input.url : input).endsWith("/private/session")
-      ? new Response(null, { status: 204 })
-      : new Response("down", { status: 503 }),
-  );
-  fetchHarness.install();
+  signedInWithPublicReadsDown();
   const { reports, visit } = startWorker();
   const missing = await visit("/app/missing", { headers: signedIn });
   expect(missing.status).toBe(404);
@@ -129,4 +135,23 @@ test("requires an HTTPS API origin and the deployed revision in staging, and def
   ).toMatchObject({
     checkDeadlineMs: 900,
   });
+});
+
+test("the deployed entry reports fallbacks through workerd's global reportError", async () => {
+  const reported: unknown[] = [];
+  vi.stubGlobal("reportError", (error: unknown) => reported.push(error));
+  signedInWithPublicReadsDown();
+  const env = {
+    ASSETS: createAssetsBinding({}),
+    APP_ENVIRONMENT: "staging",
+    API_ORIGIN: apiOrigin,
+    RELEASE: release,
+  };
+  const missing = await workspaceWorker.fetch(new Request(`${origin}/app/missing`, { headers: signedIn }), env);
+  expect(missing.status).toBe(404);
+  expect(reported.map((error) => (error instanceof Error ? error.message : error))).toEqual([
+    "Workspace not-found page uses the default content: the published content is unavailable (UPSTREAM_ERROR).",
+    "Workspace not-found page uses the default localization: the published localization is unavailable (UPSTREAM_ERROR).",
+    "Workspace not-found page uses the default branding: the published branding is unavailable (UPSTREAM_ERROR).",
+  ]);
 });
