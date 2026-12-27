@@ -1,3 +1,8 @@
+// This check reads Astro and MDX with regular expressions, not a parser, so it cannot see:
+// - markup inside an expression, such as `{cond && <p>…</p>}` or a ternary that returns markup;
+// - strings inside `<script>` blocks, which it skips;
+// - a `{` or `}` inside a string, which throws off its expression depth count.
+// The config audit's WS-7 guardrails track these gaps.
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -16,7 +21,12 @@ async function templates(): Promise<string[]> {
 }
 
 const letters = /\p{L}{2,}/u;
-const textAttribute = /^(aria-[\w-]+|alt|title|placeholder|label|lang|content)$/u;
+const textAttribute =
+  /^(aria-[\w-]+|alt|title|placeholder|label|lang|content|description|text|tagline|heading|value|set:text|set:html)$/u;
+/** Starlight frontmatter keys that hold copy: the page's, the splash hero's, its actions', the banner's and the sidebar's. */
+const copyFrontmatterKey = /^\s*(?:-\s+)?["']?(title|description|tagline|text|content|label)["']?\s*:/gmu;
+/** A start tag, end tag or doctype. A `>` inside a quoted attribute value does not end it. */
+const tagPattern = /<[!/]?[A-Za-z](?:"[^"]*"|'[^']*'|[^>"'])*>/gu;
 const urlAttribute = /^(href|src)$/u;
 const absoluteUrl = /^(?:[a-z][a-z\d+.-]*:|\/\/)/iu;
 const ariaToken = /^(true|false)$/u;
@@ -76,7 +86,7 @@ function findLiterals(file: string, source: string): string[] {
   let body = source.slice(match?.[0].length ?? 0).replace(/<(script|style)\b[\s\S]*?<\/\1>/gu, "");
   const findings: string[] = [];
   if (file.endsWith(".mdx")) {
-    findings.push(...(frontmatter.match(/^\s*["']?(title|description)["']?\s*:/gmu) ?? []));
+    findings.push(...(frontmatter.match(copyFrontmatterKey) ?? []));
     const statements = body.match(/^(?:import|export)\b.*$/gmu) ?? [];
     findings.push(...statements.filter((line) => line.startsWith("export")).flatMap(stringLiterals));
     body = body.replace(/^(?:import|export)\b.*$/gmu, "");
@@ -85,8 +95,8 @@ function findLiterals(file: string, source: string): string[] {
   }
   const { markup, expressions } = splitExpressions(body);
   findings.push(...expressions.flatMap(stringLiterals));
-  findings.push(...(markup.match(/<[A-Za-z][^>]*>/gu) ?? []).flatMap(literalAttributes));
-  const text = markup.replace(/<[^>]*>/gu, " ").replace(/\{\}/gu, " ");
+  findings.push(...(markup.match(tagPattern) ?? []).flatMap(literalAttributes));
+  const text = markup.replace(tagPattern, " ").replace(/\{\}/gu, " ");
   return [...findings, ...text.split(/\s+/u).filter((word) => letters.test(word))];
 }
 
@@ -134,6 +144,22 @@ const literalCases: readonly (readonly [string, string, string, readonly string[
   ["a nested frontmatter title", "page.mdx", "---\nhero:\n  title: Hi\n---\n", ["  title:"]],
   ["a CRLF frontmatter title", "page.mdx", "---\r\ndescription: About\r\n---\r\n", ["description:"]],
   ["a bracketed key with spaces", "page.astro", '<p>{labels["Ask us"]}</p>', ['"Ask us"']],
+  ["a description attribute", "page.astro", '<Card description="Our story" />', ['description="Our story"']],
+  ["a text attribute", "page.astro", '<LinkCard text="Read more" href={docs} />', ['text="Read more"']],
+  ["a tagline attribute", "page.astro", "<Hero tagline='Write together' />", ["tagline='Write together'"]],
+  ["a heading attribute", "page.astro", '<Section heading="Pricing" />', ['heading="Pricing"']],
+  ["a value attribute", "page.astro", '<input value="Your name" />', ['value="Your name"']],
+  ["a set:text directive", "page.astro", '<p set:text="Welcome back" />', ['set:text="Welcome back"']],
+  ["a set:html directive", "page.astro", "<p set:html='<b>Hi</b>' />", ["set:html='<b>Hi</b>'"]],
+  ["a splash hero tagline", "page.mdx", "---\nhero:\n  tagline: Write together\n---\n", ["  tagline:"]],
+  [
+    "a splash hero action text",
+    "page.mdx",
+    "---\nhero:\n  actions:\n    - text: Start\n      link: /app\n---\n",
+    ["    - text:"],
+  ],
+  ["a banner content", "page.mdx", "---\nbanner:\n  content: New release\n---\n", ["  content:"]],
+  ["a sidebar label", "page.mdx", "---\nsidebar:\n  label: Guide\n---\n", ["  label:"]],
   [
     "an MDX export string",
     "page.mdx",
