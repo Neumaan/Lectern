@@ -4,7 +4,7 @@ note: >-
   A spread such as `...limitsFor("http", limits)` passes both. `maxAttempts: 1` is allowed for a call
   that must not retry. `apps/site/src/template-budgets.test.ts` checks `<script>` blocks in `.astro` files.
 severity: error
-language: TypeScript
+language: Tsx
 files: ["apps/**", "packages/**", "tooling/**"]
 ignores:
   # `@acme/http` defines safeFetch, and its own tests call it with the budgets they exercise.

@@ -1,7 +1,0 @@
-id: duration-constant-outside-config-tsx
-valid:
-  - "export const TOAST_DURATION_MS = limits.toastDurationMs;"
-  - 'export const Toast = () => <div role="status" />;'
-invalid:
-  - "export const TOAST_DURATION_MS = 4000;"
-  - "export const RETRY_ATTEMPTS = 2;"

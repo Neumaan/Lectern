@@ -5,9 +5,13 @@ valid:
   - 'const integration = { name: "lectern-guest-route" };'
   - 'const key = `pk_test_${btoa("clerk.lectern.test$")}`;'
   - 'const word = "electernal";'
+  - "<Brand name={settings.appName} />"
+  - '<a href={home} data-cookie="lectern_session">{label}</a>'
 invalid:
   - 'const title = "Lectern";'
   - "const heading = `Back to Lectern`;"
   - 'const worker = { name: "lectern-site" };'
   - 'const cookie = "lectern_preview";'
   - 'reply.html("<title>Sign in | LECTERN</title>")'
+  - '<Brand name="Lectern" />'
+  - "<Header title={`Lectern · ${page}`} />"

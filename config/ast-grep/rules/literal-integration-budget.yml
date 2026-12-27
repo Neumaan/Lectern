@@ -4,7 +4,7 @@ note: >-
   `maxAttempts: 1` is allowed: a call that is not idempotent must not retry. A test may pass its own
   budget.
 severity: error
-language: TypeScript
+language: Tsx
 files: ["apps/**", "packages/**"]
 ignores: ["packages/config/**", "**/tests/**", "**/*.test.*", "**/*.e2e.*", "**/*.spec.*"]
 rule:

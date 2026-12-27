@@ -8,6 +8,7 @@ valid:
   - "safeFetch(url, options)"
   - "client.fetch(url)"
   - 'http.safeFetch(url, { schema, ...limitsFor("http", limits) })'
+  - "const onClick = () => safeFetch(url, { empty: true, ...budget });"
 invalid:
   - "safeFetch(url)"
   - "safeFetch(url, { schema })"
@@ -19,3 +20,6 @@ invalid:
   - "await safeFetch(`${origin}/path`, { raw: true, deadlineMs: 2_500, maxAttempts: 1 })"
   - "http.safeFetch(url)"
   - "await clients.http.safeFetch(url, { schema, maxAttempts: 1 })"
+  - "const onClick = () => safeFetch(url, { empty: true, maxAttempts: 1 });"
+  - "const onClick = () => safeFetch(url, { empty: true, deadlineMs: 5000, maxAttempts: 1 });"
+  - "const onClick = () => http.safeFetch(url, { empty: true });"

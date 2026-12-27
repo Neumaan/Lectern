@@ -7,6 +7,8 @@ valid:
   - 'Intl.supportedValuesOf("timeZone")'
   - "text.toLowerCase()"
   - "Intl.DateTimeFormat(localization.locale ?? undefined)"
+  - "<time>{date.toLocaleDateString(localization.locale)}</time>"
+  - "<span>{new Intl.NumberFormat(locale).format(count)}</span>"
 invalid:
   - 'new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 })'
   - 'new Intl.DateTimeFormat("en")'
@@ -23,3 +25,7 @@ invalid:
   - 'name.toLocaleLowerCase("tr")'
   - 'date.toLocaleString(undefined, { dateStyle: "long" })'
   - "new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })"
+  - '<time>{date.toLocaleDateString("en-US", { dateStyle: "medium" })}</time>'
+  - "<span>{count.toLocaleString()}</span>"
+  - '<span>{new Intl.NumberFormat("en").format(count)}</span>'
+  - '<time>{date.toLocaleTimeString(undefined, { timeStyle: "short" })}</time>'

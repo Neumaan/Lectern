@@ -1,7 +1,7 @@
 id: duration-constant-outside-config
 message: Declare durations and attempt counts in `@acme/config` and read them through its accessors.
 severity: error
-language: TypeScript
+language: Tsx
 files: ["apps/**", "packages/**"]
 ignores: ["packages/config/**"]
 rule:
