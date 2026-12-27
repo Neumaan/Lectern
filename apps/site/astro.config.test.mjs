@@ -35,6 +35,7 @@ test("pins the Starlight shell, workspace link default, and strict preview ports
   expect(config.site).toBe("http://127.0.0.1:4321");
   expect(config.prefetch).toBe(false);
   expect(config.vite).toEqual({
+    plugins: [expect.objectContaining({ name: "site-native-markdown", enforce: "pre" })],
     define: {
       __RUNTIME_CONFIG_DEADLINE_MS__: "8000",
       __BUILT_TITLE_TEMPLATE__: JSON.stringify(defaultPublicContent.copy.titleTemplate),
@@ -54,7 +55,6 @@ test("pins the Starlight shell, workspace link default, and strict preview ports
     favicon: "/favicon.png",
     pagefind: false,
     components: { Head: join(import.meta.dirname, "src", "components", "RuntimeHead.astro") },
-    routeMiddleware: join(import.meta.dirname, "src", "route-title.ts"),
   });
   expect({ lang: locales.root.lang, dir: locales.root.dir }).toEqual({ lang: "en-US", dir: "ltr" });
 });

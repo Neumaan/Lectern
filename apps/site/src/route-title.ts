@@ -1,6 +1,4 @@
 import { formatCopy } from "@acme/config";
-import { defineRouteMiddleware } from "@astrojs/starlight/route-data";
-import { builtSettings } from "./built-settings.ts";
 
 type PageTitle = { titleTemplate: string; appName: string };
 /** The parts of Starlight's route data the title reads and writes. */
@@ -15,10 +13,3 @@ export function applyTitleTemplate(route: TitledRoute, title: PageTitle) {
   if (element === undefined) return;
   element.content = formatCopy(title.titleTemplate, { heading: route.entry.data.title, appName: title.appName });
 }
-
-export const onRequest = defineRouteMiddleware(({ locals }) => {
-  applyTitleTemplate(locals.starlightRoute, {
-    titleTemplate: builtSettings.content.copy.titleTemplate,
-    appName: builtSettings.branding.appName,
-  });
-});

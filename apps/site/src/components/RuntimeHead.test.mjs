@@ -8,6 +8,24 @@ const host = "127.0.0.1";
 const workspaceUrl = "http://127.0.0.1:5555/app";
 const siteRoot = join(import.meta.dirname, "../..");
 const siteDist = join(siteRoot, "dist");
+const settings = {
+  appName: "Canvas & Co",
+  artifactTypes: [{ key: "deck", label: "Deck", available: true }],
+  copy: {
+    homeTitle: "Studio Home",
+    homeDescription: "Start in the studio.",
+    homeLead: "Pick up where your team left off.",
+    helpTitle: "Support",
+    helpDescription: "Get unstuck in the studio.",
+    helpOpenHeading: "Go to the studio",
+    notFoundSiteMessage: "Nothing lives at this address.",
+    titleTemplate: "{appName}: {heading}",
+  },
+  branding: { faviconUrl: "/brand/studio-icon.svg" },
+  localization: { locale: "ar", direction: "rtl" },
+  navigation: { skipToContentLabel: "Jump to the page" },
+  uiLabels: { next: "Onward", previous: "Back a page" },
+};
 /** @type {string | undefined} */
 let fixture;
 /** @type {Awaited<ReturnType<typeof preview>> | undefined} */
@@ -26,27 +44,7 @@ beforeAll(async () => {
   vi.stubEnv("APP_PROFILE", "local");
   vi.stubEnv("HTTP_DEADLINE_MS", "4321");
   vi.stubEnv("PUBLIC_WORKSPACE_URL", workspaceUrl);
-  vi.stubEnv(
-    "PRODUCT_SETTINGS_JSON",
-    JSON.stringify({
-      appName: "Canvas & Co",
-      artifactTypes: [{ key: "deck", label: "Deck", available: true }],
-      copy: {
-        homeTitle: "Studio Home",
-        homeDescription: "Start in the studio.",
-        homeLead: "Pick up where your team left off.",
-        helpTitle: "Support",
-        helpDescription: "Get unstuck in the studio.",
-        helpOpenHeading: "Go to the studio",
-        notFoundSiteMessage: "Nothing lives at this address.",
-        titleTemplate: "{appName}: {heading}",
-      },
-      branding: { faviconUrl: "/brand/studio-icon.svg" },
-      localization: { locale: "ar", direction: "rtl" },
-      navigation: { skipToContentLabel: "Jump to the page" },
-      uiLabels: { next: "Onward", previous: "Back a page" },
-    }),
-  );
+  vi.stubEnv("PRODUCT_SETTINGS_JSON", JSON.stringify(settings));
   try {
     await build(config);
     server = await preview(config);

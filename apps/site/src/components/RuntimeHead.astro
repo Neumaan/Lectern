@@ -1,5 +1,12 @@
 ---
 import Head from "@astrojs/starlight/components/Head.astro";
+import { builtSettings } from "../built-settings.ts";
+import { applyTitleTemplate } from "../route-title.ts";
+
+applyTitleTemplate(Astro.locals.starlightRoute, {
+  titleTemplate: builtSettings.content.copy.titleTemplate,
+  appName: builtSettings.branding.appName,
+});
 ---
 
 <Head />

@@ -1,7 +1,7 @@
 import starlight from "@astrojs/starlight";
 import { defineConfig, envField } from "astro/config";
 import { localOrigins } from "@acme/config";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadPublicSiteEnv } from "./src/env.ts";
 
 const settings = loadPublicSiteEnv();
@@ -24,8 +24,6 @@ export const starlightOptions = {
   },
   pagefind: false,
   components: { Head: fileURLToPath(new URL("./src/components/RuntimeHead.astro", import.meta.url)) },
-  // Titles each page with the copy's title template instead of Starlight's `<page> | <site>` format.
-  routeMiddleware: fileURLToPath(new URL("./src/route-title.ts", import.meta.url)),
 };
 
 export default defineConfig({
@@ -52,6 +50,19 @@ export default defineConfig({
   },
   integrations: [starlight(starlightOptions)],
   vite: {
+    plugins: [
+      {
+        name: "site-native-markdown",
+        enforce: "pre",
+        applyToEnvironment: (environment) => environment.name === "prerender",
+        async resolveId(id, importer) {
+          if (id !== "satteri") return null;
+          // Keep the native package at its installed location, where it can resolve its platform binary.
+          const resolved = await this.resolve(id, importer, { skipSelf: true });
+          return resolved && { id: pathToFileURL(resolved.id).href, external: true };
+        },
+      },
+    ],
     define: {
       __RUNTIME_CONFIG_DEADLINE_MS__: JSON.stringify(settings.runtimeConfigDeadlineMs),
       // The title template the page keeps when the published copy does not load.
