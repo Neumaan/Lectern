@@ -1,6 +1,6 @@
 # 14. Deploy a checked revision across staging
 
-Status: ready-for-agent
+Status: ready-for-human
 
 **What to build** — An operator can manually release a passing stage revision and distinguish a mixed deployment from a healthy one.
 

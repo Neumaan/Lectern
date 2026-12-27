@@ -1,6 +1,6 @@
 # 05. Guard workspace navigation and private requests
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — An approved session opens the workspace while other visitors cannot infer private destinations.
 

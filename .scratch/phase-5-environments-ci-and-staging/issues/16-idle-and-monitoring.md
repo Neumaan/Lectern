@@ -1,6 +1,6 @@
 # 16. Prove idle Neon and observable failures
 
-Status: ready-for-agent
+Status: ready-for-human
 
 **What to build** — The owner can keep the API awake, see failures and verify compute use without periodic database traffic.
 

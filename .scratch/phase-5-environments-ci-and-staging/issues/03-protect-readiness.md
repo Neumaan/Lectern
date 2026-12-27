@@ -1,6 +1,6 @@
 # 03. Protect readiness and drain the API
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — An operator can diagnose the database without letting periodic checks or unauthorized requests wake it.
 

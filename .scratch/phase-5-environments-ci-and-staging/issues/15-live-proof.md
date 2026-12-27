@@ -1,6 +1,6 @@
 # 15. Verify live sessions and data isolation
 
-Status: ready-for-agent
+Status: ready-for-human
 
 **What to build** — The release owner can demonstrate that real staging identities and data respect isolation.
 

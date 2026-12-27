@@ -1,6 +1,6 @@
 # 10. Verify a pull request without hosted secrets
 
-Status: ready-for-agent
+Status: ready-for-human
 
 **What to build** — A reviewer sees reproducible required results on an ordinary PR and a rejected invalid promotion.
 

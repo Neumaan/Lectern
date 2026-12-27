@@ -1,6 +1,6 @@
 # 17. Restore a compatible release and redeploy
 
-Status: ready-for-agent
+Status: ready-for-human
 
 **What to build** — The operator can recover all application surfaces after a candidate regression without losing data or settings.
 

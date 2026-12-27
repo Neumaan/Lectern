@@ -1,6 +1,6 @@
 # 08. Recover public settings across restarts
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — Public bootstrap survives an API restart without waking Neon or accepting an older published settings version.
 

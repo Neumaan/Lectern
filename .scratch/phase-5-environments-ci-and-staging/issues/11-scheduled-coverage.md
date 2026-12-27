@@ -1,6 +1,6 @@
 # 11. Select compatibility and nightly tests
 
-Status: ready-for-agent
+Status: ready-for-human
 
 **What to build** — A maintainer can run compatibility checks on risky changes, recover a missed nightly and trigger either suite manually.
 

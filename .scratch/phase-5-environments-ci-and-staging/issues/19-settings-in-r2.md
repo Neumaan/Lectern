@@ -1,6 +1,6 @@
 # 19. Deliver public settings through R2
 
-Status: ready-for-agent
+Status: ready-for-human
 
 **What to build** — In staging and production, public bootstrap reads its settings copy from the R2 settings bucket. Before this ticket, those environments return the typed 503.
 

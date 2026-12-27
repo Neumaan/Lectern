@@ -1,6 +1,6 @@
 # 01. Start the stack with isolated settings
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — A developer can launch the same build safely in local, CI and staging modes and validate production inputs offline.
 

@@ -1,6 +1,6 @@
 # 23. Share ast-grep rule bodies between TypeScript and Tsx
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — Each guardrail rule that reads both `.ts` and `.tsx` files has one rule body, so the Tsx copy cannot drift and needs no jscpd markers.
 

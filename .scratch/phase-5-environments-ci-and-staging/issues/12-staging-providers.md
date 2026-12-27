@@ -1,6 +1,6 @@
 # 12. Prepare isolated staging services
 
-Status: ready-for-agent
+Status: ready-for-human
 
 **What to build** — The operator can target staging independently of local and future production resources.
 

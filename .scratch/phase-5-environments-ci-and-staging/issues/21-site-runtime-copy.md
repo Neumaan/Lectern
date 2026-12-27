@@ -1,6 +1,6 @@
 # 21. Apply published copy to the guest page, Worker 404 and site titles
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — A published copy change reaches the guest unavailable page, the site Worker's unrouted 404 and every public site title without a rebuild, as stack rules section 4 requires for runtime business settings.
 

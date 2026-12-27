@@ -1,6 +1,6 @@
 # 09. Keep tenant objects private in R2
 
-Status: ready-for-agent
+Status: ready-for-human
 
 **What to build** — A tenant can access permitted objects while another tenant and the settings reader remain isolated.
 

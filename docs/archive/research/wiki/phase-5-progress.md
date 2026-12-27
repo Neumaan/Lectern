@@ -183,3 +183,8 @@ On 2026-12-27, `origin/stage` reached `slides@ce8a8c6` after the pre-push full c
 One attempt pushed from a linked worktree. Git exports an absolute `GIT_DIR` to hooks there, so 13 git-fixture tests ran against the real repository and set `core.bare = true`. The setting was restored and no ref changed. Pushes now run from the main checkout only, and the test helpers do not yet clear inherited `GIT_*` variables. Nightly run 52149224689 passed on `slides@ce8a8c6`: browser regression, Lighthouse and accessibility, Postgres 18 and the API contract.
 
 On 2026-12-28, the test git isolation merged at `slides@74b0946`. Every test repository now comes from `initTestRepository` in `tooling/ci/test-repository.ts`. It clears the repository-selecting `GIT_*` variables that git exports to hooks, and the new ast-grep rule `test-repository` rejects a direct `git init` in test and e2e files. With `GIT_DIR` pointed at a victim repository, the six affected test files passed and left it byte-identical. The old code failed 22 tests and changed it. The full check passed with Vitest 1266/1266 and ast-grep 15/15.
+
+On 2026-12-28, the Phase 5 ticket statuses were updated to match `slides@33efb95`.
+- `done`: tickets 01, 03–08 and 20–23. Their code is merged on `stage` and verified.
+- `ready-for-human`: tickets 02, 09–17 and 19. Their code or procedure is merged, but each still needs the owner. Tickets 09 and 19 need a real R2 check. Tickets 10 and 11 need a human review of their workflows. Tickets 12–17 need live staging accounts. Ticket 02 needs the recovery rehearsal the owner waived on 2026-12-26.
+- `ready-for-agent`: ticket 18, the phase gate. It can run only after the live steps.

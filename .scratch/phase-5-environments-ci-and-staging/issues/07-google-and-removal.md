@@ -1,6 +1,6 @@
 # 07. Sign in with Google and revoke tester access
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — Approved testers can use Google and operators can end access for either sign-in method.
 

@@ -1,6 +1,6 @@
 # 06. Sign in approved testers with email codes
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — A tester can complete a custom Lectern email challenge and refresh the workspace.
 

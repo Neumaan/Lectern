@@ -1,6 +1,6 @@
 # 04. Serve public and guest routes independently
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — A visitor can open static pages and a guest can open the unavailable state without crossing into the private workspace.
 

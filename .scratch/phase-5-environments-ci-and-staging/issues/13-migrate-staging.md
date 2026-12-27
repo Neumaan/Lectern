@@ -1,6 +1,6 @@
 # 13. Migrate Neon and initialize staging settings
 
-Status: ready-for-agent
+Status: ready-for-human
 
 **What to build** — An operator can bring fresh staging online once and safely repeat the release preparation.
 

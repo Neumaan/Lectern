@@ -1,6 +1,6 @@
 # 20. Refuse unsupported methods on workspace RPC routes
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — `/rpc/workspace/*` answers only the HTTP methods the web client uses. Any other method, including TRACE, gets a 405 with an `Allow` header.
 

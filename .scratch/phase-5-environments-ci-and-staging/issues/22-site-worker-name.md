@@ -1,6 +1,6 @@
 # 22. Name the site Worker per environment, without the brand
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — The site Worker's deploy name stops carrying the product brand as a literal and gets a name per environment, as the [config audit](../config-audit.md) asks in B3.
 
