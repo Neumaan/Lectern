@@ -105,3 +105,12 @@ On 2026-12-27, ticket 17 wired its rollback executor to `@acme/logger` at `slide
 On 2026-12-27, ticket 17 was merged into local `stage` at `slides@0031b20` (18 files, +1805). The full check on `slides@8408333` passed: 993/993 tests, typecheck, lint, quality, knip and dup. Not yet implemented: the live provider adapters, the operator command, and the fault injection for the rehearsal runbook. Q55, whether a 5xx can be attributed to the candidate, stays open until before Phase 15.
 
 On 2026-12-27, WS-4 reached `slides@db76df5`. The release gate's GitHub reads now use the process HTTP budget, `limitsFor("http", parseLimitsEnv(env))`. They are GETs, so they retry. An invalid `HTTP_*` value exits with code 2. `RELEASE_REQUEST_TIMEOUT_MS` now bounds only the single-attempt surface probes. There is no `github` provider entry, because GitHub Actions refuses repository variables that start with `GITHUB_`. The orchestrator reviewed that diff directly rather than starting a fourth review. `stage` was merged into WS-4 at `slides@b854c1f`, and its full check started.
+
+On 2026-12-27, WS-4 was merged into local `stage` at `slides@7e67f18`: 67 files, +1326/−343. On `slides@b854c1f`, the full check passed with 1040/1040 tests, typecheck, lint, quality, `definitions.ts check`, knip and dup. After `pnpm build:local`, the 29 covering e2e tests also passed: smoke, workspace-settings, playwright-setup, sign-in-session, workspace-access and sign-in. They include "publishes and rolls back settings in both built apps without rebuilding", which exercises the `RuntimeHead.astro` refresh that the second review had found broken.
+
+On 2026-12-27, with only WS-1 left in review, three implementers started:
+- Ticket 13 finishes on `t3/serialize-migrations`: it merges `stage`, moves its lock keys into `limitsFor`, and makes one attempt at the Postgres 18 tests in a throwaway container.
+- WS-2 (site) starts on `t3/site-config-contract`.
+- WS-3 (API) starts on `t3/api-config-contract`.
+
+Decision numbers were reserved to avoid clashes: D-037 for WS-1, D-038 for WS-2 and D-039 upward for WS-3. WS-5 (UI kit) and WS-7 (guardrails) remain queued.
