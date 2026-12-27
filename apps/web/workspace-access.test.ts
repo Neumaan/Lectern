@@ -255,15 +255,13 @@ test("refuses a request whose Host the guard cannot read, instead of serving a d
   expect(fetchHarness.callCount).toBe(0);
 });
 
-// Node hands CONNECT to its `connect` event, never to the middleware, so only TRACE and TRACK reach the guard.
+// Node hands CONNECT to its `connect` event and its parser refuses TRACK, so only TRACE reaches the middleware.
 test("answers methods the Fetch API refuses with a 405 that carries the guard's headers", async () => {
   fetchHarness.install();
   const { origin } = await startGuard("5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e");
-  for (const method of ["TRACE", "TRACK"]) {
-    const reply = await rawVisit(origin, `${method} /app HTTP/1.1\r\nHost: 127.0.0.1`);
-    expect(reply.split("\r\n")[0], method).toBe("HTTP/1.1 405 Method Not Allowed");
-    const lines = reply.toLowerCase().split("\r\n");
-    for (const line of [...guardHeaderLines, "allow: get, head"]) expect(lines, method).toContain(line);
-    expect(reply, method).not.toContain("document");
-  }
+  const reply = await rawVisit(origin, "TRACE /app HTTP/1.1\r\nHost: 127.0.0.1");
+  expect(reply.split("\r\n")[0]).toBe("HTTP/1.1 405 Method Not Allowed");
+  const lines = reply.toLowerCase().split("\r\n");
+  for (const line of [...guardHeaderLines, "allow: get, head"]) expect(lines).toContain(line);
+  expect(reply).not.toContain("document");
 });
