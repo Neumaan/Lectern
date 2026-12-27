@@ -58,8 +58,18 @@ test("reads the site Worker's host, staging and release bindings, and refuses ma
     staging: true,
     release,
   });
-  const local = { PUBLIC_HOST: "127.0.0.1:4321", SHARE_HOST: "localhost:4321", STAGING: "false", RELEASE: "" };
+  const local = {
+    PUBLIC_HOST: "127.0.0.1:4321",
+    SHARE_HOST: "localhost:4321",
+    API_ORIGIN: "http://127.0.0.1:8787",
+    STAGING: "false",
+    RELEASE: "",
+  };
   expect(parseSiteWorkerBindings(local)).toMatchObject({ staging: false, release: undefined });
+  const { API_ORIGIN: _apiOrigin, ...withoutApiOrigin } = bindings;
+  expect(() => parseSiteWorkerBindings({ ...withoutApiOrigin, RELEASE: release })).toThrow(
+    "Invalid site Worker bindings: API_ORIGIN.",
+  );
   for (const broken of [
     { RELEASE: "stage" },
     { STAGING: "yes" },
