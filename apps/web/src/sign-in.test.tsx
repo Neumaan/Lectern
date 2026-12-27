@@ -160,7 +160,8 @@ test("still offers the default sign-in methods at the deadline when the browser 
     await import("./sign-in.tsx");
     // A read paused for the offline browser would never be sent, and its deadline would never start.
     await untilRequested(stalled, 2);
-    expect(stalled.toSorted()).toEqual(["/rpc/workspace/content", "/rpc/workspace/features"]);
+    // StrictMode's remount cancels the first reads and sends them again.
+    expect(new Set(stalled)).toEqual(new Set(["/rpc/workspace/content", "/rpc/workspace/features"]));
     await vi.advanceTimersByTimeAsync(shellDeadlineMs);
     await expectDefaultMethodsReported(reported);
   } finally {
