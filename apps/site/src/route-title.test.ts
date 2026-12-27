@@ -1,12 +1,6 @@
 import { defaultPublicContent } from "@acme/config";
-import { afterAll, expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { applyTitleTemplate } from "./route-title.ts";
-
-// The middleware module reads the build's settings when it loads, so the local defaults stand in.
-vi.hoisted(() => vi.stubEnv("APP_PROFILE", "local"));
-afterAll(() => {
-  vi.unstubAllEnvs();
-});
 
 function route(heading: string) {
   return {

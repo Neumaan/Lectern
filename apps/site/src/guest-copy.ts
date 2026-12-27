@@ -1,12 +1,12 @@
 import {
-  httpOriginSchema,
   publicContentPath,
   publicContentSchema,
   publicLocalizationPath,
   publicLocalizationSchema,
   type PublicLocalization,
 } from "@acme/config";
-import { safeFetch, type HttpBudget, type SafeFetchJsonOptions } from "@acme/http";
+import type { HttpBudget } from "@acme/http";
+import { createPublishedRead } from "./published-read.ts";
 
 /** What the guest unavailable page renders: the copy's heading in the localization's language. */
 export type GuestUnavailablePage = {
@@ -22,18 +22,19 @@ export type GuestCopyOptions = {
   http: HttpBudget;
   /** The build's values, shown when a read fails or runs out of time (D-038). */
   built: { unavailablePage: GuestUnavailablePage; notFoundMessage: string };
+  /** Reports each read that fell back to the build's values (D-037). The Worker passes workerd's `reportError`. */
+  report: (error: Error) => void;
 };
 
 /** Reads the published copy and localization for the guest responses, once per response. */
-export function createGuestCopyReader({ apiOrigin, http, built }: GuestCopyOptions) {
-  const origin = httpOriginSchema.safeParse(apiOrigin);
-  // A visitor waits for the response, so a slow or failed read falls back to the build's values at once.
-  const budget = { deadlineMs: http.deadlineMs, maxAttempts: 1 } as const;
-  async function read<T>(path: string, schema: SafeFetchJsonOptions<T>["schema"]): Promise<T | undefined> {
-    if (!origin.success) return undefined;
-    const result = await safeFetch(new URL(path, origin.data).href, { schema, ...budget });
-    return result.isOk() ? result.value : undefined;
-  }
+export function createGuestCopyReader({ apiOrigin, http, built, report }: GuestCopyOptions) {
+  const read = createPublishedRead({
+    reader: "The guest response",
+    origin: { name: "the API_ORIGIN binding", value: apiOrigin },
+    // A visitor waits for the response, so a slow or failed read falls back to the build's values at once.
+    budget: { deadlineMs: http.deadlineMs, maxAttempts: 1 },
+    report,
+  });
   return {
     async unavailablePage(): Promise<GuestUnavailablePage> {
       const [content, localization] = await Promise.all([

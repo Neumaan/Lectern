@@ -25,7 +25,7 @@ const hostSchema = z.string().refine((host) => host !== "" && URL.parse(`http://
 const siteWorkerBindingsSchema = z.object({
   PUBLIC_HOST: hostSchema,
   SHARE_HOST: hostSchema,
-  API_ORIGIN: httpOriginSchema.optional(),
+  API_ORIGIN: httpOriginSchema,
   STAGING: z.enum(["true", "false"]),
   // Empty for an unidentified local build.
   RELEASE: z.union([z.literal(""), releaseIdentitySchema]),

@@ -21,6 +21,8 @@ async function serve(request: Request, url: URL, env: SiteBindings, hosts: SiteH
     apiOrigin: hosts.apiOrigin,
     http: __SITE_HTTP_BUDGET__,
     built: { unavailablePage: __GUEST_UNAVAILABLE_PAGE__, notFoundMessage: __SITE_NOT_FOUND_MESSAGE__ },
+    // workerd records a reported error in the Worker's logs without failing the response (D-037).
+    report: (error) => reportError(error),
   });
   if (url.host === hosts.shareHost && guestPath.test(url.pathname) && !assetPath.test(url.pathname)) {
     const state = new FetchState(request);

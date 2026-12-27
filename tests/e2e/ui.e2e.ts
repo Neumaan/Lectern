@@ -164,12 +164,11 @@ for (const route of uiRoutes) {
 
   test(`${route.id} keeps its text in place when the web font swaps in`, async ({ page }) => {
     await page.setViewportSize(viewports[0]);
-    let releaseFont: () => void = () => undefined;
-    const fontHeld = new Promise<void>((resolve) => {
-      releaseFont = resolve;
-    });
+    const font = Promise.withResolvers<undefined>();
+    let held = 0;
     await page.route(/\/albert-sans-latin-wght-normal[-.][^/]+\.woff2$/u, async (request) => {
-      await fontHeld;
+      held += 1;
+      await font.promise;
       await request.continue();
     });
     await page.addInitScript(() => {
@@ -186,8 +185,9 @@ for (const route of uiRoutes) {
     try {
       await page.goto(new URL(route.path, appOrigin(route.app)).href, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-family", /Albert Sans Fallback/u);
+      await expect.poll(() => held).toBe(1);
     } finally {
-      releaseFont();
+      font.resolve(undefined);
     }
     await page.waitForFunction(() =>
       [...document.fonts].some(
@@ -200,6 +200,7 @@ for (const route of uiRoutes) {
       return typeof shift === "number" ? shift : 1;
     });
     expect(shift).toBeLessThan(fontSwapShiftTolerance);
+    expect(held).toBe(1);
   });
 
   test(`${route.id} stays within its entry JavaScript transfer budget`, async ({ page }, testInfo) => {
