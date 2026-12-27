@@ -1,4 +1,5 @@
 import { releaseIdentitySchema } from "@acme/config";
+import { createLogger } from "@acme/logger";
 import { writeEvidence, type EvidenceDraft, type EvidenceResult } from "./rollback-evidence.ts";
 import {
   createSteps,
@@ -144,4 +145,15 @@ export function createRollbackExecutor(options: RollbackExecutorOptions) {
     recover: (input: RecoveryInput) => recover(run, input),
     redeploy: (input: Parameters<typeof redeploy>[1]) => redeploy(run, input),
   };
+}
+
+/**
+ * The executor as the operator command builds it: step failures go to an `@acme/logger` instance, which writes to
+ * standard output unless `destination` says otherwise.
+ */
+export function createLoggedRollbackExecutor(
+  options: Omit<RollbackExecutorOptions, "log">,
+  destination?: Parameters<typeof createLogger>[0],
+) {
+  return createRollbackExecutor({ ...options, log: createLogger(destination) });
 }
