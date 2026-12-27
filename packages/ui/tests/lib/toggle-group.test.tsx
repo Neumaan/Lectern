@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import { Slider, ToggleGroup, ToggleGroupItem, toggleVariants } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 
 afterEach(cleanup);
 
 test("renders multi-thumb Slider, ToggleGroupItem context and toggleVariants", async () => {
   const user = userEvent.setup();
-  render(
+  renderWithUiKit(
     <div>
       <Slider aria-label="Range" defaultValue={[15, 75]} orientation="vertical" />
       <ToggleGroup aria-label="Format" orientation="vertical" size="lg" variant="outline">

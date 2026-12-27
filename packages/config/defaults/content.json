@@ -104,9 +104,14 @@
     "calendarNavigation": "Navigation bar",
     "previousMonth": "Go to the Previous Month",
     "nextMonth": "Go to the Next Month",
+    "sidebar": "Sidebar",
     "removeItem": "Remove {name}",
     "messageFrom": "Message from {sender}",
     "selectRow": "Select row {row}",
-    "pageOfTotal": "Page {page} of {totalPages}"
+    "pageOfTotal": "Page {page} of {totalPages}",
+    "sliderThumb": "Thumb {index}",
+    "labelledSliderThumb": "{label} thumb {index}",
+    "otpDigit": "Digit {index}",
+    "labelledOtpDigit": "{label}, digit {index}"
   }
 }

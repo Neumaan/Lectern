@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { screen } from "@testing-library/dom";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
+import { renderWithUiKit } from "../ui-kit.tsx";
 import {
   Field,
   FieldDescription,
@@ -22,7 +23,7 @@ afterEach(cleanup);
 
 test("renders accessible form controls and accepts keyboard typing", async () => {
   const user = userEvent.setup();
-  render(
+  renderWithUiKit(
     <div>
       <Field>
         <FieldLabel>Deck title</FieldLabel>

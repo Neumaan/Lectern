@@ -2,7 +2,13 @@
 import { cleanup, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { DatePicker, Spinner } from "../../index.ts";
-import { markedLabels, publishedLabels, publishedLocalization, renderWithUiKit } from "../ui-kit.tsx";
+import {
+  markedLabels,
+  publishedLabels,
+  publishedLocalization,
+  renderWithUiKit,
+  stubMobileViewport,
+} from "../ui-kit.tsx";
 
 afterEach(cleanup);
 
@@ -21,4 +27,12 @@ test("marks every published label with its key", () => {
   expect(markedLabels.close).toBe("close: Close");
   expect(markedLabels.pageOfTotal).toBe("pageOfTotal: Page {page} of {totalPages}");
   expect(Object.values(markedLabels).every((label) => /^[A-Za-z]+: /u.test(label))).toBe(true);
+});
+
+test("makes every media query match until the viewport stub is undone", () => {
+  const original = window.matchMedia;
+  const restore = stubMobileViewport();
+  expect(window.matchMedia("(max-width: 767px)").matches).toBe(true);
+  restore();
+  expect(window.matchMedia).toBe(original);
 });

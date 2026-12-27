@@ -160,6 +160,7 @@ function MobileSidebar({
   className: string | undefined;
   children: ComponentProps<"aside">["children"];
 }) {
+  const labels = useUiLabels();
   return (
     <DialogPrimitive.Root onOpenChange={context.setOpenMobile} open={context.openMobile}>
       <DialogPrimitive.Portal>
@@ -174,7 +175,7 @@ function MobileSidebar({
           data-side={side}
           data-slot="sidebar"
         >
-          <DialogPrimitive.Title className="sr-only">{label ?? "Sidebar"}</DialogPrimitive.Title>
+          <DialogPrimitive.Title className="sr-only">{label ?? labels.sidebar}</DialogPrimitive.Title>
           {children}
         </DialogPrimitive.Popup>
       </DialogPrimitive.Portal>

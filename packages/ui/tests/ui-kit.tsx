@@ -33,6 +33,24 @@ type UiKitRenderOptions = Omit<RenderOptions, "wrapper"> & {
   localization?: PublicLocalization;
 };
 
+/** Makes every media query match, as a phone-sized viewport would. Call the returned function to undo it. */
+export function stubMobileViewport(): () => void {
+  const original = window.matchMedia;
+  const matchMobile = (query: string) => ({
+    matches: true,
+    media: query,
+    onchange: null,
+    addListener() {},
+    removeListener() {},
+    addEventListener() {},
+    removeEventListener() {},
+    dispatchEvent: () => false,
+  });
+  Object.defineProperty(window, "matchMedia", { value: matchMobile, configurable: true, writable: true });
+  return () =>
+    Object.defineProperty(window, "matchMedia", { value: original, configurable: true, writable: true });
+}
+
 /** Renders inside `UiKitProvider` with the published labels and localization, the defaults unless given. */
 export function renderWithUiKit(
   ui: ReactElement,
