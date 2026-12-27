@@ -46,6 +46,34 @@ test("the site refuses served branding whose favicon is not a site path or an HT
   ).toEqual([false, false, false]);
 });
 
+test("accepts only favicon formats the site build can link, whatever the case, query or hash", () => {
+  const publishable = (faviconUrl: string) =>
+    productSettingsSchema.safeParse({ ...base, branding: { faviconUrl } }).success;
+  const accepted = [
+    "/favicon.ico",
+    "/brand/icon.GIF",
+    "/brand/icon.jpg",
+    "/brand/icon.JPEG",
+    "/icon.png",
+    "/brand/icon.Svg",
+    "https://cdn.example.com/icon.png?v=3",
+    "https://cdn.example.com/icon.svg#light",
+  ];
+  expect(accepted.filter((url) => !publishable(url))).toEqual([]);
+  const refused = [
+    "/favicon",
+    "/brand/icon.webp",
+    "/brand/icon.png.html",
+    "https://cdn.example.com/icon",
+    "https://cdn.example.com/icon?format=.png",
+    "https://cdn.example.com/icon#.svg",
+  ];
+  expect(refused.filter((url) => publishable(url))).toEqual([]);
+  expect(publicBrandingSchema.safeParse({ appName: "Studio", faviconUrl: "/brand/icon.webp" }).success).toBe(
+    false,
+  );
+});
+
 test("formats dates with the published date and time style", () => {
   const when = "2026-12-26T09:30:00.000Z";
   expect(formatDateTime(when)).toBe("Dec 26, 2026, 9:30 AM");

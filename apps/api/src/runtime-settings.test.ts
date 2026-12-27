@@ -1,12 +1,14 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SETTINGS_SCHEMA_VERSION } from "@acme/config";
+import { SETTINGS_SCHEMA_VERSION, defaultLimits, limitsFor } from "@acme/config";
 import { createDatabase, parseAppDatabaseEnv } from "@acme/db";
 import { expect, test } from "vitest";
 import { z } from "zod";
 import { createApi } from "./index.ts";
 import { initializePublicCopy } from "./public-settings-store.ts";
+
+const settingsDelivery = limitsFor("settingsDelivery", defaultLimits);
 
 async function withDurableApi(
   run: (ctx: { api: ReturnType<typeof createApi>; path: string; site: string }) => Promise<void>,
@@ -14,7 +16,7 @@ async function withDurableApi(
   const folder = await mkdtemp(join(tmpdir(), "slides-runtime-settings-"));
   const path = join(folder, "public-copy.json");
   const site = "https://site.example";
-  const api = createApi(undefined, { publicSettingsCopyFile: path, siteOrigin: site });
+  const api = createApi(undefined, { publicSettingsCopyFile: path, settingsDelivery, siteOrigin: site });
   try {
     await run({ api, path, site });
   } finally {
@@ -143,11 +145,12 @@ test("recovers initialized durable public settings after API restart with Postgr
     });
   try {
     await initializePublicCopy(path, updatedProduct, "2026-12-23T11:00:00.000Z");
-    const first = createApi(undefined, { publicSettingsCopyFile: path, database: absentDb() });
+    const copy = { publicSettingsCopyFile: path, settingsDelivery };
+    const first = createApi(undefined, { ...copy, database: absentDb() });
     await first.ready();
     await first.close();
 
-    const restarted = createApi(undefined, { publicSettingsCopyFile: path, database: absentDb() });
+    const restarted = createApi(undefined, { ...copy, database: absentDb() });
     try {
       await restarted.ready();
       const health = await restarted.inject("/healthz");
@@ -178,13 +181,13 @@ test("keeps warm bootstrap through a corrupt copy, fails cold after restart and 
   };
   try {
     await writeFile(path, JSON.stringify({ ...revisedEnvelope, settings: updatedProduct }));
-    const warm = createApi(undefined, { publicSettingsCopyFile: path });
+    const warm = createApi(undefined, { publicSettingsCopyFile: path, settingsDelivery });
     expect(await bootstrapName(warm)).toEqual([200, "Updated"]);
     await writeFile(path, "{corrupt");
     expect(await bootstrapName(warm)).toEqual([200, "Updated"]);
     await warm.close();
 
-    const cold = createApi(undefined, { publicSettingsCopyFile: path });
+    const cold = createApi(undefined, { publicSettingsCopyFile: path, settingsDelivery });
     try {
       expect(await bootstrapName(cold)).toEqual([503, "SERVICE_UNAVAILABLE"]);
       expect((await cold.inject("/healthz")).statusCode).toBe(200);

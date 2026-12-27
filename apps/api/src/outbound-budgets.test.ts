@@ -1,9 +1,11 @@
 import { createSign, generateKeyPairSync } from "node:crypto";
 import { request } from "node:http";
 import { createServer } from "node:net";
+import { tenantIdSchema, userIdSchema } from "@acme/ids";
 import { afterEach, expect, test } from "vitest";
 import { createLocalHttpServerHarness, readRequestBody } from "../../../tests/fakes/local-http-server.ts";
 import { createFakeR2Server, settingsCredentials } from "../../../tests/fakes/r2-bucket-server.ts";
+import { createMigratedPgliteDatabase } from "../../../tests/fakes/runtime-config-harness.ts";
 import { start } from "./index.ts";
 import { runPublicSettingsInit } from "./initialize-public-settings.ts";
 
@@ -33,7 +35,7 @@ function freePort(): Promise<number> {
 }
 
 /** Starts the API the way production does: from the environment alone, through `start`. */
-async function startApi(env: NodeJS.ProcessEnv): Promise<number> {
+async function startApi(env: NodeJS.ProcessEnv, resources: Parameters<typeof start>[3] = {}): Promise<number> {
   const port = await freePort();
   const listeners = new Map<string, () => void>();
   await start(
@@ -42,12 +44,18 @@ async function startApi(env: NodeJS.ProcessEnv): Promise<number> {
     {
       once: (event, listener) => listeners.set(event, listener),
     },
+    resources,
   );
   running.push(() => listeners.get("SIGTERM")?.());
   return port;
 }
 
-function call(port: number, method: "GET" | "POST", path: string, headers: Record<string, string> = {}) {
+function call(
+  port: number,
+  method: "GET" | "POST",
+  path: string,
+  { headers = {}, body = "" }: { headers?: Record<string, string>; body?: string } = {},
+) {
   return new Promise<{ status: number; body: string }>((resolve, reject) => {
     const req = request({ host: "127.0.0.1", port, path, method, headers, timeout: 5_000 }, (res) => {
       let body = "";
@@ -55,7 +63,7 @@ function call(port: number, method: "GET" | "POST", path: string, headers: Recor
       res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
     });
     req.on("error", reject);
-    req.end();
+    req.end(body);
   });
 }
 
@@ -134,7 +142,7 @@ test.each([
     ...overrides,
   });
   const response = await call(api, "POST", "/private/session/exchange", {
-    authorization: `Bearer ${browserSessionToken()}`,
+    headers: { authorization: `Bearer ${browserSessionToken()}` },
   });
   expect(response.status).toBe(expected.status);
   const grants = expected.maxAgeSeconds.map((maxAgeSeconds) => ({
@@ -177,7 +185,10 @@ test.each([
 });
 
 /** Publishes the settings copy to the fake R2 bucket, then starts the API that reads it. */
-async function startApiWithSettingsCopy(overrides: NodeJS.ProcessEnv) {
+async function startApiWithSettingsCopy(
+  overrides: NodeJS.ProcessEnv,
+  resources: Parameters<typeof start>[3] = {},
+) {
   const endpoint = await r2.start();
   const bucket = {
     PUBLIC_SETTINGS_R2_ENDPOINT: endpoint,
@@ -187,7 +198,7 @@ async function startApiWithSettingsCopy(overrides: NodeJS.ProcessEnv) {
     ...overrides,
   };
   expect(await runPublicSettingsInit({ APP_PROFILE: "local", ...bucket }, { info() {}, error() {} })).toBe(0);
-  return startApi(bucket);
+  return startApi(bucket, resources);
 }
 
 test.each([
@@ -208,3 +219,46 @@ test.each([
   r2.delayNext("GET", 1_000);
   expect((await call(api, "GET", "/public/content")).status).toBe(status);
 });
+
+const publisher = {
+  kind: "staff" as const,
+  tenantId: tenantIdSchema.parse("0199f0c0-0000-7000-8000-0000000000a1"),
+  userId: userIdSchema.parse("0199f0c0-0000-7000-8000-000000000001"),
+  permissions: ["config:history" as const, "config:publish" as const],
+};
+const attempts = (count: string) => ({ SETTINGS_DELIVERY_MAX_ATTEMPTS: count });
+// R2 refuses a conditional PUT's precondition with 412, 409 or 404. Each means nothing was written, so a retry is safe.
+const refusals = [412, 409, 404] as const;
+
+test.each([
+  ["the limits.json delivery attempts", {}, 2, { status: 200, puts: 3, appName: "LiveBrand" }],
+  ["fewer delivery attempts", attempts("2"), 2, { status: 202, puts: 2, appName: "Lectern" }],
+  ["a single delivery attempt", attempts("1"), 1, { status: 202, puts: 1, appName: "Lectern" }],
+  ["more delivery attempts", attempts("4"), 3, { status: 200, puts: 4, appName: "LiveBrand" }],
+] as const)(
+  "the API delivers published settings within %s from the environment",
+  async (_label, overrides, refused, expected) => {
+    const api = await startApiWithSettingsCopy(overrides, {
+      database: await createMigratedPgliteDatabase(),
+      operatorHarness: { enabled: true, resolveActor: () => publisher },
+    });
+    const putsBefore = r2.requests.filter((entry) => entry.method === "PUT").length;
+    for (const status of refusals.slice(0, refused)) r2.failNext("PUT", status);
+
+    const settings = {
+      appName: "LiveBrand",
+      artifactTypes: [{ key: "slides", label: "Slides", available: true }],
+    };
+    const body = JSON.stringify({ expectedVersion: 0, idempotencyKey: "delivery-budget", settings });
+    const headers = { "content-type": "application/json" };
+    const publish = await call(api, "POST", "/internal/config/publish", { headers, body });
+
+    expect(publish.status).toBe(expected.status);
+    expect(r2.requests.filter((entry) => entry.method === "PUT").length - putsBefore).toBe(expected.puts);
+    const bootstrap = await call(api, "GET", "/rpc/workspace/bootstrap");
+    expect(JSON.parse(bootstrap.body)).toEqual({
+      json: { appName: expected.appName, artifactTypes: [{ key: "slides", label: "Slides" }] },
+    });
+  },
+  30_000,
+);

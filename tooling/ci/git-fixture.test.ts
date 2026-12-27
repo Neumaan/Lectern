@@ -1,8 +1,11 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { gitFixture } from "./git-fixture.ts";
+
+// Each test spawns git several times, which can pass the 5 s default on a loaded machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 test("the git fixture writes nested files into a fresh repository and commits them", async () => {
   const { repo, git, write } = await gitFixture("slides-git-fixture-");

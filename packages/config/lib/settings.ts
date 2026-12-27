@@ -10,7 +10,7 @@ import {
 } from "./content.ts";
 import { featuresOverridesSchema, mergeFeatures, type PublicFeatures } from "./features.ts";
 import { runtimeLimitsOverridesSchema } from "./limits.ts";
-import { assetUrlSchema, brandingOverridesSchema, mergeBranding } from "./site.ts";
+import { brandingOverridesSchema, faviconUrlSchema, mergeBranding } from "./site.ts";
 import { localizationOverridesSchema, mergeLocalization, type PublicLocalization } from "./locales.ts";
 import { authorshipModeSchema, authorshipThemeSchema, defaultAuthorshipTheme, themeModeSchema } from "./ui.ts";
 
@@ -85,7 +85,7 @@ export const publicSettingsSchema = z
 export const publicThemeSchema = z.object({ theme: authorshipThemeSchema.optional() }).strict();
 export const publicBrandingSchema = publicSettingsSchema
   .pick({ appName: true })
-  .extend({ faviconUrl: assetUrlSchema })
+  .extend({ faviconUrl: faviconUrlSchema })
   .extend(publicThemeSchema.shape);
 
 export type ArtifactType = z.infer<typeof artifactTypeSchema>;

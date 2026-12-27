@@ -1,3 +1,5 @@
+import type { ConsumerLimits } from "@acme/config";
+
 type EventSnapshot<TState> = {
   readonly cursor: number;
   readonly state: TState;
@@ -35,11 +37,15 @@ function resolveRecovery<TState>(
   return { kind: "events", events: history.filter((entry) => entry.cursor > lastCursor) };
 }
 
+/**
+ * Keeps the last `maxHistory` updates for reconnecting clients, as `limitsFor("eventStream")` sets it within
+ * `limitsBounds.eventReplayHistory`. An older cursor gets the current snapshot instead.
+ */
 export function createEventStateSource<TState>(
   initialState: TState,
-  options: { readonly initialCursor?: number; readonly maxHistory?: number } = {},
+  options: ConsumerLimits["eventStream"] & { readonly initialCursor?: number },
 ): EventStateSource<TState> {
-  const maxHistory = Math.max(1, options.maxHistory ?? 10);
+  const { maxHistory } = options;
   let cursor = options.initialCursor ?? 0;
   let state = initialState;
   const history: EventUpdate<TState>[] = [];

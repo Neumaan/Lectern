@@ -17,5 +17,6 @@ export function withSiteHeaders(
   else if (asset) headers.set("Cache-Control", cacheControl.immutable);
   else headers.set("Cache-Control", cacheControl.revalidate);
   if (staging) headers.set("X-Robots-Tag", "noindex, nofollow");
+  headers.set("X-Content-Type-Options", "nosniff");
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }

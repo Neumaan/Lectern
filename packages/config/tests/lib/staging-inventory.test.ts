@@ -69,6 +69,13 @@ test("derives two private buckets on the account endpoint and pooled runtime and
   expect(inventory.targets.migration.env["MIGRATION_DATABASE_TARGET"]).toBe(
     "ep-quiet-field-a1b2c3.us-east-1.aws.neon.tech/lectern_staging",
   );
+  // Only migration runners take the advisory lock, so only their target carries its settings.
+  expect(inventory.targets.migration.env).toMatchObject({
+    MIGRATION_LOCK_KEY: "8421513",
+    MIGRATION_LOCK_TIMEOUT_MS: "30000",
+    MIGRATION_LOCK_RETRY_MS: "250",
+  });
+  expect(Object.keys(inventory.targets.api.env).filter((name) => name.startsWith("MIGRATION_"))).toEqual([]);
   expect(inventory.targets.api.secrets).not.toContain("MIGRATION_DATABASE_URL");
   expect(inventory.targets.api.secrets).not.toContain("TENANT_OBJECTS_R2_SECRET_ACCESS_KEY");
 });

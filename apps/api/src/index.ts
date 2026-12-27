@@ -2,6 +2,7 @@ import { contract, workspaceRpcMethods } from "@acme/api-contract";
 import type { WorkspaceAuth } from "@acme/auth";
 import {
   defaultProductSettings,
+  localOrigins,
   portSchema,
   projectPublicBranding,
   projectPublicContent,
@@ -21,7 +22,6 @@ import {
 } from "@acme/config";
 import { createDatabase, formatDatabaseError, type Database } from "@acme/db";
 import { createLogger } from "@acme/logger";
-import type { R2ObjectStoreOptions } from "@acme/storage";
 import { implement, type AnyRouter } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fastify";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -33,7 +33,6 @@ import Fastify, {
   type FastifyRequest,
   type RawServerDefault,
 } from "fastify";
-import { localStack as local } from "@acme/local-stack";
 import { registerConfigRoutes, type LocalOperatorHarness } from "./config-routes.ts";
 import type { EventStateSource } from "./event-stream.ts";
 import { registerEventStreamRoutes } from "./event-stream-routes.ts";
@@ -43,14 +42,14 @@ import {
   toSanitizedOrpcError,
   type ApiRequestContext,
 } from "./error-handler.ts";
-import { loadApiEnv, loadPublicSettingsEnv, loadSettingsBucketEnv } from "./env.ts";
-import { configureWorkspaceAuth, loadOutboundBudgets } from "./outbound-budgets.ts";
+import { bindShutdown, loadApiStartup, type SignalHost } from "./api-startup.ts";
 import { livenessPath, readinessHandler, readinessPath } from "./probes.ts";
 import { applyCors, isPrivateRequest, registerPrivateRoutes } from "./request-policy.ts";
 import {
   createDurablePublicSettingsStore,
   createMemoryPublicSettingsStore,
   unconfiguredPublicSettingsStore,
+  type DurableCopyTarget,
   type PublicSettingsStore,
 } from "./public-settings-store.ts";
 import { handleRpcRequest } from "./rpc-routes.ts";
@@ -65,11 +64,14 @@ export type Api = {
   log: { error(message: string): void };
 };
 
-export type ApiOptions = {
+/** A durable copy comes with its delivery budget, so no caller configures one without the other. */
+type PublicSettingsCopyOptions =
+  | { publicSettingsCopyFile?: never; publicSettingsBucket?: never; settingsDelivery?: never }
+  | DurableCopyTarget;
+
+export type ApiOptions = PublicSettingsCopyOptions & {
   workspaceOrigin?: string;
   siteOrigin?: string | undefined;
-  publicSettingsCopyFile?: string | undefined;
-  publicSettingsBucket?: R2ObjectStoreOptions | undefined;
   publicSettingsStore?: PublicSettingsStore;
   /** Serve only a durable copy. Without one, bootstrap is unavailable instead of using `productSettings`. */
   requireDurableCopy?: boolean;
@@ -83,10 +85,6 @@ export type ApiOptions = {
   webhookHarness?: LocalWebhookHarness;
   eventStreamSource?: EventStateSource<unknown>;
   workspaceAuth?: WorkspaceAuth | undefined;
-};
-
-type SignalHost = {
-  once(event: "SIGINT" | "SIGTERM", listener: () => void): unknown;
 };
 
 const publicSitePaths = new Set([
@@ -135,7 +133,7 @@ function createRpcHandler(store: PublicSettingsStore, extraRouter?: Record<strin
 }
 
 function publicRequestHook(options: ApiOptions, handler: ReturnType<typeof createRpcHandler>) {
-  const workspaceOrigin = options.workspaceOrigin ?? `http://${local.host}:${local.ports.web}`;
+  const workspaceOrigin = options.workspaceOrigin ?? localOrigins.workspace;
   const siteOrigin = options.siteOrigin ?? workspaceOrigin;
   return async (request: FastifyRequest, reply: FastifyReply) => {
     const path = request.url.split("?", 1)[0] ?? "";
@@ -157,7 +155,7 @@ function resolvePublicSettingsStore(
   logger: ReturnType<typeof createLogger>,
 ): PublicSettingsStore {
   if (options.publicSettingsStore !== undefined) return options.publicSettingsStore;
-  const durable = createDurablePublicSettingsStore(options, logger);
+  const durable = options.settingsDelivery && createDurablePublicSettingsStore(options, logger);
   if (durable !== undefined) return durable;
   if (options.requireDurableCopy === true) return unconfiguredPublicSettingsStore;
   return createMemoryPublicSettingsStore(options.productSettings ?? defaultProductSettings);
@@ -234,45 +232,33 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
   return api;
 }
 
-function bindShutdown(api: Api, signals: SignalHost) {
-  let closing = false;
-  const close = () => {
-    if (closing) return;
-    closing = true;
-    void (async () => {
-      try {
-        await api.close();
-      } catch {
-        api.log.error("API shutdown failed");
-        process.exitCode = 1;
-      }
-    })();
-  };
-  signals.once("SIGINT", close);
-  signals.once("SIGTERM", close);
+/** What only the running process holds. Every setting still comes from the environment. */
+type ProcessResources = { database?: Database; operatorHarness?: LocalOperatorHarness };
+
+/** The API that `start` serves, composed from the environment and `resources` alone. */
+function createApiFromEnv(env: NodeJS.ProcessEnv, logger = createLogger(), resources: ProcessResources = {}) {
+  const startup = loadApiStartup(env, logger);
+  const database = resources.database ?? createDatabase(startup.database, undefined, logger);
+  const harness = resources.operatorHarness && { operatorHarness: resources.operatorHarness };
+  return { api: createApi(logger, { ...startup.options, database, ...harness }), listen: startup.listen };
 }
 
-export async function start(api?: Api, env: NodeJS.ProcessEnv = process.env, signals: SignalHost = process) {
+/** Serves the API from the environment. `resources` are what only the process holds, as `createApiFromEnv` takes. */
+export async function start(
+  api?: Api,
+  env: NodeJS.ProcessEnv = process.env,
+  signals: SignalHost = process,
+  resources: ProcessResources = {},
+) {
   let instance = api;
   const logger = createLogger();
   try {
-    const settings = loadApiEnv(env);
-    const publicSettings = loadPublicSettingsEnv(env);
-    const budgets = loadOutboundBudgets(env);
-    const settingsBucket = loadSettingsBucketEnv(env);
-    instance ??= createApi(logger, {
-      workspaceOrigin: settings.api.workspaceOrigin,
-      productSettings: settings.api.productSettings,
-      requireDurableCopy: settings.api.profile !== "local",
-      publicSettingsCopyFile: publicSettings.PUBLIC_SETTINGS_COPY_FILE,
-      publicSettingsBucket: settingsBucket && { binding: settingsBucket, ...budgets.r2 },
-      siteOrigin: publicSettings.PUBLIC_SITE_ORIGIN,
-      database: createDatabase(settings.database, undefined, logger),
-      readinessToken: settings.readinessToken,
-      release: settings.release,
-      workspaceAuth: configureWorkspaceAuth(settings, budgets, logger),
-    });
-    await instance.listen({ host: settings.api.host, port: settings.api.port });
+    const built =
+      api === undefined
+        ? createApiFromEnv(env, logger, resources)
+        : { api, listen: loadApiStartup(env, logger).listen };
+    instance = built.api;
+    await instance.listen(built.listen);
     bindShutdown(instance, signals);
   } catch (error) {
     (instance?.log ?? logger).error(formatDatabaseError(error, "API startup failed"));

@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import type { Profile } from "@acme/config";
 import { ValidationFailure } from "@acme/errors";
-import { createLogger } from "@acme/logger";
-import { Pool, type QueryResultRow } from "pg";
-import type { DatabaseSettings } from "./settings.ts";
+import type { QueryResultRow } from "pg";
+import { MigrationFailure, MigrationLockTimeoutFailure } from "./errors.ts";
 
 export type Migration = {
   readonly name: string;
@@ -20,12 +20,31 @@ export type MigrationFollowUp = {
   readonly values: readonly unknown[];
 };
 
+/** The part of `@acme/logger` a migration run needs. Messages carry no SQL, URL or credential. */
+type MigrationLogger = { error(message: string): void };
+
 export type MigrationExecutor = {
+  readonly logger: MigrationLogger;
   inTransaction(sql: string, values?: readonly unknown[], followUp?: MigrationFollowUp): Promise<void>;
   outsideTransaction(sql: string): Promise<void>;
-  query<T extends QueryResultRow>(sql: string): Promise<readonly T[]>;
+  query<T extends QueryResultRow>(sql: string, values?: readonly unknown[]): Promise<readonly T[]>;
   close(): Promise<void>;
 };
+
+/** The database-wide advisory lock that serializes migration runners, from validated settings. */
+export type MigrationLock = {
+  readonly key: number;
+  readonly timeoutMs: number;
+  readonly retryMs: number;
+};
+
+/** The time source of the lock wait. Runs use the monotonic system clock; tests inject their own. */
+export type MigrationClock = {
+  now(): number;
+  sleep(ms: number): Promise<void>;
+};
+
+const systemClock: MigrationClock = { now: () => performance.now(), sleep: (ms) => delay(ms) };
 
 export type MigrationResult = {
   readonly applied: readonly string[];
@@ -134,7 +153,60 @@ async function applySingleMigration(executor: MigrationExecutor, migration: Migr
   return false;
 }
 
+function sqlStateOf(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
+  return typeof error.code === "string" ? error.code : undefined;
+}
+
+// A blocking pg_advisory_lock keeps a snapshot open while it waits, and the lock holder's
+// CREATE INDEX CONCURRENTLY waits for that snapshot: a deadlock. Polling holds no snapshot between tries.
+// The budget is elapsed time, not a try count, so slow lock queries cannot stretch the wait past timeoutMs.
+async function acquireMigrationLock(
+  executor: MigrationExecutor,
+  lock: MigrationLock,
+  clock: MigrationClock,
+): Promise<void> {
+  const deadline = clock.now() + lock.timeoutMs;
+  for (;;) {
+    const [row] = await executor.query<{ locked: boolean }>("SELECT pg_try_advisory_lock($1) AS locked", [
+      lock.key,
+    ]);
+    if (row?.locked === true) return;
+    if (deadline - clock.now() < lock.retryMs) break;
+    await clock.sleep(lock.retryMs);
+  }
+  throw new MigrationLockTimeoutFailure({ code: "MIGRATION_LOCK_TIMEOUT", timeoutMs: lock.timeoutMs });
+}
+
+async function releaseMigrationLock(executor: MigrationExecutor, lock: MigrationLock): Promise<void> {
+  try {
+    await executor.inTransaction("SELECT pg_advisory_unlock($1)", [lock.key]);
+  } catch {
+    // Closing the migration session releases a session lock, so the caller's close still frees it.
+    executor.logger.error("Migration lock release failed");
+  }
+}
+
+/**
+ * Applies pending migrations once, in name order, under the database-wide migration lock.
+ * A second runner waits for the lock, then finds every migration recorded and skips it.
+ * A failed migration rolls back alone and stops the run with `MigrationFailure`.
+ */
 export async function runMigrations(
+  executor: MigrationExecutor,
+  migrations: readonly Migration[],
+  lock: MigrationLock,
+  clock: MigrationClock = systemClock,
+): Promise<MigrationResult> {
+  await acquireMigrationLock(executor, lock, clock);
+  try {
+    return await applyPendingMigrations(executor, migrations);
+  } finally {
+    await releaseMigrationLock(executor, lock);
+  }
+}
+
+async function applyPendingMigrations(
   executor: MigrationExecutor,
   migrations: readonly Migration[],
 ): Promise<MigrationResult> {
@@ -156,64 +228,17 @@ export async function runMigrations(
       skipped.push(migration.name);
       continue;
     }
-    if (await applySingleMigration(executor, migration)) concurrent.push(migration.name);
+    try {
+      if (await applySingleMigration(executor, migration)) concurrent.push(migration.name);
+    } catch (error) {
+      throw new MigrationFailure({
+        code: "MIGRATION_FAILED",
+        migration: migration.name,
+        applied: [...applied],
+        sqlState: sqlStateOf(error),
+      });
+    }
     applied.push(migration.name);
   }
   return { applied, skipped, concurrent };
-}
-
-async function runClientTransaction(
-  context: { pool: Pool; logger: ReturnType<typeof createLogger> },
-  sql: string,
-  values?: readonly unknown[],
-  followUp?: MigrationFollowUp,
-): Promise<void> {
-  const client = await context.pool.connect();
-  let destroy = false;
-  try {
-    await client.query("BEGIN");
-    await (values === undefined ? client.query(sql) : client.query(sql, [...values]));
-    if (followUp !== undefined) await client.query(followUp.sql, [...followUp.values]);
-    await client.query("COMMIT");
-  } catch (error) {
-    try {
-      await client.query("ROLLBACK");
-    } catch {
-      destroy = true;
-      context.logger.error("Migration transaction rollback failed");
-    }
-    throw error;
-  } finally {
-    client.release(destroy);
-  }
-}
-
-export function createPgMigrationExecutor(settings: DatabaseSettings, logger = createLogger()): MigrationExecutor {
-  const pool = new Pool({
-    connectionString: settings.migrationUrl,
-    connectionTimeoutMillis: settings.connectTimeoutMs,
-    idleTimeoutMillis: settings.idleTimeoutMs,
-    statement_timeout: settings.statementTimeoutMs,
-    max: 1,
-  });
-  pool.on("error", () => {
-    logger.error("Migration pool idle client error");
-  });
-  return {
-    inTransaction: (sql, values, followUp) => runClientTransaction({ pool, logger }, sql, values, followUp),
-    async outsideTransaction(sql) {
-      const client = await pool.connect();
-      try {
-        for (const statement of splitSqlStatements(sql)) {
-          await client.query(statement);
-        }
-      } finally {
-        client.release();
-      }
-    },
-    async query<T extends QueryResultRow>(sql: string): Promise<readonly T[]> {
-      return (await pool.query<T>(sql)).rows;
-    },
-    close: () => pool.end(),
-  };
 }

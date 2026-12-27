@@ -3,7 +3,12 @@ import stagingDefaults from "../defaults/staging.json" with { type: "json" };
 import { decodeClerkPublishableKey } from "./clerk-key.ts";
 import type { EnvRecord } from "./deployment-settings.ts";
 import { zodFieldList } from "./field-list.ts";
-import { databaseLimits, stagingApiConstants, type StagingApiDerivedVariable } from "./staging-api-variables.ts";
+import {
+  databaseLimits,
+  migrationLockLimits,
+  stagingApiConstants,
+  type StagingApiDerivedVariable,
+} from "./staging-api-variables.ts";
 import { APP_ROUTES } from "./routes.ts";
 import type { localOrigins } from "./site.ts";
 
@@ -187,7 +192,12 @@ function serverVariables(declaration: StagingDeclaration, input: StagingInputs, 
   };
   return {
     api: { ...stagingApiConstants(declaration), ...derived },
-    migration: { ...environment, ...database, MIGRATION_DATABASE_TARGET: shared.directTarget },
+    migration: {
+      ...environment,
+      ...database,
+      ...migrationLockLimits(),
+      MIGRATION_DATABASE_TARGET: shared.directTarget,
+    },
     objects: {
       ...environment,
       ...settingsBucket,

@@ -1,4 +1,5 @@
 import { FORBIDDEN_ORIGIN_MESSAGE, VALIDATION_ERROR_MESSAGE } from "@acme/api-contract";
+import { localOrigins } from "@acme/config";
 import { localStack } from "@acme/local-stack";
 import { request as httpRequest } from "node:http";
 import { createServer } from "node:net";
@@ -82,9 +83,19 @@ test("serves requests without origin, reports missing RPC routes, and sanitizes 
   });
 });
 
+test("allows only the local workspace origin that @acme/config owns by default", async () => {
+  const api = track(createApi());
+  const bootstrap = (origin: string) =>
+    api.inject({ method: "GET", url: "/rpc/workspace/bootstrap", headers: { origin } });
+  expect((await bootstrap(localOrigins.workspace)).headers["access-control-allow-origin"]).toBe(
+    "http://workspace.localhost:5173",
+  );
+  expect((await bootstrap(`http://${localStack.host}:${localStack.ports.web}`)).statusCode).toBe(403);
+});
+
 test("projects default settings through the workspace bootstrap RPC", async () => {
   const api = track(createApi());
-  const origin = `http://${localStack.host}:${localStack.ports.web}`;
+  const origin = localOrigins.workspace;
   const response = await api.inject({ method: "GET", url: "/rpc/workspace/bootstrap", headers: { origin } });
   expect(response.statusCode).toBe(200);
   expect(response.headers["access-control-allow-origin"]).toBe(origin);

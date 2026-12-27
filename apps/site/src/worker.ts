@@ -10,6 +10,9 @@ type SiteBindings = {
   ASSETS: { fetch(request: Request): Promise<Response> };
 };
 
+/** `copy.notFoundSiteMessage` of the build's settings, passed in by the build. */
+declare const __SITE_NOT_FOUND_MESSAGE__: string;
+
 const guestPath = /^\/[^/]+\/[^/]+\/?$/u;
 const assetPath = /^\/_astro\//u;
 
@@ -18,7 +21,7 @@ function serve(request: Request, url: URL, env: SiteBindings) {
   if (url.host === env.SHARE_HOST && guestPath.test(url.pathname) && !assetPath.test(url.pathname)) {
     return astro(new FetchState(request));
   }
-  return new Response("Not found", { status: 404 });
+  return new Response(__SITE_NOT_FOUND_MESSAGE__, { status: 404 });
 }
 
 export default {

@@ -8,6 +8,7 @@ import {
 import {
   SETTINGS_SCHEMA_VERSION,
   productSettingsSchema,
+  type ConsumerLimits,
   publishedSettingsEnvelopeSchema,
   type ProductSettings,
   type PublishedSettingsEnvelope,
@@ -133,6 +134,13 @@ function settleAgainstCopy(
   return pending;
 }
 
+/**
+ * How many times delivery re-reads the copy and retries its conditional write after losing it (phase 5 decision
+ * D-039). A retry follows only a refused precondition, so the lost write did not happen; any other failure leaves
+ * delivery pending.
+ */
+type DeliveryBudget = ConsumerLimits["settingsDelivery"];
+
 type DeliveryContext = { storage: PublicCopyStorage; memory: VersionMemory; logger: StoreLogger };
 
 async function attemptDelivery(
@@ -158,7 +166,7 @@ async function attemptDelivery(
 async function deliverConditionally(
   context: DeliveryContext,
   envelope: PublishedSettingsEnvelope,
-  maxAttempts: number,
+  { maxAttempts }: DeliveryBudget,
 ): Promise<DeliveryResult> {
   const validated = publishedSettingsEnvelopeSchema.safeParse(envelope);
   if (!validated.success) return pending;
@@ -179,9 +187,9 @@ async function deliverConditionally(
  * Delivery uses conditional writes, re-reads after contention and never lowers the version.
  */
 export function createPublicSettingsStore(
+  delivery: DeliveryBudget,
   storage: PublicCopyStorage,
   logger: StoreLogger = createLogger(),
-  maxAttempts = 3,
 ): PublicSettingsStore {
   const context: DeliveryContext = { storage, memory: createVersionMemory(logger), logger };
   return {
@@ -195,27 +203,39 @@ export function createPublicSettingsStore(
         return lastValid;
       }
     },
-    deliver: (envelope) => deliverConditionally(context, envelope, maxAttempts),
+    deliver: (envelope) => deliverConditionally(context, envelope, delivery),
   };
 }
 
 export function createFilePublicSettingsStore(
+  delivery: DeliveryBudget,
   filePath: string,
   logger: StoreLogger = createLogger(),
 ): PublicSettingsStore {
-  return createPublicSettingsStore(createFileCopyStorage(filePath), logger);
+  return createPublicSettingsStore(delivery, createFileCopyStorage(filePath), logger);
 }
+
+/** A durable copy and the delivery budget its conditional writes run within, which comes with it. */
+export type DurableCopyTarget = {
+  publicSettingsBucket?: R2ObjectStoreOptions | undefined;
+  publicSettingsCopyFile?: string | undefined;
+  settingsDelivery: DeliveryBudget;
+};
 
 /** The configured durable copy: the private settings bucket when bound, else a file. */
 export function createDurablePublicSettingsStore(
-  target: { publicSettingsBucket?: R2ObjectStoreOptions | undefined; publicSettingsCopyFile?: string | undefined },
+  target: DurableCopyTarget,
   logger: StoreLogger = createLogger(),
 ): PublicSettingsStore | undefined {
   if (target.publicSettingsBucket !== undefined) {
-    return createPublicSettingsStore(createR2CopyStorage(target.publicSettingsBucket), logger);
+    return createPublicSettingsStore(
+      target.settingsDelivery,
+      createR2CopyStorage(target.publicSettingsBucket),
+      logger,
+    );
   }
   if (target.publicSettingsCopyFile === undefined) return undefined;
-  return createFilePublicSettingsStore(target.publicSettingsCopyFile, logger);
+  return createFilePublicSettingsStore(target.settingsDelivery, target.publicSettingsCopyFile, logger);
 }
 
 /** Used when no durable copy is configured outside the local profile. Nothing is seeded. */

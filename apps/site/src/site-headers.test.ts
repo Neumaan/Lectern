@@ -38,3 +38,17 @@ test("names the release identity on public, guest and error responses", () => {
     withSiteHeaders(new Response(), home, { publicSite: true, staging: false }).headers.has("x-release-identity"),
   ).toBe(false);
 });
+
+test("tells browsers not to sniff content types on public, guest and error responses", () => {
+  const home = new URL("https://www.example.test/");
+  const responses = [
+    withSiteHeaders(new Response(), home, { publicSite: true, staging: false }),
+    withSiteHeaders(new Response(null, { status: 404 }), home, { publicSite: false, staging: true }),
+    withSiteHeaders(new Response("Not here", { status: 404 }), home, { publicSite: true, staging: false }),
+  ];
+  expect(responses.map((response) => response.headers.get("X-Content-Type-Options"))).toEqual([
+    "nosniff",
+    "nosniff",
+    "nosniff",
+  ]);
+});
