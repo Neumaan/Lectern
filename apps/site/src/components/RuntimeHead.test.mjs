@@ -39,6 +39,7 @@ beforeAll(async () => {
         helpDescription: "Get unstuck in the studio.",
         helpOpenHeading: "Go to the studio",
         notFoundSiteMessage: "Nothing lives at this address.",
+        titleTemplate: "{appName}: {heading}",
       },
       branding: { faviconUrl: "/brand/studio-icon.svg" },
       localization: { locale: "ar", direction: "rtl" },
@@ -91,7 +92,7 @@ function request(path) {
 test("home serves usable HTML with links to help and the workspace", async () => {
   const response = await request("/");
   expect(response.status).toBe(200);
-  expect(response.text).toContain("<title>Studio Home | Canvas & Co</title>");
+  expect(response.text).toContain("<title>Canvas & Co: Studio Home</title>");
   expect(response.text).toMatch(/<h1[^>]*>Studio Home<\/h1>/u);
   expect(response.text).toContain('<meta name="description" content="Start in the studio."/>');
   expect(response.text).toContain('<meta property="og:title" content="Studio Home"/>');
@@ -104,7 +105,7 @@ test("home serves usable HTML with links to help and the workspace", async () =>
 test("help serves documentation with links to home and the workspace", async () => {
   const response = await request("/help");
   expect(response.status).toBe(200);
-  expect(response.text).toContain("<title>Support | Canvas & Co</title>");
+  expect(response.text).toContain("<title>Canvas & Co: Support</title>");
   expect(response.text).toMatch(/<h1[^>]*>Support<\/h1>/u);
   expect(response.text).toContain('<meta name="description" content="Get unstuck in the studio."/>');
   expect(response.text).toContain("Go to the studio");
@@ -137,6 +138,10 @@ test("Starlight's skip and pagination links use the copy, not Starlight's transl
   expect(home.text).toMatch(/<a class="sl-skip-link"[^>]*>Jump to the page<\/a>/u);
   expect(home.text).toContain("Onward");
   expect((await request("/help")).text).toContain("Back a page");
+  // RuntimeHead's applyStarlightLabels finds the labels by this markup, as the label's leading text.
+  expect(home.text).toMatch(
+    /<div class="pagination-links[^"]*"[^>]*>.*?rel="next"[^>]*>.*?<span[^>]*>\s*Onward\s*<br/su,
+  );
 });
 
 test("pages link the favicon of the build's branding", async () => {
@@ -165,6 +170,9 @@ test("the runtime settings script reads within the build's HTTP deadline", async
   // The page already shows the built defaults, so each read gets one attempt within the build's deadline.
   expect(runtimeHead[0]).toMatch(/\{deadlineMs:4321,maxAttempts:1\}/u);
   expect(sources.some((source) => source.includes("__RUNTIME_CONFIG_DEADLINE_MS__"))).toBe(false);
+  // A failed copy read keeps the build's title template, which the build inlines.
+  expect(runtimeHead[0]).toContain("{appName}: {heading}");
+  expect(sources.some((source) => source.includes("__BUILT_TITLE_TEMPLATE__"))).toBe(false);
   // The published favicon replaces the built one after load.
   expect(runtimeHead[0]).toContain(`link[rel~="icon"]`);
 });

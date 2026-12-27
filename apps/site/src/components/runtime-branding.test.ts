@@ -12,9 +12,9 @@ beforeEach(() => {
   document.body.innerHTML = '<a class="site-title" href="/"><span>Lectern</span></a>';
 });
 
-test("applies the published product name to the title, header and Open Graph site name", () => {
+test("applies the published product name to the header and Open Graph site name, not the title", () => {
   applyBranding(document, { appName: "Studio & Co", faviconUrl: "/favicon.png" });
-  expect(document.title).toBe("Home | Studio & Co");
+  expect(document.title).toBe("Home | Lectern");
   expect(document.querySelector(".site-title span")?.textContent).toBe("Studio & Co");
   expect(document.querySelector('meta[property="og:site_name"]')?.getAttribute("content")).toBe("Studio & Co");
 });

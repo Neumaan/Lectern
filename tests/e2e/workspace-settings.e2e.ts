@@ -8,14 +8,15 @@ const api = `http://${local.host}:${local.ports.api}`;
 const web = `http://${local.workspaceHost}:${local.ports.web}`;
 const site = `http://${local.host}:${local.ports.site}`;
 const share = `http://${local.guestHost}:${local.ports.site}`;
-
 const guestCopy = { guestUnavailableHeading: "Decks rest here", notFoundSiteMessage: "Nothing at this address" };
+const titleTemplate = "{appName}: {heading}";
 const changedSettings = {
   appName: "Runtime Canvas",
   artifactTypes: [{ key: "slides", label: "Presentations", available: true }],
   theme: { defaultMode: "dark" as const, light: { background: "#EEF2FF" }, dark: { background: "#10122A" } },
-  navigation: { openWorkspaceLabel: "Launch studio", publicSiteLabel: "Marketing" },
-  copy: { homeTitle: "Studio Home", helpTitle: "Support", workspaceHeading: "Studio", ...guestCopy },
+  navigation: { openWorkspaceLabel: "Launch studio", publicSiteLabel: "Marketing", skipToContentLabel: "Skip" },
+  copy: { homeTitle: "Studio Home", workspaceHeading: "Studio", titleTemplate, ...guestCopy },
+  uiLabels: { next: "Onward" },
   features: { helpPage: false, publicSiteLink: false, artifactCatalog: false, themeSync: true },
   localization: { locale: "ar", direction: "rtl" as const },
   branding: { faviconUrl: "/runtime-studio-icon.svg" },
@@ -37,27 +38,25 @@ async function publish(
   expect(await response.json()).toMatchObject({ status: "delivered", resultingVersion: expectedVersion + 1 });
 }
 
-async function expectPublishedGuestCopy(page: Page) {
-  const guest = await page.context().newPage();
-  try {
-    const response = await guest.goto(`${share}/unpublished-artifact/unpublished-content`);
-    expect([response?.status(), response?.headers()["cache-control"]]).toEqual([404, "no-store"]);
-    expect(await response?.text()).not.toContain("unpublished-artifact");
-    await expect(guest.getByRole("heading", { level: 1, name: guestCopy.guestUnavailableHeading })).toBeVisible();
-    await expect(guest.locator("html")).toHaveAttribute("lang", changedSettings.localization.locale);
-    const unrouted = await guest.request.get(`${share}/help`);
-    expect([unrouted.status(), await unrouted.text()]).toEqual([404, guestCopy.notFoundSiteMessage]);
-  } finally {
-    await guest.close();
-  }
+async function expectPublishedGuestCopy(request: APIRequestContext) {
+  const response = await request.get(`${share}/unpublished-artifact/unpublished-content`);
+  const html = await response.text();
+  expect([response.status(), response.headers()["cache-control"]]).toEqual([404, "no-store"]);
+  expect(html).not.toContain("unpublished-artifact");
+  expect(html).toContain(`<h1>${guestCopy.guestUnavailableHeading}</h1>`);
+  expect(html).toContain(`<html lang="${changedSettings.localization.locale}" dir="rtl">`);
+  const unrouted = await request.get(`${share}/help`);
+  expect([unrouted.status(), await unrouted.text()]).toEqual([404, guestCopy.notFoundSiteMessage]);
 }
 
 async function expectPublishedSettings(publicPage: Page, workspace: Page, request: APIRequestContext) {
-  await expect(publicPage).toHaveTitle("Studio Home | Runtime Canvas");
+  await expect(publicPage).toHaveTitle("Runtime Canvas: Studio Home");
+  await expect(publicPage.getByRole("link", { name: "Skip", exact: true })).toHaveCount(1);
+  await expect(publicPage.locator('a[rel="next"]')).toContainText("Onward");
   await expect(publicPage.locator(pageIcon)).toHaveAttribute("href", "/runtime-studio-icon.svg");
   await expect(publicPage.getByRole("link", { name: "Launch studio", exact: true })).toBeVisible();
   await expect(publicPage.getByRole("link", { name: "Get help", exact: true })).toBeHidden();
-  await expect(workspace).toHaveTitle("Studio | Runtime Canvas");
+  await expect(workspace).toHaveTitle("Runtime Canvas: Studio");
   await expect(workspace.getByRole("link", { name: "Marketing", exact: true })).toHaveCount(0);
   await expect(workspace.getByRole("link", { name: "Help", exact: true })).toHaveCount(0);
   await expect(workspace.getByRole("list", { name: "Available artifact types" })).toHaveCount(0);
@@ -69,11 +68,12 @@ async function expectPublishedSettings(publicPage: Page, workspace: Page, reques
     await expect(app.locator("html")).toHaveAttribute("lang", "ar");
     await expect(app.locator("html")).toHaveAttribute("dir", "rtl");
   }
-  await expectPublishedGuestCopy(publicPage);
+  await expectPublishedGuestCopy(request);
 }
 
 async function expectOriginalSettings(publicPage: Page, workspace: Page) {
   await expect(publicPage).toHaveTitle("Home | Lectern");
+  await expect(publicPage.locator('a[rel="next"]')).toContainText(defaultPublicContent.uiLabels.next);
   await expect(publicPage.locator(pageIcon)).toHaveAttribute("href", "/favicon.png");
   await expect(publicPage.getByRole("link", { name: "Open workspace", exact: true })).toBeVisible();
   await expect(publicPage.getByRole("link", { name: "Get help", exact: true })).toBeVisible();

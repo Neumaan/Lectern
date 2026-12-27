@@ -22,9 +22,12 @@ import Head from "@astrojs/starlight/components/Head.astro";
   import { safeFetch } from "@acme/http";
   import { PUBLIC_API_ORIGIN } from "astro:env/client";
   import { applyBranding } from "./runtime-branding.ts";
+  import { applyDocumentTitle, applyStarlightLabels } from "./runtime-copy.ts";
 
   /** `limitsFor("http").deadlineMs` of the deployment, passed in by the build. */
   declare const __RUNTIME_CONFIG_DEADLINE_MS__: number;
+  /** `copy.titleTemplate` of the build's settings, passed in by the build. */
+  declare const __BUILT_TITLE_TEMPLATE__: string;
   // The page already shows the built defaults, so a slow or failed read keeps them rather than retrying.
   const readBudget = { deadlineMs: __RUNTIME_CONFIG_DEADLINE_MS__, maxAttempts: 1 } as const;
 
@@ -52,11 +55,6 @@ import Head from "@astrojs/starlight/components/Head.astro";
     if (notFoundBody && message) notFoundBody.textContent = message;
   }
 
-  function applyDocumentTitle(nextTitle: string) {
-    const sep = document.title.lastIndexOf(" | ");
-    if (sep !== -1) document.title = `${nextTitle}${document.title.slice(sep)}`;
-  }
-
   function applyRouteMetadata(copy: Readonly<Record<string, string>>) {
     const rawRoute = window.location.pathname.replace(/\/$/u, "") || APP_ROUTES.home;
     const parsedRoute = publicSiteRouteSchema.safeParse(rawRoute);
@@ -70,13 +68,21 @@ import Head from "@astrojs/starlight/components/Head.astro";
     const heading = document.querySelector("main h1");
     if (heading && nextTitle) heading.textContent = nextTitle;
     if (nextDesc) document.querySelector('meta[name="description"]')?.setAttribute("content", nextDesc);
-    if (nextTitle) applyDocumentTitle(nextTitle);
   }
 
-  function applyContent(content: { navigation: Record<string, string>; copy: Record<string, string> }) {
+  function applyContent(content: {
+    navigation: Record<string, string> & { skipToContentLabel: string };
+    copy: Record<string, string>;
+    uiLabels: { previous: string; next: string };
+  }) {
     applyTextMap("[data-config-copy]", "data-config-copy", content.copy);
     applyTextMap("[data-config-nav]", "data-config-nav", content.navigation);
     applyNavLabels(content.navigation);
+    applyStarlightLabels(document, {
+      skipToContentLabel: content.navigation.skipToContentLabel,
+      previous: content.uiLabels.previous,
+      next: content.uiLabels.next,
+    });
     applyRouteMetadata(content.copy);
   }
 
@@ -123,6 +129,11 @@ import Head from "@astrojs/starlight/components/Head.astro";
     if (contentResult.isOk()) applyContent(contentResult.value);
     if (featuresResult.isOk()) applyFeatures(featuresResult.value);
     if (brandingResult.isOk()) applyBranding(document, brandingResult.value);
+    // The heading and product name are the published ones now, or the build's where a read failed.
+    applyDocumentTitle(
+      document,
+      contentResult.isOk() ? contentResult.value.copy.titleTemplate : __BUILT_TITLE_TEMPLATE__,
+    );
   }
 
   void refreshRuntimeConfig();

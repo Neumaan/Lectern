@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "astro";
-import { defaultProductSettings } from "@acme/config";
+import { defaultProductSettings, defaultPublicContent } from "@acme/config";
 import { afterEach, expect, test, vi } from "vitest";
 
 afterEach(() => {
@@ -35,7 +35,10 @@ test("pins the Starlight shell, workspace link default, and strict preview ports
   expect(config.site).toBe("http://127.0.0.1:4321");
   expect(config.prefetch).toBe(false);
   expect(config.vite).toEqual({
-    define: { __RUNTIME_CONFIG_DEADLINE_MS__: "8000" },
+    define: {
+      __RUNTIME_CONFIG_DEADLINE_MS__: "8000",
+      __BUILT_TITLE_TEMPLATE__: JSON.stringify(defaultPublicContent.copy.titleTemplate),
+    },
     server: { strictPort: true },
     preview: { strictPort: true },
   });
@@ -51,6 +54,7 @@ test("pins the Starlight shell, workspace link default, and strict preview ports
     favicon: "/favicon.png",
     pagefind: false,
     components: { Head: join(import.meta.dirname, "src", "components", "RuntimeHead.astro") },
+    routeMiddleware: join(import.meta.dirname, "src", "route-title.ts"),
   });
   expect({ lang: locales.root.lang, dir: locales.root.dir }).toEqual({ lang: "en-US", dir: "ltr" });
 });

@@ -24,6 +24,8 @@ export const starlightOptions = {
   },
   pagefind: false,
   components: { Head: fileURLToPath(new URL("./src/components/RuntimeHead.astro", import.meta.url)) },
+  // Titles each page with the copy's title template instead of Starlight's `<page> | <site>` format.
+  routeMiddleware: fileURLToPath(new URL("./src/route-title.ts", import.meta.url)),
 };
 
 export default defineConfig({
@@ -50,7 +52,11 @@ export default defineConfig({
   },
   integrations: [starlight(starlightOptions)],
   vite: {
-    define: { __RUNTIME_CONFIG_DEADLINE_MS__: JSON.stringify(settings.runtimeConfigDeadlineMs) },
+    define: {
+      __RUNTIME_CONFIG_DEADLINE_MS__: JSON.stringify(settings.runtimeConfigDeadlineMs),
+      // The title template the page keeps when the published copy does not load.
+      __BUILT_TITLE_TEMPLATE__: JSON.stringify(settings.content.copy.titleTemplate),
+    },
     server: { strictPort: true },
     preview: { strictPort: true },
   },

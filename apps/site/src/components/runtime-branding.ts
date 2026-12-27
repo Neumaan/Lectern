@@ -10,16 +10,14 @@ function applyFavicon(document: Document, faviconUrl: string) {
   icon.removeAttribute("type");
 }
 
-/** Applies the published product name, favicon and theme over the ones the build rendered. */
+/**
+ * Applies the published product name, favicon and theme over the ones the build rendered. `applyDocumentTitle`
+ * then titles the page with the product name shown.
+ */
 export function applyBranding(document: Document, branding: PublishedBranding) {
   if (branding.theme) applyAuthorshipTheme(branding.theme, document.documentElement.style);
   applyFavicon(document, branding.faviconUrl);
   const label = document.querySelector(".site-title span");
-  if (!label) return;
-  const initialName = label.textContent;
-  label.textContent = branding.appName;
-  if (initialName && document.title.endsWith(initialName)) {
-    document.title = document.title.slice(0, -initialName.length) + branding.appName;
-  }
+  if (label) label.textContent = branding.appName;
   document.querySelector('meta[property="og:site_name"]')?.setAttribute("content", branding.appName);
 }
