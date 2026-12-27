@@ -569,6 +569,9 @@ importers:
       '@acme/ids':
         specifier: workspace:*
         version: link:../ids
+      '@acme/local-stack':
+        specifier: workspace:*
+        version: link:../local-stack
       '@acme/logger':
         specifier: workspace:*
         version: link:../logger

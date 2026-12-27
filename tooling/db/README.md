@@ -5,7 +5,7 @@ This directory configures the disposable local Postgres 18 database used for Pha
 ## Prerequisites
 
 - Docker Desktop (or another Docker engine) running locally.
-- Development credentials only (defined in `compose.yaml` and `init-db.sql`):
+- Development credentials only. `localStack.database` in `@acme/local-stack` owns the database name, port, roles and passwords, and `localDatabaseUrl` builds the local URLs that `@acme/db` falls back to. `compose.yaml` and `init-db.sql` cannot import it, so `compose.test.ts` fails when they drift from it:
   - Migration role: `slides_migrator` (`MIGRATION_DATABASE_URL`)
   - Limited application role: `slides_app` (`APP_DATABASE_URL`)
 
