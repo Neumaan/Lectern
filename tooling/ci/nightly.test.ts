@@ -96,10 +96,15 @@ test("takes an IANA zone from the CI config and refuses fixed offsets and unknow
   expect(() => wallClock(now, "Asia/Atlantis")).toThrow(RangeError);
 });
 
-test("the nightly workflow's UTC cron starts at the configured local time", () => {
+test("the nightly workflow's UTC cron starts at the configured local time in every month", () => {
   const workflow = readFileSync(new URL("../../.github/workflows/nightly.yml", import.meta.url), "utf8");
   const [, minute = "", hour = ""] = /cron: "(\d+) (\d+) \* \* \*"/u.exec(workflow) ?? [];
-  const firing = new Date(Date.UTC(2026, 11, 25, Number(hour), Number(minute)));
-  const [localHour, localMinute] = nightlySchedule.localTime.split(":").map(Number);
-  expect(wallClock(firing, nightlySchedule.timeZone).minute).toBe((localHour ?? 0) * 60 + (localMinute ?? 0));
+  const [localHour = 0, localMinute = 0] = nightlySchedule.localTime.split(":").map(Number);
+  // A fixed UTC cron cannot follow daylight saving, so a zone whose offset changes fails in some month.
+  for (let month = 0; month < 12; month += 1) {
+    const firing = new Date(Date.UTC(2026, month, 15, Number(hour), Number(minute)));
+    expect(wallClock(firing, nightlySchedule.timeZone).minute, firing.toISOString()).toBe(
+      localHour * 60 + localMinute,
+    );
+  }
 });
