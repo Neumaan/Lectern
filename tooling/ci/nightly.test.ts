@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { nightlyDecision, type NightlyRun } from "./nightly.ts";
+import { readFileSync } from "node:fs";
+import { nightlyDecision, nightlySchedule, nightlyScheduleSchema, wallClock, type NightlyRun } from "./nightly.ts";
 
 const revision = "97f01e2a5c3d4b6e8f9012345678901234567890";
 const older = "1111111111111111111111111111111111111111";
@@ -63,10 +64,42 @@ test("a manual request overrides skipping", () => {
   });
 });
 
-test("the report names the Asia/Kolkata nightly the clock falls in", () => {
+test("the report names the Asia/Kolkata nightly the injected clock falls in, switching days at 02:00", () => {
   const at = (iso: string) =>
     nightlyDecision({ event: "schedule", revision, currentRunId: current, runs: [], now: new Date(iso) }).report;
   expect(at("2026-12-25T20:29:59Z")).toContain("Nightly for 2026-12-25 02:00 Asia/Kolkata");
+  expect(at("2026-12-25T20:30:00Z")).toContain("Nightly for 2026-12-26 02:00 Asia/Kolkata");
   expect(at("2026-12-25T21:45:00Z")).toContain("Nightly for 2026-12-26 02:00 Asia/Kolkata");
+  expect(at("2026-12-31T20:29:59Z")).toContain("Nightly for 2026-12-31 02:00 Asia/Kolkata");
   expect(at("2026-12-31T20:30:00Z")).toContain("Nightly for 2027-01-01 02:00 Asia/Kolkata");
+});
+
+test("reads the zone's own clock, so a daylight-saving change does not move the nightly's day", () => {
+  const schedule = nightlyScheduleSchema.parse({ timeZone: "America/New_York", localTime: "03:00" });
+  const at = (iso: string) =>
+    nightlyDecision({ event: "schedule", revision, currentRunId: current, runs: [], now: new Date(iso), schedule })
+      .report;
+  // Winter: UTC-5. 08:00Z is 03:00 EST.
+  expect(at("2026-01-10T07:59:59Z")).toContain("Nightly for 2026-01-09 03:00 America/New_York");
+  expect(at("2026-01-10T08:00:00Z")).toContain("Nightly for 2026-01-10 03:00 America/New_York");
+  // Clocks go forward on 2026-03-08: 07:00Z is 03:00 EDT, where a fixed UTC-5 offset still reads 02:00.
+  expect(at("2026-03-08T06:59:59Z")).toContain("Nightly for 2026-03-07 03:00 America/New_York");
+  expect(at("2026-03-08T07:00:00Z")).toContain("Nightly for 2026-03-08 03:00 America/New_York");
+});
+
+test("takes an IANA zone from the CI config and refuses fixed offsets and unknown zones", () => {
+  expect(nightlySchedule).toEqual({ timeZone: "Asia/Kolkata", localTime: "02:00" });
+  for (const timeZone of ["+05:30", "UTC+5:30", "IST", "asia/kolkata"]) {
+    expect(nightlyScheduleSchema.safeParse({ timeZone, localTime: "02:00" }).success, timeZone).toBe(false);
+  }
+  expect(nightlyScheduleSchema.safeParse({ timeZone: "Asia/Kolkata", localTime: "24:00" }).success).toBe(false);
+  expect(() => wallClock(now, "Asia/Atlantis")).toThrow(RangeError);
+});
+
+test("the nightly workflow's UTC cron starts at the configured local time", () => {
+  const workflow = readFileSync(new URL("../../.github/workflows/nightly.yml", import.meta.url), "utf8");
+  const [, minute = "", hour = ""] = /cron: "(\d+) (\d+) \* \* \*"/u.exec(workflow) ?? [];
+  const firing = new Date(Date.UTC(2026, 11, 25, Number(hour), Number(minute)));
+  const [localHour, localMinute] = nightlySchedule.localTime.split(":").map(Number);
+  expect(wallClock(firing, nightlySchedule.timeZone).minute).toBe((localHour ?? 0) * 60 + (localMinute ?? 0));
 });
