@@ -28,6 +28,7 @@ export {
   parseProductSettingsEnv,
   parseSiteEnv,
   parseWebEnv,
+  parseWorkspaceWorkerEnv,
   portSchema,
   profileSchema,
   resolveEnvironment,

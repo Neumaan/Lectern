@@ -14,6 +14,7 @@ import { loadApiEnv, loadSettingsBucketEnv } from "../../apps/api/src/env.ts";
 import { livenessPath as apiLivenessPath, readinessPath } from "../../apps/api/src/probes.ts";
 import { livenessPath as keepAwakePath } from "../../apps/site/src/keep-awake/worker.ts";
 import { loadSiteWorkerEnv } from "../../apps/site/src/env.ts";
+import { loadWorkspaceWorkerEnv } from "../../apps/web/worker.ts";
 import { definitionFiles, deployArguments, renderBlueprint, renderWranglerConfig } from "./definitions.ts";
 
 const issuerHost = "quiet-owl-12.clerk.accounts.dev";
@@ -118,7 +119,11 @@ test("gives each Worker definition staging names without public dev or preview U
     vars: { STAGING: "true" },
   });
   const workspace = parseJsonc(renderWranglerConfig(stagingDeclaration, "workspace"));
-  expect(workspace).toMatchObject({ name: "lectern-workspace-staging", assets: { run_worker_first: true } });
+  expect(workspace).toMatchObject({
+    name: "lectern-workspace-staging",
+    assets: { run_worker_first: true, html_handling: "none" },
+    vars: { APP_ENVIRONMENT: "staging" },
+  });
   expect(JSON.stringify([site, workspace])).not.toContain("routes");
 });
 
@@ -157,6 +162,8 @@ test("adds the owner's custom domains, host variables and the deployed revision 
   expect(deployArguments(inventory, "workspace", workerDeploy, () => true)).toEqual([
     "--domain",
     "app-staging.owner-domain.example",
+    "--var",
+    "API_ORIGIN:https://api-staging.owner-domain.example",
     "--var",
     `RELEASE:${build}`,
   ]);
@@ -199,6 +206,12 @@ test("supplies every variable the API, migration, site and workspace parsers req
   const workspace = { ...targetEnv("workspace"), ...workerDeploy };
   expect(parseWebEnv(workspace).apiOrigin).toBe(inventory.origins.api);
   expect(parseReleaseIdentity(workspace)).toBe(build);
+  // The workspace Worker reads its committed vars and the deploy's host and RELEASE flags at runtime.
+  const workspaceWorker = { APP_ENVIRONMENT: "staging", ...inventory.workers.workspace.vars, RELEASE: build };
+  expect(loadWorkspaceWorkerEnv(workspaceWorker)).toMatchObject({
+    apiOrigin: inventory.origins.api,
+    release: build,
+  });
   for (const app of ["site", "workspace"] as const) {
     expect(deployArguments(inventory, app, workerDeploy, () => true).slice(-2)).toEqual([
       "--var",

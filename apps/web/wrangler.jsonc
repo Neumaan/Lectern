@@ -10,7 +10,11 @@
     "directory": "dist",
     "binding": "ASSETS",
     "run_worker_first": true,
+    "html_handling": "none",
     "not_found_handling": "none",
+  },
+  "vars": {
+    "APP_ENVIRONMENT": "staging",
   },
   "observability": {
     "enabled": true,

@@ -1,0 +1,132 @@
+import { workspaceSessionCookie } from "@acme/auth";
+import { afterEach, expect, test } from "vitest";
+import { createFetchHarness } from "../../tests/fakes/fetch-harness.ts";
+import { createAssetsBinding } from "../../tests/fakes/workers-assets.ts";
+import { createWorkspaceWorker, loadWorkspaceWorkerEnv } from "./worker.ts";
+
+const origin = "https://app-staging.example.test";
+const apiOrigin = "https://api-staging.example.test";
+const release = "5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e";
+const fetchHarness = createFetchHarness();
+
+afterEach(() => {
+  fetchHarness.reset();
+  fetchHarness.restore();
+});
+
+function startWorker() {
+  const reports: string[] = [];
+  const assets = createAssetsBinding({
+    "/index.html": "workspace shell",
+    "/sign-in.html": "sign-in shell",
+    "/assets/app.js": "bundle",
+  });
+  const worker = createWorkspaceWorker((error) => reports.push(error.message));
+  const env = { ASSETS: assets, APP_ENVIRONMENT: "staging", API_ORIGIN: apiOrigin, RELEASE: release };
+  const visit = (path: string, init?: RequestInit) => worker.fetch(new Request(`${origin}${path}`, init), env);
+  return { assets, reports, visit };
+}
+
+const signedIn = { cookie: `${workspaceSessionCookie}=session-token`, accept: "text/html" };
+
+test("serves the shell documents from the asset binding only after the access check", async () => {
+  const calls: string[] = [];
+  fetchHarness.respondWith((input) => {
+    calls.push(String(input instanceof Request ? input.url : input));
+    return new Response(null, { status: 204 });
+  });
+  fetchHarness.install();
+  const { assets, visit } = startWorker();
+  const workspace = await visit("/app", { headers: signedIn });
+  expect([workspace.status, await workspace.text()]).toEqual([200, "workspace shell"]);
+  expect(workspace.headers.get("cache-control")).toBe("no-store");
+  expect(workspace.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+  expect(workspace.headers.get("x-release-identity")).toBe(release);
+  expect(calls).toEqual([`${apiOrigin}/private/session`]);
+  const signIn = await visit("/sign-in", { headers: signedIn });
+  expect([signIn.status, signIn.headers.get("location")]).toEqual([302, "/app"]);
+  expect(assets.requested).toEqual(["/index.html"]);
+});
+
+test("sends signed-out visitors to sign-in without asking the API or the assets for the workspace", async () => {
+  fetchHarness.install();
+  const { assets, visit } = startWorker();
+  const workspace = await visit("/app/deck", { headers: { accept: "text/html" } });
+  expect([workspace.status, workspace.headers.get("location")]).toEqual([302, "/sign-in"]);
+  expect(workspace.headers.get("x-release-identity")).toBe(release);
+  const signIn = await visit("/sign-in", { headers: { accept: "text/html" } });
+  expect([signIn.status, await signIn.text()]).toEqual([200, "sign-in shell"]);
+  expect(signIn.headers.get("cache-control")).toBe("no-store");
+  expect(fetchHarness.callCount).toBe(0);
+  expect(assets.requested).toEqual(["/sign-in.html"]);
+  expect((await visit("/app", { method: "POST" })).status).toBe(405);
+});
+
+test("passes built assets to the binding as requested, with only the release header added", async () => {
+  fetchHarness.install();
+  const { visit } = startWorker();
+  const bundle = await visit("/assets/app.js");
+  expect([bundle.status, await bundle.text()]).toEqual([200, "bundle"]);
+  expect(bundle.headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
+  expect(bundle.headers.get("x-release-identity")).toBe(release);
+  expect((await visit("/assets/missing.js")).status).toBe(404);
+});
+
+test("sets the workspace session cookie from a same-origin sign-in on the Worker's own host", async () => {
+  fetchHarness.respondWith(() => Response.json({ token: "granted-token", maxAgeSeconds: 600 }));
+  fetchHarness.install();
+  const { visit } = startWorker();
+  const headers = { origin, authorization: "Bearer browser-session", "sec-fetch-site": "same-origin" };
+  const started = await visit("/sign-in/session", {
+    method: "POST",
+    headers: { ...headers, cookie: "__session=x" },
+  });
+  expect(started.status).toBe(204);
+  expect(started.headers.getSetCookie()).toEqual([
+    `${workspaceSessionCookie}=granted-token; Path=/; HttpOnly; SameSite=Lax; Max-Age=600; Secure`,
+    "__session=; Path=/; Max-Age=0; Secure",
+  ]);
+  const crossSite = { ...headers, origin: "https://elsewhere.example.test" };
+  expect((await visit("/sign-in/session", { method: "POST", headers: crossSite })).status).toBe(401);
+});
+
+test("reports a not-found page's fallback copy instead of failing the response", async () => {
+  fetchHarness.respondWith((input) =>
+    String(input instanceof Request ? input.url : input).endsWith("/private/session")
+      ? new Response(null, { status: 204 })
+      : new Response("down", { status: 503 }),
+  );
+  fetchHarness.install();
+  const { reports, visit } = startWorker();
+  const missing = await visit("/app/missing", { headers: signedIn });
+  expect(missing.status).toBe(404);
+  expect(await missing.text()).toContain("<h1>Page not found</h1>");
+  expect(reports).toHaveLength(3);
+  expect(reports[0]).toBe(
+    "Workspace not-found page uses the default content: the published content is unavailable (UPSTREAM_ERROR).",
+  );
+});
+
+test("requires an HTTPS API origin and the deployed revision in staging, and defaults both locally", () => {
+  expect(() => loadWorkspaceWorkerEnv({ APP_ENVIRONMENT: "staging", RELEASE: release })).toThrow("API_ORIGIN");
+  expect(() =>
+    loadWorkspaceWorkerEnv({
+      APP_ENVIRONMENT: "staging",
+      API_ORIGIN: "http://api.example.test",
+      RELEASE: release,
+    }),
+  ).toThrow("API_ORIGIN");
+  expect(() => loadWorkspaceWorkerEnv({ APP_ENVIRONMENT: "staging", API_ORIGIN: apiOrigin })).toThrow(
+    "RELEASE_IDENTITY",
+  );
+  expect(loadWorkspaceWorkerEnv({ APP_ENVIRONMENT: "local" })).toMatchObject({
+    apiOrigin: "http://127.0.0.1:3000",
+    release: undefined,
+    limits: { checkDeadlineMs: 2_000, exchangeDeadlineMs: 3_000 },
+  });
+  expect(
+    loadWorkspaceWorkerEnv({ APP_ENVIRONMENT: "local", SESSION_CHECK_DEADLINE_MS: "900" }).limits,
+  ).toMatchObject({
+    checkDeadlineMs: 900,
+  });
+});
