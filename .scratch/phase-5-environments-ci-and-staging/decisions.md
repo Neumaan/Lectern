@@ -105,6 +105,8 @@ Configure sampling, bounded buffering and timeouts so a telemetry outage does no
 
 For the providers a process calls, a provider deadline or attempt count must not exceed the matching process HTTP budget (`HTTP_DEADLINE_MS` or `HTTP_MAX_ATTEMPTS`). `parseOutboundEnv` in `@acme/config` takes the providers the process calls and throws `ProviderBudgetError`, naming both env vars, when one of their budgets exceeds the HTTP budget. The API names Clerk and R2, the staging secret sync names Render and Infisical, and the private-object exercise names R2. Each process refuses to start rather than quietly lowering the provider value. A provider the process does not call is not checked, so the API starts with `HTTP_MAX_ATTEMPTS=2` although Render and Infisical allow 3 attempts.
 
+The release gate's GitHub reads are not a provider entry: they use the process HTTP budget itself, so there is nothing to compare. A provider entry would need `GITHUB_*` env vars, a prefix GitHub Actions reserves.
+
 The keep-awake ping (`KEEP_AWAKE_*`) is exempt. Its Worker runs in its own process with no HTTP budget and makes a single attempt, so `parseOutboundEnv` does not accept it.
 
 ### Consequences
