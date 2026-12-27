@@ -114,3 +114,9 @@ On 2026-12-27, with only WS-1 left in review, three implementers started:
 - WS-3 (API) starts on `t3/api-config-contract`.
 
 Decision numbers were reserved to avoid clashes: D-037 for WS-1, D-038 for WS-2 and D-039 upward for WS-3. WS-5 (UI kit) and WS-7 (guardrails) remain queued.
+
+On 2026-12-27, WS-1 was merged into local `stage` at `slides@7cf23bb`: 35 files, +1443/−317. Its last fixes were reviewed by the orchestrator, not by a fourth reviewer. They deleted `tests/fakes/abort-timeouts.ts` in favour of `vi.spyOn(AbortSignal, "timeout")`, unmounted the exported `workspaceRoot` after each test (shuffle seeds 1, 7 and 42 pass, and fail without the fix), and killed mutants M11–M13. On `slides@a6f0117` the full check passed 1067/1067, and after `pnpm build:local` the full e2e list passed 38/38.
+
+On 2026-12-27, the first ticket 13 review rejected it. The lock wait loop at `packages/db/lib/migrate.ts:152-162` sleeps on the wall clock, and no routine test exercises it, so mutants that ignore `timeoutMs` or `retryMs` survive. The review also found that `@acme/db` already imported `@acme/config` on `stage`, which contradicts this page's 2026-12-26 claim that no server package does. ADR 0011 names only `@acme/http`, `@acme/storage` and `@acme/auth`. The exception is to be recorded in ADR 0011. Box 1 waits for isolated Neon.
+
+On 2026-12-27, the first WS-2 review rejected it for three reasons. The literal-copy guard missed attributes, string literals inside expressions, MDX exports and quoted frontmatter keys (10 injected literals passed). The main site ships `lang="en" dir="ltr"` regardless of config. `faviconUrl` accepts extensions that Starlight refuses at build time. The work deferred from WS-2 goes into ticket 21. WS-3 (`t3/api-config-contract`, `slides@2021052`, 391 lines) finished, and its review started.
