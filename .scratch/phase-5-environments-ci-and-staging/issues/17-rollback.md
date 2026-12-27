@@ -52,3 +52,7 @@ Step 1 of the [Rollback rehearsal](../../../docs/testing.md#rollback-rehearsal) 
 - `deploy` compares the restore or redeploy smoke report's `candidate` with the release it just activated. A mismatch records an `unmatched-smoke` step failure, so the restore or redeploy fails.
 - `createSteps` and the executor take an injected `RollbackLog`, the `warn(fields, message)` of an `@acme/logger` instance. Every caught failure is logged by step, target, attempt and failure kind. The operator command that will pass `createLogger()` is not built yet. Importing `@acme/logger` from `tooling/` needs a root `workspace:*` entry and a lockfile change, which need approval first.
 - The executor takes an injected `runId` generator. Each evidence file carries the ID in its name and body, so reruns in the same millisecond keep separate files.
+
+### 2026-12-27 — Rollback logs through @acme/logger
+
+The root workspace now links `@acme/logger` (`workspace:*`). The lockfile change only adds that link. `createLoggedRollbackExecutor` in `tooling/release/rollback-executor.ts` builds the executor with a real `createLogger()`, so the operator command can call it once it exists. The injected `RollbackLog` seam stays. `pnpm deps:check` allows `tooling` to import `@acme/logger` by name.
