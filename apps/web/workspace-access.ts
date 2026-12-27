@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Connect } from "vite";
-import { guardRequest, type WorkspaceGuard } from "./workspace-guard.ts";
+import { guardHeaders, guardRequest, type WorkspaceGuard } from "./workspace-guard.ts";
 
-// Methods the Fetch API refuses to build a request for. The guard answers them as it answers any other non-GET.
+// Methods the Fetch API refuses to build a request for. They get the 405 the guard gives any other non-GET.
 const unsupportedMethods = /^(?:CONNECT|TRACE|TRACK)$/iu;
 
 function fetchRequest(request: IncomingMessage, url: URL) {
@@ -21,6 +21,18 @@ async function send(response: ServerResponse, reply: Response) {
   response.end(reply.body === null ? undefined : new Uint8Array(await reply.arrayBuffer()));
 }
 
+/** Answers without the guard's decision, with the headers its own answers carry. */
+function refuse(
+  guard: WorkspaceGuard,
+  response: ServerResponse,
+  status: number,
+  extra: Record<string, string> = {},
+) {
+  const headers = guardHeaders(guard);
+  for (const [name, value] of Object.entries(extra)) headers.set(name, value);
+  return send(response, new Response(null, { status, headers }));
+}
+
 async function handle(
   guard: WorkspaceGuard,
   request: IncomingMessage,
@@ -28,10 +40,9 @@ async function handle(
   next: Connect.NextFunction,
 ) {
   const url = URL.parse(request.url ?? "", `http://${request.headers.host ?? "localhost"}`);
-  if (url === null) return next();
-  if (unsupportedMethods.test(request.method ?? "")) {
-    return send(response, new Response(null, { status: 405, headers: { allow: "GET, HEAD" } }));
-  }
+  // A request the guard cannot read is refused, never passed on: Vite would serve it a document unchecked.
+  if (url === null) return refuse(guard, response, 400);
+  if (unsupportedMethods.test(request.method ?? "")) return refuse(guard, response, 405, { allow: "GET, HEAD" });
   const { decision, headers } = await guardRequest(guard, fetchRequest(request, url));
   for (const [name, value] of headers) response.setHeader(name, value);
   if (decision.kind === "asset") return next();

@@ -84,15 +84,23 @@ async function navigate(guard: WorkspaceGuard, request: Request, path: string): 
   return answer(notFound(request, await notFoundPage(guard)));
 }
 
-/** The workspace access check, in the Fetch API so that the Vite servers and the Worker share it. */
-export async function guardRequest(guard: WorkspaceGuard, request: Request): Promise<GuardResult> {
+/** The headers the guard adds to its answers. A pass to the assets carries only the release identity. */
+export function guardHeaders(guard: WorkspaceGuard, asset = false) {
   const headers = new Headers();
   if (guard.release !== undefined) headers.set(releaseIdentityHeader, guard.release);
-  const path = new URL(request.url).pathname;
-  if (assetRequest(path, request, guard.development)) return { decision: { kind: "asset" }, headers };
+  if (asset) return headers;
   headers.set("cache-control", "no-store");
   headers.set("referrer-policy", "no-referrer");
   headers.set("x-robots-tag", "noindex, nofollow");
+  return headers;
+}
+
+/** The workspace access check, in the Fetch API so that the Vite servers and the Worker share it. */
+export async function guardRequest(guard: WorkspaceGuard, request: Request): Promise<GuardResult> {
+  const path = new URL(request.url).pathname;
+  if (assetRequest(path, request, guard.development))
+    return { decision: { kind: "asset" }, headers: guardHeaders(guard, true) };
+  const headers = guardHeaders(guard);
   if (path === SIGN_IN_SESSION_PATH) {
     const target = { apiOrigin: guard.apiOrigin, exchangeDeadlineMs: guard.limits.exchangeDeadlineMs };
     return { decision: answer(await startSignInSession(target, request)), headers };

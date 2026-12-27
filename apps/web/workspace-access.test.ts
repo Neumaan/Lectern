@@ -1,6 +1,7 @@
 import { workspaceSessionCookie } from "@acme/auth";
 import { defaultBranding, defaultLocalization, defaultPublicContent } from "@acme/config";
 import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
+import { connect } from "node:net";
 import { afterEach, expect, test, vi } from "vitest";
 import { createFetchHarness } from "../../tests/fakes/fetch-harness.ts";
 import { createLocalHttpServerHarness } from "../../tests/fakes/local-http-server.ts";
@@ -217,4 +218,52 @@ test("omits the release identity from an unidentified local build", async () => 
   const { origin } = await startGuard();
   const signIn = await visit(`${origin}/sign-in`, { headers: { accept: "text/html" } });
   expect(signIn.headers["x-release-identity"]).toBeUndefined();
+});
+
+/** Writes a request as raw bytes, so the test can send a Host header or a method that HTTP clients refuse. */
+function rawVisit(origin: string, head: string): Promise<string> {
+  const { hostname, port } = new URL(origin);
+  return new Promise((resolve, reject) => {
+    const socket = connect(Number(port), hostname, () => socket.end(`${head}\r\nConnection: close\r\n\r\n`));
+    let reply = "";
+    socket.setEncoding("utf8");
+    socket.on("data", (chunk: string) => {
+      reply += chunk;
+    });
+    socket.on("end", () => resolve(reply));
+    socket.on("error", reject);
+  });
+}
+
+const guardHeaderLines = [
+  "cache-control: no-store",
+  "referrer-policy: no-referrer",
+  "x-robots-tag: noindex, nofollow",
+  "x-release-identity: 5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e",
+];
+
+test("refuses a request whose Host the guard cannot read, instead of serving a document unchecked", async () => {
+  fetchHarness.install();
+  const { origin } = await startGuard("5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e");
+  for (const host of ["a b", "x:99999", "[::1", "a%b"]) {
+    const reply = await rawVisit(origin, `GET /index.html HTTP/1.1\r\nHost: ${host}\r\nAccept: text/html`);
+    expect(reply.split("\r\n")[0], host).toBe("HTTP/1.1 400 Bad Request");
+    const lines = reply.toLowerCase().split("\r\n");
+    for (const line of guardHeaderLines) expect(lines, host).toContain(line);
+    expect(reply, host).not.toContain("document");
+  }
+  expect(fetchHarness.callCount).toBe(0);
+});
+
+// Node hands CONNECT to its `connect` event, never to the middleware, so only TRACE and TRACK reach the guard.
+test("answers methods the Fetch API refuses with a 405 that carries the guard's headers", async () => {
+  fetchHarness.install();
+  const { origin } = await startGuard("5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e");
+  for (const method of ["TRACE", "TRACK"]) {
+    const reply = await rawVisit(origin, `${method} /app HTTP/1.1\r\nHost: 127.0.0.1`);
+    expect(reply.split("\r\n")[0], method).toBe("HTTP/1.1 405 Method Not Allowed");
+    const lines = reply.toLowerCase().split("\r\n");
+    for (const line of [...guardHeaderLines, "allow: get, head"]) expect(lines, method).toContain(line);
+    expect(reply, method).not.toContain("document");
+  }
 });

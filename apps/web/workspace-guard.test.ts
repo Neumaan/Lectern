@@ -41,6 +41,20 @@ test("passes built assets through with only the release header, and source modul
   expect(fetchHarness.callCount).toBe(0);
 });
 
+test("never counts an encoded or HTML path under /assets as an asset", async () => {
+  fetchHarness.install();
+  for (const path of ["/assets/..%2Findex.html%3F.js", "/assets/%2e%2e%2fsign-in.js"]) {
+    const { decision, headers } = await decide(path);
+    expect(decision.kind, path).toBe("response");
+    if (decision.kind === "response") expect(decision.response.headers.get("location"), path).toBe("/sign-in");
+    expect(headers.get("cache-control"), path).toBe("no-store");
+  }
+  // In development the source paths are assets, but never an HTML document among them.
+  for (const path of ["/src/index.html", "/src/sign-in.html/", "/src/%2e%2e/index.html"]) {
+    expect((await decide(path, undefined, true)).decision.kind, path).toBe("response");
+  }
+});
+
 test("names the shell document a signed-out visitor may load, and redirects the rest", async () => {
   fetchHarness.install();
   expect((await decide("/sign-in")).decision).toEqual({ kind: "document", path: "/sign-in.html" });
