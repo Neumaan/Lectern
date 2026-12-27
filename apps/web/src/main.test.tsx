@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { defaultPublicContent } from "@acme/config";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
@@ -8,6 +8,8 @@ const fetchHarness = createFetchHarness();
 const shellDeadlineMs = 2000;
 /** What the pages report through `reportError` when a published read falls back to its default. */
 let reported: string[] = [];
+/** The root `main.tsx` mounts for itself. `cleanup()` only unmounts what `render` mounted. */
+let workspaceRoot: { unmount(): void } | undefined;
 
 beforeEach(() => {
   vi.stubGlobal("__PUBLIC_SITE_ORIGIN__", "http://127.0.0.1:4321");
@@ -20,6 +22,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  act(() => workspaceRoot?.unmount());
+  workspaceRoot = undefined;
   cleanup();
   fetchHarness.reset();
   fetchHarness.restore();
@@ -29,16 +33,23 @@ afterEach(() => {
   vi.resetModules();
 });
 
+async function mountWorkspace() {
+  window.history.replaceState(null, "", "/missing");
+  const container = document.createElement("div");
+  container.id = "root";
+  document.body.append(container);
+  const page = await import("./main.tsx");
+  workspaceRoot = page.workspaceRoot;
+  return page;
+}
+
 test("refuses to mount without the workspace root element", async () => {
   document.body.innerHTML = "";
   await expect(import("./main.tsx")).rejects.toThrow("Workspace root element is missing.");
 }, 30_000);
 
 test("renders the not-found page, opens the lazy workspace page, and offers a reload fallback", async () => {
-  const container = document.createElement("div");
-  container.id = "root";
-  document.body.append(container);
-  const { router, WorkspaceUnavailable } = await import("./main.tsx");
+  const { router, WorkspaceUnavailable } = await mountWorkspace();
   await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Page not found"));
   expect(screen.getByText("This address does not match a workspace page.").tagName).toBe("P");
   const link = screen.getByRole("link", { name: "Back to workspace" });
@@ -65,11 +76,7 @@ test("renders the not-found page, opens the lazy workspace page, and offers a re
 }, 30_000);
 
 test("reloads the page through the browser location by default", async () => {
-  window.history.replaceState(null, "", "/");
-  const container = document.createElement("div");
-  container.id = "root";
-  document.body.append(container);
-  const { reloadPage, WorkspaceUnavailable } = await import("./main.tsx");
+  const { reloadPage, WorkspaceUnavailable } = await mountWorkspace();
   await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Page not found"));
   cleanup();
   render(<WorkspaceUnavailable />);
@@ -82,7 +89,7 @@ test("reloads the page through the browser location by default", async () => {
   } finally {
     vi.unstubAllGlobals();
   }
-});
+}, 30_000);
 
 function rpc(payload: unknown) {
   return new Response(JSON.stringify({ json: payload }), { headers: { "content-type": "application/json" } });
@@ -90,14 +97,6 @@ function rpc(payload: unknown) {
 
 function rpcPath(input: RequestInfo | URL) {
   return new URL(input instanceof Request ? input.url : String(input)).pathname;
-}
-
-function mountWorkspace() {
-  window.history.replaceState(null, "", "/missing");
-  const container = document.createElement("div");
-  container.id = "root";
-  document.body.append(container);
-  return import("./main.tsx");
 }
 
 test("titles the workspace pages with the published title template", async () => {

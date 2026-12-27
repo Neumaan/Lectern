@@ -66,7 +66,8 @@ function WorkspacePalette() {
 
 function mount(container: HTMLElement | null) {
   if (!container) throw new Error("Workspace root element is missing.");
-  createRoot(container).render(
+  const root = createRoot(container);
+  root.render(
     <StrictMode>
       <QueryClientProvider client={workspaceClient.queryClient}>
         <WorkspacePalette />
@@ -74,6 +75,8 @@ function mount(container: HTMLElement | null) {
       </QueryClientProvider>
     </StrictMode>,
   );
+  return root;
 }
 
-mount(document.getElementById("root"));
+/** The page's React root. Whoever replaces the page, such as a test, unmounts it so no query keeps reporting. */
+export const workspaceRoot = mount(document.getElementById("root"));
