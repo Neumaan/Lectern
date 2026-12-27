@@ -55,10 +55,6 @@ test("keeps the committed definitions identical to the staging declaration", () 
   for (const [path, contents] of Object.entries(definitionFiles(stagingDeclaration))) {
     expect(readFileSync(new URL(`../../${path}`, import.meta.url), "utf8"), path).toBe(contents);
   }
-  // The local Worker build and the staging definition must run on the same runtime date.
-  expect(readFileSync(new URL("../../apps/site/cloudflare.config.ts", import.meta.url), "utf8")).toContain(
-    `compatibilityDate: "${stagingDeclaration.workers.compatibilityDate}"`,
-  );
 });
 
 test("leaves the release identity to each deploy instead of fixing it in a definition or target", () => {
@@ -197,6 +193,8 @@ test("supplies every variable the API, migration, site and workspace parsers req
     shareHost: inventory.hosts.guest,
     staging: true,
     release: build,
+    // The Worker build and its staging definition share one name and runtime date.
+    worker: { name: "lectern-site-staging", compatibilityDate: stagingDeclaration.workers.compatibilityDate },
   });
   const workspace = { ...targetEnv("workspace"), ...workerDeploy };
   expect(parseWebEnv(workspace).apiOrigin).toBe(inventory.origins.api);

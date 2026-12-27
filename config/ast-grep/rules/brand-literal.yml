@@ -10,9 +10,6 @@ ignores:
   - "**/*.test.*"
   - "**/*.e2e.*"
   - "**/*.spec.*"
-  # Audit B3: the site Worker name still carries the brand. WS-6 gives it per-environment names;
-  # .scratch/phase-5-environments-ci-and-staging/issues/22-site-worker-name.md tracks it.
-  - apps/site/cloudflare.config.ts
 rule:
   any:
     - kind: string

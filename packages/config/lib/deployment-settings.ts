@@ -11,6 +11,7 @@ export type Profile = z.infer<typeof profileSchema>;
 
 const deploymentEnvironmentSchema = z.enum(["local", "ci", "staging", "production"]);
 export const invalidEnvironmentMessage = "Invalid APP_ENVIRONMENT. Supply local, ci, staging or production.";
+export type DeploymentEnvironment = z.infer<typeof deploymentEnvironmentSchema>;
 
 export function resolveProfile(env: EnvRecord): Profile {
   const environment = deploymentEnvironmentSchema.optional().safeParse(env["APP_ENVIRONMENT"]);
@@ -27,6 +28,13 @@ export function resolveProfile(env: EnvRecord): Profile {
   if (requested !== undefined && requested !== profile)
     throw new Error("Invalid APP_PROFILE for APP_ENVIRONMENT.");
   return profile;
+}
+
+/** `APP_ENVIRONMENT`, or the environment its profile implies when it is unset. */
+export function resolveEnvironment(env: EnvRecord): DeploymentEnvironment {
+  const profile = resolveProfile(env);
+  const environment = deploymentEnvironmentSchema.optional().parse(env["APP_ENVIRONMENT"]);
+  return environment ?? (profile === "local" ? "local" : "production");
 }
 
 /** Staging and production. Hosted environments require HTTPS URLs and refuse the offline fixtures. */
