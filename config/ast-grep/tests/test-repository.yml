@@ -1,0 +1,12 @@
+id: test-repository
+valid:
+  - initTestRepository(root);
+  - 'spawnSync("git", ["commit", "-qm", "Base"], { cwd: root });'
+  - settings(["init"]);
+  - const phase = "init";
+invalid:
+  - 'spawnSync("git", ["init", "--quiet"], { cwd: root });'
+  - git(root, "init", "--quiet");
+  - fixture.git('init');
+  - runGit(["init"]);
+  - run("git", [...config, "init"], directory);

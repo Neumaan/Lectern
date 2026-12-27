@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "vitest";
+import { initTestRepository } from "../ci/test-repository.ts";
 import { branchScore, changedLines, mutationScore } from "./local-evidence.ts";
 
 test("uses the added ranges from a zero-context Git diff", () => {
@@ -79,7 +80,7 @@ function evidenceFixture(root: string, rename: boolean) {
     );
     assert.equal(result.status, 0, result.stderr);
   };
-  git(["init", "--quiet"]);
+  initTestRepository(root);
   mkdirSync(join(root, "tooling"));
   const original = join(root, "tooling", "fixture.ts");
   const source = rename ? join(root, "tooling", "renamed.ts") : original;

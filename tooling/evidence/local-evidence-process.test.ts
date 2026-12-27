@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, test, vi } from "vitest";
 import { z } from "zod";
+import { initTestRepository } from "../ci/test-repository.ts";
 import {
   comparisonBase,
   git,
@@ -26,10 +27,10 @@ let repo = "";
 beforeAll(() => {
   repo = mkdtempSync(join(tmpdir(), "slides-ev-git-"));
   const cfg = ["-c", "user.name=T", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
-  assert.equal(spawnSync("git", ["init", "--quiet"], { cwd: repo }).status, 0);
+  initTestRepository(repo);
   writeFileSync(join(repo, "a.txt"), "ok\n");
   assert.equal(spawnSync("git", ["add", "a.txt"], { cwd: repo }).status, 0);
-  assert.equal(spawnSync("git", [...cfg, "commit", "-qm", "init"], { cwd: repo }).status, 0);
+  assert.equal(spawnSync("git", [...cfg, "commit", "-qm", "Base"], { cwd: repo }).status, 0);
   vi.stubEnv("GIT_DIR", join(repo, ".git"));
   vi.stubEnv("GIT_WORK_TREE", repo);
 });

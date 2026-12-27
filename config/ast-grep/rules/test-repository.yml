@@ -1,0 +1,23 @@
+id: test-repository
+message: Create a test's git repository with initTestRepository or gitFixture from tooling/ci.
+note: >-
+  They clear the GIT_* variables that git exports to hooks. A test run from a hook in a linked
+  worktree would otherwise send its git commands to the real repository.
+severity: error
+language: Tsx
+files: ["**/*.test.*", "**/*.e2e.*"]
+rule:
+  kind: string
+  regex: ^["']init["']$
+  inside:
+    kind: call_expression
+    stopBy: end
+    any:
+      - has:
+          field: function
+          regex: (?i)git$
+      - has:
+          field: arguments
+          has:
+            kind: string
+            regex: ^["']git["']$

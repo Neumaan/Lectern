@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "vitest";
+import { initTestRepository } from "../ci/test-repository.ts";
 
 const checkout = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -53,7 +54,7 @@ function createWorkspace(root: string) {
   addPackage(root, "packages/shared", { name: "shared", exports: "./index.ts" });
   const source = join(root, "packages/shared/index.ts");
   writeFileSync(source, "export const label = 'Before';\n");
-  git(root, "init", "--quiet");
+  initTestRepository(root);
   git(root, "add", ".");
   git(root, "commit", "-qm", "Create workspace");
   return source;

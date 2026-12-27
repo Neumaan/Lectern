@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { inject, test } from "vitest";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { vi } from "vitest";
+import { initTestRepository } from "../ci/test-repository.ts";
 import {
   batches,
   checkCode,
@@ -24,8 +25,7 @@ const fixtureDeadline = 45_000;
 function checkSource(name: string, contents: string) {
   const root = mkdtempSync(join(tmpdir(), "slides-quality-"));
   try {
-    const git = spawnSync("git", ["init", "--quiet"], { cwd: root });
-    assert.equal(git.status, 0, git.stderr?.toString());
+    initTestRepository(root);
     writeFileSync(join(root, name), contents);
     const check = spawnSync(process.execPath, [command], {
       cwd: root,
@@ -190,7 +190,7 @@ test("isSourceFile filters scripts, configs, pre-push, generated dirs, lockfiles
     );
     assert.equal(isSourceFile("missing.ts", root), false);
     assert.equal(isSourceFile("dir.ts", root), false);
-    assert.equal(spawnSync("git", ["init", "--quiet"], { cwd: root }).status, 0);
+    initTestRepository(root);
     assert.deepEqual(repoFiles(root).sort(), [".husky/pre-push", "a.ts", "b.astro", "c.yaml", "d.css"]);
   } finally {
     rmSync(root, { recursive: true, force: true });
