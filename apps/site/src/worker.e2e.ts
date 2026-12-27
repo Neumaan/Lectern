@@ -14,6 +14,7 @@ test("revalidates public HTML and caches only fingerprinted public assets immuta
   const help = await request.get(site + "/help");
   expect(help.status()).toBe(200);
   expect(help.headers()["cache-control"]).toBe("public, no-cache");
+  expect(help.headers()["x-content-type-options"]).toBe("nosniff");
   expect((await request.get(share + "/help")).status()).toBe(404);
 
   const asset = /href="(\/_astro\/[^"/]+\.css)"/u.exec(await help.text())?.[1];
