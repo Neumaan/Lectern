@@ -1,18 +1,24 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import { Attachment, Message, Questionnaire, Trace } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 
 afterEach(cleanup);
 
 test("renders enriched Message, Attachment, Questionnaire and Trace props", async () => {
   const user = userEvent.setup();
   let removed = false;
-  render(
+  renderWithUiKit(
     <div>
       <Attachment name="notes.md" onRemove={() => (removed = true)} />
-      <Message actions={<button type="button">Copy</button>} sender="AI" timestamp="10:30" tone="ai">
+      <Message
+        actions={<button type="button">Copy</button>}
+        sender="AI"
+        timestamp={new Date("2026-12-27T10:30:00Z")}
+        tone="ai"
+      >
         Ready.
       </Message>
       <Questionnaire
@@ -27,7 +33,7 @@ test("renders enriched Message, Attachment, Questionnaire and Trace props", asyn
   );
   await user.click(screen.getByRole("button", { name: "Remove notes.md" }));
   expect(removed).toBe(true);
-  expect(screen.getByText("10:30").tagName).toBe("TIME");
+  expect(screen.getByText("Dec 27, 2026, 10:30 AM").tagName).toBe("TIME");
   expect(screen.getByRole("button", { name: "Short" }).getAttribute("aria-pressed")).toBe("true");
   expect(screen.getByRole("button", { name: "Long" }).getAttribute("aria-pressed")).toBe("false");
   expect(screen.getByText("120ms").textContent).toBe("120ms");

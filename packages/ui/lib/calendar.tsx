@@ -1,14 +1,41 @@
+import { formatCalendarDate } from "@acme/config";
 import { useState, type ReactNode } from "react";
 import { DayPicker, type DateRange, type DayPickerProps } from "react-day-picker";
 import { Button } from "./button.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "./popovers.tsx";
+import { useUiLabels, useUiLocalization } from "./ui-kit.tsx";
 import { cn, focusRingClass } from "./utils.ts";
 
-function formatDayButtonLabel(date: Date) {
-  const weekday = date.toLocaleDateString("en-US", { weekday: "long" });
-  const monthYear = date.toLocaleDateString("en-US", { month: "long", year: "numeric" });
-  return `${date.getDate()}, ${weekday}, ${monthYear}`;
+/** DayPicker hands out local midnights. Each is read as the calendar day it names, so no time zone can move it. */
+function calendarDay(date: Date) {
+  return { year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() };
 }
+
+function dayNamer(locale: string, options: Intl.DateTimeFormatOptions) {
+  const format = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" });
+  return (date: Date) => format.format(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+}
+
+/** The calendar's month, weekday and day names in the configured locale, and its steps in the published labels. */
+function useCalendarText() {
+  const labels = useUiLabels();
+  const localization = useUiLocalization();
+  const caption = dayNamer(localization.locale, { month: "long", year: "numeric" });
+  return {
+    lang: localization.locale,
+    formatters: { formatCaption: caption, formatWeekdayName: dayNamer(localization.locale, { weekday: "short" }) },
+    labels: {
+      labelDayButton: (date: Date) => formatCalendarDate(calendarDay(date), localization),
+      labelGrid: caption,
+      labelNav: () => labels.calendarNavigation,
+      labelWeekday: dayNamer(localization.locale, { weekday: "long" }),
+      labelPrevious: () => labels.previousMonth,
+      labelNext: () => labels.nextMonth,
+    },
+  };
+}
+
+type CalendarText = ReturnType<typeof useCalendarText>;
 
 const navButtonClass = cn(
   "inline-flex size-7 items-center justify-center rounded-sm border border-border bg-background text-foreground hover:bg-accent",
@@ -74,11 +101,11 @@ function CalendarFrame({ className, children }: { className?: string; children: 
   );
 }
 
-function sharedPickerProps(props: CalendarSharedProps) {
+function sharedPickerProps(props: CalendarSharedProps, text: CalendarText) {
   return {
+    ...text,
     classNames: calendarClassNames,
     hideNavigation: props.hideNavigation ?? false,
-    labels: { labelDayButton: formatDayButtonLabel },
     ...(props.disabled === undefined ? {} : { disabled: props.disabled }),
     ...(props.onMonthChange === undefined ? {} : { onMonthChange: props.onMonthChange }),
   };
@@ -93,8 +120,12 @@ function optionalSelectProps<S>(selected: S | undefined, onSelect: ((value: S | 
 
 // Source: https://ui.shadcn.com/docs/components/base/calendar#api-reference
 export function Calendar(props: CalendarProps) {
+  const text = useCalendarText();
   if (props.mode === "range" || props.mode === "single") {
-    const base = { ...sharedPickerProps(props), ...(props.month === undefined ? {} : { month: props.month }) };
+    const base = {
+      ...sharedPickerProps(props, text),
+      ...(props.month === undefined ? {} : { month: props.month }),
+    };
     const picker =
       props.mode === "range" ? (
         <DayPicker {...base} mode="range" {...optionalSelectProps(props.selected, props.onSelect)} />
@@ -107,10 +138,10 @@ export function Calendar(props: CalendarProps) {
       </CalendarFrame>
     );
   }
-  return <LegacyCalendar {...props} />;
+  return <LegacyCalendar text={text} {...props} />;
 }
 
-function LegacyCalendar(props: LegacyCalendarProps) {
+function LegacyCalendar({ text, ...props }: LegacyCalendarProps & { text: CalendarText }) {
   const { year, month, selectedDay, onSelectDay, className, onMonthChange } = props;
   const key = `${year}-${month}`;
   const [navOverride, setNavOverride] = useState<{ key: string; date: Date } | undefined>();
@@ -125,7 +156,7 @@ function LegacyCalendar(props: LegacyCalendarProps) {
   return (
     <CalendarFrame {...(className === undefined ? {} : { className })}>
       <DayPicker
-        {...sharedPickerProps({ ...props, onMonthChange: handleMonthChange })}
+        {...sharedPickerProps({ ...props, onMonthChange: handleMonthChange }, text)}
         mode="single"
         month={displayedMonth}
         onSelect={(date) => {
@@ -151,14 +182,16 @@ export function DatePicker({
   month,
   selectedDay,
   onSelectDay,
-  placeholder = "Select date",
+  placeholder,
   hideNavigation = false,
 }: DatePickerProps) {
   const [open, setOpen] = useState(false);
+  const labels = useUiLabels();
+  const localization = useUiLocalization();
   const display =
     selectedDay === undefined
-      ? placeholder
-      : `${year}-${String(month).padStart(2, "0")}-${String(selectedDay).padStart(2, "0")}`;
+      ? (placeholder ?? labels.selectDate)
+      : formatCalendarDate({ year, month, day: selectedDay }, localization);
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger render={<Button variant="outline">{display}</Button>} />

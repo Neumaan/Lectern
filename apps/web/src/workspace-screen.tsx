@@ -9,7 +9,9 @@ import {
   type PublicFeatures,
   type PublicLocalization,
   type PublicNavigation,
+  type UiLabels,
 } from "@acme/config";
+import { UiKitProvider } from "@acme/ui";
 import { queryOptions, useQueries, type QueryKey } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
@@ -151,6 +153,7 @@ export function useRuntimeShell() {
     features: features.data ?? defaultFeatures,
     localization: localization.data ?? defaultLocalization,
     titleTemplate: published.copy.titleTemplate,
+    uiLabels: published.uiLabels,
   };
   return { pending: content.isPending || features.isPending, content: published, settings, screen };
 }
@@ -174,6 +177,7 @@ export function WorkspaceScreen({
   features = defaultFeatures,
   localization = defaultLocalization,
   titleTemplate,
+  uiLabels,
   children,
 }: {
   heading: string;
@@ -183,12 +187,14 @@ export function WorkspaceScreen({
   localization?: PublicLocalization;
   /** The published `copy.titleTemplate`. Every caller passes it, so a published template reaches every page. */
   titleTemplate: string;
+  /** The published `uiLabels`. Every caller passes them, so every UI kit component on the page shows them. */
+  uiLabels: UiLabels;
   children: ReactNode;
 }) {
   useDocumentShell(formatCopy(titleTemplate, { heading, appName }), localization);
 
   return (
-    <>
+    <UiKitProvider labels={uiLabels} localization={localization}>
       <a
         className="sr-only rounded-md bg-surface-elevated px-4 py-2 text-foreground focus:not-sr-only focus:absolute focus:top-2 focus:start-2"
         href="#workspace-content"
@@ -200,6 +206,6 @@ export function WorkspaceScreen({
         <h1 className="text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">{heading}</h1>
         <div className="mt-4 max-w-prose leading-relaxed text-muted-foreground">{children}</div>
       </main>
-    </>
+    </UiKitProvider>
   );
 }

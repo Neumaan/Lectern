@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import { Button, Combobox, Field, FieldDescription, FieldError, FieldLabel, Input } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 
 afterEach(cleanup);
 
 test("renders Controls and Forms catalog primitives through root export", async () => {
   const user = userEvent.setup();
-  render(
+  renderWithUiKit(
     <div>
       <Field>
         <FieldLabel>Deck title</FieldLabel>

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import { AspectRatio, Badge, Breadcrumb, Card, Carousel, DataTable, Trace, Typography } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
 
 installJsdomObservers();
@@ -10,7 +11,7 @@ afterEach(cleanup);
 
 test("renders Data Navigation and Recipes catalog primitives through root export", async () => {
   const user = userEvent.setup();
-  render(
+  renderWithUiKit(
     <div>
       <Breadcrumb items={[{ label: "Workspace", href: "#workspace" }, { label: "Q4 Review" }]} />
       <Badge>Manual publishing</Badge>

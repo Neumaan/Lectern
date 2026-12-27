@@ -1,5 +1,6 @@
 import { ChevronRight, MoreHorizontal } from "lucide-react";
 import { Fragment, type ComponentProps } from "react";
+import { useUiLabels } from "./ui-kit.tsx";
 import { cn, focusRingClass } from "./utils.ts";
 
 // Source: https://ui.shadcn.com/docs/components/base/breadcrumb#api-reference
@@ -71,6 +72,7 @@ export function BreadcrumbSeparator({ children, className, ...props }: Component
 }
 
 export function BreadcrumbEllipsis({ className, ...props }: ComponentProps<"span">) {
+  const labels = useUiLabels();
   return (
     <span
       aria-hidden="true"
@@ -80,7 +82,7 @@ export function BreadcrumbEllipsis({ className, ...props }: ComponentProps<"span
       {...props}
     >
       <MoreHorizontal aria-hidden="true" className="size-4" />
-      <span className="sr-only">More</span>
+      <span className="sr-only">{labels.more}</span>
     </span>
   );
 }
@@ -96,8 +98,9 @@ function renderBreadcrumbItem(item: BreadcrumbEntry, isCurrent: boolean) {
 }
 
 export function Breadcrumb({ items, children, className, ...props }: BreadcrumbProps) {
+  const labels = useUiLabels();
   return (
-    <nav aria-label="Breadcrumb" className={className} data-slot="breadcrumb" {...props}>
+    <nav aria-label={labels.breadcrumb} className={className} data-slot="breadcrumb" {...props}>
       {items === undefined ? (
         children
       ) : (

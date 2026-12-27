@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, expect, test } from "vitest";
@@ -22,6 +22,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
 
 installJsdomObservers();
@@ -29,7 +30,7 @@ afterEach(cleanup);
 
 test("opens and closes composed Dialog and Sheet triggers via render prop", async () => {
   const user = userEvent.setup();
-  render(
+  renderWithUiKit(
     <main>
       <Dialog>
         <DialogTrigger render={<Button>Launch share</Button>} />
@@ -78,7 +79,7 @@ function InteractiveMenu() {
 
 test("updates controlled DropdownMenu checkbox and radio state", async () => {
   const user = userEvent.setup();
-  render(<InteractiveMenu />);
+  renderWithUiKit(<InteractiveMenu />);
   await user.click(screen.getByRole("button", { name: "Options" }));
   const checkbox = await screen.findByRole("menuitemcheckbox", { name: "Show gridlines" });
   expect(checkbox.getAttribute("aria-checked")).toBe("true");

@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import { Sidebar, SidebarInput, SidebarInset, SidebarProvider, SidebarRail, SidebarTrigger } from "../../index.ts";
+import { renderWithUiKit, stubMobileViewport } from "../ui-kit.tsx";
 import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
 
 installJsdomObservers();
 afterEach(cleanup);
 
 function renderSidebarShell() {
-  render(
+  renderWithUiKit(
     <SidebarProvider>
       <Sidebar collapsible="icon" label="Workspace">
         <SidebarInput aria-label="Search" placeholder="Search" />
@@ -24,7 +25,7 @@ function renderSidebarShell() {
 
 test("supports standalone Sidebar outside provider and collapsible SidebarTrigger and rail", async () => {
   const user = userEvent.setup();
-  const standalone = render(<Sidebar label="Standalone">Legacy</Sidebar>);
+  const standalone = renderWithUiKit(<Sidebar label="Standalone">Legacy</Sidebar>);
   expect(screen.getByLabelText("Standalone").getAttribute("data-slot")).toBe("sidebar");
   standalone.unmount();
 
@@ -54,23 +55,9 @@ test("toggles Sidebar with Ctrl+B only outside editable inputs", async () => {
 
 test("opens mobile Sidebar dialog when viewport matches mobile media query", async () => {
   const user = userEvent.setup();
-  const originalMatchMedia = window.matchMedia;
-  Object.defineProperty(window, "matchMedia", {
-    value: (query: string) => ({
-      matches: true,
-      media: query,
-      onchange: null,
-      addListener() {},
-      removeListener() {},
-      addEventListener() {},
-      removeEventListener() {},
-      dispatchEvent: () => false,
-    }),
-    configurable: true,
-    writable: true,
-  });
+  const restoreViewport = stubMobileViewport();
   try {
-    render(
+    renderWithUiKit(
       <SidebarProvider>
         <Sidebar label="Mobile Nav">Mobile links</Sidebar>
         <SidebarInset>
@@ -83,10 +70,6 @@ test("opens mobile Sidebar dialog when viewport matches mobile media query", asy
     expect(dialog.getAttribute("data-mobile")).toBe("true");
     expect(dialog.getAttribute("data-slot")).toBe("sidebar");
   } finally {
-    Object.defineProperty(window, "matchMedia", {
-      value: originalMatchMedia,
-      configurable: true,
-      writable: true,
-    });
+    restoreViewport();
   }
 });

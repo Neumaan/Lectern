@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import {
   Breadcrumb,
@@ -10,11 +10,12 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 
 afterEach(cleanup);
 
 test("renders composable Breadcrumb with separator icon, ellipsis and aria-current page", () => {
-  render(
+  renderWithUiKit(
     <Breadcrumb>
       <BreadcrumbList>
         <BreadcrumbItem>
@@ -40,7 +41,7 @@ test("renders composable Breadcrumb with separator icon, ellipsis and aria-curre
 });
 
 test("renders Breadcrumb entries from items prop with final item as current page", () => {
-  render(
+  renderWithUiKit(
     <Breadcrumb
       items={[{ label: "Workspace", href: "/workspace" }, { label: "Archive" }, { label: "Quarterly Review" }]}
     />,

@@ -9,6 +9,7 @@ import {
   type RowRecord,
 } from "./data-table-parts.tsx";
 import { Input } from "./forms.tsx";
+import { useUiLabels } from "./ui-kit.tsx";
 import { Table } from "./table.tsx";
 
 export type { DataTableColumn } from "./data-table-parts.tsx";
@@ -125,12 +126,13 @@ function DataTableSearchInput({
   query: string;
   onQueryChange: (value: string) => void;
 }) {
+  const labels = useUiLabels();
   return (
     <Input
-      aria-label={filterPlaceholder ?? "Filter rows"}
+      aria-label={filterPlaceholder ?? labels.filterRows}
       className="max-w-xs"
       onChange={(event) => onQueryChange(event.target.value)}
-      placeholder={filterPlaceholder ?? "Filter rows..."}
+      placeholder={filterPlaceholder ?? labels.filterRows}
       type="search"
       value={query}
     />

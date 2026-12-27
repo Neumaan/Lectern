@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
+import { defaultPublicContent, formatCopy } from "@acme/config";
 import {
   Accordion,
   AccordionHeader,
@@ -193,16 +194,18 @@ const meta = { title: "Catalog/Data Navigation and Recipes", component: CatalogS
   typeof CatalogShowcase
 >;
 export default meta;
+const labels = defaultPublicContent.uiLabels;
+
 export const Default: StoryObj<typeof meta> = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Next" }));
+    await userEvent.click(canvas.getByRole("button", { name: labels.next }));
     await expect(canvas.getByText("Slide 2")).toBeVisible();
     await userEvent.click(canvas.getByRole("tab", { name: "Navigation" }));
-    await expect(canvas.getByText("Page 1 of 3")).toBeVisible();
-    const pagination = within(canvas.getByRole("navigation", { name: "Pagination" }));
-    await userEvent.click(pagination.getByRole("button", { name: "Next" }));
-    await expect(canvas.getByText("Page 2 of 3")).toBeVisible();
+    await expect(canvas.getByText(formatCopy(labels.pageOfTotal, { page: 1, totalPages: 3 }))).toBeVisible();
+    const pagination = within(canvas.getByRole("navigation", { name: labels.pagination }));
+    await userEvent.click(pagination.getByRole("button", { name: labels.next }));
+    await expect(canvas.getByText(formatCopy(labels.pageOfTotal, { page: 2, totalPages: 3 }))).toBeVisible();
     const accordionTrigger = canvas.getByRole("button", { name: "What is an Artifact?" });
     await userEvent.click(accordionTrigger);
     await waitFor(() => expect(canvas.getByText(/saved work product/i)).toBeVisible());

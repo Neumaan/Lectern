@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import { DataTable } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 
 afterEach(cleanup);
 
 test("renders custom cells, filters rows by search query and displays empty state", async () => {
   const user = userEvent.setup();
-  render(
+  renderWithUiKit(
     <DataTable
       caption="Slide decks"
       columns={[
@@ -37,7 +38,7 @@ test("renders custom cells, filters rows by search query and displays empty stat
 test("uses rowKey callback values for selection change notifications", async () => {
   const user = userEvent.setup();
   let chosen: string[] = [];
-  render(
+  renderWithUiKit(
     <DataTable
       caption="Templates"
       columns={[{ key: "heading", label: "Heading" }]}

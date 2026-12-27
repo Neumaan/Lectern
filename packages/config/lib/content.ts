@@ -137,6 +137,23 @@ export const uiLabelsSchema = z
     details: label,
     trace: label,
     resizePanels: label,
+    searchCommands: label,
+    noCommands: label,
+    noMatches: label,
+    carousel: label,
+    slide: label,
+    calendarNavigation: label,
+    previousMonth: label,
+    nextMonth: label,
+    sidebar: label,
+    removeItem: templateTextSchema(80, ["name"]),
+    messageFrom: templateTextSchema(80, ["sender"]),
+    selectRow: templateTextSchema(80, ["row"]),
+    pageOfTotal: templateTextSchema(80, ["page", "totalPages"]),
+    sliderThumb: templateTextSchema(80, ["index"]),
+    labelledSliderThumb: templateTextSchema(80, ["label", "index"]),
+    otpDigit: templateTextSchema(80, ["index"]),
+    labelledOtpDigit: templateTextSchema(80, ["label", "index"]),
   })
   .strict();
 

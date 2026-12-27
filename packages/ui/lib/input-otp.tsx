@@ -1,13 +1,25 @@
 import { OTPField as OTPFieldPrimitive } from "@base-ui/react/otp-field";
 import { Minus } from "lucide-react";
+import { formatCopy, formatNumber } from "@acme/config";
 import { useId, type ComponentProps } from "react";
+import { useUiLabels, useUiLocalization } from "./ui-kit.tsx";
 import { cn, controlBorderClass, focusRingClass } from "./utils.ts";
 
 // Source: https://ui.shadcn.com/docs/components/base/input-otp#api-reference
 // Source: https://base-ui.com/react/components/otp-field#api-reference
-function otpDigitProps(index: number, firstInputId: string, ariaLabel: string | undefined) {
-  if (index === 0) return { id: firstInputId };
-  return { "aria-label": ariaLabel === undefined ? `Digit ${index + 1}` : `${ariaLabel}, digit ${index + 1}` };
+/** Names each digit after the first by its position, written in the configured locale's digits. */
+function useOtpDigitProps(firstInputId: string, ariaLabel: string | undefined) {
+  const labels = useUiLabels();
+  const localization = useUiLocalization();
+  return (index: number) => {
+    if (index === 0) return { id: firstInputId };
+    const position = formatNumber(index + 1, localization);
+    const name =
+      ariaLabel === undefined
+        ? formatCopy(labels.otpDigit, { index: position })
+        : formatCopy(labels.labelledOtpDigit, { label: ariaLabel, index: position });
+    return { "aria-label": name };
+  };
 }
 
 export function InputOtp({
@@ -17,6 +29,7 @@ export function InputOtp({
   ...props
 }: ComponentProps<typeof OTPFieldPrimitive.Root>) {
   const firstInputId = useId();
+  const digitProps = useOtpDigitProps(firstInputId, ariaLabel);
   return (
     <>
       {ariaLabel !== undefined && (
@@ -34,7 +47,7 @@ export function InputOtp({
         {Array.from({ length }, (_item, index) => (
           <OTPFieldPrimitive.Input
             key={index}
-            {...otpDigitProps(index, firstInputId, ariaLabel)}
+            {...digitProps(index)}
             className={cn(
               "size-10 rounded-md text-center font-mono text-base tabular-nums focus-visible:z-10 disabled:cursor-not-allowed disabled:bg-disabled-bg disabled:text-disabled-foreground aria-[invalid=true]:border-destructive",
               controlBorderClass,

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { DataTable } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 
 afterEach(cleanup);
 
@@ -16,7 +17,7 @@ const rows = [
 ];
 
 test("renders DataTable caption, header and cell classes with aria-sort states", () => {
-  render(<DataTable caption="Artifacts" columns={columns} rows={rows} />);
+  renderWithUiKit(<DataTable caption="Artifacts" columns={columns} rows={rows} />);
   expect(screen.getByText("Artifacts").className).toBe("sr-only");
   expect(screen.getByRole("table").className).toBe("w-full border-collapse text-start text-sm");
   const headers = screen.getAllByRole("columnheader");
@@ -33,7 +34,7 @@ test("renders DataTable caption, header and cell classes with aria-sort states",
 });
 
 test("toggles sorting between ascending, descending and unsorted columns", () => {
-  render(<DataTable caption="Artifacts" columns={columns} rows={rows} />);
+  renderWithUiKit(<DataTable caption="Artifacts" columns={columns} rows={rows} />);
   fireEvent.click(screen.getByRole("button", { name: "Count" }));
   expect(screen.getByRole("columnheader", { name: "Count" }).getAttribute("aria-sort")).toBe("ascending");
   expect(screen.getByRole("columnheader", { name: "Name" }).getAttribute("aria-sort")).toBe("none");
@@ -54,7 +55,7 @@ test("toggles sorting between ascending, descending and unsorted columns", () =>
 });
 
 test("renders an empty DataTable without columns or rows", () => {
-  render(<DataTable caption="Nothing" columns={[]} rows={[]} />);
+  renderWithUiKit(<DataTable caption="Nothing" columns={[]} rows={[]} />);
   expect(screen.getByRole("table")).not.toBeNull();
   expect(screen.queryAllByRole("columnheader")).toHaveLength(0);
   expect(screen.queryAllByRole("cell")).toHaveLength(0);
@@ -62,7 +63,7 @@ test("renders an empty DataTable without columns or rows", () => {
 });
 
 test("recomputes DataTable columns and supports a custom rowKey function", () => {
-  const { rerender } = render(
+  const { rerender } = renderWithUiKit(
     <DataTable caption="Artifacts" columns={columns} rowKey={(row) => row.name} rows={rows} />,
   );
   expect(screen.getByRole("button", { name: "Name" })).not.toBeNull();

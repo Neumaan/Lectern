@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import {
@@ -12,13 +12,14 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
 
 installJsdomObservers();
 afterEach(cleanup);
 
 test("renders Sheet left side with header, footer and close button", () => {
-  render(
+  renderWithUiKit(
     <Sheet open>
       <SheetTrigger>Open sheet</SheetTrigger>
       <SheetContent showCloseButton side="left">
@@ -40,7 +41,7 @@ test("renders Sheet left side with header, footer and close button", () => {
 
 test("supports bottom Sheet side and dismisses via SheetClose", async () => {
   const user = userEvent.setup();
-  render(
+  renderWithUiKit(
     <Sheet defaultOpen>
       <SheetContent side="bottom">
         <SheetTitle>Quick panel</SheetTitle>

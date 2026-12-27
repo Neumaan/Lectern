@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import {
@@ -22,12 +22,13 @@ import {
   Textarea,
   Toggle,
 } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 
 afterEach(cleanup);
 
 test("renders addon inputs, textarea notes, separator, and OTP digits via root export", async () => {
   const user = userEvent.setup();
-  render(
+  renderWithUiKit(
     <section>
       <FieldSeparator>Channels</FieldSeparator>
       <InputGroup>
@@ -67,7 +68,7 @@ test("renders addon inputs, textarea notes, separator, and OTP digits via root e
 
 test("renders native select, toggles, and radio group via root export", async () => {
   const user = userEvent.setup();
-  render(
+  renderWithUiKit(
     <section>
       <NativeSelect aria-label="Format kind" defaultValue="deck">
         <option value="deck">Deck</option>
@@ -104,7 +105,7 @@ test("renders native select, toggles, and radio group via root export", async ()
 
 test("renders simple select and single-thumb slider via root export", async () => {
   const user = userEvent.setup();
-  render(
+  renderWithUiKit(
     <section>
       <Select items={[{ value: "deck", label: "Deck" }]} label="Artifact format" />
       <Slider aria-label="Scale" defaultValue={65} />

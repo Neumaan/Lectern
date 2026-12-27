@@ -1,9 +1,12 @@
 import { ArrowDown, Paperclip, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { formatCopy, formatDateTime } from "@acme/config";
 import { Button } from "./button.tsx";
+import { useUiLabels, useUiLocalization } from "./ui-kit.tsx";
 import { cn } from "./utils.ts";
 
 export function Attachment({ name, meta, onRemove }: { name: string; meta?: string; onRemove?: () => void }) {
+  const labels = useUiLabels();
   return (
     <div
       className="inline-flex items-center gap-2 rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-foreground"
@@ -14,7 +17,7 @@ export function Attachment({ name, meta, onRemove }: { name: string; meta?: stri
       {meta !== undefined && <span className="text-xs text-muted-foreground">{meta}</span>}
       {onRemove !== undefined && (
         <Button
-          aria-label={`Remove ${name}`}
+          aria-label={formatCopy(labels.removeItem, { name })}
           className="size-5 rounded-sm p-0"
           onClick={onRemove}
           size="icon-xs"
@@ -60,20 +63,19 @@ export function Message({
   sender: string;
   children: ReactNode;
   tone?: "owner" | "ai" | "guest";
-  timestamp?: string;
+  timestamp?: Date;
   avatar?: ReactNode;
   actions?: ReactNode;
 }) {
+  const labels = useUiLabels();
   const hasHeaderMeta = timestamp !== undefined || avatar !== undefined;
   return (
-    <article aria-label={`Message from ${sender}`} className="grid gap-1" data-slot="message">
+    <article aria-label={formatCopy(labels.messageFrom, { sender })} className="grid gap-1" data-slot="message">
       {hasHeaderMeta ? (
         <div className="flex items-center gap-2">
           {avatar}
           <span className="text-xs font-medium text-muted-foreground">{sender}</span>
-          {timestamp !== undefined && (
-            <time className="text-xs tabular-nums text-muted-foreground">{timestamp}</time>
-          )}
+          {timestamp !== undefined && <MessageTime timestamp={timestamp} />}
         </div>
       ) : (
         <span className="text-xs font-medium text-muted-foreground">{sender}</span>
@@ -81,6 +83,15 @@ export function Message({
       <Bubble tone={tone}>{children}</Bubble>
       {actions !== undefined && <div className="flex items-center gap-1 pt-0.5">{actions}</div>}
     </article>
+  );
+}
+
+function MessageTime({ timestamp }: { timestamp: Date }) {
+  const localization = useUiLocalization();
+  return (
+    <time className="text-xs tabular-nums text-muted-foreground" dateTime={timestamp.toISOString()}>
+      {formatDateTime(timestamp, localization)}
+    </time>
   );
 }
 
@@ -121,10 +132,11 @@ export function MessageScroller({
   autoScroll?: boolean;
 }) {
   const { scrollRef, showJump, scrollToBottom, handleScroll } = useStickyScroll(autoScroll, children);
+  const labels = useUiLabels();
   return (
     <div
       ref={scrollRef}
-      aria-label="Messages"
+      aria-label={labels.messages}
       className={cn(
         "flex max-h-80 flex-col gap-3 overflow-y-auto rounded-md border border-border bg-background p-3",
         className,
@@ -138,7 +150,7 @@ export function MessageScroller({
         <div className="sticky bottom-1 self-end">
           <Button onClick={scrollToBottom} size="xs" type="button" variant="secondary">
             <ArrowDown aria-hidden="true" className="size-3.5" />
-            <span>Jump to latest</span>
+            <span>{labels.jumpToLatest}</span>
           </Button>
         </div>
       )}
@@ -196,7 +208,14 @@ export type TraceStep = {
   details?: ReactNode;
 };
 
+function TraceDuration({ durationMs }: { durationMs: number }) {
+  const { locale } = useUiLocalization();
+  const duration = new Intl.NumberFormat(locale, { style: "unit", unit: "millisecond", unitDisplay: "narrow" });
+  return <span>{duration.format(durationMs)}</span>;
+}
+
 function TraceStepItem({ step }: { step: TraceStep }) {
+  const labels = useUiLabels();
   const hasExtra = step.durationMs !== undefined || step.icon !== undefined || step.details !== undefined;
   if (!hasExtra) {
     return (
@@ -214,13 +233,13 @@ function TraceStepItem({ step }: { step: TraceStep }) {
           <span>{step.label}</span>
         </span>
         <span className="inline-flex items-center gap-2 text-xs tabular-nums text-muted-foreground">
-          {step.durationMs !== undefined && <span>{step.durationMs}ms</span>}
+          {step.durationMs !== undefined && <TraceDuration durationMs={step.durationMs} />}
           <span>{step.status}</span>
         </span>
       </div>
       {step.details !== undefined && (
         <details className="rounded-sm border border-border bg-surface-elevated px-2 py-1 text-xs text-muted-foreground">
-          <summary className="cursor-pointer font-medium text-foreground">Details</summary>
+          <summary className="cursor-pointer font-medium text-foreground">{labels.details}</summary>
           <div className="pt-1">{step.details}</div>
         </details>
       )}
@@ -229,9 +248,10 @@ function TraceStepItem({ step }: { step: TraceStep }) {
 }
 
 export function Trace({ steps }: { steps: readonly TraceStep[] }) {
+  const labels = useUiLabels();
   return (
     <ol
-      aria-label="Trace"
+      aria-label={labels.trace}
       className="grid gap-1.5 rounded-md border border-border bg-surface p-3 text-sm"
       data-slot="trace"
     >

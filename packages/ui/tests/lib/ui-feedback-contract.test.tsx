@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { Alert, Empty, Progress, Skeleton, Spinner } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 
 afterEach(cleanup);
 
 test("renders Alert variants with base classes and matching roles", () => {
-  render(
+  renderWithUiKit(
     <div>
       <Alert title="Info">Info body</Alert>
       <Alert title="Success" variant="success">
@@ -41,7 +42,7 @@ test("renders Alert variants with base classes and matching roles", () => {
 });
 
 test("renders Alert default info variants for omitted and null variants", () => {
-  render(
+  renderWithUiKit(
     <div>
       <Alert title="Omitted" />
       <Alert title="Null variant" variant={null} />
@@ -59,7 +60,7 @@ test("renders Alert default info variants for omitted and null variants", () => 
 });
 
 test("renders Alert children only when provided", () => {
-  render(
+  renderWithUiKit(
     <div>
       <Alert title="Bare" />
       <Alert title="With body">Detailed message</Alert>
@@ -74,7 +75,7 @@ test("renders Alert children only when provided", () => {
 });
 
 test("renders Empty with default minimal layout and full slots", () => {
-  render(
+  renderWithUiKit(
     <div>
       <Empty description="No decks yet." title="Empty title" />
       <Empty
@@ -99,7 +100,7 @@ test("renders Empty with default minimal layout and full slots", () => {
 });
 
 test("renders Progress with label, percentage and bar classes", () => {
-  render(<Progress label="Export" value={40} />);
+  renderWithUiKit(<Progress label="Export" value={40} />);
   const progress = screen.getByRole("progressbar");
   expect(progress.getAttribute("data-slot")).toBe("progress");
   expect(progress.className).toBe("grid gap-1.5");
@@ -111,7 +112,7 @@ test("renders Progress with label, percentage and bar classes", () => {
 });
 
 test("renders Skeleton and Spinner with default and custom labels", () => {
-  render(
+  renderWithUiKit(
     <div>
       <Skeleton />
       <Spinner />

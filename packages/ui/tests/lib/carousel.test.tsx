@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import {
   Carousel,
@@ -9,13 +9,14 @@ import {
   CarouselPrevious,
   useCarousel,
 } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
 
 installJsdomObservers();
 afterEach(cleanup);
 
 test("renders composable Carousel parts with orientation and keyboard listener", () => {
-  render(
+  renderWithUiKit(
     <Carousel label="Composable deck" orientation="horizontal">
       <CarouselContent>
         <CarouselItem>First slide</CarouselItem>
@@ -39,5 +40,5 @@ test("throws when useCarousel is called outside Carousel", () => {
     useCarousel();
     return null;
   }
-  expect(() => render(<OrphanConsumer />)).toThrow("useCarousel must be used within a <Carousel />");
+  expect(() => renderWithUiKit(<OrphanConsumer />)).toThrow("useCarousel must be used within a <Carousel />");
 });

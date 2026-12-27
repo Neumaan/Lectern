@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import {
@@ -11,11 +11,12 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 
 afterEach(cleanup);
 
 test("renders composable Pagination with aria-current link and ellipsis", () => {
-  render(
+  renderWithUiKit(
     <Pagination>
       <PaginationContent>
         <PaginationItem>
@@ -46,7 +47,7 @@ test("renders composable Pagination with aria-current link and ellipsis", () => 
 test("invokes onPageChange in controlled Pagination mode", async () => {
   const user = userEvent.setup();
   const onPageChange = vi.fn<(next: number) => void>();
-  render(<Pagination onPageChange={onPageChange} page={1} totalPages={3} />);
+  renderWithUiKit(<Pagination onPageChange={onPageChange} page={1} totalPages={3} />);
 
   expect(screen.getByRole("button", { name: "Previous" }).hasAttribute("disabled")).toBe(true);
   expect(screen.getByText("Page 1 of 3").tagName).toBe("SPAN");

@@ -2,6 +2,7 @@ import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { cva } from "class-variance-authority";
 import { Check, Circle, X } from "lucide-react";
 import type { ComponentProps } from "react";
+import { useUiLabels } from "./ui-kit.tsx";
 import { cn, focusRingClass, menuItemClass } from "./utils.ts";
 
 export const modalCloseButtonClass = cn(
@@ -15,10 +16,11 @@ export const modalTitleClass = "text-lg font-semibold leading-none tracking-tigh
 export const modalDescriptionClass = "text-sm text-muted-foreground";
 
 export function CloseIcon() {
+  const labels = useUiLabels();
   return (
     <>
       <X aria-hidden="true" className="size-4" />
-      <span className="sr-only">Close</span>
+      <span className="sr-only">{labels.close}</span>
     </>
   );
 }
