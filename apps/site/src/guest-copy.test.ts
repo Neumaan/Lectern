@@ -52,6 +52,13 @@ function sorted(paths: readonly string[]) {
   return paths.toSorted((a, b) => a.localeCompare(b));
 }
 
+/** What one unavailable page and one not-found message report when each of their reads falls back for `reason`. */
+function fallbackReports(reason: string) {
+  return sorted([publicContentPath, publicLocalizationPath, publicContentPath]).map(
+    (path) => `The guest response uses the build's ${path}: ${reason}.`,
+  );
+}
+
 function json(res: ServerResponse, body: unknown) {
   res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
 }
@@ -82,13 +89,7 @@ test("a failed read keeps the build's values after exactly one attempt and repor
   expect(sorted(api.seen)).toEqual(sorted([publicContentPath, publicLocalizationPath]));
   expect(await copy.notFoundMessage()).toBe(built.notFoundMessage);
   expect(api.seen).toHaveLength(3);
-  expect(sorted(reports)).toEqual(
-    sorted([
-      `The guest response uses the build's ${publicContentPath}: the read failed with UPSTREAM_ERROR.`,
-      `The guest response uses the build's ${publicLocalizationPath}: the read failed with UPSTREAM_ERROR.`,
-      `The guest response uses the build's ${publicContentPath}: the read failed with UPSTREAM_ERROR.`,
-    ]),
-  );
+  expect(sorted(reports)).toEqual(fallbackReports("the read failed with UPSTREAM_ERROR"));
 });
 
 test("a response outside the public copy schema keeps the build's values and reports it", async () => {
@@ -96,13 +97,11 @@ test("a response outside the public copy schema keeps the build's values and rep
   const { reports, report } = recorder();
   const copy = createGuestCopyReader({ apiOrigin: api.origin, http, built, report });
 
-  expect(await copy.unavailablePage()).toEqual(built.unavailablePage);
-  expect(await copy.notFoundMessage()).toBe(built.notFoundMessage);
-  expect(sorted(reports)).toEqual(
-    sorted([publicContentPath, publicLocalizationPath, publicContentPath]).map(
-      (path) => `The guest response uses the build's ${path}: the read failed with INVALID_RESPONSE.`,
-    ),
-  );
+  expect([await copy.unavailablePage(), await copy.notFoundMessage()]).toEqual([
+    built.unavailablePage,
+    built.notFoundMessage,
+  ]);
+  expect(sorted(reports)).toEqual(fallbackReports("the read failed with INVALID_RESPONSE"));
 });
 
 test("a read that outlasts the deployment's deadline keeps the build's values and reports it", async () => {
@@ -124,10 +123,6 @@ test("a missing or invalid API origin keeps the build's values without a read an
     const copy = createGuestCopyReader({ apiOrigin, http, built, report });
     expect(await copy.unavailablePage()).toEqual(built.unavailablePage);
     expect(await copy.notFoundMessage()).toBe(built.notFoundMessage);
-    expect(sorted(reports)).toEqual(
-      sorted([publicContentPath, publicLocalizationPath, publicContentPath]).map(
-        (path) => `The guest response uses the build's ${path}: the API_ORIGIN binding is missing or invalid.`,
-      ),
-    );
+    expect(sorted(reports)).toEqual(fallbackReports("the API_ORIGIN binding is missing or invalid"));
   }
 });
