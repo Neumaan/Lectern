@@ -43,15 +43,16 @@ test("pins the Starlight shell, workspace link default, and strict preview ports
   expect(integrations).toHaveLength(1);
   const integration = integrations[0];
   expect(integration && !Array.isArray(integration) ? integration.name : undefined).toBe("@astrojs/starlight");
-  expect(loaded.starlightOptions).toEqual({
+  const { locales, ...options } = loaded.starlightOptions;
+  expect(options).toEqual({
     title: "Lectern",
     customCss: ["@acme/ui/tokens.css"],
     expressiveCode: false,
     favicon: "/favicon.png",
-    locales: { root: { label: "American English", lang: "en-US", dir: "ltr" } },
     pagefind: false,
     components: { Head: join(import.meta.dirname, "src", "components", "RuntimeHead.astro") },
   });
+  expect({ lang: locales.root.lang, dir: locales.root.dir }).toEqual({ lang: "en-US", dir: "ltr" });
 });
 
 test("declares the optional PUBLIC_WORKSPACE_URL server env contract", async () => {
@@ -95,6 +96,26 @@ test("takes the product name and favicon from the build's settings", async () =>
   const { starlightOptions } = await import("./astro.config.mjs");
   expect(starlightOptions.title).toBe("Studio");
   expect(starlightOptions.favicon).toBe("https://cdn.example.test/studio.svg");
+});
+
+test("builds in any locale the config accepts, naming it by its base language", async () => {
+  for (const locale of ["en-US", "en-u-ca-gregory", "ja-JP-u-ca-japanese", "ar"]) {
+    vi.resetModules();
+    vi.stubEnv("APP_PROFILE", "local");
+    vi.stubEnv(
+      "PRODUCT_SETTINGS_JSON",
+      JSON.stringify({
+        appName: "Studio",
+        artifactTypes: [{ key: "slides", label: "Slides", available: true }],
+        localization: { locale },
+      }),
+    );
+    const { root } = (await import("./astro.config.mjs")).starlightOptions.locales;
+    expect(root.lang).toBe(locale);
+    expect(root.label.trim()).not.toBe("");
+    // The label names the language without the Unicode extension.
+    expect(root.label).not.toMatch(/-u-|gregory|japanese/u);
+  }
 });
 
 test("uses PUBLIC_SITE_ORIGIN for the canonical URL and rejects other protocols", async () => {

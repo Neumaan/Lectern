@@ -6,6 +6,8 @@ import { loadPublicSiteEnv } from "./src/env.ts";
 
 const settings = loadPublicSiteEnv();
 const { locale, direction } = settings.localization;
+// DisplayNames rejects Unicode extensions such as -u-ca-japanese, so the label names the base language.
+const { baseName } = new Intl.Locale(locale);
 
 export const starlightOptions = {
   title: settings.branding.appName,
@@ -15,7 +17,7 @@ export const starlightOptions = {
   // One root locale in the build's language. Starlight shows the label only when a site has several locales.
   locales: {
     root: {
-      label: new Intl.DisplayNames([locale], { type: "language" }).of(locale) ?? locale,
+      label: new Intl.DisplayNames([baseName], { type: "language" }).of(baseName) ?? baseName,
       lang: locale,
       dir: direction,
     },
