@@ -117,6 +117,7 @@ test("the runtime settings script reads within the build's HTTP deadline", async
   const sources = await Promise.all(scripts.map((file) => readFile(join(dist, file), "utf8")));
   const runtimeHead = sources.filter((source) => source.includes("/public/content"));
   expect(runtimeHead).toHaveLength(1);
-  expect(runtimeHead[0]).toMatch(/deadlineMs:4321\b/u);
+  // The page already shows the built defaults, so each read gets one attempt within the build's deadline.
+  expect(runtimeHead[0]).toMatch(/\{deadlineMs:4321,maxAttempts:1\}/u);
   expect(sources.some((source) => source.includes("__RUNTIME_CONFIG_DEADLINE_MS__"))).toBe(false);
 });
