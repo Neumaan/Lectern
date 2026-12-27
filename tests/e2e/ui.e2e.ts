@@ -17,6 +17,8 @@ const viewports = [
 ] as const;
 const firstParty = new Set([appOrigin("site"), appOrigin("web"), appOrigin("api")]);
 const productName = defaultProductSettings.appName;
+/** The font swap alone cost the help page 0.14 on Linux. */
+const fontSwapShiftTolerance = 0.01;
 
 async function openRoute(page: Page, route: Route) {
   const response = await page.goto(new URL(route.path, appOrigin(route.app)).href);
@@ -158,6 +160,46 @@ for (const route of uiRoutes) {
         route.id === "home" ? link(page, "Open workspace") : page.locator('a[href="#open-the-workspace"]');
       await tabTo(page, firstContentAction);
     }
+  });
+
+  test(`${route.id} keeps its text in place when the web font swaps in`, async ({ page }) => {
+    await page.setViewportSize(viewports[0]);
+    let releaseFont: () => void = () => undefined;
+    const fontHeld = new Promise<void>((resolve) => {
+      releaseFont = resolve;
+    });
+    await page.route(/\/albert-sans-latin-wght-normal[-.][^/]+\.woff2$/u, async (request) => {
+      await fontHeld;
+      await request.continue();
+    });
+    await page.addInitScript(() => {
+      let shift = 0;
+      Reflect.set(window, "fontSwapShift", shift);
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          const value: unknown = Reflect.get(entry, "value");
+          if (typeof value === "number") shift += value;
+        }
+        Reflect.set(window, "fontSwapShift", shift);
+      }).observe({ type: "layout-shift", buffered: true });
+    });
+    try {
+      await page.goto(new URL(route.path, appOrigin(route.app)).href, { waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-family", /Albert Sans Fallback/u);
+    } finally {
+      releaseFont();
+    }
+    await page.waitForFunction(() =>
+      [...document.fonts].some(
+        (face) => face.family.replaceAll('"', "") === "Albert Sans Variable" && face.status === "loaded",
+      ),
+    );
+    const shift = await page.evaluate(async () => {
+      for (let frame = 0; frame < 2; frame += 1) await new Promise(requestAnimationFrame);
+      const shift: unknown = Reflect.get(window, "fontSwapShift");
+      return typeof shift === "number" ? shift : 1;
+    });
+    expect(shift).toBeLessThan(fontSwapShiftTolerance);
   });
 
   test(`${route.id} stays within its entry JavaScript transfer budget`, async ({ page }, testInfo) => {
