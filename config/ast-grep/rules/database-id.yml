@@ -1,7 +1,7 @@
 id: application-generated-database-id
 message: Let the database generate the row ID during insertion.
 severity: error
-language: TypeScript
+language: Tsx
 files: ["apps/**", "packages/**"]
 rule:
   all:

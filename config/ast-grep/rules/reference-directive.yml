@@ -2,7 +2,7 @@ id: reference-directive
 message: Load types through the tsconfig that owns this file, not a triple-slash reference.
 note: A lib reference is allowed for a browser file in a Node project.
 severity: error
-language: TypeScript
+language: Tsx
 rule:
   kind: comment
   regex: ^///\s*<reference\b

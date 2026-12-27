@@ -7,6 +7,8 @@ valid:
   - "function read({ deadlineMs, maxAttempts = 1 }) {}"
   - "function read(deadlineMs = limits.httpDeadlineMs) {}"
   - "const page = { size: 50, offset: 0 };"
+  - "useQuery({ queryKey, queryFn: () => read({ deadlineMs: limits.checkDeadlineMs, maxAttempts: 1 }) })"
+  - "function Panel({ deadlineMs }: Props) { return <p>{deadlineMs}</p>; }"
 invalid:
   - "safeFetch(url, { schema, deadlineMs: 5000 })"
   - "safeFetch(url, { schema, maxAttempts: 3 })"
@@ -19,3 +21,5 @@ invalid:
   - "function read(retryAttempts?: number = 3) {}"
   - "function read({ maxHistory = 100 }) {}"
   - "const read = ({ deadlineMs = 2_500 }) => deadlineMs;"
+  - "useQuery({ queryKey, queryFn: () => read({ deadlineMs: 2500 }) })"
+  - "function Panel({ maxHistory = 50 }: Props) { return <p>{maxHistory}</p>; }"

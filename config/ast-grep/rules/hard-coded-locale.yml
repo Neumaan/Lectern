@@ -1,7 +1,7 @@
 id: hard-coded-locale
 message: Format with the locale of the published localization, not a literal or the runtime default.
 severity: error
-language: TypeScript
+language: Tsx
 files: ["apps/**", "packages/**"]
 ignores:
   # `isValidTimeZone` probes a zone with a fixed locale and never shows the result (audit C12).

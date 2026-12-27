@@ -1,7 +1,0 @@
-id: brand-literal-tsx
-valid:
-  - "<Brand name={settings.appName} />"
-  - '<a href={home} data-cookie="lectern_session">{label}</a>'
-invalid:
-  - '<Brand name="Lectern" />'
-  - "<Header title={`Lectern · ${page}`} />"

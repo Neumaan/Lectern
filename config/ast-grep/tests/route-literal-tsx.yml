@@ -1,7 +1,0 @@
-id: route-literal-tsx
-valid:
-  - "<a href={APP_ROUTES.signIn}>{copy.signInLabel}</a>"
-  - '<img src="/assets/logo.svg" alt={labels.logo} />'
-invalid:
-  - '<a href="/sign-in">{copy.signInLabel}</a>'
-  - "<a href={`/app/${artifact.id}`}>{artifact.title}</a>"

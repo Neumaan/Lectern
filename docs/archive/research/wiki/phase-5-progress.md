@@ -151,3 +151,13 @@ Local `stage` is 362 files and +16456/−1422 ahead of `origin/stage`, and nothi
 On 2026-12-27, the retro found three repeated frictions. Two subagents (WS-3, WS-5) lost uncommitted edits by reverting mutants with `git checkout`. Commit messages failed commitlint's 100-character line limit. Git Bash drops `TZ`, so one time-zone run silently used the host zone. Future briefs ask subagents to commit before mutating and to revert by copying the file back, and state the line limit. Running the orchestrator's full check while a branch's review is still running saved one cycle on WS-5 and WS-7.
 
 On 2026-12-27, local `stage` was pushed to `origin/stage` (`455a05d..19aff02`) after the pre-push full check passed. Ticket 13's Postgres 18 evidence then passed 9/9 on `slides@19aff02`, against the disposable `postgres:18` container, using the elapsed-time lock wait. The scheduled nightly had failed on `origin/stage` at `slides@455a05d` on 2026-12-26 and 2026-12-27, before this push. Lighthouse could not launch Chrome, the Linux screenshot baselines of `tests/e2e/ui.e2e.ts` are missing and await review, and the keyboard-navigation and theme-property checks failed. A manual nightly run started on `slides@19aff02` (run 52108533559).
+
+On 2026-12-27, a correction: this page's earlier claim that `tooling/policy/complexity.ts` exits 0 when it reports violations is wrong. On `t3/tooling-policy-fixes` (`slides@57c6b45`), a violation was injected for each of the six limits:
+- function complexity
+- cognitive complexity
+- function length
+- file length
+- nesting depth
+- parameter count
+
+The injections went into `tooling/policy`, `apps/web/src`, `apps/api`, `apps/site` (frontmatter and `<script>`), `config` and `tests`. Every one exited 1, whether run directly, through `pnpm quality:complexity` or through `pnpm quality`. The file is unchanged. On the same branch, ticket 23 replaced the eight `-tsx.yml` twin rules and their jscpd markers with one Tsx rule each. `sgconfig.yml` now gives every script file the Tsx grammar through `languageGlobs`. `utilDirs` was tried and does not work, because a util matches only rules of its own language. `config/ast-grep/rule-language.test.ts` fails if a rule declares another grammar. Five rules that had no twin now also read `.tsx` files, and the real tree stays clean under them.

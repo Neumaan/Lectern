@@ -1,7 +1,7 @@
 id: brand-literal
 message: Take the product name from the published settings (`appName`, branding), not a literal.
 severity: error
-language: TypeScript
+language: Tsx
 files: ["apps/**", "packages/**/lib/**"]
 ignores:
   - packages/config/defaults/**
