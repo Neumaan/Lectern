@@ -161,3 +161,11 @@ On 2026-12-27, a correction: this page's earlier claim that `tooling/policy/comp
 - parameter count
 
 The injections went into `tooling/policy`, `apps/web/src`, `apps/api`, `apps/site` (frontmatter and `<script>`), `config` and `tests`. Every one exited 1, whether run directly, through `pnpm quality:complexity` or through `pnpm quality`. The file is unchanged. On the same branch, ticket 23 replaced the eight `-tsx.yml` twin rules and their jscpd markers with one Tsx rule each. `sgconfig.yml` now gives every script file the Tsx grammar through `languageGlobs`. `utilDirs` was tried and does not work, because a util matches only rules of its own language. `config/ast-grep/rule-language.test.ts` fails if a rule declares another grammar. Five rules that had no twin now also read `.tsx` files, and the real tree stays clean under them.
+
+On 2026-12-27, the following landed on local `stage`:
+- The nightly browser fixes, at `slides@0ff88c0`: Lighthouse launches Chromium with `--no-sandbox`, the `lang` assertion reads the configured locale, and the help headings get Starlight anchors again.
+- A `nightly.yml` step that uploads screenshot candidates and Lighthouse reports on failure, at `slides@0ed4101`. actionlint 1.7.12 and zizmor 1.33.1 are now installed in `~/.local/bin`, with checksums verified.
+- The 11 Linux screenshot baselines from nightly run 52112918059, at `slides@8493c9e`, and the 4 refreshed Windows help baselines, at `slides@66f277b`. The owner approved both.
+- WS-6, at `slides@b74d736`: 43 files, +1245/−299. Its review found that a malformed `Host` header skipped the access check in the Vite adapter, and that the dev database passwords reached the hosted bundles. Both were fixed with tests.
+
+The same nightly run still fails its Lighthouse budgets. `/app` has a median total blocking time of 331 ms against a 200 ms budget, `/app` scores 0.93 on performance and `/help` 0.92, both against 0.95. A fix is in progress on `t3/lighthouse-budgets`. Ticket 21 (`t3/site-runtime-copy`, `slides@6a21e01`, 587 lines) is in review. On the owner's request, `AGENTS.md` now asks agents to verify once at the end of a branch (`slides@08bbbfd`).
