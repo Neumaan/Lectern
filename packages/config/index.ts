@@ -47,10 +47,12 @@ export {
   type FeaturesOverrides,
   type PublicFeatures,
 } from "./lib/features.ts";
+export { parseKeepAwakeEnv, type KeepAwakeEnv } from "./lib/keep-awake.ts";
 export {
   applyRuntimeLimits,
   defaultLimits,
   limitConsumers,
+  limitEnvName,
   limitsBounds,
   limitsFor,
   limitsSchema,

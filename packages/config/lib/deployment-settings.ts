@@ -10,10 +10,11 @@ export const profileSchema = z.enum(["production", "local"]);
 export type Profile = z.infer<typeof profileSchema>;
 
 const deploymentEnvironmentSchema = z.enum(["local", "ci", "staging", "production"]);
+export const invalidEnvironmentMessage = "Invalid APP_ENVIRONMENT. Supply local, ci, staging or production.";
 
 export function resolveProfile(env: EnvRecord): Profile {
   const environment = deploymentEnvironmentSchema.optional().safeParse(env["APP_ENVIRONMENT"]);
-  if (!environment.success) throw new Error("Invalid APP_ENVIRONMENT. Supply local, ci, staging or production.");
+  if (!environment.success) throw new Error(invalidEnvironmentMessage);
 
   const requested = env["APP_PROFILE"];
   if (environment.data === undefined) {

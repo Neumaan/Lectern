@@ -14,5 +14,7 @@
   "sessionCheckDeadlineMs": 2000,
   "workspaceSessionLifetimeSeconds": 28800,
   "settingsDeliveryMaxAttempts": 3,
-  "eventReplayHistory": 10
+  "eventReplayHistory": 10,
+  "renderMonthlyInstanceHours": 750,
+  "renderIdleSuspendMinutes": 15
 }
