@@ -21,7 +21,9 @@ module.exports = {
       url: uiRoutes.map(({ app, path }) => `${appOrigin(app)}${path}`),
       chromePath: chromium.executablePath(),
       puppeteerScript: "tests/playwright/lighthouse-workspace.ts",
-      puppeteerLaunchOptions: { args: ["--lang=en-US"] },
+      // Playwright launches this Chromium without its sandbox by default. Lighthouse needs the same
+      // flag on Linux hosts that block unprivileged user namespaces, such as Ubuntu 23.10 and later.
+      puppeteerLaunchOptions: { args: ["--lang=en-US", "--no-sandbox"] },
       numberOfRuns: 3,
       settings: {
         formFactor: "mobile",

@@ -2,7 +2,7 @@ import type { Locator, Page, Request, TestInfo } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
-import { defaultProductSettings } from "@acme/config";
+import { defaultLocalization, defaultProductSettings } from "@acme/config";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "../playwright/workspace.ts";
 import { appOrigin, uiRoutes } from "../../config/ui-routes.ts";
@@ -140,7 +140,7 @@ for (const route of uiRoutes) {
       await page.setViewportSize(viewport);
       await page.emulateMedia({ reducedMotion: "reduce" });
       await openRoute(page, route);
-      await expect(page.locator("html")).toHaveJSProperty("lang", "en");
+      await expect(page.locator("html")).toHaveJSProperty("lang", defaultLocalization.locale);
       await screenshot(page, testInfo, `${route.id}-${viewport.width}-light`);
     });
   }

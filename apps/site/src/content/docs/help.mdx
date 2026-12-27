@@ -3,17 +3,25 @@ template: splash
 ---
 
 import { LinkButton } from "@astrojs/starlight/components";
+import AnchorHeading from "@astrojs/starlight/components/AnchorHeading.astro";
 import { APP_ROUTES } from "@acme/config";
 import { PUBLIC_WORKSPACE_URL } from "astro:env/server";
 import { builtSettings } from "../../built-settings.ts";
+import { headingIds } from "../../heading-ids.ts";
 
 export const content = builtSettings.content;
+export const headings = [content.copy.helpOpenHeading, content.copy.helpRecoveryHeading];
+export const [openId, recoveryId] = headingIds(headings);
 
-<h2 data-config-copy="helpOpenHeading">{content.copy.helpOpenHeading}</h2>
+<AnchorHeading level={2} id={openId} data-config-copy="helpOpenHeading">
+  {content.copy.helpOpenHeading}
+</AnchorHeading>
 
 <p data-config-copy="helpOpenBody">{content.copy.helpOpenBody}</p>
 
-<h2 data-config-copy="helpRecoveryHeading">{content.copy.helpRecoveryHeading}</h2>
+<AnchorHeading level={2} id={recoveryId} data-config-copy="helpRecoveryHeading">
+  {content.copy.helpRecoveryHeading}
+</AnchorHeading>
 
 <p data-config-copy="helpRecoveryBody">{content.copy.helpRecoveryBody}</p>
 
