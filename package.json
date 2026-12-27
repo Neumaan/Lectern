@@ -110,7 +110,7 @@
     "oxlint-tsgolint": "7.0.2009",
     "playwright": "1.66.0",
     "squawk-cli": "2.75.0",
-    "syncpack": "15.5.0",
+    "syncpack": "15.6.0",
     "turbo": "2.11.16",
     "typescript": "7.1.2",
     "vitest": "5.1.2",
