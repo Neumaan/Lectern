@@ -116,3 +116,19 @@ The keep-awake ping (`KEEP_AWAKE_*`) is exempt. Its Worker runs in its own proce
 ### Consequences
 
 An operator who raises a provider budget must raise the HTTP budget of each process that calls that provider in the same change. Server packages still apply `narrowBudget` to each call, but with a validated configuration it never changes the provider value. Non-idempotent calls keep a single attempt whatever the configured budget allows.
+
+## D-038 — The site builds with its settings snapshot and applies published settings after load
+
+- **Grade:** pending owner confirmation — decided by the WS-2 site consumer branch
+- **Evidence:** [ADR 0010](../../docs/adr/0010-public-settings-without-postgres.md); [ADR 0011](../../docs/adr/0011-config-contract-ownership.md); [config audit](config-audit.md) A9–A14
+- **Status:** applied in WS-2, awaiting owner confirmation
+
+### Decision
+
+The public site renders every product value from the build's settings (`PRODUCT_SETTINGS_JSON`, or the defaults locally) through the config projections: `projectPublicContent`, `projectPublicLocalization` and `projectPublicBranding`. That covers the page titles and descriptions, the body copy, Starlight's 404 text, the favicon and the product name. No template or frontmatter holds its own copy. After load, RuntimeHead reads the published settings once each and applies the product name, favicon, theme, copy, navigation, features and localization. This is progressive enhancement, as audit A14 proposed. A published change shows after one read, and the static HTML shows the build's values until a rebuild.
+
+The guest unavailable page and the Worker's unrouted 404 run on Workers with no runtime settings read. They render the build's `copy.guestUnavailableHeading`, `copy.notFoundSiteMessage` and localization, which the Worker build passes in as Vite defines. Changing them needs a rebuild until the guest page reads the public copy. That read needs a Worker binding for the API origin, which belongs to the WS-6 deploy config.
+
+### Consequences
+
+Crawlers, link previews and visitors without JavaScript see the build's values. Rebuild the site after publishing a change that must reach them, or the guest page. A published `faviconUrl` must name an `.ico`, `.gif`, `.jpg`, `.png` or `.svg` file to also be usable at build time, because Starlight rejects other favicons when it builds. The docs loader adds the copy to its entry digest, so a rebuild with new copy never reuses cached titles.
