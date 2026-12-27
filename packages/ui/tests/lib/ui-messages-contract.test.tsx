@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { Attachment, Bubble, Message, MessageScroller, Questionnaire, Trace } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 
 afterEach(cleanup);
 
 test("renders Attachment without optional meta text", () => {
-  render(<Attachment name="report.pdf" />);
+  renderWithUiKit(<Attachment name="report.pdf" />);
   const attachment = document.querySelector('[data-slot="attachment"]');
   expect(attachment?.className).toBe(
     "inline-flex items-center gap-2 rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-foreground",
@@ -17,7 +18,7 @@ test("renders Attachment without optional meta text", () => {
 });
 
 test("renders Attachment with optional meta text", () => {
-  render(<Attachment meta="1.2 MB" name="slides.pptx" />);
+  renderWithUiKit(<Attachment meta="1.2 MB" name="slides.pptx" />);
   const attachment = document.querySelector('[data-slot="attachment"]');
   expect(attachment?.textContent).toBe("slides.pptx1.2 MB");
   expect(attachment?.querySelectorAll("span")).toHaveLength(2);
@@ -26,7 +27,7 @@ test("renders Attachment with optional meta text", () => {
 });
 
 test("renders Bubble owner, ai and guest tones with base and tone classes", () => {
-  render(
+  renderWithUiKit(
     <div>
       <Bubble>Owner default</Bubble>
       <Bubble tone="ai">AI bubble</Bubble>
@@ -46,7 +47,7 @@ test("renders Bubble owner, ai and guest tones with base and tone classes", () =
 });
 
 test("renders Message sender labels, aria labels and Bubble tones", () => {
-  render(
+  renderWithUiKit(
     <div>
       <Message sender="Ada">Owner message</Message>
       <Message sender="AI" tone="ai">
@@ -74,7 +75,7 @@ test("renders Message sender labels, aria labels and Bubble tones", () => {
 });
 
 test("renders MessageScroller with log role, class and children", () => {
-  render(
+  renderWithUiKit(
     <MessageScroller className="extra-scroller">
       <div>Message child</div>
     </MessageScroller>,
@@ -90,7 +91,7 @@ test("renders MessageScroller with log role, class and children", () => {
 
 test("renders Questionnaire options, invokes onAnswer and Trace steps", () => {
   const answers: string[] = [];
-  render(
+  renderWithUiKit(
     <div>
       <Questionnaire onAnswer={(choice) => answers.push(choice)} options={["Short", "Long"]} question="Length" />
       <Trace steps={[{ id: "one", label: "Plan", status: "done" }]} />
