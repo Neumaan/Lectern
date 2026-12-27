@@ -11,8 +11,6 @@ files: ["apps/**", "packages/**"]
 ignores:
   # `isValidTimeZone` probes a zone with a fixed locale and never shows the result (audit C12).
   - packages/config/lib/locales.ts
-  # WS-5 (`t3/ui-kit-config-contract`) gives the UI kit its locale. Drop this line when it lands.
-  - packages/ui/**
 rule:
   any:
     - pattern: new Intl.$FORMAT($$$ARGS)

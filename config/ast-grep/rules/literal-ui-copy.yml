@@ -6,7 +6,7 @@ note: >-
   `??`, `||` or `&&` operand picks them.
 severity: error
 language: Tsx
-files: ["apps/**/src/**/*.tsx"]
+files: ["apps/**/src/**/*.tsx", "packages/ui/lib/**/*.tsx"]
 ignores: ["**/*.test.tsx", "**/*.stories.tsx", "**/stories/**"]
 utils:
   # A place whose value is shown: an element's child expression or a copy attribute's value. A string
@@ -57,3 +57,13 @@ rule:
             kind: string_fragment
             regex: "[A-Za-z]{2,}"
       matches: shown
+  # A `<style>` element's content is a stylesheet, which the page never shows as text.
+  not:
+    inside:
+      stopBy: end
+      kind: jsx_element
+      has:
+        kind: jsx_opening_element
+        has:
+          field: name
+          regex: ^style$

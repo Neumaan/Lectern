@@ -11,6 +11,8 @@ valid:
   - '<p title={mode === "edit" ? labels.a : labels.b}>{label}</p>'
   - '<p>{status === "ready" ? labels.ready : labels.waiting}</p>'
   - '<p>{format("date", value)}</p>'
+  - '<style>{`[data-chart="${id}"] { color: ${color} }`}</style>'
+  - '<style>{".title { font-weight: bold }"}</style>'
 invalid:
   - <p>Sign in to continue</p>
   - <button aria-label="Close dialog">{icon}</button>
@@ -32,3 +34,5 @@ invalid:
   - '<button>{props.sending ? "Sending code…" : "Send code"}</button>'
   - '<p>{failed && ("Try again")}</p>'
   - '<>{"Save"}</>'
+  - "<div><style>{css}</style><p>Chart legend</p></div>"
+  - '<Style>{"Shown as text"}</Style>'
