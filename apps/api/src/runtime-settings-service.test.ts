@@ -263,3 +263,36 @@ test("repairs an invalidated copy from Postgres without duplicating history and 
   expect((await createFilePublicSettingsStore(filePath, delivery).read()).settings.appName).toBe("Forged");
   expect((await service.getHistory(operator)).versions).toHaveLength(1);
 }, 30_000);
+
+// The first review lists every schema field; later ones list exactly the fields a candidate changes, including
+// fields added after the hand-kept list (sign-in copy, UI labels, runtime limits, branding).
+test("reviews every product settings field the schema declares", async () => {
+  const { filePath, database } = await setupServiceEnv();
+  const service = createRuntimeSettingsService({
+    database,
+    publicCopy: createFilePublicSettingsStore(filePath, delivery),
+  });
+  const operator = staff(["config:history", "config:publish"]);
+  const published = { appName: "Reviewed", artifactTypes: [{ key: "slides", label: "Decks", available: true }] };
+  expect((await service.review(operator, { settings: published })).changedFields).toEqual([
+    "appName",
+    "artifactTypes",
+    "theme",
+    "navigation",
+    "copy",
+    "signIn",
+    "uiLabels",
+    "features",
+    "localization",
+    "limits",
+    "branding",
+  ]);
+  await service.publish(operator, { expectedVersion: 0, idempotencyKey: "review-fields", settings: published });
+
+  const candidate = {
+    ...published,
+    limits: { temporaryCopyTtlMs: 3_600_000 },
+    branding: { faviconUrl: "/brand.png" },
+  };
+  expect((await service.review(operator, { settings: candidate })).changedFields).toEqual(["limits", "branding"]);
+}, 30_000);
