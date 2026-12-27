@@ -6,3 +6,4 @@ invalid:
   - '<time>{date.toLocaleDateString("en-US", { dateStyle: "medium" })}</time>'
   - "<span>{count.toLocaleString()}</span>"
   - '<span>{new Intl.NumberFormat("en").format(count)}</span>'
+  - '<time>{date.toLocaleTimeString(undefined, { timeStyle: "short" })}</time>'

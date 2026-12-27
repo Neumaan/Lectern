@@ -25,10 +25,14 @@ rule:
           nthChild: 1
           kind: string
           regex: ^["'][a-z]{2,3}(-[A-Za-z]{2,4})*["']$
-      # No locale means the runtime's default, which differs between a browser, a Worker and Node.
+      # No locale, or `undefined`, means the runtime's default, which differs between a browser, a
+      # Worker and Node.
       - not:
           has:
             nthChild: 1
+      - has:
+          nthChild: 1
+          regex: ^undefined$
 constraints:
   FORMAT:
     regex: ^(Collator|DateTimeFormat|DisplayNames|DurationFormat|ListFormat|NumberFormat|PluralRules|RelativeTimeFormat|Segmenter)$
