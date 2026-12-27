@@ -1,5 +1,6 @@
 import { get as httpGet } from "node:http";
 import { setTimeout } from "node:timers/promises";
+import { limitsFor, parseLimitsEnv } from "@acme/config";
 import { expect, onTestFinished, test } from "vitest";
 import { z } from "zod";
 import { createEventStateSource } from "./event-stream.ts";
@@ -65,8 +66,9 @@ function openSseClient(url: string, headers: Record<string, string> = {}) {
   };
 }
 
-async function startStreamApi(maxHistory = 2) {
-  const source = createEventStateSource({ step: "idle", completed: 0 }, { maxHistory });
+async function startStreamApi(replayHistory = "2") {
+  const history = limitsFor("eventStream", parseLimitsEnv({ EVENT_REPLAY_HISTORY: replayHistory }));
+  const source = createEventStateSource({ step: "idle", completed: 0 }, history);
   const api = createApi(undefined, { eventStreamSource: source });
   const address = await api.listen({ host: "127.0.0.1", port: 0 });
   onTestFinished(() => api.close());
@@ -74,7 +76,7 @@ async function startStreamApi(maxHistory = 2) {
 }
 
 test("replays missed events after reconnect within retention window", async () => {
-  const { source, origin } = await startStreamApi(2);
+  const { source, origin } = await startStreamApi("2");
   const firstClient = openSseClient(`${origin}${EVENT_STREAM_PATH}`);
   try {
     const [initial] = await firstClient.waitForCount(1);
@@ -110,7 +112,7 @@ test("replays missed events after reconnect within retention window", async () =
 }, 30_000);
 
 test("resets on expired cursor, resumes live delivery, and converges with polling", async () => {
-  const { api, source, origin } = await startStreamApi(2);
+  const { api, source, origin } = await startStreamApi("2");
   source.publish({ step: "outline", completed: 1 });
   source.publish({ step: "writing", completed: 2 });
   source.publish({ step: "review", completed: 3 });
