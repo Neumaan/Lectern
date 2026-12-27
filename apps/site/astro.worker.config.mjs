@@ -2,6 +2,19 @@ import cloudflare from "@astrojs/cloudflare";
 import { defineConfig } from "astro/config";
 import { fileURLToPath } from "node:url";
 import { workerRoot } from "./prepare-worker.mjs";
+import { loadPublicSiteEnv } from "./src/env.ts";
+
+const { content, localization } = loadPublicSiteEnv();
+
+/** The guest page and Worker run on Workers, where the build's settings reach them only as defines. */
+const workerDefines = {
+  __GUEST_UNAVAILABLE_PAGE__: JSON.stringify({
+    lang: localization.locale,
+    dir: localization.direction,
+    heading: content.copy.guestUnavailableHeading,
+  }),
+  __SITE_NOT_FOUND_MESSAGE__: JSON.stringify(content.copy.notFoundSiteMessage),
+};
 
 export default defineConfig({
   adapter: cloudflare({ imageService: "passthrough" }),
@@ -24,5 +37,5 @@ export default defineConfig({
       },
     },
   ],
-  vite: { preview: { strictPort: true } },
+  vite: { define: workerDefines, preview: { strictPort: true } },
 });
