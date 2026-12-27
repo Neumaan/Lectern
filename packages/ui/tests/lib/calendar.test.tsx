@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import { Calendar, DatePicker } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
 
 installJsdomObservers();
 afterEach(cleanup);
 
 test("renders Calendar navigation and range mode calendars", () => {
-  render(
+  renderWithUiKit(
     <div>
       <Calendar month={12} onSelectDay={() => {}} year={2026} />
       <Calendar mode="range" month={new Date(2026, 11, 1)} />
@@ -24,7 +25,7 @@ test("renders Calendar navigation and range mode calendars", () => {
 test("auto-closes DatePicker popover after selecting a day", async () => {
   const user = userEvent.setup();
   let pickedDay = 0;
-  render(
+  renderWithUiKit(
     <DatePicker
       month={12}
       onSelectDay={(day) => {
@@ -35,8 +36,8 @@ test("auto-closes DatePicker popover after selecting a day", async () => {
   );
   await user.click(screen.getByRole("button", { name: "Select date" }));
   const dialog = await screen.findByRole("dialog");
-  const target = Array.from(dialog.querySelectorAll("button")).find((button) =>
-    /^15, .*December 2026$/i.test(button.getAttribute("aria-label") ?? ""),
+  const target = Array.from(dialog.querySelectorAll("button")).find(
+    (button) => button.getAttribute("aria-label") === "Dec 15, 2026",
   );
   if (target === undefined) throw new Error("Missing day 15 button");
   await user.click(target);

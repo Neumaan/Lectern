@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import {
@@ -22,6 +22,7 @@ import {
   createToastManager,
   useToastManager,
 } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
 
 installJsdomObservers();
@@ -29,7 +30,7 @@ afterEach(cleanup);
 
 test("renders composable Command and filters entries", async () => {
   const user = userEvent.setup();
-  render(
+  renderWithUiKit(
     <CommandRoot label="Palette">
       <CommandInput aria-label="Search palette" placeholder="Type..." />
       <CommandList>
@@ -70,7 +71,7 @@ function PublishToastList() {
 test("publishes default toast through external manager and dismisses it", async () => {
   const user = userEvent.setup();
   const manager = createToastManager();
-  render(
+  renderWithUiKit(
     <ToastProvider toastManager={manager}>
       <Button
         onClick={() => manager.add({ title: "Published", description: "Revision 1 is live." })}

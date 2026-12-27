@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { screen } from "@testing-library/dom";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { Alert, Empty, Progress, Skeleton, Spinner } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 
 afterEach(cleanup);
 
 test("announces destructive alerts as alert and status feedback as status", () => {
-  render(
+  renderWithUiKit(
     <div>
       <Alert title="Load failed" variant="destructive">
         Try again.
