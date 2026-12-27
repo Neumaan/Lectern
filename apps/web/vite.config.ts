@@ -8,6 +8,7 @@ import {
   limitEnvName,
   limitsFor,
   parseLimitsEnv,
+  parseReleaseIdentity,
   parseWebEnv,
   type ConsumerLimits,
   type LimitsConfig,
@@ -34,14 +35,18 @@ const workspaceAccessLimits = [
 ] as const satisfies readonly (keyof LimitsConfig)[];
 const deploymentEnv = workspaceAccessLimits.map(limitEnvName);
 
-type WorkspaceAccess = { apiOrigin: string; limits: ConsumerLimits["workspaceAccess"] };
+type WorkspaceAccess = {
+  apiOrigin: string;
+  limits: ConsumerLimits["workspaceAccess"];
+  release: string | undefined;
+};
 
-function workspaceAccessPlugin({ apiOrigin, limits }: WorkspaceAccess): Plugin {
+function workspaceAccessPlugin({ apiOrigin, limits, release }: WorkspaceAccess): Plugin {
   return {
     name: "slides-workspace-access",
     configureServer(server) {
       server.middlewares.use(
-        guardWorkspace({ apiOrigin, development: true, limits, logger: server.config.logger }),
+        guardWorkspace({ apiOrigin, development: true, limits, logger: server.config.logger, release }),
       );
     },
     configurePreviewServer(server) {
@@ -49,7 +54,7 @@ function workspaceAccessPlugin({ apiOrigin, limits }: WorkspaceAccess): Plugin {
         throw new Error("Workspace build is missing. Run the workspace build before starting it.");
       }
       server.middlewares.use(
-        guardWorkspace({ apiOrigin, development: false, limits, logger: server.config.logger }),
+        guardWorkspace({ apiOrigin, development: false, limits, logger: server.config.logger, release }),
       );
     },
   };
@@ -89,9 +94,16 @@ function workspaceShellPlugin(): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), ["VITE_", "APP_PROFILE", "APP_ENVIRONMENT", ...deploymentEnv]);
+  const env = loadEnv(mode, process.cwd(), [
+    "VITE_",
+    "APP_PROFILE",
+    "APP_ENVIRONMENT",
+    "RELEASE_IDENTITY",
+    ...deploymentEnv,
+  ]);
   const webEnv = parseWebEnv(env);
   const limits = limitsFor("workspaceAccess", parseLimitsEnv(env));
+  const release = parseReleaseIdentity(env);
 
   return {
     appType: "mpa",
@@ -116,7 +128,7 @@ export default defineConfig(({ mode }) => {
       react({ compiler: true }),
       tailwindcss(),
       workspaceShellPlugin(),
-      workspaceAccessPlugin({ apiOrigin: webEnv.apiOrigin, limits }),
+      workspaceAccessPlugin({ apiOrigin: webEnv.apiOrigin, limits, release }),
       mode === "analyze" && visualizer(visualizerOptions),
     ],
   };

@@ -15,6 +15,7 @@ import {
   publicContentSchema,
   publicLocalizationPath,
   publicLocalizationSchema,
+  releaseIdentityHeader,
   type ConsumerLimits,
 } from "@acme/config";
 import { safeFetch, type HttpError } from "@acme/http";
@@ -29,6 +30,8 @@ export type WorkspaceGuard = {
   development: boolean;
   limits: ConsumerLimits["workspaceAccess"];
   logger: { warn(message: string): void };
+  /** The release identity each response names in its release header, when the deployment sets one. */
+  release?: string | undefined;
 };
 
 const developmentAssets = /^\/(?:@(?:vite|id|fs)\/|@react-refresh$|src\/|node_modules\/)/u;
@@ -87,6 +90,7 @@ async function navigate(
 
 export function guardWorkspace(guard: WorkspaceGuard): Connect.NextHandleFunction {
   return handleNavigation(async (request, response, next) => {
+    if (guard.release !== undefined) response.setHeader(releaseIdentityHeader, guard.release);
     const path = URL.parse(request.url ?? "", "http://localhost")?.pathname;
     if (path === undefined || assetRequest(path, request, guard.development)) return next();
     response.setHeader("cache-control", "no-store");

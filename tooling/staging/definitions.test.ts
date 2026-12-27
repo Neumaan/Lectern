@@ -1,6 +1,7 @@
 import {
   defaultLimits,
   defaultProductSettings,
+  parseReleaseIdentity,
   parseStagingInventory,
   parseWebEnv,
   stagingDeclaration,
@@ -35,6 +36,10 @@ const synthetic: Record<string, string> = {
   PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY: "settings-secret",
 };
 
+// The commit a release deploys. Render reports it as RENDER_GIT_COMMIT; the Worker deploy job receives it.
+const build = "5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e";
+const workerDeploy = { RELEASE_IDENTITY: build };
+
 const parseJsonc = (text: string): unknown =>
   JSON.parse(text.replace(/^\/\/.*\n/gmu, "").replace(/,(\s*[}\]])/gu, "$1"));
 
@@ -51,6 +56,16 @@ test("keeps the committed definitions identical to the staging declaration", () 
   expect(readFileSync(new URL("../../apps/site/cloudflare.config.ts", import.meta.url), "utf8")).toContain(
     `compatibilityDate: "${stagingDeclaration.workers.compatibilityDate}"`,
   );
+});
+
+test("leaves the release identity to each deploy instead of fixing it in a definition or target", () => {
+  for (const contents of Object.values(definitionFiles(stagingDeclaration))) {
+    expect(contents).not.toMatch(/RELEASE|RENDER_GIT_COMMIT|\b[0-9a-f]{40}\b/u);
+  }
+  for (const target of Object.values(inventory.targets)) {
+    expect(Object.keys(target.env)).not.toContain("RELEASE_IDENTITY");
+    expect(target.secrets).not.toContain("RELEASE_IDENTITY");
+  }
 });
 
 test("declares a free Virginia Render service with a health check, manual deploys and no hosted values", () => {
@@ -101,8 +116,8 @@ test("gives each Worker definition staging names without public dev or preview U
   expect(JSON.stringify([site, workspace])).not.toContain("routes");
 });
 
-test("adds the owner's custom domains and host variables only when deploying", () => {
-  expect(deployArguments(inventory, "site", () => true)).toEqual([
+test("adds the owner's custom domains, host variables and the deployed revision only when deploying", () => {
+  expect(deployArguments(inventory, "site", workerDeploy, () => true)).toEqual([
     "--domain",
     "staging.owner-domain.example",
     "--domain",
@@ -111,29 +126,48 @@ test("adds the owner's custom domains and host variables only when deploying", (
     "PUBLIC_HOST:staging.owner-domain.example",
     "--var",
     "SHARE_HOST:share-staging.owner-domain.example",
+    "--var",
+    `RELEASE:${build}`,
   ]);
-  expect(deployArguments(inventory, "workspace", () => true)).toEqual([
+  expect(deployArguments(inventory, "workspace", workerDeploy, () => true)).toEqual([
     "--domain",
     "app-staging.owner-domain.example",
+    "--var",
+    `RELEASE:${build}`,
   ]);
-  expect(() => deployArguments(inventory, "workspace", () => false)).toThrow(
+  expect(() => deployArguments(inventory, "site", {}, () => true)).toThrow("Invalid RELEASE_IDENTITY");
+  expect(() => deployArguments(inventory, "site", { RELEASE_IDENTITY: "stage" }, () => true)).toThrow(
+    "Invalid RELEASE_IDENTITY",
+  );
+  expect(() => deployArguments(inventory, "workspace", workerDeploy, () => false)).toThrow(
     "The workspace Worker entry apps/web/worker.ts does not exist. Refusing to deploy assets without the access check.",
   );
 });
 
 test("supplies every variable the API, migration, site and workspace parsers require", () => {
-  // Render supplies PORT to every web service.
-  const api = loadApiEnv({ ...targetEnv("api"), PORT: "10000" });
+  // Render supplies PORT and the deployed commit to every web service.
+  const api = loadApiEnv({ ...targetEnv("api"), PORT: "10000", RENDER_GIT_COMMIT: build });
+  expect(api.release).toBe(build);
   expect(api.api.workspaceOrigin).toBe(inventory.origins.workspace);
   expect(api.clerk?.issuer).toBe(`https://${issuerHost}`);
   expect(loadSettingsBucketEnv(targetEnv("api"), true)?.bucket).toBe("lectern-staging-settings");
   const migration = parseDatabaseEnv(targetEnv("migration"));
   expect(new URL(migration.migrationUrl).hostname).toBe("ep-quiet-field-a1b2c3.us-east-1.aws.neon.tech");
   expect(new URL(migration.appUrl).hostname).toBe("ep-quiet-field-a1b2c3-pooler.us-east-1.aws.neon.tech");
-  expect(loadSiteWorkerEnv(targetEnv("site"))).toEqual({
+  // Each Worker builds and deploys in one job, so its build and its RELEASE binding read the same revision.
+  expect(loadSiteWorkerEnv({ ...targetEnv("site"), ...workerDeploy })).toEqual({
     publicHost: inventory.hosts.site,
     shareHost: inventory.hosts.guest,
     staging: true,
+    release: build,
   });
-  expect(parseWebEnv(targetEnv("workspace")).apiOrigin).toBe(inventory.origins.api);
+  const workspace = { ...targetEnv("workspace"), ...workerDeploy };
+  expect(parseWebEnv(workspace).apiOrigin).toBe(inventory.origins.api);
+  expect(parseReleaseIdentity(workspace)).toBe(build);
+  for (const app of ["site", "workspace"] as const) {
+    expect(deployArguments(inventory, app, workerDeploy, () => true).slice(-2)).toEqual([
+      "--var",
+      `RELEASE:${build}`,
+    ]);
+  }
 });

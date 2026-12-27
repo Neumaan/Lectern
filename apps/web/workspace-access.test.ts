@@ -1,6 +1,6 @@
 import { workspaceSessionCookie } from "@acme/auth";
 import { defaultBranding, defaultLocalization, defaultPublicContent } from "@acme/config";
-import { request as httpRequest } from "node:http";
+import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { afterEach, expect, test, vi } from "vitest";
 import { createFetchHarness } from "../../tests/fakes/fetch-harness.ts";
 import { createLocalHttpServerHarness } from "../../tests/fakes/local-http-server.ts";
@@ -24,15 +24,16 @@ afterEach(async () => {
   await server.close();
 });
 
-type Reply = { status: number; location: string | undefined; body: string };
+type Reply = { status: number; location: string | undefined; body: string; headers: IncomingHttpHeaders };
 
-async function startGuard() {
+async function startGuard(release?: string) {
   const warnings: string[] = [];
   const guard = guardWorkspace({
     apiOrigin,
     development: false,
     limits,
     logger: { warn: (m) => warnings.push(m) },
+    release,
   });
   const origin = await server.start((request, response) => {
     guard(request, response, () => response.end(`document ${request.url ?? ""}`));
@@ -50,7 +51,12 @@ function visit(url: string, init: { method?: string; headers?: Record<string, st
         body += chunk;
       });
       response.on("end", () =>
-        resolve({ status: response.statusCode ?? 0, location: response.headers.location, body }),
+        resolve({
+          status: response.statusCode ?? 0,
+          location: response.headers.location,
+          body,
+          headers: response.headers,
+        }),
       );
     });
     outgoing.on("error", reject);
@@ -191,4 +197,24 @@ test("signed-out visitors reach only the sign-in document", async () => {
     body: "document /sign-in.html",
   });
   expect(fetchHarness.callCount).toBe(0);
+});
+
+test("names the release identity on sign-in, redirects and missing pages", async () => {
+  const release = "5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e";
+  fetchHarness.install();
+  const { origin } = await startGuard(release);
+  const signIn = await visit(`${origin}/sign-in`, { headers: { accept: "text/html" } });
+  expect(signIn.status).toBe(200);
+  expect(signIn.headers["x-release-identity"]).toBe(release);
+  const redirected = await visit(`${origin}/app/private-destination`, { headers: { accept: "text/html" } });
+  expect(redirected.status).toBe(302);
+  expect(redirected.location).toBe("/sign-in");
+  expect(redirected.headers["x-release-identity"]).toBe(release);
+});
+
+test("omits the release identity from an unidentified local build", async () => {
+  fetchHarness.install();
+  const { origin } = await startGuard();
+  const signIn = await visit(`${origin}/sign-in`, { headers: { accept: "text/html" } });
+  expect(signIn.headers["x-release-identity"]).toBeUndefined();
 });

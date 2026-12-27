@@ -49,3 +49,31 @@ On 2026-12-26, ticket 14 with `stage` merged in (`slides@c7477bb`) failed one te
 On 2026-12-26, a reviewer rejected WS-4 (`slides@a14d33c`) for three reasons. It breaks `stage` after ticket 12: two TS2345 errors in `tooling/staging/secret-providers.ts`, and three fake tests call `safeFetch` with no deadline. The Clerk and R2 deadlines have no tests, so three mutants survived. It also clamps provider budgets to the process `HTTP_*` budget silently. The orchestrator decided to fail at startup instead of clamping, and to record the rule in `decisions.md` and ADR 0011.
 
 On 2026-12-26, a reviewer rejected WS-1 (`slides@dd6dec3`) on two counts. The published `copy.titleTemplate` reaches only the sign-in page, because `main.tsx` and `workspace-page.tsx` never pass it. Sign-in can also show no method indefinitely: it waits for the content and feature reads, which have no deadline and show no status while waiting. Findings A1–A7, B4–B6 and the copy side of C8 were verified. The fix brief adds a limit for the shell-read deadline and injects the Clerk deadline that is hardcoded at 5000 ms in `packages/auth-browser/index.ts:25` (no audit finding covered it). It exports the code-length constant and adds a publish-driven e2e test.
+
+On 2026-12-26, ticket 14's `RELEASE_IDENTITY` fix landed on its branch at `slides@323fcf0`.
+- Render: `packages/config/lib/release.ts` falls back to Render's `RENDER_GIT_COMMIT`, and refuses to start if a hand-set `RELEASE_IDENTITY` disagrees with it.
+- Workers: `deployArguments` adds `--var RELEASE:<sha>` from the deploy job's environment.
+- No definition, inventory or synced secret holds an identity, and a test fails if one does.
+- The future deploy job (tickets 15 and 17) must give the candidate to the site and workspace builds, deploy Render by `commitId`, and never set `RELEASE_IDENTITY` on the Render service.
+
+On 2026-12-26, a re-review accepted ticket 17 at `slides@0223856`. It now imports ticket 14's schemas and maps smoke categories to revert or stop decisions in `tooling/release/rollback.ts:31-42`. Route, header, cache, indexing, asset and 4xx failures revert. Outages, HTTPS, identity and 5xx failures stop. The reviewer recommended keeping "5xx = stop" for Phase 5 and asking the owner before Phase 15 production whether a 5xx can be attributed to the candidate when the same surface reports the candidate's identity. Follow-ups were sent before merge:
+- tests on the 500/499 boundary;
+- parsing `before` at run time;
+- matching the restore smoke to its release;
+- logging inside the catches;
+- unique evidence file names;
+- the decisions.md question;
+- a ticket comment about the runbook's fault-injection gap.
+
+On 2026-12-26, ticket 16 was accepted at `slides@e194c86`. Its follow-ups ended at `slides@3546b81`: `keepAwake.maxAttempts` is typed as the literal 1, `/healthz` is pinned across `probes.ts`, `staging.json` and the Worker, and ADR 0011 now lists `keepAwake`. Ticket 17's follow-ups ended at `slides@ae747df`, adding 500/499 boundary tests, `invalid-versions`, restore-smoke matching, run-ID evidence names and Q55. Its rollback logger is injected but not wired to `@acme/logger` yet. Doing that needs a root `package.json` workspace entry, which the owner must approve.
+
+On 2026-12-26, the first full-check rerun of ticket 14 at `slides@323fcf0` crashed because the host ran out of memory. Vitest and tsgo hit "out of memory" while three subagents were running, though no test assertion failed. It is being rerun with one Vitest worker and `--builders 1`.
+
+On 2026-12-26, a re-review rejected WS-4 at `slides@2da4b55`.
+- Removing `safeFetch`'s default deadline broke the four calls in `apps/site/src/components/RuntimeHead.astro:112-127`: the deadline becomes NaN, so every call fails, and tsc doesn't check `.astro` scripts.
+- `parseOutboundEnv` checked every provider in every process.
+- Merged with ticket 16, it refused the default `keepAwake` budget.
+
+WS-4 was told to merge ticket 16's branch, to scope the check to the providers each process calls, and to mark D-036 as awaiting owner confirmation, because grade C requires the owner. WS-7 should add a guardrail for `safeFetch` callers in `.astro` files.
+
+On 2026-12-26, ticket 14 was merged into local `stage` at `slides@ee4a988`: 42 files, +2073/−32. The full check passed on `slides@323fcf0`: 864 tests, typecheck, knip, dup, and `workflows:check` with actionlint and zizmor. It ran with one Vitest worker, `GOMAXPROCS=1` and `--builders 1`. `apps/api/src/runtime-settings-service.test.ts` crashed with 0xC0000409 during the suite and passed 6/6 when rerun alone.

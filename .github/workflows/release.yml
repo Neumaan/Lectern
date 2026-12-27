@@ -1,0 +1,90 @@
+name: Staging release
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: "Full commit SHA on stage to release"
+        required: true
+        type: string
+
+concurrency:
+  group: staging-release
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  gate:
+    name: Release gate
+    if: github.ref == 'refs/heads/stage'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      checks: read
+      contents: read
+    env:
+      HUSKY: "0"
+    outputs:
+      verdict: ${{ steps.gate.outputs.verdict }}
+      predecessor: ${{ steps.gate.outputs.predecessor }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - id: gate
+        run: node tooling/release/cli.ts gate
+        env:
+          RELEASE_CANDIDATE: ${{ inputs.candidate }}
+          RELEASE_BRANCH: stage
+          MIGRATION_RESULT: "not-run"
+          RELEASE_REQUIRED_CHECKS: ${{ vars.RELEASE_REQUIRED_CHECKS }}
+          RELEASE_API_ORIGIN: ${{ vars.RELEASE_API_ORIGIN }}
+          RELEASE_SITE_ORIGIN: ${{ vars.RELEASE_SITE_ORIGIN }}
+          RELEASE_GUEST_ORIGIN: ${{ vars.RELEASE_GUEST_ORIGIN }}
+          RELEASE_WORKSPACE_ORIGIN: ${{ vars.RELEASE_WORKSPACE_ORIGIN }}
+          RELEASE_GUEST_PATH: ${{ vars.RELEASE_GUEST_PATH }}
+          RELEASE_REQUEST_TIMEOUT_MS: ${{ vars.RELEASE_REQUEST_TIMEOUT_MS }}
+          RELEASE_PREDECESSOR_FILE: ${{ runner.temp }}/release-predecessor.json
+          GITHUB_TOKEN: ${{ github.token }}
+  smoke:
+    name: Release smoke
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      HUSKY: "0"
+    outputs:
+      qualified: ${{ steps.smoke.outputs.qualified }}
+      report: ${{ steps.smoke.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - id: smoke
+        run: node tooling/release/cli.ts smoke
+        env:
+          RELEASE_CANDIDATE: ${{ inputs.candidate }}
+          RELEASE_API_ORIGIN: ${{ vars.RELEASE_API_ORIGIN }}
+          RELEASE_SITE_ORIGIN: ${{ vars.RELEASE_SITE_ORIGIN }}
+          RELEASE_GUEST_ORIGIN: ${{ vars.RELEASE_GUEST_ORIGIN }}
+          RELEASE_WORKSPACE_ORIGIN: ${{ vars.RELEASE_WORKSPACE_ORIGIN }}
+          RELEASE_GUEST_PATH: ${{ vars.RELEASE_GUEST_PATH }}
+          RELEASE_REQUEST_TIMEOUT_MS: ${{ vars.RELEASE_REQUEST_TIMEOUT_MS }}
+          RELEASE_SMOKE_REPORT: ${{ runner.temp }}/release-smoke.json

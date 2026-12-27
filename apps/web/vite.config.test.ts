@@ -85,6 +85,8 @@ test("passes only public origins to a staged browser build", () => {
   vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", stagingClerkKey);
   vi.stubEnv("APP_DATABASE_URL", "test-only-server-value");
   vi.stubEnv("VITE_UNRELATED_VALUE", "test-only-unused-value");
+  expect(() => loadConfig()).toThrow("Invalid RELEASE_IDENTITY");
+  vi.stubEnv("RELEASE_IDENTITY", "5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e");
   expect(loadConfig()).toMatchObject({ envPrefix: [] });
   expect(loadConfig().define).toEqual({
     __PUBLIC_SITE_ORIGIN__: '"https://staging.example.test"',
