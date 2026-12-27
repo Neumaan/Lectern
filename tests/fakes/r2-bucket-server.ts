@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { presignObjectUrl, type ObjectBucketCredentials, type PresignInput } from "@acme/storage";

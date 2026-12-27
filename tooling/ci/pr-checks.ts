@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { z } from "zod";
-import { selectCompatibilitySuites, type ChangedFile } from "./change-selection.ts";
+import { openApiBaselinePath, selectCompatibilitySuites, type ChangedFile } from "./change-selection.ts";
 import { nightlyDecision, workflowRunsSchema } from "./nightly.ts";
 
 const needsSchema = z.record(z.string(), z.object({ result: z.string() }));
@@ -92,6 +92,51 @@ function selectOutcome(env: NodeJS.ProcessEnv): Outcome {
   };
 }
 
+const sizeLimit = 400;
+
+function changedLineCounts(mergeBase: string) {
+  const numstat = git(["diff", "--numstat", "--no-renames", "-z", mergeBase, "HEAD"]);
+  return [...numstat.matchAll(/(\d+|-)\t(\d+|-)\t([^\0]+)\0/gu)].map(
+    ([, added = "", deleted = "", path = ""]) => ({
+      path,
+      lines: (Number(added) || 0) + (Number(deleted) || 0),
+    }),
+  );
+}
+
+function generatedPaths(paths: string[]) {
+  const attributes = execFileSync("git", ["check-attr", "-z", "--stdin", "linguist-generated"], {
+    encoding: "utf8",
+    input: paths.map((path) => `${path}\0`).join(""),
+    timeout: 30_000,
+  });
+  const marked = [...attributes.matchAll(/([^\0]+)\0linguist-generated\0([^\0]*)\0/gu)]
+    .filter(([, , value]) => value === "set" || value === "true")
+    .map(([, path = ""]) => path);
+  return new Set([
+    ...marked,
+    ...paths.filter((path) => path === "pnpm-lock.yaml" || path === openApiBaselinePath),
+  ]);
+}
+
+function sizeOutcome(_env: NodeJS.ProcessEnv, [ref = "stage"]: string[]): Outcome {
+  const mergeBase = git(["merge-base", ref, "HEAD"]).trim();
+  const changed = changedLineCounts(mergeBase);
+  const generated = generatedPaths(changed.map(({ path }) => path));
+  const files = changed
+    .filter(({ path }) => !generated.has(path))
+    .sort((left, right) => right.lines - left.lines || left.path.localeCompare(right.path));
+  const total = files.reduce((sum, { lines }) => sum + lines, 0);
+  const report = [
+    `Changed lines against ${ref} at ${mergeBase}: ${total} of ${sizeLimit} allowed.`,
+    ...(files.length > 0
+      ? ["Largest files:", ...files.slice(0, 10).map(({ path, lines }) => `- ${path}: ${lines}`)]
+      : []),
+    ...(generated.size > 0 ? [`Generated files left out: ${[...generated].sort().join(", ")}.`] : []),
+  ].join("\n");
+  return { passed: total <= sizeLimit, report };
+}
+
 function nightlyOutcome(env: NodeJS.ProcessEnv): Outcome {
   const revision = env["HEAD_SHA"] ?? "";
   if (!commitSha.safeParse(revision).success) return { passed: false, report: "Missing nightly revision." };
@@ -106,21 +151,22 @@ function nightlyOutcome(env: NodeJS.ProcessEnv): Outcome {
   return { passed: true, report, outputs: { run: String(run) } };
 }
 
-const commands: Record<string, (env: NodeJS.ProcessEnv) => Outcome> = {
+const commands: Record<string, (env: NodeJS.ProcessEnv, args: string[]) => Outcome> = {
   offline: offlineOutcome,
   nightly: nightlyOutcome,
   revision: revisionOutcome,
   select: selectOutcome,
+  size: sizeOutcome,
   verdict: (env) => requiredChecksVerdict(env["NEEDS_JSON"] ?? "{}", env["HEAD_SHA"] ?? "unknown revision"),
 };
 
-export function runPrCheck(command: string | undefined, env: NodeJS.ProcessEnv) {
+export function runPrCheck(command: string | undefined, env: NodeJS.ProcessEnv, args: string[] = []) {
   const check = command === undefined ? undefined : commands[command];
   if (check === undefined) {
-    process.stderr.write("Use offline, revision, verdict, select or nightly.\n");
+    process.stderr.write("Use offline, revision, verdict, select, size or nightly.\n");
     return 2;
   }
-  const { passed, report, outputs = {} } = check(env);
+  const { passed, report, outputs = {} } = check(env, args);
   process.stdout.write(`${report}\n`);
   const summary = env["GITHUB_STEP_SUMMARY"];
   if (summary !== undefined) appendFileSync(summary, `${report}\n`);
@@ -130,4 +176,4 @@ export function runPrCheck(command: string | undefined, env: NodeJS.ProcessEnv) 
   return passed ? 0 : 1;
 }
 
-if (import.meta.main) process.exitCode = runPrCheck(process.argv[2], process.env);
+if (import.meta.main) process.exitCode = runPrCheck(process.argv[2], process.env, process.argv.slice(3));

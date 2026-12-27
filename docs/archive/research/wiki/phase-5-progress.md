@@ -75,3 +75,25 @@ On 2026-12-26, a re-review rejected WS-4 at `slides@2da4b55`.
 - Merged with ticket 16, it refused the default `keepAwake` budget.
 
 WS-4 was told to merge ticket 16's branch, to scope the check to the providers each process calls, and to mark D-036 as awaiting owner confirmation, because grade C requires the owner. WS-7 should add a guardrail for `safeFetch` callers in `.astro` files.
+
+On 2026-12-26, ticket 14 was merged into local `stage` at `slides@ee4a988`: 42 files, +2073/−32. The full check passed on `slides@323fcf0`: 864 tests, typecheck, knip, dup, and `workflows:check` with actionlint and zizmor. It ran with one Vitest worker, `GOMAXPROCS=1` and `--builders 1`. `apps/api/src/runtime-settings-service.test.ts` crashed with 0xC0000409 during the suite and passed 6/6 when rerun alone.
+
+On 2026-12-27, a third review rejected WS-4 at `slides@5947946`. Its branch fixes all work, and 17 of 18 mutants were killed. Once merged onto `stage`, though, it breaks ticket 14. WS-4 makes `maxAttempts` required in `safeFetch`, and `tooling/release/github.ts:53` passes none, so every release-gate GitHub request fails with `VALIDATION_ERROR` (25 tests). Ticket 16 conflicts with ticket 14 in `tooling/staging/definitions.ts`, and WS-4 already contains ticket 16. The order chosen:
+1. Ticket 16 merges `stage` and resolves the conflict.
+2. Ticket 16 lands.
+3. WS-4 merges `stage`, gives the GitHub client a `maxAttempts` taken from config, and pins `maxAttempts: 1` for the site refresh (mutant R4 survived).
+
+The T3 server restart on 2026-12-27 stopped the tooling branch's suite. It was rerun.
+
+On 2026-12-27, the tooling branch was merged into local `stage` at `slides@5a6ce54` (15 files, +483/−31). Before the merge, the orchestrator added two small commits:
+- `slides@2e63fb1` removes ticket 12's `/// <reference types="node" />` from `tests/fakes/secret-providers.ts`. It is now redundant with `tests/tsconfig.json`, and the `reference-directive` rule rejects it.
+- `slides@a7c9da3` sets `vi.setConfig({ testTimeout: 30_000 })` in `tooling/ci/pr-checks-cli.test.ts`. Under load the 5 s default ran out before the file's 10 s spawn timeouts. A per-test timeout argument made oxfmt re-indent 320 lines, so it was replaced by the file-level setting (a 3-line diff).
+
+The full check passed: 875 of 876 tests, plus the fixed test 7/7 on its own, lint, typecheck, knip, dup and `workflows:check`. The merged `AGENTS.md` allows `pnpm install --lockfile-only --offline` without asking, but only to add a `workspace:*` link to an existing repo package. That allowance covers wiring ticket 17's rollback logger to `@acme/logger`. `AGENTS.md`'s rule "Run `pnpm check` after every edit" was reworded to the owner's targeted-checks rule: `pnpm check:changed` and `tsc -b` while working, and the full `pnpm check` once per branch before merging into `stage`.
+
+On 2026-12-27, ticket 16 merged `stage` (ticket 14) at `slides@f3e4512`. The keep-awake Worker deploy is explicitly excluded from `RELEASE`, because nothing in it reads a release identity. A `releasedApps` set and a test enforce this.
+
+On 2026-12-27, a second review rejected WS-1 at `slides@695fff8`, for three reasons:
+- It conflicts with ticket 14's `guardWorkspace(..., release)`.
+- The browser Clerk deadline is not tested end to end: restoring the hardcoded 5000 ms still passes every test.
+- With the browser offline at load, no sign-in method ever appears, because React Query pauses the query and the deadline timer starts inside it.
