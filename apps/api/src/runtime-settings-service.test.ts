@@ -227,13 +227,18 @@ test("repairs pending delivery explicitly, denies reviewer rollback, and reconci
   expect((await store.read()).settings.appName).toBe("PendingOne");
 }, 30_000);
 
-test("repairs an invalidated copy from Postgres without duplicating history and refuses a conflicting copy", async () => {
+/** A service over a fresh database and file copy, with an operator who may read history and publish. */
+async function setupPublisher() {
   const { filePath, database } = await setupServiceEnv();
   const service = createRuntimeSettingsService({
     database,
     publicCopy: createFilePublicSettingsStore(filePath, delivery),
   });
-  const operator = staff(["config:history", "config:publish"]);
+  return { filePath, service, operator: staff(["config:history", "config:publish"]) };
+}
+
+test("repairs an invalidated copy from Postgres without duplicating history and refuses a conflicting copy", async () => {
+  const { filePath, service, operator } = await setupPublisher();
   await service.publish(operator, {
     expectedVersion: 0,
     idempotencyKey: "repair-history-1",
@@ -267,12 +272,7 @@ test("repairs an invalidated copy from Postgres without duplicating history and 
 // The first review lists every schema field; later ones list exactly the fields a candidate changes, including
 // fields added after the hand-kept list (sign-in copy, UI labels, runtime limits, branding).
 test("reviews every product settings field the schema declares", async () => {
-  const { filePath, database } = await setupServiceEnv();
-  const service = createRuntimeSettingsService({
-    database,
-    publicCopy: createFilePublicSettingsStore(filePath, delivery),
-  });
-  const operator = staff(["config:history", "config:publish"]);
+  const { service, operator } = await setupPublisher();
   const published = { appName: "Reviewed", artifactTypes: [{ key: "slides", label: "Decks", available: true }] };
   expect((await service.review(operator, { settings: published })).changedFields).toEqual([
     "appName",
