@@ -115,6 +115,7 @@ test("help serves documentation with links to home and the workspace", async () 
 test("unknown pages explain the error and offer a way home", async () => {
   const response = await request("/missing-page");
   expect(response.status).toBe(404);
+  expect(response.text).toContain("<title>Canvas & Co: 404</title>");
   expect(response.text).toContain("Nothing lives at this address.");
   expect(response.text).toContain('href="/"');
 });
@@ -135,11 +136,20 @@ test("Starlight's skip and pagination links use the copy, not Starlight's transl
   const home = await request("/");
   expect(home.text).toMatch(/<a class="sl-skip-link"[^>]*>Jump to the page<\/a>/u);
   expect(home.text).toContain("Onward");
-  expect((await request("/help")).text).toContain("Back a page");
+  const help = await request("/help");
   // RuntimeHead's applyStarlightLabels finds the labels by this markup, as the label's leading text.
   expect(home.text).toMatch(
     /<div class="pagination-links[^"]*"[^>]*>.*?rel="next"[^>]*>.*?<span[^>]*>\s*Onward\s*<br/su,
   );
+  expect(help.text).toMatch(
+    /<div class="pagination-links[^"]*"[^>]*>.*?rel="prev"[^>]*>.*?<span[^>]*>\s*Back a page\s*<br/su,
+  );
+});
+
+test("pages carry the markup applyDocumentTitle reads the heading and product name from", async () => {
+  const help = await request("/help");
+  expect(help.text).toMatch(/class="site-title[^"]*"[^>]*>.*?<span[^>]*>\s*Canvas &amp; Co\s*<\/span>/su);
+  expect(help.text).toMatch(/<main[^>]*>.*?<h1[^>]*>Support<\/h1>/su);
 });
 
 test("pages link the favicon of the build's branding", async () => {
