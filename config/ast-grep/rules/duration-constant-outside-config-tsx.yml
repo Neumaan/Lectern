@@ -1,0 +1,17 @@
+id: duration-constant-outside-config-tsx
+# jscpd:ignore-start
+# One ast-grep rule reads one language, so this rule repeats duration-constant-outside-config.yml for .tsx files.
+# Sharing one body needs `utilDirs` in sgconfig.yml, which an owner must approve
+# (ticket 23 in .scratch/phase-5-environments-ci-and-staging/issues).
+# config/ast-grep/rule-twins.test.ts fails if this file stops matching its twin.
+message: Declare durations and attempt counts in `@acme/config` and read them through its accessors.
+severity: error
+language: Tsx
+files: ["apps/**", "packages/**"]
+ignores: ["packages/config/**"]
+rule:
+  kind: lexical_declaration
+  regex: ^const\s+\w+_(MS|SECONDS|TTL|ATTEMPTS)\s*(:\s*number\s*)?=\s*[-+(]*\d[\d_.\s()*/%+-]*;?$
+  inside:
+    kind: export_statement
+# jscpd:ignore-end

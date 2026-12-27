@@ -1,0 +1,11 @@
+id: duration-constant-outside-config
+message: Declare durations and attempt counts in `@acme/config` and read them through its accessors.
+severity: error
+language: TypeScript
+files: ["apps/**", "packages/**"]
+ignores: ["packages/config/**"]
+rule:
+  kind: lexical_declaration
+  regex: ^const\s+\w+_(MS|SECONDS|TTL|ATTEMPTS)\s*(:\s*number\s*)?=\s*[-+(]*\d[\d_.\s()*/%+-]*;?$
+  inside:
+    kind: export_statement
