@@ -149,3 +149,13 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
       - run: pnpm test:ui
+      # Screenshot candidates and Lighthouse reports, so a human can review new baselines.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-review-candidates
+          path: |
+            test-results/**/*.png
+            reports/ui/lighthouse/
+          if-no-files-found: ignore
+          retention-days: 14
