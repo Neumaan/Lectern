@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The provider's browser client only sends requests where it finds a DOM.
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { createFetchHarness } from "../../../../tests/fakes/fetch-harness.ts";
 import { createClerkEmailChallenge, createClerkSignIn } from "../../index.ts";
 
@@ -8,6 +8,7 @@ const publishableKey = `pk_test_${btoa("clerk.lectern.test$")}`;
 const fetchHarness = createFetchHarness();
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   fetchHarness.reset();
   fetchHarness.restore();
 });
@@ -49,4 +50,19 @@ test("sign-in bounds its provider requests by the configured deadline", async ()
   expect(await email.start("tester@lectern.test")).toBe("unavailable");
   expect(sent.length).toBeGreaterThan(0);
   expect(deadlines).toEqual(sent.map(() => 7000));
+});
+
+test("keeps the cancellation a page's own request hook set alongside the deadline", async () => {
+  const { sent, timeout } = boundedProvider();
+  const caller = new AbortController();
+  // The provider client runs the page's window-level hook before the hooks registered on it.
+  vi.stubGlobal("__internal_onBeforeRequest", (request: RequestInit) => {
+    request.signal = caller.signal;
+  });
+  const challenge = createClerkEmailChallenge(publishableKey, { deadlineMs: 2500, timeout });
+  expect(await challenge.start("tester@lectern.test")).toBe("unavailable");
+  expect(sent.length).toBeGreaterThan(0);
+  expect(sent.some((signal) => signal === caller.signal || signal.aborted)).toBe(false);
+  caller.abort();
+  expect(sent.every((signal) => signal.aborted)).toBe(true);
 });
