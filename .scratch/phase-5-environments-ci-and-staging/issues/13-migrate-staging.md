@@ -36,3 +36,26 @@ On 2026-12-26, the local part of this ticket landed on branch `t3/serialize-migr
 - Run the lock, failure and runtime-role checks against isolated Neon. Use the direct endpoint as the migration role and the pooled endpoint as the runtime role. Confirm in the Neon console that `APP_DATABASE_TARGET` is the pooled host. Record the sanitized role, version and outcome lines.
 - Run `settings:init` against the real settings bucket, repeat it after a newer publication and confirm the copy is preserved. This includes ticket 19's 412 checks above.
 - Start the staging API from the Infisical-synced file with no Infisical session.
+
+On 2026-12-27, `stage` at `7e67f18` was merged into `t3/serialize-migrations`, bringing in WS-0, tickets 12, 14, 16 and 17, and WS-4. Ticket 19 was already merged, and this ticket depends on nothing new from it. Its 412 checks still need the real settings bucket. No box is ticked. Every clause of the first box passed on a disposable Postgres 18, but the same checks must still run against isolated Neon, as listed under "Remaining for staging" above.
+
+- **Lock settings owner.** Under [ADR 0011](../../../docs/adr/0011-config-contract-ownership.md), `@acme/config` owns `migrationLockKey`, `migrationLockTimeoutMs` and `migrationLockRetryMs`. Their bounds are in `limitsBounds`, their defaults in `limits.json`, and they reach the runner through the new `limitsFor("migrationLock", ...)` consumer. `@acme/db` reads the three `MIGRATION_LOCK_*` variables through `limitEnvName` and `parseLimitsEnv`. Hosted profiles must still set all three. An out-of-range value now reports its bounds, for example `Invalid MIGRATION_LOCK_TIMEOUT_MS. Supply an integer from 1 to 600000.` The staging inventory's migration target carries the three defaults, so the migration parser accepts that target.
+- **Merge fixes.** `tooling/staging/synced-env.test.ts` now passes WS-4's R2 budgets. It also gives the API child the `RENDER_GIT_COMMIT` that Render supplies, because ticket 14 made a release identity mandatory in hosted profiles.
+
+### Verified on Postgres 18
+
+`APP_PROFILE=local pnpm db:verify:pg` ran against a throwaway `postgres:18` container (PostgreSQL 18.7) initialized from `tooling/db/init-db.sql`, and the container was removed afterwards. It passed 9 of 9 tests, twice in a row on the same database:
+
+- two concurrent runners apply each migration exactly once
+- two concurrent CLI runs share the work and each reports its role and versions
+- a runner that waits past the lock timeout applies nothing
+- a failed migration exits non-zero, stops the dependent release step and keeps the ledger consistent
+- the pooled runtime role is restricted and the migration role is not
+- the four existing tenant-boundary tests
+
+After those runs, the sanitized outcome lines were:
+
+```json
+{"command":"migrate","role":"slides_migrator","outcome":"migrated","applied":[],"skipped":5}
+{"command":"runtime-role","role":"slides_app","restricted":true,"attributes":{"superuser":false,"createRole":false,"createDb":false,"bypassRls":false,"replication":false},"ddl":"refused","ledger":"refused"}
+```
