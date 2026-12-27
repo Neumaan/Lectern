@@ -97,3 +97,7 @@ On 2026-12-27, a second review rejected WS-1 at `slides@695fff8`, for three reas
 - It conflicts with ticket 14's `guardWorkspace(..., release)`.
 - The browser Clerk deadline is not tested end to end: restoring the hardcoded 5000 ms still passes every test.
 - With the browser offline at load, no sign-in method ever appears, because React Query pauses the query and the deadline timer starts inside it.
+
+On 2026-12-27, ticket 16 was merged into local `stage` at `slides@399bddb` (24 files, +615/−27). The full check on `slides@c1251a2` passed: 906/906 tests, typecheck, lint, quality, `definitions.ts check`, knip and dup. `workflows:check` could not run because the actionlint and zizmor binaries in the old agent scratchpad had been cleaned up. Ticket 16 changes nothing under `.github`, and `stage`'s workflows had last passed that check when ticket 14 merged. WS-4 was sent to merge `stage`, give `tooling/release/github.ts` a `maxAttempts` read from config, and pin `maxAttempts: 1` for the site refresh.
+
+On 2026-12-27, ticket 17 wired its rollback executor to `@acme/logger` at `slides@11d3ad9`. It added `createLoggedRollbackExecutor` and a root `"@acme/logger": "workspace:*"` link, which changes 3 lockfile lines. WS-1 reached `slides@924cd5d` and its third review started. That branch adds a fake, `tests/fakes/abort-timeouts.ts`, which may need owner approval.
