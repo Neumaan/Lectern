@@ -17,6 +17,11 @@ test("every safeFetch call in the site's templates passes a budget that is not a
 const budgetCases: readonly (readonly [string, string, readonly string[]])[] = [
   ["no options", "safeFetch(url);", ["safeFetch(url) leaves out deadlineMs, maxAttempts"]],
   [
+    "a member call without options",
+    "http.safeFetch(url);",
+    ["http.safeFetch(url) leaves out deadlineMs, maxAttempts"],
+  ],
+  [
     "local options without a deadline",
     "const options = { schema, maxAttempts: 1 };\nsafeFetch(url, options);",
     ["safeFetch(url, options) leaves out deadlineMs"],
@@ -54,6 +59,8 @@ test("the budget check accepts budgets from config, one attempt and spreads it c
     "const readBudget = { deadlineMs: __DEADLINE_MS__, maxAttempts: 1 } as const;",
     "safeFetch(url, { schema, ...readBudget });",
     'safeFetch(url, { schema, ...limitsFor("http", limits) });',
+    'http.safeFetch(url, { schema, ...limitsFor("http", limits) });',
+    "http.fetch(url);",
     "safeFetch(url, { deadlineMs: config.deadlineMs, maxAttempts: config.maxAttempts });",
     "safeFetch(url, options);",
     "</script>",

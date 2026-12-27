@@ -52,9 +52,16 @@ function localObjects(nodes: readonly AstNode[]): ReadonlyMap<string, AstNode> {
   return locals;
 }
 
+/** A call to `safeFetch`, directly or as a member such as `http.safeFetch`. */
+function callsSafeFetch(node: AstNode): boolean {
+  const callee = field(node, "callee");
+  const name = callee?.type === "MemberExpression" ? nameOf(field(callee, "property")) : nameOf(callee);
+  return node.type === "CallExpression" && name === "safeFetch";
+}
+
 /** What a `safeFetch` call leaves out of its budget. Options passed by name are read when a local object holds them. */
 function unbudgetedCall(node: AstNode, locals: ReadonlyMap<string, AstNode>): string[] {
-  if (node.type !== "CallExpression" || nameOf(field(node, "callee")) !== "safeFetch") return [];
+  if (!callsSafeFetch(node)) return [];
   const options = list(node, "arguments")[1];
   if (options === undefined) return requiredKeys;
   const object = objectLiteral(options) ?? locals.get(nameOf(options));
