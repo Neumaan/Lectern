@@ -7,13 +7,15 @@ import { z } from "zod";
 const api = `http://${local.host}:${local.ports.api}`;
 const web = `http://${local.workspaceHost}:${local.ports.web}`;
 const site = `http://${local.host}:${local.ports.site}`;
+const share = `http://${local.guestHost}:${local.ports.site}`;
 
+const guestCopy = { guestUnavailableHeading: "Decks rest here", notFoundSiteMessage: "Nothing at this address" };
 const changedSettings = {
   appName: "Runtime Canvas",
   artifactTypes: [{ key: "slides", label: "Presentations", available: true }],
   theme: { defaultMode: "dark" as const, light: { background: "#EEF2FF" }, dark: { background: "#10122A" } },
   navigation: { openWorkspaceLabel: "Launch studio", publicSiteLabel: "Marketing" },
-  copy: { homeTitle: "Studio Home", helpTitle: "Support", workspaceHeading: "Studio" },
+  copy: { homeTitle: "Studio Home", helpTitle: "Support", workspaceHeading: "Studio", ...guestCopy },
   features: { helpPage: false, publicSiteLink: false, artifactCatalog: false, themeSync: true },
   localization: { locale: "ar", direction: "rtl" as const },
   branding: { faviconUrl: "/runtime-studio-icon.svg" },
@@ -35,6 +37,21 @@ async function publish(
   expect(await response.json()).toMatchObject({ status: "delivered", resultingVersion: expectedVersion + 1 });
 }
 
+async function expectPublishedGuestCopy(page: Page) {
+  const guest = await page.context().newPage();
+  try {
+    const response = await guest.goto(`${share}/unpublished-artifact/unpublished-content`);
+    expect([response?.status(), response?.headers()["cache-control"]]).toEqual([404, "no-store"]);
+    expect(await response?.text()).not.toContain("unpublished-artifact");
+    await expect(guest.getByRole("heading", { level: 1, name: guestCopy.guestUnavailableHeading })).toBeVisible();
+    await expect(guest.locator("html")).toHaveAttribute("lang", changedSettings.localization.locale);
+    const unrouted = await guest.request.get(`${share}/help`);
+    expect([unrouted.status(), await unrouted.text()]).toEqual([404, guestCopy.notFoundSiteMessage]);
+  } finally {
+    await guest.close();
+  }
+}
+
 async function expectPublishedSettings(publicPage: Page, workspace: Page, request: APIRequestContext) {
   await expect(publicPage).toHaveTitle("Studio Home | Runtime Canvas");
   await expect(publicPage.locator(pageIcon)).toHaveAttribute("href", "/runtime-studio-icon.svg");
@@ -52,6 +69,7 @@ async function expectPublishedSettings(publicPage: Page, workspace: Page, reques
     await expect(app.locator("html")).toHaveAttribute("lang", "ar");
     await expect(app.locator("html")).toHaveAttribute("dir", "rtl");
   }
+  await expectPublishedGuestCopy(publicPage);
 }
 
 async function expectOriginalSettings(publicPage: Page, workspace: Page) {

@@ -115,6 +115,8 @@ test("adds the owner's custom domains, host variables and the deployed revision 
     "--var",
     "SHARE_HOST:share-staging.owner-domain.example",
     "--var",
+    "API_ORIGIN:https://api-staging.owner-domain.example",
+    "--var",
     `RELEASE:${build}`,
   ]);
   expect(deployArguments(inventory, "workspace", workerDeploy, () => true)).toEqual([
@@ -156,6 +158,7 @@ test("supplies every variable the API, migration, site and workspace parsers req
   expect(loadSiteWorkerEnv({ ...targetEnv("site"), ...workerDeploy })).toEqual({
     publicHost: inventory.hosts.site,
     shareHost: inventory.hosts.guest,
+    apiOrigin: inventory.origins.api,
     staging: true,
     release: build,
     // The Worker build and its staging definition share one name and runtime date.

@@ -1,4 +1,4 @@
-import { defaultProductSettings } from "@acme/config";
+import { defaultLimits, defaultProductSettings, limitsFor, localOrigins } from "@acme/config";
 import { expect, test } from "vitest";
 import { loadPublicSiteEnv, loadSiteWorkerEnv } from "./env.ts";
 
@@ -14,6 +14,7 @@ test("requires distinct HTTPS hosts in staging", () => {
   expect(loadSiteWorkerEnv({ ...env, PUBLIC_SHARE_ORIGIN: "https://share-staging.example.test" })).toEqual({
     publicHost: "staging.example.test",
     shareHost: "share-staging.example.test",
+    apiOrigin: "https://api-staging.example.test",
     staging: true,
     release: "5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e",
     worker: { name: "lectern-site-staging", compatibilityDate: "2026-08-04" },
@@ -34,6 +35,15 @@ test("requires distinct HTTPS hosts in staging", () => {
       PUBLIC_API_ORIGIN: "http://api-staging.example.test",
     }),
   ).toThrow("PUBLIC_API_ORIGIN must use HTTPS");
+});
+
+test("uses the local API origin and HTTP budget for the local Worker build", () => {
+  const local = { APP_PROFILE: "local" };
+  expect(loadSiteWorkerEnv(local).apiOrigin).toBe(localOrigins.api);
+  expect(loadSiteWorkerEnv({ ...local, PUBLIC_API_ORIGIN: "http://127.0.0.1:9911" }).apiOrigin).toBe(
+    "http://127.0.0.1:9911",
+  );
+  expect(loadPublicSiteEnv(local).http).toEqual(limitsFor("http", defaultLimits));
 });
 
 test("builds the staging and production site under different Worker names", () => {

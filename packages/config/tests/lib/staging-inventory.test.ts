@@ -46,6 +46,7 @@ test("derives the four staging hosts and origins from the base domain", () => {
   expect(inventory.workers.site.vars).toEqual({
     PUBLIC_HOST: "staging.owner-domain.example",
     SHARE_HOST: "share-staging.owner-domain.example",
+    API_ORIGIN: "https://api-staging.owner-domain.example",
   });
   expect(inventory.workers.keepAwake).toEqual({
     name: "lectern-keep-awake-staging",

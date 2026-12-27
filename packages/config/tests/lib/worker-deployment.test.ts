@@ -47,12 +47,14 @@ test("reads the site Worker's host, staging and release bindings, and refuses ma
   const bindings = {
     PUBLIC_HOST: "staging.example.test",
     SHARE_HOST: "share-staging.example.test",
+    API_ORIGIN: "https://api-staging.example.test",
     STAGING: "true",
   };
   const release = "5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e";
   expect(parseSiteWorkerBindings({ ...bindings, RELEASE: release, ASSETS: {} })).toEqual({
     publicHost: "staging.example.test",
     shareHost: "share-staging.example.test",
+    apiOrigin: "https://api-staging.example.test",
     staging: true,
     release,
   });
@@ -62,6 +64,7 @@ test("reads the site Worker's host, staging and release bindings, and refuses ma
     { RELEASE: "stage" },
     { STAGING: "yes" },
     { PUBLIC_HOST: "https://staging.example.test" },
+    { API_ORIGIN: "https://api-staging.example.test/path" },
     { SHARE_HOST: "staging.example.test" },
   ]) {
     expect(

@@ -1,13 +1,10 @@
 ---
-import type { PublicLocalization } from "@acme/config";
+import type { GuestUnavailablePage } from "../src/guest-copy.ts";
 
 /** `copy.guestUnavailableHeading` and the localization of the build's settings, passed in by the build. */
-declare const __GUEST_UNAVAILABLE_PAGE__: {
-  lang: PublicLocalization["locale"];
-  dir: PublicLocalization["direction"];
-  heading: string;
-};
-const { lang, dir, heading } = __GUEST_UNAVAILABLE_PAGE__;
+declare const __GUEST_UNAVAILABLE_PAGE__: GuestUnavailablePage;
+// The site Worker reads the published copy and localization for each guest request.
+const { lang, dir, heading } = Astro.locals.guestUnavailablePage ?? __GUEST_UNAVAILABLE_PAGE__;
 Astro.response.status = 404;
 ---
 

@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 import { workerRoot } from "./prepare-worker.mjs";
 import { loadPublicSiteEnv } from "./src/env.ts";
 
-const { content, localization } = loadPublicSiteEnv();
+const { content, localization, http } = loadPublicSiteEnv();
 
-/** The guest page and Worker run on Workers, where the build's settings reach them only as defines. */
+/** The guest page and Worker run on Workers, where the build's settings and budget reach them only as defines. */
 const workerDefines = {
   __GUEST_UNAVAILABLE_PAGE__: JSON.stringify({
     lang: localization.locale,
@@ -14,6 +14,8 @@ const workerDefines = {
     heading: content.copy.guestUnavailableHeading,
   }),
   __SITE_NOT_FOUND_MESSAGE__: JSON.stringify(content.copy.notFoundSiteMessage),
+  // The Worker reads the published copy within the deployment's HTTP budget and keeps these values on failure.
+  __SITE_HTTP_BUDGET__: JSON.stringify(http),
 };
 
 export default defineConfig({

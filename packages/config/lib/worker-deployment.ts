@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { DeploymentEnvironment } from "./deployment-settings.ts";
+import { httpOriginSchema, type DeploymentEnvironment } from "./deployment-settings.ts";
 import { releaseIdentitySchema } from "./release.ts";
 import { stagingDeclaration, type StagingDeclaration } from "./staging-inventory.ts";
 
@@ -25,6 +25,7 @@ const hostSchema = z.string().refine((host) => host !== "" && URL.parse(`http://
 const siteWorkerBindingsSchema = z.object({
   PUBLIC_HOST: hostSchema,
   SHARE_HOST: hostSchema,
+  API_ORIGIN: httpOriginSchema.optional(),
   STAGING: z.enum(["true", "false"]),
   // Empty for an unidentified local build.
   RELEASE: z.union([z.literal(""), releaseIdentitySchema]),
@@ -38,12 +39,13 @@ export function parseSiteWorkerBindings(env: Readonly<Record<string, unknown>>) 
       `Invalid site Worker bindings: ${result.error.issues.map(({ path }) => path.join(".")).join(", ")}.`,
     );
   }
-  const { PUBLIC_HOST, SHARE_HOST, STAGING, RELEASE } = result.data;
+  const { PUBLIC_HOST, SHARE_HOST, API_ORIGIN, STAGING, RELEASE } = result.data;
   if (PUBLIC_HOST === SHARE_HOST)
     throw new Error("Invalid site Worker bindings: SHARE_HOST must differ from PUBLIC_HOST.");
   return {
     publicHost: PUBLIC_HOST,
     shareHost: SHARE_HOST,
+    apiOrigin: API_ORIGIN,
     staging: STAGING === "true",
     release: RELEASE === "" ? undefined : RELEASE,
   };

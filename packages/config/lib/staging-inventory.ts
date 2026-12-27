@@ -281,7 +281,7 @@ export function parseStagingInventory(env: EnvRecord, declarationInput: unknown 
       site: {
         ...workers.site,
         routes: [hosts.site, hosts.guest],
-        vars: { PUBLIC_HOST: hosts.site, SHARE_HOST: hosts.guest },
+        vars: { PUBLIC_HOST: hosts.site, SHARE_HOST: hosts.guest, API_ORIGIN: origins.api },
       },
       workspace: { ...workers.workspace, routes: [hosts.workspace], vars: { API_ORIGIN: origins.api } },
       keepAwake: { ...workers.keepAwake, routes: [], vars: { KEEP_AWAKE_TARGET_ORIGIN: origins.api } },
