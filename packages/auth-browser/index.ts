@@ -8,7 +8,6 @@ import {
 } from "./lib/email-challenge.ts";
 import { createGoogleSignIn, type GoogleClient } from "./lib/google-sign-in.ts";
 import { boundRequestBy } from "./lib/request-deadline.ts";
-export { boundRequestBy };
 
 export type { EmailChallenge, EmailCodeDelivery, EmailCodeVerification } from "./lib/email-challenge.ts";
 
@@ -22,25 +21,31 @@ function hasRequestHook(clerk: object): clerk is {
   return "__internal_onBeforeRequest" in clerk && typeof clerk.__internal_onBeforeRequest === "function";
 }
 
-async function loadClerk(publishableKey: string, deadlineMs: number) {
+/**
+ * How the browser bounds each request to the provider. `deadlineMs` is the deployment's `signInClerkDeadlineMs`
+ * limit; `timeout` makes the signal that enforces it, `AbortSignal.timeout` unless the caller supplies one.
+ */
+export type ProviderRequests = { deadlineMs: number; timeout?: (ms: number) => AbortSignal };
+
+async function loadClerk(publishableKey: string, requests: ProviderRequests) {
   const { Clerk } = await import("@clerk/clerk-js/no-rhc");
   const clerk = new Clerk(publishableKey);
   if (!hasRequestHook(clerk)) throw new Error("The sign-in provider cannot enforce its request deadline.");
-  clerk.__internal_onBeforeRequest(boundRequestBy(deadlineMs));
+  clerk.__internal_onBeforeRequest(boundRequestBy(requests.deadlineMs, requests.timeout));
   await clerk.load({ telemetry: false });
   return clerk;
 }
 
-/** `deadlineMs` bounds every request to the provider: the deployment's `clerk.deadlineMs` provider setting. */
+/** `requests` bounds every request to the provider by the deployment's `signInClerkDeadlineMs` limit. */
 export function createClerkSignIn(
   publishableKey: string,
   callbackUrl: string,
-  deadlineMs: number,
-  load: () => Promise<GoogleClient> = () => loadClerk(publishableKey, deadlineMs),
+  requests: ProviderRequests,
+  load: () => Promise<GoogleClient> = () => loadClerk(publishableKey, requests),
 ) {
   const client = cachedClient(load);
   return {
-    email: createClerkEmailChallenge(publishableKey, deadlineMs, client),
+    email: createClerkEmailChallenge(publishableKey, requests, client),
     google: createGoogleSignIn(client, callbackUrl),
   };
 }
@@ -53,8 +58,8 @@ export type { GoogleSignIn, GoogleSignInProblem } from "./lib/google-sign-in.ts"
  */
 export function createClerkEmailChallenge(
   publishableKey: string,
-  deadlineMs: number,
-  load: () => Promise<EmailChallengeClient> = () => loadClerk(publishableKey, deadlineMs),
+  requests: ProviderRequests,
+  load: () => Promise<EmailChallengeClient> = () => loadClerk(publishableKey, requests),
 ): EmailChallenge {
   return createEmailChallenge(load);
 }

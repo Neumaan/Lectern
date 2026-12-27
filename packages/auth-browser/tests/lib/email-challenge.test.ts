@@ -8,7 +8,7 @@ function challenge(options?: Parameters<typeof clerkBrowserFixture>[0]) {
   return {
     fixture,
     loads: () => loads,
-    challenge: createClerkEmailChallenge("pk_test_fixture", 1500, () => {
+    challenge: createClerkEmailChallenge("pk_test_fixture", { deadlineMs: 1500 }, () => {
       loads += 1;
       return Promise.resolve(fixture.clerk);
     }),
@@ -55,7 +55,7 @@ test("a completed challenge without a session token does not sign in", async () 
 test("a failed client load reports the provider as unavailable and retries on the next attempt", async () => {
   const fixture = clerkBrowserFixture();
   let loads = 0;
-  const email = createClerkEmailChallenge("pk_test_fixture", 1500, () => {
+  const email = createClerkEmailChallenge("pk_test_fixture", { deadlineMs: 1500 }, () => {
     loads += 1;
     return loads === 1 ? Promise.reject(new Error("offline")) : Promise.resolve(fixture.clerk);
   });

@@ -17,7 +17,7 @@ test("a Google callback cannot activate a completed email-code attempt", async (
   const { google } = createClerkSignIn(
     "pk_test_invalid",
     "https://workspace.lectern.test/sign-in/google",
-    1500,
+    { deadlineMs: 1500 },
     () => Promise.resolve({ ...clerk, client: { signIn } }),
   );
   expect(await google.complete()).toEqual({ kind: "unavailable" });

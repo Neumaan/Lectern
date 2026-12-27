@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { defaultFeatures, defaultLocalization, defaultPublicContent } from "@acme/config";
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { createAbortTimeoutRecorder } from "../../../tests/fakes/abort-timeouts.ts";
 import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
 
 const fetchHarness = createFetchHarness();
@@ -9,6 +10,7 @@ const handoffDeadlineMs = 600;
 /** Real-clock tests must never reach the shell deadline; the deadline test sets its own on a fake clock. */
 const slowShellDeadlineMs = 10_000;
 const shellDeadlineMs = 2000;
+const clerkDeadlineMs = 4200;
 /** The first render waits for the page module's cold import on a busy machine. */
 const firstRenderMs = 5_000;
 
@@ -17,7 +19,7 @@ beforeEach(() => {
   vi.stubGlobal("__API_ORIGIN__", "http://127.0.0.1:3000");
   vi.stubGlobal("__CLERK_PUBLISHABLE_KEY__", `pk_test_${btoa("clerk.lectern.test$")}`);
   vi.stubGlobal("__SIGN_IN_HANDOFF_DEADLINE_MS__", handoffDeadlineMs);
-  vi.stubGlobal("__SIGN_IN_CLERK_DEADLINE_MS__", 5000);
+  vi.stubGlobal("__SIGN_IN_CLERK_DEADLINE_MS__", clerkDeadlineMs);
   vi.stubGlobal("__SIGN_IN_SHELL_DEADLINE_MS__", slowShellDeadlineMs);
   // The oRPC link captures globalThis.fetch when the module constructs its client.
   fetchHarness.install();
@@ -156,3 +158,27 @@ test("gives up the workspace session hand-off at the configured deadline", async
   await expect(handoff).resolves.toBe(false);
   expect(aborted).toEqual(["/sign-in/session"]);
 });
+
+test("bounds every sign-in provider request by the deployment's Clerk deadline", async () => {
+  const timeouts = createAbortTimeoutRecorder();
+  const provider: string[] = [];
+  fetchHarness.respondWith((input) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.hostname !== "clerk.lectern.test") return publishedShell(input);
+    provider.push(url.pathname);
+    return new Response("down", { status: 503 });
+  });
+  timeouts.install();
+  try {
+    await import("./sign-in.tsx");
+    const field = await screen.findByLabelText("Studio email", undefined, { timeout: firstRenderMs });
+    fireEvent.change(field, { target: { value: "tester@lectern.test" } });
+    fireEvent.click(screen.getByRole("button", { name: defaultPublicContent.signIn.sendCodeLabel }));
+    // The page reports the provider unavailable once its client gives up loading.
+    expect(await screen.findByText(defaultPublicContent.signIn.unavailableTitle)).not.toBeNull();
+    expect(provider.length).toBeGreaterThan(0);
+    expect(timeouts.deadlines).toEqual(provider.map(() => clerkDeadlineMs));
+  } finally {
+    timeouts.restore();
+  }
+}, 30_000);
