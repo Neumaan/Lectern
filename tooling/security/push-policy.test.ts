@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { expect, inject, test, vi } from "vitest";
 import { rejectMain, reportMain, targetsMain } from "./push-policy.ts";
 import { fileURLToPath } from "node:url";
@@ -68,7 +68,7 @@ test("the executable report writes the main-branch refusal to stderr", () => {
   }
 });
 
-test("only the destination main ref blocks generated batches of Git ref updates", () => {
+test("only the destination main ref blocks generated batches of Git ref updates", async () => {
   const ref = fc.constantFrom("refs/heads/main", "refs/heads/stage", "refs/heads/main-notes", "refs/tags/main");
   const update = fc.record({ source: fc.oneof(ref, fc.constant("(delete)")), destination: ref });
   const property = fc.property(fc.array(update, { maxLength: 12 }), (updates) => {
@@ -77,7 +77,7 @@ test("only the destination main ref blocks generated batches of Git ref updates"
       .join("");
     return targetsMain(input) === updates.some(({ destination }) => destination === "refs/heads/main");
   });
-  expect(() => fc.assert(property, { seed: 20261218 })).not.toThrow();
+  await expect(fc.assert(property, { seed: 20261218 })).resolves.toBeUndefined();
 });
 
 test("handles CRLF line endings and stray whitespace identically to LF input", () => {

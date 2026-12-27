@@ -1,5 +1,5 @@
 import { APP_ROUTES } from "@acme/config";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { expect, test } from "vitest";
 import { decideRollback, type RollbackInput, type SmokeOutcome, type VersionState } from "./rollback.ts";
 import type { SmokeFinding, SmokeReport } from "./smoke.ts";
@@ -191,8 +191,8 @@ const keeps = (from: VersionState, to: VersionState) =>
   to.settingsVersion >= from.settingsVersion &&
   from.appliedMigrations.every((name) => to.appliedMigrations.includes(name));
 
-test("never proceeds, reverts or reports a restore when a migration or settings version went back", () => {
-  fc.assert(
+test("never proceeds, reverts or reports a restore when a migration or settings version went back", async () => {
+  await fc.assert(
     fc.property(
       smokeReport,
       versionState,
