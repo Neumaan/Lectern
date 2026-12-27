@@ -1,6 +1,5 @@
 import { get } from "node:http";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { build, preview } from "astro";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
@@ -13,9 +12,12 @@ let fixture;
 let server;
 
 beforeAll(async () => {
-  fixture = await mkdtemp(join(tmpdir(), "slides-site-"));
+  const root = join(import.meta.dirname, "../..");
+  const dist = join(root, "dist");
+  await mkdir(dist, { recursive: true });
+  fixture = await mkdtemp(join(dist, "runtime-head-test-"));
   const config = {
-    root: join(import.meta.dirname, "../.."),
+    root,
     outDir: join(fixture, "dist"),
     cacheDir: join(fixture, "astro-cache"),
     vite: { cacheDir: join(fixture, "vite-cache") },
