@@ -1,13 +1,16 @@
 import { expect, test } from "vitest";
 import { defaultPublicContent, formatCopy, mergePublicContent } from "../../index.ts";
 
-test("publishes the UI kit's empty states, search prompt and carousel roles as labels", () => {
+test("publishes the UI kit's empty states, search prompt and carousel roles and calendar navigation as labels", () => {
   const labels = defaultPublicContent.uiLabels;
   expect(labels.searchCommands).toBe("Search commands...");
   expect(labels.noCommands).toBe("No commands found.");
   expect(labels.noMatches).toBe("No matches found.");
   expect(labels.carousel).toBe("carousel");
   expect(labels.slide).toBe("slide");
+  expect(labels.calendarNavigation).toBe("Navigation bar");
+  expect(labels.previousMonth).toBe("Go to the Previous Month");
+  expect(labels.nextMonth).toBe("Go to the Next Month");
 });
 
 test("fills the UI kit's templated labels from their tokens", () => {

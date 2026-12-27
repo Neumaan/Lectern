@@ -64,6 +64,7 @@ export {
 } from "./lib/limits.ts";
 export {
   defaultLocalization,
+  formatCalendarDate,
   formatCurrency,
   formatDateTime,
   formatNumber,
@@ -72,6 +73,7 @@ export {
   publicLocalizationPath,
   publicLocalizationSchema,
   textDirectionSchema,
+  type CalendarDay,
   type LocalizationOverrides,
   type PublicLocalization,
   type TextDirection,

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   defaultLocalization,
+  formatCalendarDate,
   formatCurrency,
   formatDateTime,
   formatNumber,
@@ -58,4 +59,14 @@ test("formats numbers, minor-unit currencies, and dates using localization polic
   const formatted = formatDateTime("2026-12-23T12:30:00.000Z", defaultLocalization);
   expect(formatted).toContain("2026");
   expect(formatted).toContain("12:30");
+});
+
+test("formats a calendar day with the configured locale and date style, in any time zone", () => {
+  const day = { year: 2026, month: 12, day: 27 };
+  expect(formatCalendarDate(day, defaultLocalization)).toBe("Dec 27, 2026");
+  expect(formatCalendarDate(day, mergeLocalization({ locale: "de-DE", dateStyle: "short" }))).toBe("27.12.26");
+  expect(formatCalendarDate(day, mergeLocalization({ dateStyle: "full", timeZone: "Pacific/Kiritimati" }))).toBe(
+    "Sunday, December 27, 2026",
+  );
+  expect(formatCalendarDate(day, mergeLocalization({ timeZone: "Pacific/Pago_Pago" }))).toBe("Dec 27, 2026");
 });

@@ -102,3 +102,17 @@ export function formatDateTime(
     timeStyle: localization.timeStyle,
   }).format(date);
 }
+
+/** A day on the calendar, with a one-based month. It names no instant, so it has no time zone. */
+export type CalendarDay = { year: number; month: number; day: number };
+
+/** Formats a calendar day with the configured locale and date style. The configured time zone can never move the day. */
+export function formatCalendarDate(
+  { year, month, day }: CalendarDay,
+  localization: PublicLocalization = defaultLocalization,
+): string {
+  return new Intl.DateTimeFormat(localization.locale, {
+    timeZone: "UTC",
+    dateStyle: localization.dateStyle,
+  }).format(Date.UTC(year, month - 1, day));
+}
