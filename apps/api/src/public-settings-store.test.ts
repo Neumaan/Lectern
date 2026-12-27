@@ -185,16 +185,14 @@ test("leaves delivery pending after bounded contention without changing the copy
   try {
     await initializePublicCopy(storage, defaultProductSettings, "2026-12-23T10:00:00.000Z");
     let attempts = 0;
-    const alwaysContended = createPublicSettingsStore(
-      { maxAttempts: 2 },
-      {
-        get: () => storage.get(),
-        put: () => {
-          attempts += 1;
-          return Promise.resolve("precondition_failed" as const);
-        },
+    const twoAttempts = { maxAttempts: 2 };
+    const alwaysContended = createPublicSettingsStore(twoAttempts, {
+      get: () => storage.get(),
+      put: () => {
+        attempts += 1;
+        return Promise.resolve("precondition_failed" as const);
       },
-    );
+    });
     expect(await alwaysContended.deliver(makeEnvelope(2, "Never"))).toEqual({ status: "pending_delivery" });
     expect(attempts).toBe(2);
     expect((await createFilePublicSettingsStore(delivery, filePath).read()).settingsVersion).toBe(0);

@@ -145,15 +145,12 @@ test("recovers initialized durable public settings after API restart with Postgr
     });
   try {
     await initializePublicCopy(path, updatedProduct, "2026-12-23T11:00:00.000Z");
-    const first = createApi(undefined, { publicSettingsCopyFile: path, settingsDelivery, database: absentDb() });
+    const copy = { publicSettingsCopyFile: path, settingsDelivery };
+    const first = createApi(undefined, { ...copy, database: absentDb() });
     await first.ready();
     await first.close();
 
-    const restarted = createApi(undefined, {
-      publicSettingsCopyFile: path,
-      settingsDelivery,
-      database: absentDb(),
-    });
+    const restarted = createApi(undefined, { ...copy, database: absentDb() });
     try {
       await restarted.ready();
       const health = await restarted.inject("/healthz");

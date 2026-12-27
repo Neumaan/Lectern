@@ -159,8 +159,7 @@ function resolvePublicSettingsStore(
   logger: ReturnType<typeof createLogger>,
 ): PublicSettingsStore {
   if (options.publicSettingsStore !== undefined) return options.publicSettingsStore;
-  const durable =
-    options.settingsDelivery === undefined ? undefined : createDurablePublicSettingsStore(options, logger);
+  const durable = options.settingsDelivery && createDurablePublicSettingsStore(options, logger);
   if (durable !== undefined) return durable;
   if (options.requireDurableCopy === true) return unconfiguredPublicSettingsStore;
   return createMemoryPublicSettingsStore(options.productSettings ?? defaultProductSettings);
