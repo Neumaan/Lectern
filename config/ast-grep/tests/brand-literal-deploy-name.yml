@@ -1,0 +1,5 @@
+id: brand-literal-deploy-name
+valid:
+  - "const worker = { name: workerName };"
+invalid:
+  - 'const worker = { name: "lectern-site" };'

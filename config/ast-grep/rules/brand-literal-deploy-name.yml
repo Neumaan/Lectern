@@ -1,0 +1,9 @@
+id: brand-literal-deploy-name
+message: The site Worker name carries the brand and has no per-environment name (audit B3).
+note: Ticket 22 in .scratch/phase-5-environments-ci-and-staging/issues tracks it. Then delete this rule.
+severity: warning
+language: TypeScript
+files: ["apps/site/cloudflare.config.ts"]
+rule:
+  kind: string
+  regex: (?i)(\b|_)lectern(\b|_)
