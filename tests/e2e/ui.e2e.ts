@@ -164,15 +164,11 @@ for (const route of uiRoutes) {
 
   test(`${route.id} keeps its text in place when the web font swaps in`, async ({ page }) => {
     await page.setViewportSize(viewports[0]);
-    let releaseFont: () => void = () => undefined;
-    const fontHeld = new Promise<void>((resolve) => {
-      releaseFont = resolve;
-    });
-    // Counts the font requests the route holds, so the test cannot pass with a route that never matches.
+    const font = Promise.withResolvers<undefined>();
     let held = 0;
     await page.route(/\/albert-sans-latin-wght-normal[-.][^/]+\.woff2$/u, async (request) => {
       held += 1;
-      await fontHeld;
+      await font.promise;
       await request.continue();
     });
     await page.addInitScript(() => {
@@ -191,7 +187,7 @@ for (const route of uiRoutes) {
       await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-family", /Albert Sans Fallback/u);
       await expect.poll(() => held).toBe(1);
     } finally {
-      releaseFont();
+      font.resolve(undefined);
     }
     await page.waitForFunction(() =>
       [...document.fonts].some(
