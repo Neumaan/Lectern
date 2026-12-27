@@ -10,7 +10,7 @@ function twinHeader(rule: string): string[] {
     "# jscpd:ignore-start",
     `# One ast-grep rule reads one language, so this rule repeats ${rule}.yml for .tsx files.`,
     "# Sharing one body needs `utilDirs` in sgconfig.yml, which an owner must approve",
-    "# (ticket 23 in .scratch/phase-5-environments-ci-and-staging/issues).",
+    "# (.scratch/phase-5-environments-ci-and-staging/issues/23-share-ast-grep-rule-bodies.md).",
     "# config/ast-grep/rule-twins.test.ts fails if this file stops matching its twin.",
   ];
 }
