@@ -94,3 +94,17 @@ Langfuse remains optional. When enabled at launch, use the [Langfuse Cloud Hobby
 ### Consequences
 
 Configure sampling, bounded buffering and timeouts so a telemetry outage does not block generation. Export timing, status and usage metadata by default. Raw prompts, uploaded content and generated text require a separately configured redaction policy. D-025 keeps the authoritative billing ledger in Postgres. The Langfuse server and its storage run outside the Slides and converter processes. Instrumentation and trace buffering in the Slides process still need measurement.
+
+## D-037 — Browser code reports fallbacks through `reportError`
+
+- **Grade:** pending owner confirmation — decided by the orchestrator in the WS-1 web config contract review
+- **Evidence:** `apps/web/src/workspace-screen.tsx`; [D-031](#d-031--observability-email-and-llm-telemetry)
+- **Status:** applied in WS-1, awaiting owner confirmation
+
+### Decision
+
+When a workspace or sign-in page falls back to a default because a published read failed or missed the shell deadline, it reports the fallback with the browser's `reportError` and an `Error` that names the value and the reason. Browser code does not use `@acme/logger`. That package is built on pino for Node processes, and adding a browser logger would add a dependency.
+
+### Consequences
+
+A reported fallback reaches the page's `error` event and the developer console. It reaches Sentry only after the browser SDK is installed and listens to that event. Until then, a hosted page's fallbacks are visible only in the visitor's browser. Browser tests replace `reportError` with a recorder and assert each report.
