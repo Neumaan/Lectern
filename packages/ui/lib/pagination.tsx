@@ -1,6 +1,8 @@
+import { formatCopy } from "@acme/config";
 import { ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
 import type { ComponentProps } from "react";
 import { buttonVariants } from "./button.tsx";
+import { useUiLabels } from "./ui-kit.tsx";
 import { cn } from "./utils.ts";
 
 // Source: https://ui.shadcn.com/docs/components/base/pagination#api-reference
@@ -46,36 +48,39 @@ export function PaginationLink({
 }
 
 export function PaginationPrevious({ className, ...props }: ComponentProps<typeof PaginationLink>) {
+  const labels = useUiLabels();
   return (
     <PaginationLink
-      aria-label="Go to previous page"
+      aria-label={labels.previousPage}
       className={cn("gap-1 px-2.5 sm:ps-2.5", className)}
       data-slot="pagination-previous"
       size="default"
       {...props}
     >
       <ChevronLeft aria-hidden="true" className="size-4" />
-      <span className="hidden sm:block">Previous</span>
+      <span className="hidden sm:block">{labels.previous}</span>
     </PaginationLink>
   );
 }
 
 export function PaginationNext({ className, ...props }: ComponentProps<typeof PaginationLink>) {
+  const labels = useUiLabels();
   return (
     <PaginationLink
-      aria-label="Go to next page"
+      aria-label={labels.nextPage}
       className={cn("gap-1 px-2.5 sm:pe-2.5", className)}
       data-slot="pagination-next"
       size="default"
       {...props}
     >
-      <span className="hidden sm:block">Next</span>
+      <span className="hidden sm:block">{labels.next}</span>
       <ChevronRight aria-hidden="true" className="size-4" />
     </PaginationLink>
   );
 }
 
 export function PaginationEllipsis({ className, ...props }: ComponentProps<"span">) {
+  const labels = useUiLabels();
   return (
     <span
       aria-hidden="true"
@@ -84,7 +89,7 @@ export function PaginationEllipsis({ className, ...props }: ComponentProps<"span
       {...props}
     >
       <MoreHorizontal aria-hidden="true" className="size-4" />
-      <span className="sr-only">More pages</span>
+      <span className="sr-only">{labels.morePages}</span>
     </span>
   );
 }
@@ -98,6 +103,7 @@ function MonolithicPagination({
   totalPages: number;
   onPageChange: (next: number) => void;
 }) {
+  const labels = useUiLabels();
   return (
     <>
       <button
@@ -106,10 +112,10 @@ function MonolithicPagination({
         onClick={() => onPageChange(page - 1)}
         type="button"
       >
-        Previous
+        {labels.previous}
       </button>
       <span className="px-2 text-sm tabular-nums text-muted-foreground">
-        Page {page} of {totalPages}
+        {formatCopy(labels.pageOfTotal, { page, totalPages })}
       </span>
       <button
         className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -117,23 +123,24 @@ function MonolithicPagination({
         onClick={() => onPageChange(page + 1)}
         type="button"
       >
-        Next
+        {labels.next}
       </button>
     </>
   );
 }
 
 export function Pagination({ page, totalPages, onPageChange, children, className, ...props }: PaginationProps) {
+  const labels = useUiLabels();
   const navClass = cn("inline-flex items-center justify-center gap-2", className);
   if (page !== undefined && totalPages !== undefined && onPageChange !== undefined) {
     return (
-      <nav aria-label="Pagination" className={navClass} data-slot="pagination" {...props}>
+      <nav aria-label={labels.pagination} className={navClass} data-slot="pagination" {...props}>
         <MonolithicPagination onPageChange={onPageChange} page={page} totalPages={totalPages} />
       </nav>
     );
   }
   return (
-    <nav aria-label="Pagination" className={navClass} data-slot="pagination" {...props}>
+    <nav aria-label={labels.pagination} className={navClass} data-slot="pagination" {...props}>
       {children}
     </nav>
   );

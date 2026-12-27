@@ -11,6 +11,7 @@ import {
   type MouseEvent,
 } from "react";
 import { buttonVariants } from "./button.tsx";
+import { useUiLabels } from "./ui-kit.tsx";
 import { cn, focusRingClass, modalBackdropClass } from "./utils.ts";
 
 export {
@@ -237,6 +238,7 @@ export function Sidebar({ side = "start", collapsible = "offcanvas", ...props }:
 
 export function SidebarTrigger({ className, onClick, ...props }: ComponentProps<"button">) {
   const { toggleSidebar } = useSidebar();
+  const labels = useUiLabels();
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     onClick?.(event);
     toggleSidebar();
@@ -250,16 +252,17 @@ export function SidebarTrigger({ className, onClick, ...props }: ComponentProps<
       {...props}
     >
       <PanelLeft aria-hidden="true" className="size-4" />
-      <span className="sr-only">Toggle Sidebar</span>
+      <span className="sr-only">{labels.toggleSidebar}</span>
     </button>
   );
 }
 
 export function SidebarRail({ className, ...props }: ComponentProps<"button">) {
   const { toggleSidebar } = useSidebar();
+  const labels = useUiLabels();
   return (
     <button
-      aria-label="Toggle Sidebar"
+      aria-label={labels.toggleSidebar}
       className={cn(
         "w-1.5 shrink-0 cursor-ew-resize bg-transparent transition-colors hover:bg-border-strong",
         focusRingClass,
@@ -268,7 +271,7 @@ export function SidebarRail({ className, ...props }: ComponentProps<"button">) {
       data-slot="sidebar-rail"
       onClick={toggleSidebar}
       tabIndex={-1}
-      title="Toggle Sidebar"
+      title={labels.toggleSidebar}
       type="button"
       {...props}
     />

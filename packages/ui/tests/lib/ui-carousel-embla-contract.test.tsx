@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { screen } from "@testing-library/dom";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { Carousel } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
 import { installSlideLayoutStub } from "../../../../tests/fakes/jsdom-layout.ts";
 
@@ -21,7 +22,7 @@ function slideCounter(): string {
 test("syncs carousel index from Embla select events during next and previous navigation", () => {
   const restore = installSlideLayoutStub(1000);
   try {
-    render(
+    renderWithUiKit(
       <Carousel
         items={[
           <div key="one">Slide one</div>,
@@ -44,7 +45,9 @@ test("syncs carousel index from Embla select events during next and previous nav
 test("clamps the carousel index within a two-slide deck", () => {
   const restore = installSlideLayoutStub(1000);
   try {
-    render(<Carousel items={[<div key="one">Slide one</div>, <div key="two">Slide two</div>]} label="Deck" />);
+    renderWithUiKit(
+      <Carousel items={[<div key="one">Slide one</div>, <div key="two">Slide two</div>]} label="Deck" />,
+    );
     fireEvent.click(navButton("Next"));
     expect(slideCounter()).toBe("2 / 2");
     expect(navButton("Next").disabled).toBe(true);

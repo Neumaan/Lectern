@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import {
@@ -12,6 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
 
 installJsdomObservers();
@@ -19,7 +20,7 @@ afterEach(cleanup);
 
 test("renders Dialog with header, footer and optional close button", async () => {
   const user = userEvent.setup();
-  render(
+  renderWithUiKit(
     <Dialog>
       <DialogTrigger>Open modal</DialogTrigger>
       <DialogContent showCloseButton>
@@ -43,7 +44,7 @@ test("renders Dialog with header, footer and optional close button", async () =>
 
 test("closes Dialog via DialogClose without rendering corner close icon by default", async () => {
   const user = userEvent.setup();
-  render(
+  renderWithUiKit(
     <Dialog defaultOpen>
       <DialogContent>
         <DialogTitle>Export PDF</DialogTitle>

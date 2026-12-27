@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import { Command, CommandDialog } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
 
 installJsdomObservers();
@@ -15,7 +16,7 @@ const baseItems = [
 
 test("renders Command root, input, list and item classes with default placeholder", () => {
   let selected = "";
-  render(
+  renderWithUiKit(
     <Command items={[{ id: "new", label: "New deck", onSelect: () => (selected = "new") }]} label="Commands" />,
   );
   const root = document.querySelector('[data-slot="command"]');
@@ -40,7 +41,7 @@ test("renders Command root, input, list and item classes with default placeholde
 
 test("renders a custom Command placeholder and the no-results empty state", async () => {
   const user = userEvent.setup();
-  render(<Command items={baseItems} label="Actions" placeholder="Find actions" />);
+  renderWithUiKit(<Command items={baseItems} label="Actions" placeholder="Find actions" />);
   const input = screen.getByRole("combobox");
   expect(input.getAttribute("aria-label")).toBe("Find actions");
   expect(input.getAttribute("placeholder")).toBe("Find actions");
@@ -52,7 +53,7 @@ test("renders a custom Command placeholder and the no-results empty state", asyn
 
 test("renders CommandDialog with an sr-only title and command inside the dialog content", async () => {
   const user = userEvent.setup();
-  render(
+  renderWithUiKit(
     <CommandDialog
       items={[{ id: "new", label: "New deck", onSelect: () => {} }]}
       label="Command palette"

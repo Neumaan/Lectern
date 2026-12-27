@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { Resizable, ResizableHandle, ResizablePanel, ResizablePanelGroup } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
 
 installJsdomObservers();
 afterEach(cleanup);
 
 test("renders vertical ResizablePanelGroup with grip handle", () => {
-  render(
+  renderWithUiKit(
     <ResizablePanelGroup orientation="vertical">
       <ResizablePanel defaultSize="50%">Top pane</ResizablePanel>
       <ResizableHandle aria-label="Split handle" withHandle />
@@ -29,7 +30,7 @@ test("renders vertical ResizablePanelGroup with grip handle", () => {
 });
 
 test("renders monolithic Resizable with default horizontal split", () => {
-  render(<Resizable defaultSplit={40} end={<span>Editor</span>} start={<span>Outline</span>} />);
+  renderWithUiKit(<Resizable defaultSplit={40} end={<span>Editor</span>} start={<span>Outline</span>} />);
 
   const group = document.querySelector('[data-slot="resizable"]');
   expect(group?.getAttribute("data-orientation")).toBe("horizontal");

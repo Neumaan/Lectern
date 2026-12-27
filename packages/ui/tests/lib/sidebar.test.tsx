@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import { Sidebar, SidebarInput, SidebarInset, SidebarProvider, SidebarRail, SidebarTrigger } from "../../index.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
 
 installJsdomObservers();
 afterEach(cleanup);
 
 function renderSidebarShell() {
-  render(
+  renderWithUiKit(
     <SidebarProvider>
       <Sidebar collapsible="icon" label="Workspace">
         <SidebarInput aria-label="Search" placeholder="Search" />
@@ -24,7 +25,7 @@ function renderSidebarShell() {
 
 test("supports standalone Sidebar outside provider and collapsible SidebarTrigger and rail", async () => {
   const user = userEvent.setup();
-  const standalone = render(<Sidebar label="Standalone">Legacy</Sidebar>);
+  const standalone = renderWithUiKit(<Sidebar label="Standalone">Legacy</Sidebar>);
   expect(screen.getByLabelText("Standalone").getAttribute("data-slot")).toBe("sidebar");
   standalone.unmount();
 
@@ -70,7 +71,7 @@ test("opens mobile Sidebar dialog when viewport matches mobile media query", asy
     writable: true,
   });
   try {
-    render(
+    renderWithUiKit(
       <SidebarProvider>
         <Sidebar label="Mobile Nav">Mobile links</Sidebar>
         <SidebarInset>
