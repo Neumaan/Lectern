@@ -598,7 +598,11 @@ importers:
         specifier: 3.0.1
         version: 3.0.1
 
-  packages/example: {}
+  packages/example:
+    dependencies:
+      '@acme/config':
+        specifier: workspace:*
+        version: link:../config
 
   packages/http:
     dependencies:
