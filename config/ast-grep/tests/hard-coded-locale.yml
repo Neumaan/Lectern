@@ -1,0 +1,22 @@
+id: hard-coded-locale
+valid:
+  - "new Intl.NumberFormat(localization.locale, { maximumFractionDigits: 1 })"
+  - "Intl.DateTimeFormat(locale, { timeZone })"
+  - "date.toLocaleDateString(localization.locale, { dateStyle })"
+  - "value.toLocaleString(locale)"
+  - 'Intl.supportedValuesOf("timeZone")'
+  - "text.toLowerCase()"
+invalid:
+  - 'new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 })'
+  - 'new Intl.DateTimeFormat("en")'
+  - 'Intl.RelativeTimeFormat("fr-CA", { numeric: "auto" })'
+  - 'new Intl.Collator("zh-Hant-TW")'
+  - 'date.toLocaleDateString("en-US", { month: "short" })'
+  - 'total.toLocaleString("de")'
+  - "date.toLocaleDateString()"
+  - "date.toLocaleTimeString()"
+  - "count.toLocaleString()"
+  - "new Intl.NumberFormat()"
+  - "Intl.DateTimeFormat()"
+  - "name.toLocaleUpperCase()"
+  - 'name.toLocaleLowerCase("tr")'
