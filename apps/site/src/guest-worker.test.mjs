@@ -121,6 +121,7 @@ function request(host, path) {
 test("the guest unavailable page renders the build's heading and language when the API fails", async () => {
   const response = await request(shareHost, "/some-artifact/some-content");
   expect(response.status).toBe(404);
+  expect(response.headers["cache-control"]).toBe("no-store");
   expect(response.text).toMatch(/<html lang="ar" dir="rtl">/u);
   expect(response.text).toContain("<title>Shares &amp; links are gone</title>");
   expect(response.text).toMatch(/<h1>Shares &amp; links are gone<\/h1>/u);
@@ -130,6 +131,7 @@ test("requests the Worker does not route answer with the build's not-found copy 
   for (const path of ["/help", "/_astro/guest.js"]) {
     const response = await request(shareHost, path);
     expect(response.status).toBe(404);
+    expect(response.headers["cache-control"], path).toBe("no-store");
     expect(response.text).toBe("Nothing lives here.");
   }
 });
