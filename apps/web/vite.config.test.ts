@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
@@ -28,12 +28,14 @@ function isPlugin(candidate: unknown): candidate is Plugin {
   );
 }
 
-function workspacePlugin(config: ReturnType<typeof loadConfig>): Plugin {
-  const plugin = config.plugins?.find(
-    (candidate) => isPlugin(candidate) && candidate.name === "slides-workspace-access",
-  );
-  if (!isPlugin(plugin)) throw new Error("Workspace plugin missing.");
+function namedPlugin(config: ReturnType<typeof loadConfig>, name: string): Plugin {
+  const plugin = config.plugins?.find((candidate) => isPlugin(candidate) && candidate.name === name);
+  if (!isPlugin(plugin)) throw new Error(`${name} plugin missing.`);
   return plugin;
+}
+
+function workspacePlugin(config: ReturnType<typeof loadConfig>): Plugin {
+  return namedPlugin(config, "slides-workspace-access");
 }
 
 function installHook(plugin: Plugin, hook: "configureServer" | "configurePreviewServer", server: unknown) {
@@ -54,12 +56,15 @@ test("builds the MPA configuration with the workspace history middleware and com
     __PUBLIC_SITE_ORIGIN__: '"http://127.0.0.1:4321"',
     __API_ORIGIN__: '"http://127.0.0.1:3000"',
     __CLERK_PUBLISHABLE_KEY__: JSON.stringify(`pk_test_${btoa("clerk.lectern.test$")}`),
+    __SIGN_IN_HANDOFF_DEADLINE_MS__: "5000",
+    __SIGN_IN_CLERK_DEADLINE_MS__: "5000",
+    __SHELL_DEADLINE_MS__: "3000",
   });
   expect(config.build?.rolldownOptions?.input).toEqual({
     workspace: resolve(import.meta.dirname, "index.html"),
     signIn: resolve(import.meta.dirname, "sign-in.html"),
   });
-  expect(config.plugins).toHaveLength(4);
+  expect(config.plugins).toHaveLength(5);
   const first = config.plugins?.[0];
   const second = config.plugins?.[1];
   expect(
@@ -68,7 +73,7 @@ test("builds the MPA configuration with the workspace history middleware and com
   expect(
     Array.isArray(second) && second.some((plugin) => isPlugin(plugin) && plugin.name === "@tailwindcss/vite:scan"),
   ).toBe(true);
-  expect(config.plugins?.[3]).toBe(false);
+  expect(config.plugins?.[4]).toBe(false);
   expect(workspacePlugin(config).name).toBe("slides-workspace-access");
 });
 
@@ -87,6 +92,9 @@ test("passes only public origins to a staged browser build", () => {
     __PUBLIC_SITE_ORIGIN__: '"https://staging.example.test"',
     __API_ORIGIN__: '"https://api-staging.example.test"',
     __CLERK_PUBLISHABLE_KEY__: JSON.stringify(stagingClerkKey),
+    __SIGN_IN_HANDOFF_DEADLINE_MS__: "5000",
+    __SIGN_IN_CLERK_DEADLINE_MS__: "5000",
+    __SHELL_DEADLINE_MS__: "3000",
   });
   vi.stubEnv("VITE_API_ORIGIN", "http://api-staging.example.test");
   expect(() => loadConfig()).toThrow("Invalid VITE_API_ORIGIN");
@@ -100,9 +108,12 @@ test("normalizes a configured public site origin and adds the analyzer for analy
     __PUBLIC_SITE_ORIGIN__: '"https://slides.example"',
     __API_ORIGIN__: '"http://127.0.0.1:3000"',
     __CLERK_PUBLISHABLE_KEY__: JSON.stringify(`pk_test_${btoa("clerk.lectern.test$")}`),
+    __SIGN_IN_HANDOFF_DEADLINE_MS__: "5000",
+    __SIGN_IN_CLERK_DEADLINE_MS__: "5000",
+    __SHELL_DEADLINE_MS__: "3000",
   });
-  expect(standard.plugins).toHaveLength(4);
-  expect(standard.plugins?.[3]).toBe(false);
+  expect(standard.plugins).toHaveLength(5);
+  expect(standard.plugins?.[4]).toBe(false);
 
   vi.stubEnv("VITE_PUBLIC_SITE_ORIGIN", "http://localhost:8080");
   const analyze = loadConfig("analyze");
@@ -110,9 +121,12 @@ test("normalizes a configured public site origin and adds the analyzer for analy
     __PUBLIC_SITE_ORIGIN__: '"http://localhost:8080"',
     __API_ORIGIN__: '"http://127.0.0.1:3000"',
     __CLERK_PUBLISHABLE_KEY__: JSON.stringify(`pk_test_${btoa("clerk.lectern.test$")}`),
+    __SIGN_IN_HANDOFF_DEADLINE_MS__: "5000",
+    __SIGN_IN_CLERK_DEADLINE_MS__: "5000",
+    __SHELL_DEADLINE_MS__: "3000",
   });
-  expect(analyze.plugins).toHaveLength(4);
-  expect(Object.getOwnPropertyDescriptor(analyze.plugins?.[3], "name")?.value).toBe("visualizer");
+  expect(analyze.plugins).toHaveLength(5);
+  expect(Object.getOwnPropertyDescriptor(analyze.plugins?.[4], "name")?.value).toBe("visualizer");
   expect(visualizerOptions).toEqual({
     filename: "../../reports/bundle/workspace.html",
     gzipSize: true,
@@ -143,7 +157,7 @@ test("preview refuses to start without the workspace build and installs middlewa
   const root = mkdtempSync(join(tmpdir(), "slides-web-preview-"));
   try {
     const missing = {
-      config: { root, build: { outDir: "dist" } },
+      config: { root, build: { outDir: "dist" }, logger: { warn() {} } },
       middlewares: { use() {} },
     };
     expect(() => installHook(plugin, "configurePreviewServer", missing)).toThrow(
@@ -156,7 +170,7 @@ test("preview refuses to start without the workspace build and installs middlewa
     writeFileSync(join(root, "dist", "index.html"), "<!doctype html>");
     const installed: unknown[] = [];
     installHook(plugin, "configurePreviewServer", {
-      config: { root, build: { outDir: "dist" } },
+      config: { root, build: { outDir: "dist" }, logger: { warn() {} } },
       middlewares: {
         use(handler: unknown) {
           installed.push(handler);
@@ -167,4 +181,59 @@ test("preview refuses to start without the workspace build and installs middlewa
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("gives the sign-in hand-off the deployment's workspace access deadline", () => {
+  vi.stubEnv("APP_PROFILE", "local");
+  vi.stubEnv("SIGN_IN_SESSION_DEADLINE_MS", "7000");
+  vi.stubEnv("SIGN_IN_SHELL_DEADLINE_MS", "4000");
+  expect(loadConfig().define).toMatchObject({
+    __SIGN_IN_HANDOFF_DEADLINE_MS__: "7000",
+    __SHELL_DEADLINE_MS__: "4000",
+  });
+  vi.stubEnv("SIGN_IN_SESSION_DEADLINE_MS", "60000");
+  expect(() => loadConfig()).toThrow("Invalid SIGN_IN_SESSION_DEADLINE_MS. Supply an integer from 500 to 30000.");
+});
+
+test("bounds the browser's sign-in provider requests by the browser's own Clerk deadline", () => {
+  vi.stubEnv("APP_PROFILE", "local");
+  vi.stubEnv("CLERK_DEADLINE_MS", "1200");
+  vi.stubEnv("SIGN_IN_CLERK_DEADLINE_MS", "8000");
+  expect(loadConfig().define).toMatchObject({ __SIGN_IN_CLERK_DEADLINE_MS__: "8000" });
+  vi.stubEnv("SIGN_IN_CLERK_DEADLINE_MS", "20000");
+  expect(() => loadConfig()).toThrow("Invalid SIGN_IN_CLERK_DEADLINE_MS. Supply an integer from 1000 to 15000.");
+});
+
+function transformShell(config: ReturnType<typeof loadConfig>, html: string, document: string) {
+  const hook = namedPlugin(config, "slides-workspace-shell").transformIndexHtml;
+  if (typeof hook !== "object" || hook === null || !("handler" in hook)) throw new Error("Expected an HTML hook.");
+  const filename = resolve(import.meta.dirname, document);
+  return String(Reflect.apply(hook.handler, undefined, [html, { filename, path: `/${document}` }]));
+}
+
+function shellHtml(config: ReturnType<typeof loadConfig>, document: string) {
+  return transformShell(config, readFileSync(resolve(import.meta.dirname, document), "utf8"), document);
+}
+
+test("builds the HTML shells with the default locale, direction, titles and sign-in notice", () => {
+  vi.stubEnv("APP_PROFILE", "local");
+  const config = loadConfig();
+  const workspace = shellHtml(config, "index.html");
+  expect(workspace).toContain('<html lang="en-US" dir="ltr">');
+  expect(workspace).toContain("<title>Workspace | Lectern</title>");
+  expect(workspace).not.toContain("%SHELL_");
+  const signIn = shellHtml(config, "sign-in.html");
+  expect(signIn).toContain('<html lang="en-US" dir="ltr">');
+  expect(signIn).toContain("<title>Sign in | Lectern</title>");
+  expect(signIn).toContain(
+    "<noscript>Sign-in needs JavaScript. Turn it on in your browser, then reload this page.</noscript>",
+  );
+  expect(signIn).not.toContain("%SHELL_");
+});
+
+test("refuses an HTML shell that names an unknown shell value", () => {
+  vi.stubEnv("APP_PROFILE", "local");
+  expect(() => transformShell(loadConfig(), "<title>%SHELL_TYPO%</title>", "extra.html")).toThrow(
+    "extra.html uses the unknown shell value %SHELL_TYPO%.",
+  );
 });
