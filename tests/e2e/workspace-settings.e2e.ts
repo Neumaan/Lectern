@@ -100,7 +100,10 @@ test("publishes and rolls back settings in both built apps without rebuilding", 
   await expectOriginalSettings(publicPage, page);
 });
 
-test("shows published sign-in copy on the sign-in page without rebuilding", async ({ browser, request }) => {
+test("shows published sign-in copy and title template on the sign-in page without rebuilding", async ({
+  browser,
+  request,
+}) => {
   const token = process.env["SLIDES_E2E_OPERATOR_TOKEN"];
   if (token === undefined) throw new Error("The browser stack did not initialize the operator harness.");
   const headers = { authorization: `Bearer ${token}` };
@@ -110,7 +113,8 @@ test("shows published sign-in copy on the sign-in page without rebuilding", asyn
     emailLabel: "Studio email",
     sendCodeLabel: "Email me a code",
   };
-  await publish(request, headers, version, { ...defaultProductSettings, signIn });
+  const copy = { titleTemplate: "{heading} · {appName} studio" };
+  await publish(request, headers, version, { ...defaultProductSettings, copy, signIn });
   // The spec's contexts carry a workspace session; a signed-out visitor is served the sign-in page instead.
   const visitor = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   try {
@@ -119,7 +123,7 @@ test("shows published sign-in copy on the sign-in page without rebuilding", asyn
     await expect(page.getByRole("heading", { level: 1, name: "Welcome to the studio" })).toBeVisible();
     await expect(page.getByLabel("Studio email")).toBeVisible();
     await expect(page.getByRole("button", { name: "Email me a code" })).toBeVisible();
-    await expect(page).toHaveTitle("Welcome to the studio | Lectern");
+    await expect(page).toHaveTitle("Welcome to the studio · Lectern studio");
   } finally {
     await visitor.close();
     await publish(request, headers, version + 1, defaultProductSettings);
