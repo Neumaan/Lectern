@@ -17,3 +17,5 @@ An ast-grep rule reads one language, and YAML anchors do not cross rule files. W
 On 2026-12-27, WS-7 chose the markers over editing `sgconfig.yml` without an owner. A rule that skipped `.tsx` files would miss copy, budgets and routes in `apps/web/src` and `packages/ui/lib`.
 
 On 2026-12-27, the WS-7 review noted that a util file in `utilDirs` may also declare a `language`, so shared utils might not remove the twins. The other option is `languageGlobs: { tsx: ["*.ts"] }`, which parses `.ts` files with the Tsx grammar, so one Tsx rule covers both. That option also moves every existing `language: TypeScript` rule off `.ts` files, and the Tsx grammar rejects `<T>value` casts. Both options change `sgconfig.yml` and need the owner's approval.
+
+On 2026-12-27, the owner approved landing `t3/tooling-policy-fixes` as one PR of 448 changed lines, over the 400-line limit. It cannot be split: the twin rules can only be deleted together with the `sgconfig.yml` change, and most of the lines are deletions.
