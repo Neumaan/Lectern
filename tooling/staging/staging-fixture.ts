@@ -1,0 +1,39 @@
+import { defaultProductSettings, parseStagingInventory } from "@acme/config";
+
+/** Synthetic owner inputs and secrets for the staging targets. No value names a real account. */
+export const issuerHost = "quiet-owl-12.clerk.accounts.dev";
+export const inventory = parseStagingInventory({
+  STAGING_BASE_DOMAIN: "owner-domain.example",
+  CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
+  NEON_STAGING_HOST: "ep-quiet-field-a1b2c3.us-east-1.aws.neon.tech",
+  NEON_STAGING_DATABASE: "lectern_staging",
+  CLERK_STAGING_ISSUER: `https://${issuerHost}`,
+  CLERK_STAGING_PUBLISHABLE_KEY: `pk_test_${btoa(`${issuerHost}$`)}`,
+});
+
+const synthetic: Record<string, string> = {
+  APP_DATABASE_URL:
+    "postgresql://slides_app:synthetic@ep-quiet-field-a1b2c3-pooler.us-east-1.aws.neon.tech/lectern_staging?sslmode=require",
+  MIGRATION_DATABASE_URL:
+    "postgresql://slides_migrator:synthetic@ep-quiet-field-a1b2c3.us-east-1.aws.neon.tech/lectern_staging?sslmode=require",
+  READINESS_TOKEN: "synthetic-readiness-token-0123456789abcdef",
+  CLERK_SECRET_KEY: "sk_test_synthetic",
+  CLERK_JWT_KEY: "-----BEGIN PUBLIC KEY-----\nsynthetic\n-----END PUBLIC KEY-----",
+  PRODUCT_SETTINGS_JSON: JSON.stringify(defaultProductSettings),
+  PUBLIC_SETTINGS_R2_ACCESS_KEY_ID: "settings-key",
+  PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY: "settings-secret",
+};
+
+// The commit a release deploys. Render reports it as RENDER_GIT_COMMIT; the Worker deploy job receives it.
+export const build = "5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e";
+export const workerDeploy = { RELEASE_IDENTITY: build };
+
+/** A target's derived variables, with a synthetic value for each of its secrets. */
+export function targetEnv(name: keyof typeof inventory.targets) {
+  const target = inventory.targets[name];
+  return { ...target.env, ...Object.fromEntries(target.secrets.map((secret) => [secret, synthetic[secret]])) };
+}
+
+/** Reads a generated `wrangler.jsonc`: comment lines and trailing commas, as the generator writes them. */
+export const parseJsonc = (text: string): unknown =>
+  JSON.parse(text.replace(/^\/\/.*\n/gmu, "").replace(/,(\s*[}\]])/gu, "$1"));
