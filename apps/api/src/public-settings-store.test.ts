@@ -19,6 +19,12 @@ import { createFileCopyStorage } from "./public-copy-storage.ts";
 
 const delivery = limitsFor("settingsDelivery", defaultLimits);
 
+/** Records the error codes the store logs. */
+function recordErrors() {
+  const codes: string[] = [];
+  return { codes, logger: { error: (bindings: { errCode: string }) => void codes.push(bindings.errCode) } };
+}
+
 const makeEnvelope = (settingsVersion: number, appName: string): PublishedSettingsEnvelope => ({
   schemaVersion: SETTINGS_SCHEMA_VERSION,
   settingsVersion,
@@ -60,17 +66,28 @@ test("initializes envelope, prevents stale overwrites, and reports missing or in
   }
 });
 
-test("preserves previous valid copy when delivery write fails", async () => {
+// A thrown write has an unknown outcome, so delivery never retries it, even with attempts to spare (D-039).
+test("preserves previous valid copy when delivery write fails and never retries the failed write", async () => {
   const folder = await mkdtemp(join(tmpdir(), "slides-copy-fail-"));
   const filePath = join(folder, "public-copy.json");
   try {
     await initializePublicCopy(filePath, defaultProductSettings, "2026-12-23T10:00:00.000Z");
     const storage = createFileCopyStorage(filePath);
-    const failing = createPublicSettingsStore(delivery, {
-      get: () => storage.get(),
-      put: () => Promise.reject(new Error("disk full")),
-    });
+    const errors = recordErrors();
+    let puts = 0;
+    const failing = createPublicSettingsStore(
+      { maxAttempts: 3 },
+      {
+        get: () => storage.get(),
+        put: () => {
+          puts += 1;
+          return Promise.reject(new Error("disk full"));
+        },
+      },
+      errors.logger,
+    );
     expect(await failing.deliver(makeEnvelope(1, "ShouldNotLand"))).toEqual({ status: "pending_delivery" });
+    expect([puts, errors.codes]).toEqual([1, ["Error"]]);
     expect((await failing.read()).settings.appName).toBe("Lectern");
   } finally {
     await rm(folder, { recursive: true, force: true });
@@ -185,16 +202,20 @@ test("leaves delivery pending after bounded contention without changing the copy
   try {
     await initializePublicCopy(storage, defaultProductSettings, "2026-12-23T10:00:00.000Z");
     let attempts = 0;
-    const twoAttempts = { maxAttempts: 2 };
-    const alwaysContended = createPublicSettingsStore(twoAttempts, {
-      get: () => storage.get(),
-      put: () => {
-        attempts += 1;
-        return Promise.resolve("precondition_failed" as const);
+    const errors = recordErrors();
+    const alwaysContended = createPublicSettingsStore(
+      { maxAttempts: 2 },
+      {
+        get: () => storage.get(),
+        put: () => {
+          attempts += 1;
+          return Promise.resolve("precondition_failed" as const);
+        },
       },
-    });
+      errors.logger,
+    );
     expect(await alwaysContended.deliver(makeEnvelope(2, "Never"))).toEqual({ status: "pending_delivery" });
-    expect(attempts).toBe(2);
+    expect([attempts, errors.codes]).toEqual([2, ["CONTENDED_COPY"]]);
     expect((await createFilePublicSettingsStore(delivery, filePath).read()).settingsVersion).toBe(0);
   } finally {
     await rm(folder, { recursive: true, force: true });
