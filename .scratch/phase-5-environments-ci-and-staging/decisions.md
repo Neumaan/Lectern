@@ -101,9 +101,9 @@ Configure sampling, bounded buffering and timeouts so a telemetry outage does no
 
 ## D-036 — Provider budgets never exceed the process HTTP budget
 
-- **Grade:** pending owner confirmation — decided by the orchestrator in the WS-4 config contract review
+- **Grade:** C — decided by the orchestrator in the WS-4 config contract review; confirmed by the owner on 2026-12-28
 - **Evidence:** [ADR 0011](../../docs/adr/0011-config-contract-ownership.md); [config audit](config-audit.md)
-- **Status:** applied in WS-4, awaiting owner confirmation
+- **Status:** accepted (applied in WS-4)
 
 ### Decision
 
@@ -119,9 +119,9 @@ An operator who raises a provider budget must raise the HTTP budget of each proc
 
 ## D-037 — Browser code reports fallbacks through `reportError`
 
-- **Grade:** pending owner confirmation — decided by the orchestrator in the WS-1 web config contract review
+- **Grade:** C — decided by the orchestrator in the WS-1 web config contract review; confirmed by the owner on 2026-12-28
 - **Evidence:** `apps/web/src/workspace-screen.tsx`; [D-031](#d-031--observability-email-and-llm-telemetry)
-- **Status:** applied in WS-1, awaiting owner confirmation
+- **Status:** accepted (applied in WS-1)
 
 ### Decision
 
@@ -133,9 +133,9 @@ A reported fallback reaches the page's `error` event and the developer console. 
 
 ## D-038 — The site builds with its settings snapshot and applies published settings after load
 
-- **Grade:** pending owner confirmation — decided by the WS-2 site consumer branch
+- **Grade:** C — decided by the WS-2 site consumer branch; confirmed by the owner on 2026-12-28
 - **Evidence:** [ADR 0010](../../docs/adr/0010-public-settings-without-postgres.md); [ADR 0011](../../docs/adr/0011-config-contract-ownership.md); [config audit](config-audit.md) A9–A14
-- **Status:** applied in WS-2, awaiting owner confirmation
+- **Status:** accepted (applied in WS-2)
 
 ### Decision
 
@@ -149,9 +149,9 @@ Crawlers, link previews and visitors without JavaScript see the public site's bu
 
 ## D-039 — Settings delivery retries only a refused conditional write
 
-- **Grade:** pending owner confirmation — decided by the WS-3 implementer in the API config contract branch
+- **Grade:** C — decided by the WS-3 implementer in the API config contract branch; confirmed by the owner on 2026-12-28
 - **Evidence:** [ADR 0010](../../docs/adr/0010-public-settings-without-postgres.md); [ADR 0011](../../docs/adr/0011-config-contract-ownership.md); [config audit](config-audit.md) B11; [D-036](#d-036--provider-budgets-never-exceed-the-process-http-budget)
-- **Status:** applied in WS-3, awaiting owner confirmation
+- **Status:** accepted (applied in WS-3)
 
 ### Decision
 
@@ -167,9 +167,9 @@ These attempts are not HTTP retries and are not compared with `HTTP_MAX_ATTEMPTS
 
 ## D-040 — The UI kit's labels include every string it renders
 
-- **Grade:** pending owner confirmation — decided in the WS-5 UI kit config contract branch
+- **Grade:** C — decided in the WS-5 UI kit config contract branch; confirmed by the owner on 2026-12-28
 - **Evidence:** [config audit](config-audit.md) A21; [ADR 0011](../../docs/adr/0011-config-contract-ownership.md); `packages/ui/lib/**`
-- **Status:** applied in WS-5, awaiting owner confirmation
+- **Status:** accepted (applied in WS-5)
 
 ### Decision
 
@@ -181,9 +181,9 @@ A published version can override any of the 39 labels. The OpenAPI baseline gain
 
 ## D-041 — Workers deploy from generated `wrangler.jsonc`, named per environment
 
-- **Grade:** pending owner confirmation — decided in the WS-6 deployment config branch
+- **Grade:** C — decided in the WS-6 deployment config branch; confirmed by the owner on 2026-12-28
 - **Evidence:** [config audit](config-audit.md) B2, B3; [ADR 0012](../../docs/adr/0012-cloudflare-deploy-config.md); [ticket 22](issues/22-site-worker-name.md); `tooling/staging/definitions.ts`; `packages/config/lib/worker-deployment.ts`
-- **Status:** applied in WS-6, awaiting owner confirmation
+- **Status:** accepted (applied in WS-6)
 
 ### Decision
 

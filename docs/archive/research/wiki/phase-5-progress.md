@@ -190,3 +190,11 @@ On 2026-12-28, the Phase 5 ticket statuses were updated to match `slides@33efb95
 - `ready-for-agent`: ticket 18, the phase gate. It can run only after the live steps.
 
 On 2026-12-28, at the owner's request, `AGENTS.md` added `done` to the triage labels, for a ticket merged into `stage` and verified. Phases 1–4 already used it. Until then, Phase 5 tickets kept their `Status:` line when done, because the table had no done state (see the 2026-12-25 entry for ticket 19).
+
+On 2026-12-28, the owner confirmed decisions D-036 to D-041. They are now grade C and `accepted` in the Phase 5 decision log, and the [decision sources](../decision-sources.md) index lists all six:
+- D-036: provider budgets
+- D-037: browser `reportError` fallbacks
+- D-038: site settings snapshot plus runtime refresh
+- D-039: settings delivery retries
+- D-040: UI kit labels
+- D-041: generated `wrangler.jsonc`

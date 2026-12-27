@@ -47,4 +47,9 @@ The original register stored one graded decision per file. This lookup now point
 | [D-033](../../../.scratch/phase-11-slide-format-and-ai-workflow/decisions.md#d-033--ai-and-media-adapters) | Vercel AI SDK, Mastra and media adapters | C |
 | [D-034](../../../.scratch/phase-0-scope-and-readiness/decisions.md#d-034--out-of-scope-stack-evidence) | Out-of-scope stack evidence archived | C |
 | [D-035](../../../.scratch/phase-14-privacy-support-and-analytics/decisions.md#d-035--share-and-view-analytics-implementation) | Share snapshots and view counters | C |
-| [D-036](../../../.scratch/phase-5-environments-ci-and-staging/decisions.md#d-036--provider-budgets-never-exceed-the-process-http-budget) | Provider budgets never exceed the process HTTP budget | pending owner confirmation |
+| [D-036](../../../.scratch/phase-5-environments-ci-and-staging/decisions.md#d-036--provider-budgets-never-exceed-the-process-http-budget) | Provider budgets never exceed the process HTTP budget | C |
+| [D-037](../../../.scratch/phase-5-environments-ci-and-staging/decisions.md#d-037--browser-code-reports-fallbacks-through-reporterror) | Browser code reports fallbacks through `reportError` | C |
+| [D-038](../../../.scratch/phase-5-environments-ci-and-staging/decisions.md#d-038--the-site-builds-with-its-settings-snapshot-and-applies-published-settings-after-load) | The site builds with its settings snapshot and applies published settings after load | C |
+| [D-039](../../../.scratch/phase-5-environments-ci-and-staging/decisions.md#d-039--settings-delivery-retries-only-a-refused-conditional-write) | Settings delivery retries only a refused conditional write | C |
+| [D-040](../../../.scratch/phase-5-environments-ci-and-staging/decisions.md#d-040--the-ui-kits-labels-include-every-string-it-renders) | The UI kit's labels include every string it renders | C |
+| [D-041](../../../.scratch/phase-5-environments-ci-and-staging/decisions.md#d-041--workers-deploy-from-generated-wranglerjsonc-named-per-environment) | Workers deploy from generated `wrangler.jsonc`, named per environment | C |
