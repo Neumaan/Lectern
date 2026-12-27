@@ -1,0 +1,15 @@
+id: route-literal
+valid:
+  - "const home = APP_ROUTES.workspace;"
+  - "const path = `${APP_ROUTES.help}#recovery`;"
+  - 'const asset = "/assets/app.js";'
+  - 'const other = "/application";'
+  - 'const label = "app";'
+invalid:
+  - 'const home = "/app";'
+  - "const help = '/help/';"
+  - 'const signIn = "/sign-in";'
+  - 'const session = "/sign-in/session";'
+  - 'const page = "/sign-in.html";'
+  - "const link = `/app/${artifactId}`;"
+  - 'const query = "/app?tab=history";'

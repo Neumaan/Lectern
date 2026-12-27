@@ -1,0 +1,17 @@
+id: route-literal-tsx
+# jscpd:ignore-start
+# One ast-grep rule reads one language, so this rule repeats route-literal.yml for .tsx files.
+# Sharing one body needs `utilDirs` in sgconfig.yml, which an owner must approve
+# (ticket 23 in .scratch/phase-5-environments-ci-and-staging/issues).
+# config/ast-grep/rule-twins.test.ts fails if this file stops matching its twin.
+message: Take routes from `APP_ROUTES` and the path constants in `@acme/config`.
+severity: error
+language: Tsx
+files: ["apps/**", "packages/**"]
+ignores: ["packages/config/lib/routes.ts", "**/tests/**", "**/*.test.*", "**/*.e2e.*", "**/*.spec.*"]
+rule:
+  any:
+    - kind: string
+    - kind: template_string
+  regex: ^["'`]/(app|help|sign-in)([/."'`?#$])
+# jscpd:ignore-end
