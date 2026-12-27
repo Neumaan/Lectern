@@ -81,6 +81,7 @@ export const signInCopySchema = z
     introEmailOnly: message,
     introGoogleOnly: message,
     completingGoogle: message,
+    loadingMethods: message,
     noscriptMessage: message,
     emailLabel: label,
     sendCodeLabel: label,

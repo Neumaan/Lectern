@@ -44,6 +44,7 @@
     "introEmailOnly": "Approved testers can sign in with an email code.",
     "introGoogleOnly": "Approved testers can sign in with Google.",
     "completingGoogle": "Completing Google sign-in…",
+    "loadingMethods": "Loading sign-in options…",
     "noscriptMessage": "Sign-in needs JavaScript. Turn it on in your browser, then reload this page.",
     "emailLabel": "Email address",
     "sendCodeLabel": "Send code",

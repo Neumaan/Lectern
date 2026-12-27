@@ -1,4 +1,5 @@
 import type { ServerResponse } from "node:http";
+import { defaultLimits, limitsFor } from "@acme/config";
 import { afterEach, expect, test } from "vitest";
 import { createApi } from "../../apps/api/src/index.ts";
 import { withSiteHeaders } from "../../apps/site/src/site-headers.ts";
@@ -66,7 +67,14 @@ async function startStack(options: StackOptions = {}) {
     }),
   });
   cleanup.push(() => api.close());
-  const guard = guardWorkspace("http://127.0.0.1:9", false, options.workspace ?? candidate);
+  const guard = guardWorkspace({
+    apiOrigin: "http://127.0.0.1:9",
+    development: false,
+    limits: limitsFor("workspaceAccess", defaultLimits),
+    // The smoke reads release headers only; it never reaches a page that falls back and warns.
+    logger: { warn: () => undefined },
+    release: options.workspace ?? candidate,
+  });
   const local = {
     api: await api.listen({ host: "127.0.0.1", port: 0 }),
     site: await siteHost("public", candidate),

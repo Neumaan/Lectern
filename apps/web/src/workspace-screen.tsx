@@ -4,13 +4,16 @@ import {
   defaultLocalization,
   defaultProductSettings,
   defaultPublicContent,
+  formatCopy,
   publicSiteHref,
   type PublicFeatures,
   type PublicLocalization,
   type PublicNavigation,
 } from "@acme/config";
+import { queryOptions, useQueries, type QueryKey } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
+import { workspaceClient } from "./workspace-client.ts";
 
 declare const __PUBLIC_SITE_ORIGIN__: string;
 
@@ -51,12 +54,126 @@ function WorkspaceHeader({
   );
 }
 
+/** `limitsFor("workspaceAccess").shellDeadlineMs` of the deployment, passed in by the build. */
+declare const __SHELL_DEADLINE_MS__: number;
+
+class ShellDeadlineError extends Error {
+  override readonly name = "ShellDeadlineError";
+}
+
+/** Rejects a read that has not answered within `deadlineMs`, and cancels it. */
+async function withinDeadline<T>(
+  read: (signal: AbortSignal) => Promise<T>,
+  signal: AbortSignal,
+  deadlineMs: number,
+  what: string,
+) {
+  const controller = new AbortController();
+  const cancel = () => controller.abort(signal.reason);
+  signal.addEventListener("abort", cancel, { once: true });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      const error = new ShellDeadlineError(`the published ${what} did not arrive within ${deadlineMs} ms`);
+      controller.abort(error);
+      reject(error);
+    }, deadlineMs);
+  });
+  try {
+    return await Promise.race([read(controller.signal), late]);
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", cancel);
+  }
+}
+
+/**
+ * A read the page waits on for at most the deployment's shell deadline. It runs even while the browser reports
+ * itself offline: a paused read would never start its deadline, and the page would wait on it forever.
+ */
+function boundedRead<T>(queryKey: QueryKey, read: (signal: AbortSignal) => Promise<T>, what: string) {
+  return queryOptions({
+    queryKey,
+    networkMode: "always",
+    queryFn: ({ signal }) => withinDeadline(read, signal, __SHELL_DEADLINE_MS__, what),
+  });
+}
+
+function fallbackReason(error: unknown) {
+  return error instanceof ShellDeadlineError ? error.message : `the published value is unavailable`;
+}
+
+/** Browser code has no `@acme/logger`, which is Node-only, so a fallback goes to the page's error reporting. */
+function reportFallback(message: string) {
+  reportError(new Error(message));
+}
+
+/** Reports each read that fell back to its default, so a missed deadline or failed read is never silent. */
+function useFallbackReport(what: string, error: unknown) {
+  useEffect(() => {
+    if (error !== null && error !== undefined)
+      reportFallback(`The page uses the default ${what}: ${fallbackReason(error)}.`);
+  }, [what, error]);
+}
+
+/**
+ * The published shell every workspace and sign-in page shows: app name, navigation, features, localization and
+ * content, read from the API's workspace content source. Each value is the default until its read answers. The
+ * content and features reads give up at the deployment's shell deadline, and each fallback is reported.
+ */
+export function useRuntimeShell() {
+  const { client, orpc, queryClient } = workspaceClient;
+  const [settings, content, features, localization] = useQueries(
+    {
+      queries: [
+        orpc.workspace.bootstrap.queryOptions(),
+        boundedRead(
+          orpc.workspace.content.queryKey(),
+          (signal) => client.workspace.content(undefined, { signal }),
+          "content",
+        ),
+        boundedRead(
+          orpc.workspace.features.queryKey(),
+          (signal) => client.workspace.features(undefined, { signal }),
+          "features",
+        ),
+        orpc.workspace.localization.queryOptions(),
+      ],
+    },
+    queryClient,
+  );
+  useFallbackReport("content", content.error);
+  useFallbackReport("features", features.error);
+  const published = content.data ?? defaultPublicContent;
+  const screen = {
+    appName: settings.data?.appName ?? defaultProductSettings.appName,
+    navigation: published.navigation,
+    features: features.data ?? defaultFeatures,
+    localization: localization.data ?? defaultLocalization,
+    titleTemplate: published.copy.titleTemplate,
+  };
+  return { pending: content.isPending || features.isPending, content: published, settings, screen };
+}
+
+/** Keeps the document title, language and direction on the published values. */
+function useDocumentShell(title: string, { locale, direction }: PublicLocalization) {
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.documentElement.dir = direction;
+  }, [locale, direction]);
+}
+
 export function WorkspaceScreen({
   heading,
   appName = defaultProductSettings.appName,
   navigation = defaultPublicContent.navigation,
   features = defaultFeatures,
   localization = defaultLocalization,
+  titleTemplate,
   children,
 }: {
   heading: string;
@@ -64,16 +181,11 @@ export function WorkspaceScreen({
   navigation?: PublicNavigation;
   features?: PublicFeatures;
   localization?: PublicLocalization;
+  /** The published `copy.titleTemplate`. Every caller passes it, so a published template reaches every page. */
+  titleTemplate: string;
   children: ReactNode;
 }) {
-  useEffect(() => {
-    document.title = `${heading} | ${appName}`;
-  }, [heading, appName]);
-
-  useEffect(() => {
-    document.documentElement.lang = localization.locale;
-    document.documentElement.dir = localization.direction;
-  }, [localization.locale, localization.direction]);
+  useDocumentShell(formatCopy(titleTemplate, { heading, appName }), localization);
 
   return (
     <>

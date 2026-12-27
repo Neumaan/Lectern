@@ -24,6 +24,8 @@ test("hands each consumer its budget in the option names it takes", () => {
     handoffDeadlineMs: 5000,
     exchangeDeadlineMs: 3000,
     checkDeadlineMs: 2000,
+    shellDeadlineMs: 3000,
+    clerkRequestDeadlineMs: 5000,
   });
   expect(limitsFor("workspaceSession", defaultLimits)).toEqual({ lifetimeSeconds: 28_800 });
   expect(limitsFor("settingsDelivery", defaultLimits)).toEqual({ maxAttempts: 3 });
@@ -43,6 +45,13 @@ test("names the limits.json keys behind each consumer's options", () => {
     "migrationLockKey",
     "migrationLockTimeoutMs",
     "migrationLockRetryMs",
+  ]);
+  expect(limitKeysFor("workspaceAccess")).toEqual([
+    "signInSessionDeadlineMs",
+    "sessionExchangeDeadlineMs",
+    "sessionCheckDeadlineMs",
+    "signInShellDeadlineMs",
+    "signInClerkDeadlineMs",
   ]);
   expect(limitKeysFor("workspaceSession")).toEqual(["workspaceSessionLifetimeSeconds"]);
   for (const consumer of limitConsumers) {
@@ -71,6 +80,14 @@ test("lets environments tune deployment limits within their bounds", () => {
   );
   expect(() => parseLimitsEnv({ EVENT_REPLAY_HISTORY: "secret-value" })).not.toThrow("secret-value");
   expect(() => parseLimitsEnv({ EVENT_REPLAY_HISTORY: "1.5" })).toThrow("Invalid EVENT_REPLAY_HISTORY.");
+  expect(parseLimitsEnv({ SIGN_IN_SHELL_DEADLINE_MS: "4500" }).signInShellDeadlineMs).toBe(4500);
+  expect(() => parseLimitsEnv({ SIGN_IN_SHELL_DEADLINE_MS: "10001" })).toThrow(
+    "Invalid SIGN_IN_SHELL_DEADLINE_MS. Supply an integer from 250 to 10000.",
+  );
+  expect(parseLimitsEnv({ SIGN_IN_CLERK_DEADLINE_MS: "8000" }).signInClerkDeadlineMs).toBe(8000);
+  expect(() => parseLimitsEnv({ SIGN_IN_CLERK_DEADLINE_MS: "999" })).toThrow(
+    "Invalid SIGN_IN_CLERK_DEADLINE_MS. Supply an integer from 1000 to 15000.",
+  );
   expect(parseLimitsEnv({ RENDER_IDLE_SUSPEND_MINUTES: "20" }).renderIdleSuspendMinutes).toBe(20);
   expect(() => parseLimitsEnv({ RENDER_MONTHLY_INSTANCE_HOURS: "1e4" })).toThrow(
     "Invalid RENDER_MONTHLY_INSTANCE_HOURS. Supply an integer from 1 to 10000.",

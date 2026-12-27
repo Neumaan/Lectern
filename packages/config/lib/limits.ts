@@ -22,6 +22,8 @@ export const limitsBounds = {
   signInSessionDeadlineMs: { min: 500, max: 30_000 },
   sessionExchangeDeadlineMs: { min: 250, max: 30_000 },
   sessionCheckDeadlineMs: { min: 250, max: 10_000 },
+  signInShellDeadlineMs: { min: 250, max: 10_000 },
+  signInClerkDeadlineMs: { min: 1_000, max: 15_000 },
   workspaceSessionLifetimeSeconds: { min: 900, max: 86_400 },
   settingsDeliveryMaxAttempts: { min: 1, max: 10 },
   eventReplayHistory: { min: 1, max: 1_000 },
@@ -51,6 +53,8 @@ const limitsObjectSchema = z
     signInSessionDeadlineMs: boundedLimit(limitsBounds.signInSessionDeadlineMs),
     sessionExchangeDeadlineMs: boundedLimit(limitsBounds.sessionExchangeDeadlineMs),
     sessionCheckDeadlineMs: boundedLimit(limitsBounds.sessionCheckDeadlineMs),
+    signInShellDeadlineMs: boundedLimit(limitsBounds.signInShellDeadlineMs),
+    signInClerkDeadlineMs: boundedLimit(limitsBounds.signInClerkDeadlineMs),
     workspaceSessionLifetimeSeconds: boundedLimit(limitsBounds.workspaceSessionLifetimeSeconds),
     settingsDeliveryMaxAttempts: boundedLimit(limitsBounds.settingsDeliveryMaxAttempts),
     eventReplayHistory: boundedLimit(limitsBounds.eventReplayHistory),
@@ -131,7 +135,18 @@ export type ConsumerLimits = {
   migrationLock: { key: number; timeoutMs: number; retryMs: number };
   http: { deadlineMs: number; maxAttempts: number; baseBackoffMs: number; maxBackoffMs: number };
   storage: { temporaryCopyTtlMs: number; maxSignedUrlLifetimeMs: number };
-  workspaceAccess: { handoffDeadlineMs: number; exchangeDeadlineMs: number; checkDeadlineMs: number };
+  /**
+   * `shellDeadlineMs` bounds each workspace and sign-in page's read of the published content and features.
+   * `clerkRequestDeadlineMs` bounds each Clerk request the browser makes over the visitor's own network,
+   * so it is separate from the provider's server-side `clerk.deadlineMs`.
+   */
+  workspaceAccess: {
+    handoffDeadlineMs: number;
+    exchangeDeadlineMs: number;
+    checkDeadlineMs: number;
+    shellDeadlineMs: number;
+    clerkRequestDeadlineMs: number;
+  };
   workspaceSession: { lifetimeSeconds: number };
   settingsDelivery: { maxAttempts: number };
   eventStream: { maxHistory: number };
@@ -143,7 +158,10 @@ export type LimitConsumer = keyof ConsumerLimits;
 
 type ReadLimit = (key: keyof LimitsConfig) => number;
 
-/** Which limits.json key feeds each option of each consumer. `limitsFor` and `limitKeysFor` both read this table. */
+/**
+ * Which limits.json key feeds each option of each consumer. `limitsFor` and `limitKeysFor` both read this table.
+ * Each entry must read each key unconditionally and exactly once, so `limitKeysFor` sees every key in option order.
+ */
 const consumerOptions: { readonly [C in LimitConsumer]: (read: ReadLimit) => ConsumerLimits[C] } = {
   database: (read) => ({
     connectTimeoutMs: read("dbConnectTimeoutMs"),
@@ -170,6 +188,8 @@ const consumerOptions: { readonly [C in LimitConsumer]: (read: ReadLimit) => Con
     handoffDeadlineMs: read("signInSessionDeadlineMs"),
     exchangeDeadlineMs: read("sessionExchangeDeadlineMs"),
     checkDeadlineMs: read("sessionCheckDeadlineMs"),
+    shellDeadlineMs: read("signInShellDeadlineMs"),
+    clerkRequestDeadlineMs: read("signInClerkDeadlineMs"),
   }),
   workspaceSession: (read) => ({ lifetimeSeconds: read("workspaceSessionLifetimeSeconds") }),
   settingsDelivery: (read) => ({ maxAttempts: read("settingsDeliveryMaxAttempts") }),
