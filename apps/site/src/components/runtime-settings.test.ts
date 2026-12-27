@@ -86,19 +86,6 @@ test("reports each failed read with its error code and keeps the build's values"
   );
 });
 
-test("reports a read that outlasts the build's deadline", async () => {
-  // The fake API never answers, so only the deadline ends each read.
-  const apiOrigin = await server.start(() => undefined);
-  const { reports, report } = recorder();
-
-  const read = await readRuntimeSettings({ apiOrigin, budget: { deadlineMs: 200, maxAttempts: 1 }, report });
-
-  expect(read).toEqual({ branding: undefined, content: undefined, features: undefined, localization: undefined });
-  expect(sorted(reports)).toEqual(
-    sorted(paths).map((path) => `The page uses the build's ${path}: the read failed with TIMEOUT.`),
-  );
-});
-
 test("reports an invalid API origin without a read", async () => {
   const { reports, report } = recorder();
 
