@@ -9,6 +9,9 @@ export {
 } from "./lib/database.ts";
 export {
   ConfigConflictFailure,
+  MigrationFailure,
+  MigrationLockTimeoutFailure,
+  MigrationSessionFailure,
   StaleWriteFailure,
   UnknownCommitOutcomeFailure,
   WebhookConflictFailure,
@@ -31,15 +34,17 @@ export {
   type RollbackConfigInput,
 } from "./lib/runtime-config.ts";
 export { toAuditRecord, toEnvelope, toVersionRecord, versionRowSchema } from "./lib/runtime-config-store.ts";
+export { createPgMigrationExecutor } from "./lib/migration-executor.ts";
 export {
-  createPgMigrationExecutor,
   loadMigrations,
   loadWorkspaceMigrations,
   runMigrations,
   splitSqlStatements,
   type Migration,
+  type MigrationClock,
   type MigrationExecutor,
   type MigrationFollowUp,
+  type MigrationLock,
   type MigrationResult,
 } from "./lib/migrate.ts";
 export {
@@ -48,6 +53,7 @@ export {
   resetDevelopmentDatabase,
   type ResetPolicy,
 } from "./lib/reset.ts";
+export { inspectRuntimeRole, type RuntimeRoleReport } from "./lib/runtime-role.ts";
 export {
   appSchema,
   configAudit,

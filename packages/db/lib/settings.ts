@@ -1,4 +1,16 @@
-import { defaultLimits, limitsBounds, resolveProfile, type EnvRecord, type Profile } from "@acme/config";
+import {
+  defaultLimits,
+  limitEnvName,
+  limitKeysFor,
+  limitsBounds,
+  limitsFor,
+  parseLimitsEnv,
+  resolveProfile,
+  type ConsumerLimits,
+  type EnvRecord,
+  type LimitsConfig,
+  type Profile,
+} from "@acme/config";
 import { ValidationFailure } from "@acme/errors";
 import { z } from "zod";
 
@@ -32,6 +44,8 @@ export type AppDatabaseSettings = {
 
 export type DatabaseSettings = AppDatabaseSettings & {
   readonly migrationUrl: string;
+  /** The advisory lock every migration runner of this database takes before reading the ledger. */
+  readonly migrationLock: Readonly<ConsumerLimits["migrationLock"]>;
 };
 
 const localAppUrl = "postgresql://slides_app:local-app-password@127.0.0.1:5432/slides_local";
@@ -116,8 +130,45 @@ export function formatDatabaseError(error: unknown, fallback = "Database command
   return error instanceof Error ? error.message : fallback;
 }
 
+// Hosted runtimes reach the pooled endpoint as the runtime role; only migrations use the direct endpoint and role.
+function assertSeparateMigrationAccess(env: EnvRecord, appUrl: string, migrationUrl: string): void {
+  const environment = env["APP_ENVIRONMENT"];
+  if (environment !== "staging" && environment !== "production") return;
+  const app = new URL(appUrl);
+  const migration = new URL(migrationUrl);
+  if (app.username === migration.username || app.host === migration.host) {
+    throw new ValidationFailure({
+      code: "VALIDATION_ERROR",
+      fields: ["APP_DATABASE_URL", "MIGRATION_DATABASE_URL"],
+    });
+  }
+}
+
 export function parseDatabaseEnv(env: EnvRecord, profile: Profile = resolveProfile(env)): DatabaseSettings {
   const app = parseAppDatabaseEnv(env, profile);
   const migrationUrl = readDatabaseUrl(env, profile, "MIGRATION_DATABASE_URL", localMigrationUrl);
-  return { ...app, migrationUrl };
+  assertSeparateMigrationAccess(env, app.appUrl, migrationUrl);
+  return { ...app, migrationUrl, migrationLock: readMigrationLock(env, profile) };
+}
+
+// Every runner of one database must share the key, so hosted profiles name all three settings instead of relying on defaults.
+function readMigrationLock(env: EnvRecord, profile: Profile): ConsumerLimits["migrationLock"] {
+  const values: Partial<LimitsConfig> = {};
+  const invalid: string[] = [];
+  for (const key of limitKeysFor("migrationLock")) {
+    const name = limitEnvName(key);
+    const raw = env[name];
+    if (raw === undefined) {
+      if (profile !== "local") invalid.push(name);
+      continue;
+    }
+    try {
+      values[key] = parseLimitsEnv({ [name]: raw })[key];
+    } catch {
+      // parseLimitsEnv applies the bounds in limitsBounds. The typed failure below names the field for the CLI.
+      invalid.push(name);
+    }
+  }
+  if (invalid.length > 0) throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: invalid });
+  return limitsFor("migrationLock", { ...defaultLimits, ...values });
 }

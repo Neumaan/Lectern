@@ -26,11 +26,13 @@ const settings: DatabaseSettings = {
   idleTimeoutMs: 10_000,
   statementTimeoutMs: 5_000,
   maxConnections: 4,
+  migrationLock: { key: 8_421_513, timeoutMs: 2_000, retryMs: 50 },
 };
 
 async function migratedHarness() {
   const harness = createPglitePoolHarness();
   const executor: MigrationExecutor = {
+    logger: { error: () => undefined },
     async inTransaction(sql, values, followUp) {
       await harness.pool.query("BEGIN");
       try {
@@ -45,13 +47,15 @@ async function migratedHarness() {
     async outsideTransaction(sql) {
       await harness.pool.query(sql);
     },
-    query: <T extends Record<string, unknown>>(sql: string) => harness.query<T>(sql),
+    query: <T extends Record<string, unknown>>(sql: string, values?: readonly unknown[]) =>
+      harness.query<T>(sql, values),
     close: () => harness.close(),
   };
   const migrations = await loadMigrations(["packages/db/migrations", "packages/db/tests/fixtures/migrations"]);
   await runMigrations(
     executor,
     migrations.filter((migration) => !migration.concurrently),
+    settings.migrationLock,
   );
   return { harness, database: createDatabase(settings, harness.pool) };
 }

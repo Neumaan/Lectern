@@ -5,6 +5,7 @@ import { isAllowedResetTarget, resetDevelopmentDatabase, type MigrationExecutor 
 const localUrl = "postgresql://slides_migrator:local-migrator-password@127.0.0.1:5432/slides_local";
 
 const unusedExecutor: MigrationExecutor = {
+  logger: { error: () => undefined },
   inTransaction: () => Promise.reject(new Error("Should not run reset SQL")),
   outsideTransaction: () => Promise.reject(new Error("Should not run outside transaction")),
   query: () => Promise.reject(new Error("Should not query")),

@@ -3,6 +3,7 @@ import {
   applyRuntimeLimits,
   defaultLimits,
   limitConsumers,
+  limitKeysFor,
   limitsFor,
   parseLimitsEnv,
   productSettingsSchema,
@@ -36,6 +37,28 @@ test("hands each consumer its budget in the option names it takes", () => {
     statementTimeoutMs: 5000,
     maxConnections: 4,
   });
+  expect(limitsFor("migrationLock", defaultLimits)).toEqual({ key: 8_421_513, timeoutMs: 30_000, retryMs: 250 });
+});
+
+test("names the limits.json keys behind each consumer's options", () => {
+  expect(limitKeysFor("migrationLock")).toEqual([
+    "migrationLockKey",
+    "migrationLockTimeoutMs",
+    "migrationLockRetryMs",
+  ]);
+  expect(limitKeysFor("workspaceAccess")).toEqual([
+    "signInSessionDeadlineMs",
+    "sessionExchangeDeadlineMs",
+    "sessionCheckDeadlineMs",
+    "signInShellDeadlineMs",
+    "signInClerkDeadlineMs",
+  ]);
+  expect(limitKeysFor("workspaceSession")).toEqual(["workspaceSessionLifetimeSeconds"]);
+  for (const consumer of limitConsumers) {
+    const changed = Object.fromEntries(limitKeysFor(consumer).map((key) => [key, -1]));
+    const options = Object.values(limitsFor(consumer, { ...defaultLimits, ...changed }));
+    expect(options.every((value) => value === -1)).toBe(true);
+  }
 });
 
 test("gives every limits.json key exactly one consumer", () => {

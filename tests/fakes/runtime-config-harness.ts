@@ -1,4 +1,5 @@
-import { createDatabase, loadWorkspaceMigrations, runMigrations, type Database } from "@acme/db";
+import { createDatabase, loadWorkspaceMigrations, parseDatabaseEnv, runMigrations, type Database } from "@acme/db";
+import { createLogger } from "@acme/logger";
 import { createPglitePoolHarness } from "./pglite-pool.ts";
 
 export async function createMigratedPgliteDatabase(): Promise<Database> {
@@ -6,6 +7,7 @@ export async function createMigratedPgliteDatabase(): Promise<Database> {
   const migrations = await loadWorkspaceMigrations("production");
   await runMigrations(
     {
+      logger: createLogger(),
       inTransaction: async (sql, values, followUp) => {
         await harness.query("BEGIN");
         await harness.query(sql, values);
@@ -13,10 +15,11 @@ export async function createMigratedPgliteDatabase(): Promise<Database> {
         await harness.query("COMMIT");
       },
       outsideTransaction: (sql) => harness.query(sql).then(() => undefined),
-      query: (sql) => harness.query(sql),
+      query: (sql, values) => harness.query(sql, values),
       close: () => Promise.resolve(),
     },
     migrations,
+    parseDatabaseEnv({ APP_PROFILE: "local" }).migrationLock,
   );
   return createDatabase(
     {
