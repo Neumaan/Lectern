@@ -60,6 +60,7 @@ async function createBrowserApi(path: string, token: string) {
     ),
     siteOrigin: `http://${host}:${ports.site}`,
     publicSettingsCopyFile: path,
+    settingsDelivery: limitsFor("settingsDelivery", defaultLimits),
     database,
     operatorHarness: {
       enabled: true,

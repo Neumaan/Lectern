@@ -146,3 +146,21 @@ The guest unavailable page and the Worker's unrouted 404 run on Workers with no 
 ### Consequences
 
 Crawlers, link previews and visitors without JavaScript see the build's values. Rebuild the site after publishing a change that must reach them, or the guest page. The docs loader adds the copy to its entry digest, so a rebuild with new copy never reuses cached titles. The favicon rule (an `.ico`, `.gif`, `.jpg`, `.jpeg`, `.png` or `.svg` file) is stricter than settings schema version 1 as first published, so a stored copy with a `.webp` or extensionless favicon would now fail validation. No real data is affected, because staging is not deployed yet, but such a copy would need a schema version bump or a migration.
+
+## D-039 — Settings delivery retries only a refused conditional write
+
+- **Grade:** pending owner confirmation — decided by the WS-3 implementer in the API config contract branch
+- **Evidence:** [ADR 0010](../../docs/adr/0010-public-settings-without-postgres.md); [ADR 0011](../../docs/adr/0011-config-contract-ownership.md); [config audit](config-audit.md) B11; [D-036](#d-036--provider-budgets-never-exceed-the-process-http-budget)
+- **Status:** applied in WS-3, awaiting owner confirmation
+
+### Decision
+
+Settings delivery to the public settings copy makes up to `SETTINGS_DELIVERY_MAX_ATTEMPTS` attempts (`limitsFor("settingsDelivery")`, 3 by default, bounded 1 to 10). Each attempt reads the copy, settles against it, and makes one conditional write (`If-Match` or `If-None-Match: *`). Delivery starts another attempt only when storage refuses that precondition. R2 refuses it with 412 (the ETag does not match), 404 (`If-Match` on a missing key) or 409 (a concurrent conditional write), and `@acme/storage` reads all three as `precondition_failed`. Each of them means nothing was written. A file copy refuses it when the ETag differs or the file already exists. A thrown error, such as a timeout with an unknown outcome, ends delivery as pending for repair and is never retried. A repeated attempt is idempotent because it re-reads first: a copy that already holds the same version and content settles as delivered, and a newer copy is never lowered.
+
+In the worst case one publish, rollback or repair request makes `maxAttempts` attempts before it answers, each a read within the R2 budget and one conditional write. When every attempt is refused, the request answers pending delivery and logs `CONTENDED_COPY`.
+
+These attempts are not HTTP retries and are not compared with `HTTP_MAX_ATTEMPTS`. Inside each attempt the R2 read retries within the R2 budget, and the conditional `PUT` keeps the single attempt that `safeFetch` gives every non-GET call.
+
+### Consequences
+
+`createPublicSettingsStore` takes the budget as a required argument, and `ApiOptions` accepts a durable copy only together with `settingsDelivery`, so no copy is configured with a literal attempt count. `loadApiStartup` reads it with the other startup budgets in one `parseOutboundEnv` call.

@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ConfigActor } from "@acme/authz";
-import { publishedSettingsEnvelopeSchema } from "@acme/config";
+import { defaultLimits, limitsFor, publishedSettingsEnvelopeSchema } from "@acme/config";
 import { UnknownCommitOutcomeFailure, type Database } from "@acme/db";
 import { ForbiddenFailure, ValidationFailure } from "@acme/errors";
 import { tenantIdSchema, userIdSchema } from "@acme/ids";
@@ -24,6 +24,7 @@ const staff = (permissions: ConfigActor["permissions"]): ConfigActor => ({
   userId,
   permissions,
 });
+const delivery = limitsFor("settingsDelivery", defaultLimits);
 const cleanup: Array<() => Promise<unknown>> = [];
 
 afterEach(async () => {
@@ -47,7 +48,7 @@ async function setupServiceEnv() {
 function createToggleableStore(filePath: string) {
   let failWrites = true;
   const storage = createFileCopyStorage(filePath);
-  const store = createPublicSettingsStore({
+  const store = createPublicSettingsStore(delivery, {
     get: () => storage.get(),
     put: (body, condition) =>
       failWrites ? Promise.reject(new Error("storage offline")) : storage.put(body, condition),
@@ -94,7 +95,7 @@ test("recovers pending delivery, prevents stale overwrite, and checks revoked pe
 
 test("supports review, rollback, explicit repair, and version pinning for in-flight work", async () => {
   const { filePath, database } = await setupServiceEnv();
-  const store = createFilePublicSettingsStore(filePath);
+  const store = createFilePublicSettingsStore(delivery, filePath);
   const service = createRuntimeSettingsService({ database, publicCopy: store });
   const operator = staff(["config:history", "config:publish", "config:rollback"]);
   const alpha = {
@@ -129,7 +130,7 @@ test("supports review, rollback, explicit repair, and version pinning for in-fli
 
 test("refuses a publish that would turn off every sign-in method and keeps the published state", async () => {
   const { filePath, database } = await setupServiceEnv();
-  const store = createFilePublicSettingsStore(filePath);
+  const store = createFilePublicSettingsStore(delivery, filePath);
   const service = createRuntimeSettingsService({ database, publicCopy: store });
   const operator = staff(["config:history", "config:publish"]);
   const lockedOut = {
@@ -171,7 +172,7 @@ function withLostNextCommit(database: Database) {
 
 test("reconciles an unknown commit outcome against the durable receipt without duplicating writes", async () => {
   const { filePath, database } = await setupServiceEnv();
-  const store = createFilePublicSettingsStore(filePath);
+  const store = createFilePublicSettingsStore(delivery, filePath);
   const flaky = withLostNextCommit(database);
   flaky.loseNextCommit();
   const service = createRuntimeSettingsService({ database: flaky.database, publicCopy: store });
@@ -223,10 +224,18 @@ test("repairs pending delivery explicitly, denies reviewer rollback, and reconci
   expect((await store.read()).settings.appName).toBe("PendingOne");
 }, 30_000);
 
-test("repairs an invalidated copy from Postgres without duplicating history and refuses a conflicting copy", async () => {
+/** A service over a fresh database and file copy, with an operator who may read history and publish. */
+async function setupPublisher() {
   const { filePath, database } = await setupServiceEnv();
-  const service = createRuntimeSettingsService({ database, publicCopy: createFilePublicSettingsStore(filePath) });
-  const operator = staff(["config:history", "config:publish"]);
+  const service = createRuntimeSettingsService({
+    database,
+    publicCopy: createFilePublicSettingsStore(delivery, filePath),
+  });
+  return { filePath, service, operator: staff(["config:history", "config:publish"]) };
+}
+
+test("repairs an invalidated copy from Postgres without duplicating history and refuses a conflicting copy", async () => {
+  const { filePath, service, operator } = await setupPublisher();
   await service.publish(operator, {
     expectedVersion: 0,
     idempotencyKey: "repair-history-1",
@@ -242,7 +251,7 @@ test("repairs an invalidated copy from Postgres without duplicating history and 
   });
   const history = await service.getHistory(operator);
   expect([history.activeVersion, history.versions.length, history.audit.length]).toEqual([1, 1, 1]);
-  expect((await createFilePublicSettingsStore(filePath).read()).settings.appName).toBe("Published");
+  expect((await createFilePublicSettingsStore(delivery, filePath).read()).settings.appName).toBe("Published");
 
   const forged = {
     ...publishedSettingsEnvelopeSchema.parse(JSON.parse(await readFile(filePath, "utf8"))),
@@ -253,6 +262,34 @@ test("repairs an invalidated copy from Postgres without duplicating history and 
     status: "pending_delivery",
     targetVersion: 1,
   });
-  expect((await createFilePublicSettingsStore(filePath).read()).settings.appName).toBe("Forged");
+  expect((await createFilePublicSettingsStore(delivery, filePath).read()).settings.appName).toBe("Forged");
   expect((await service.getHistory(operator)).versions).toHaveLength(1);
+}, 30_000);
+
+// The first review lists every schema field; later ones list exactly the fields a candidate changes, including
+// fields added after the hand-kept list (sign-in copy, UI labels, runtime limits, branding).
+test("reviews every product settings field the schema declares", async () => {
+  const { service, operator } = await setupPublisher();
+  const published = { appName: "Reviewed", artifactTypes: [{ key: "slides", label: "Decks", available: true }] };
+  expect((await service.review(operator, { settings: published })).changedFields).toEqual([
+    "appName",
+    "artifactTypes",
+    "theme",
+    "navigation",
+    "copy",
+    "signIn",
+    "uiLabels",
+    "features",
+    "localization",
+    "limits",
+    "branding",
+  ]);
+  await service.publish(operator, { expectedVersion: 0, idempotencyKey: "review-fields", settings: published });
+
+  const candidate = {
+    ...published,
+    limits: { temporaryCopyTtlMs: 3_600_000 },
+    branding: { faviconUrl: "/brand.png" },
+  };
+  expect((await service.review(operator, { settings: candidate })).changedFields).toEqual(["limits", "branding"]);
 }, 30_000);
