@@ -12,24 +12,11 @@ applyTitleTemplate(Astro.locals.starlightRoute, {
 <Head />
 
 <script>
-  import {
-    APP_ROUTES,
-    PUBLIC_SITE_ROUTE_METADATA,
-    httpOriginSchema,
-    publicBrandingPath,
-    publicBrandingSchema,
-    publicContentPath,
-    publicContentSchema,
-    publicFeaturesPath,
-    publicFeaturesSchema,
-    publicLocalizationPath,
-    publicLocalizationSchema,
-    publicSiteRouteSchema,
-  } from "@acme/config";
-  import { safeFetch } from "@acme/http";
+  import { APP_ROUTES, PUBLIC_SITE_ROUTE_METADATA, publicSiteRouteSchema } from "@acme/config";
   import { PUBLIC_API_ORIGIN } from "astro:env/client";
   import { applyBranding } from "./runtime-branding.ts";
   import { applyDocumentTitle, applyStarlightLabels } from "./runtime-copy.ts";
+  import { readRuntimeSettings } from "./runtime-settings.ts";
 
   /** `limitsFor("http").deadlineMs` of the deployment, passed in by the build. */
   declare const __RUNTIME_CONFIG_DEADLINE_MS__: number;
@@ -112,35 +99,18 @@ applyTitleTemplate(Astro.locals.starlightRoute, {
   }
 
   async function refreshRuntimeConfig() {
-    const origin = httpOriginSchema.safeParse(PUBLIC_API_ORIGIN);
-    if (!origin.success) return;
-    const [brandingResult, contentResult, featuresResult, localizationResult] = await Promise.all([
-      safeFetch(new URL(publicBrandingPath, origin.data).href, {
-        schema: publicBrandingSchema,
-        ...readBudget,
-      }),
-      safeFetch(new URL(publicContentPath, origin.data).href, {
-        schema: publicContentSchema,
-        ...readBudget,
-      }),
-      safeFetch(new URL(publicFeaturesPath, origin.data).href, {
-        schema: publicFeaturesSchema,
-        ...readBudget,
-      }),
-      safeFetch(new URL(publicLocalizationPath, origin.data).href, {
-        schema: publicLocalizationSchema,
-        ...readBudget,
-      }),
-    ]);
-    if (localizationResult.isOk()) applyLocalization(localizationResult.value);
-    if (contentResult.isOk()) applyContent(contentResult.value);
-    if (featuresResult.isOk()) applyFeatures(featuresResult.value);
-    if (brandingResult.isOk()) applyBranding(document, brandingResult.value);
+    const { branding, content, features, localization } = await readRuntimeSettings({
+      apiOrigin: PUBLIC_API_ORIGIN,
+      budget: readBudget,
+      // Browser code has no `@acme/logger`, so each fallback goes to the page's error reporting (D-037).
+      report: (error) => reportError(error),
+    });
+    if (localization) applyLocalization(localization);
+    if (content) applyContent(content);
+    if (features) applyFeatures(features);
+    if (branding) applyBranding(document, branding);
     // The heading and product name are the published ones now, or the build's where a read failed.
-    applyDocumentTitle(
-      document,
-      contentResult.isOk() ? contentResult.value.copy.titleTemplate : __BUILT_TITLE_TEMPLATE__,
-    );
+    applyDocumentTitle(document, content ? content.copy.titleTemplate : __BUILT_TITLE_TEMPLATE__);
   }
 
   void refreshRuntimeConfig();

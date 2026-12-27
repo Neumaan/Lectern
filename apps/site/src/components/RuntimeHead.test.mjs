@@ -173,4 +173,6 @@ test("the runtime settings script reads within the build's HTTP deadline", async
   expect(sources.some((source) => source.includes("__BUILT_TITLE_TEMPLATE__"))).toBe(false);
   // The published favicon replaces the built one after load.
   expect(runtimeHead[0]).toContain(`link[rel~="icon"]`);
+  // Each failed read goes to the browser's error reporting rather than falling back silently (D-037).
+  expect(runtimeHead[0]).toContain("reportError(");
 });
