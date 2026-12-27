@@ -6,18 +6,18 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 const host = "127.0.0.1";
 const workspaceUrl = "http://127.0.0.1:5555/app";
+const siteRoot = join(import.meta.dirname, "../..");
+const siteDist = join(siteRoot, "dist");
 /** @type {string | undefined} */
 let fixture;
 /** @type {Awaited<ReturnType<typeof preview>> | undefined} */
 let server;
 
 beforeAll(async () => {
-  const root = join(import.meta.dirname, "../..");
-  const dist = join(root, "dist");
-  await mkdir(dist, { recursive: true });
-  fixture = await mkdtemp(join(dist, "runtime-head-test-"));
+  await mkdir(siteDist, { recursive: true });
+  fixture = await mkdtemp(join(siteDist, "runtime-head-test-"));
   const config = {
-    root,
+    root: siteRoot,
     outDir: join(fixture, "dist"),
     cacheDir: join(fixture, "astro-cache"),
     vite: { cacheDir: join(fixture, "vite-cache") },

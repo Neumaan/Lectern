@@ -5,6 +5,9 @@ import { mergeLocalization, mergePublicContent } from "@acme/config";
 import { afterEach, expect, test, vi } from "vitest";
 import { routeFrontmatter, siteTranslations } from "./content-loaders.ts";
 
+const siteRoot = join(import.meta.dirname, "..");
+const siteDist = join(siteRoot, "dist");
+
 afterEach(() => {
   vi.unstubAllEnvs();
 });
@@ -39,12 +42,10 @@ test("Starlight's strings that the copy owns come from it, under the site's lang
 
 test("a rebuild with new copy does not reuse the cached page titles", async () => {
   // Astro sends prerender output outside cwd back to a shared .astro directory.
-  const root = join(import.meta.dirname, "..");
-  const dist = join(root, "dist");
-  await mkdir(dist, { recursive: true });
-  const fixture = await mkdtemp(join(dist, "site-cache-test-"));
+  await mkdir(siteDist, { recursive: true });
+  const fixture = await mkdtemp(join(siteDist, "site-cache-test-"));
   const config = {
-    root,
+    root: siteRoot,
     outDir: join(fixture, "dist"),
     cacheDir: join(fixture, "astro-cache"),
     vite: { cacheDir: join(fixture, "vite-cache") },
