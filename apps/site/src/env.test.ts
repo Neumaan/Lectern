@@ -16,6 +16,7 @@ test("requires distinct HTTPS hosts in staging", () => {
     shareHost: "share-staging.example.test",
     staging: true,
     release: "5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e",
+    worker: { name: "lectern-site-staging", compatibilityDate: "2026-08-04" },
   });
   expect(() =>
     loadSiteWorkerEnv({ ...env, PUBLIC_SHARE_ORIGIN: "https://share-staging.example.test", RELEASE_IDENTITY: "" }),
@@ -33,6 +34,24 @@ test("requires distinct HTTPS hosts in staging", () => {
       PUBLIC_API_ORIGIN: "http://api-staging.example.test",
     }),
   ).toThrow("PUBLIC_API_ORIGIN must use HTTPS");
+});
+
+test("builds the staging and production site under different Worker names", () => {
+  const hosted = (environment: string, label: string) => ({
+    APP_ENVIRONMENT: environment,
+    PUBLIC_SITE_ORIGIN: `https://${label}.example.test`,
+    PUBLIC_SHARE_ORIGIN: `https://share-${label}.example.test`,
+    PUBLIC_WORKSPACE_URL: `https://app-${label}.example.test/app`,
+    PUBLIC_API_ORIGIN: `https://api-${label}.example.test`,
+    PRODUCT_SETTINGS_JSON: JSON.stringify(defaultProductSettings),
+    RELEASE_IDENTITY: "5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e",
+  });
+  const staging = loadSiteWorkerEnv(hosted("staging", "staging")).worker;
+  const production = loadSiteWorkerEnv(hosted("production", "www")).worker;
+  expect(staging.name).toBe("lectern-site-staging");
+  expect(production.name).toBe("lectern-site-production");
+  expect(production.compatibilityDate).toBe(staging.compatibilityDate);
+  expect(loadSiteWorkerEnv({ APP_PROFILE: "local" }).worker.name).toBe("lectern-site-local");
 });
 
 test("reads the published settings within the deployment's HTTP deadline", () => {

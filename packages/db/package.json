@@ -13,6 +13,7 @@
     "@acme/config": "workspace:*",
     "@acme/errors": "workspace:*",
     "@acme/ids": "workspace:*",
+    "@acme/local-stack": "workspace:*",
     "@acme/logger": "workspace:*",
     "drizzle-orm": "0.45.4",
     "pg": "8.23.1",

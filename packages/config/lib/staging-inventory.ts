@@ -272,18 +272,19 @@ export function parseStagingInventory(env: EnvRecord, declarationInput: unknown 
     api: `https://${hosts.api}`,
   };
   const { endpoint, targets } = deriveTargets(declaration, input, origins);
+  const { workers } = declaration;
   return {
     environment: declaration.environment,
     hosts,
     origins,
     workers: {
       site: {
-        ...declaration.workers.site,
+        ...workers.site,
         routes: [hosts.site, hosts.guest],
         vars: { PUBLIC_HOST: hosts.site, SHARE_HOST: hosts.guest },
       },
-      workspace: { ...declaration.workers.workspace, routes: [hosts.workspace], vars: {} },
-      keepAwake: { ...declaration.workers.keepAwake, routes: [], vars: { KEEP_AWAKE_TARGET_ORIGIN: origins.api } },
+      workspace: { ...workers.workspace, routes: [hosts.workspace], vars: { API_ORIGIN: origins.api } },
+      keepAwake: { ...workers.keepAwake, routes: [], vars: { KEEP_AWAKE_TARGET_ORIGIN: origins.api } },
     },
     render: { ...declaration.render, customDomain: hosts.api },
     buckets: {

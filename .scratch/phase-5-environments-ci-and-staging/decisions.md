@@ -178,3 +178,21 @@ The audit listed about 20 UI kit labels, and WS-0 added 22 `uiLabels` keys for t
 ### Consequences
 
 A published version can override any of the 39 labels. The OpenAPI baseline gains the seventeen fields. The `literal-ui-copy` guardrail (WS-7) can cover `packages/ui/lib/**` with no allow-list.
+
+## D-041 — Workers deploy from generated `wrangler.jsonc`, named per environment
+
+- **Grade:** pending owner confirmation — decided in the WS-6 deployment config branch
+- **Evidence:** [config audit](config-audit.md) B2, B3; [ADR 0012](../../docs/adr/0012-cloudflare-deploy-config.md); [ticket 22](issues/22-site-worker-name.md); `tooling/staging/definitions.ts`; `packages/config/lib/worker-deployment.ts`
+- **Status:** applied in WS-6, awaiting owner confirmation
+
+### Decision
+
+Each Cloudflare app's deploy configuration is a `wrangler.jsonc` that `tooling/staging/definitions.ts` generates from the staging declaration. This is the format that section 3 of the stack rules names. `apps/site/cloudflare.config.ts` stays the site's `cf` build input, because `@astrojs/cloudflare` builds the guest route through it. It is not a second deploy configuration: it takes the Worker name and compatibility date from `workerDeployment` in `@acme/config`, which reads the same declaration.
+
+`workerDeployment(app, environment)` returns the declared staging name in staging. Every other environment gets that name with its `staging` segment replaced by the environment, such as `lectern-site-production`, `lectern-site-ci` and `lectern-site-local`, so no two environments deploy to one Worker. Phase 15 declares production. If it declares a production name, that name replaces the derived one. The test that staging and production names differ stays.
+
+The workspace is a Worker too. `apps/web/worker.ts` runs the access check from `apps/web/workspace-guard.ts` in front of the asset binding. The Vite dev and preview servers run the same check through `workspace-access.ts`. The Worker reads `APP_ENVIRONMENT` from its committed vars, and `API_ORIGIN` and `RELEASE` from the deploy's `--var` flags. It reports a not-found fallback with workerd's `reportError`, as browser code does under [D-037](#d-037--browser-code-reports-fallbacks-through-reporterror), because `@acme/logger` is built on pino for Node.
+
+### Consequences
+
+A new Cloudflare app adds its entry to the staging declaration and to `definitions.ts`, and the deploy-config policy test fails until its env loader accepts every variable the definition declares. The workspace Worker needs no new dependency: Wrangler bundles `worker.ts` at deploy time, and its asset binding is typed locally. Nothing deploys it yet. Tickets 14 and 15 own the deploy job and the first live proof on workerd.

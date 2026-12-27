@@ -6,9 +6,9 @@ const settings = loadSiteWorkerEnv();
 
 export default defineConfig({
   worker: {
-    name: "lectern-site",
+    name: settings.worker.name,
     entrypoint: { default: entrypoint.default },
-    compatibilityDate: "2026-08-04",
+    compatibilityDate: settings.worker.compatibilityDate,
     assets: { runWorkerFirst: true, notFoundHandling: "404-page" },
     env: {
       PUBLIC_HOST: bindings.text(settings.publicHost),

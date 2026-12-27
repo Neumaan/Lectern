@@ -7,6 +7,8 @@ import {
   projectPublicBranding,
   projectPublicContent,
   projectPublicLocalization,
+  resolveEnvironment,
+  workerDeployment,
 } from "@acme/config";
 import { localStack } from "@acme/local-stack";
 
@@ -47,5 +49,7 @@ export function loadSiteWorkerEnv(env: NodeJS.ProcessEnv = process.env) {
     shareHost: share.host,
     staging: settings.staging,
     release: parseReleaseIdentity(env),
+    /** The Worker this build deploys to, named for its environment. */
+    worker: workerDeployment("site", resolveEnvironment(env)),
   };
 }

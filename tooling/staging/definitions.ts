@@ -109,9 +109,11 @@ function assetsWorkerConfig(declaration: StagingDeclaration, app: "site" | "work
       directory: worker.assets,
       binding: "ASSETS",
       run_worker_first: true,
+      // The workspace Worker asks for its shell documents by file name, so the binding must not redirect them.
+      ...(app === "workspace" ? { html_handling: "none" } : {}),
       not_found_handling: worker.notFoundHandling,
     },
-    ...(app === "site" ? { vars: { STAGING: "true" } } : {}),
+    vars: app === "site" ? { STAGING: "true" } : { APP_ENVIRONMENT: declaration.environment },
     observability: { enabled: true },
   };
 }

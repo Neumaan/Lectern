@@ -28,10 +28,13 @@ export {
   parseProductSettingsEnv,
   parseSiteEnv,
   parseWebEnv,
+  parseWorkspaceWorkerEnv,
   portSchema,
   profileSchema,
+  resolveEnvironment,
   resolveProfile,
   type ApiEnv,
+  type DeploymentEnvironment,
   type EnvRecord,
   type Profile,
   type SiteEnv,
@@ -138,6 +141,7 @@ export {
   type TargetName,
 } from "./lib/staging-inventory.ts";
 export { stagingApiConstants, stagingApiDerivedVariables } from "./lib/staging-api-variables.ts";
+export { parseSiteWorkerBindings, workerDeployment, type WorkerApp } from "./lib/worker-deployment.ts";
 export {
   applyAuthorshipTheme,
   authorshipModeSchema,

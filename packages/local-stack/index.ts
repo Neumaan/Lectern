@@ -6,3 +6,25 @@ export const localStack = {
   /** File name of the local public settings copy inside the OS temporary directory. */
   publicSettingsCopyName: "slides-public-settings-copy.json",
 } as const;
+
+/**
+ * The local Postgres of `tooling/db/compose.yaml`. Development credentials only: hosted profiles refuse a loopback
+ * database, and a test keeps `compose.yaml` and `init-db.sql` in step with these values. Kept apart from `localStack`,
+ * which app bundles import, so that only `@acme/db`, `tooling/db` and tests ever carry the passwords.
+ */
+export const localDatabase = {
+  port: 5432,
+  name: "slides_local",
+  roles: {
+    admin: { user: "slides_admin", password: "local-dev-password" },
+    migrator: { user: "slides_migrator", password: "local-migrator-password" },
+    app: { user: "slides_app", password: "local-app-password" },
+  },
+} as const;
+
+/** The connection URL of a local database role. */
+export function localDatabaseUrl(role: "app" | "migrator"): string {
+  const { port, name, roles } = localDatabase;
+  const { user, password } = roles[role];
+  return `postgresql://${user}:${password}@${localStack.host}:${port}/${name}`;
+}

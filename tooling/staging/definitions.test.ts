@@ -1,12 +1,4 @@
-import {
-  defaultLimits,
-  defaultProductSettings,
-  limitsFor,
-  parseReleaseIdentity,
-  parseStagingInventory,
-  parseWebEnv,
-  stagingDeclaration,
-} from "@acme/config";
+import { defaultLimits, limitsFor, parseReleaseIdentity, parseWebEnv, stagingDeclaration } from "@acme/config";
 import { parseDatabaseEnv } from "@acme/db";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
@@ -14,51 +6,14 @@ import { loadApiEnv, loadSettingsBucketEnv } from "../../apps/api/src/env.ts";
 import { livenessPath as apiLivenessPath, readinessPath } from "../../apps/api/src/probes.ts";
 import { livenessPath as keepAwakePath } from "../../apps/site/src/keep-awake/worker.ts";
 import { loadSiteWorkerEnv } from "../../apps/site/src/env.ts";
+import { loadWorkspaceWorkerEnv } from "../../apps/web/worker.ts";
 import { definitionFiles, deployArguments, renderBlueprint, renderWranglerConfig } from "./definitions.ts";
-
-const issuerHost = "quiet-owl-12.clerk.accounts.dev";
-const inventory = parseStagingInventory({
-  STAGING_BASE_DOMAIN: "owner-domain.example",
-  CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
-  NEON_STAGING_HOST: "ep-quiet-field-a1b2c3.us-east-1.aws.neon.tech",
-  NEON_STAGING_DATABASE: "lectern_staging",
-  CLERK_STAGING_ISSUER: `https://${issuerHost}`,
-  CLERK_STAGING_PUBLISHABLE_KEY: `pk_test_${btoa(`${issuerHost}$`)}`,
-});
-
-const synthetic: Record<string, string> = {
-  APP_DATABASE_URL:
-    "postgresql://slides_app:synthetic@ep-quiet-field-a1b2c3-pooler.us-east-1.aws.neon.tech/lectern_staging?sslmode=require",
-  MIGRATION_DATABASE_URL:
-    "postgresql://slides_migrator:synthetic@ep-quiet-field-a1b2c3.us-east-1.aws.neon.tech/lectern_staging?sslmode=require",
-  READINESS_TOKEN: "synthetic-readiness-token-0123456789abcdef",
-  CLERK_SECRET_KEY: "sk_test_synthetic",
-  CLERK_JWT_KEY: "-----BEGIN PUBLIC KEY-----\nsynthetic\n-----END PUBLIC KEY-----",
-  PRODUCT_SETTINGS_JSON: JSON.stringify(defaultProductSettings),
-  PUBLIC_SETTINGS_R2_ACCESS_KEY_ID: "settings-key",
-  PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY: "settings-secret",
-};
-
-// The commit a release deploys. Render reports it as RENDER_GIT_COMMIT; the Worker deploy job receives it.
-const build = "5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e";
-const workerDeploy = { RELEASE_IDENTITY: build };
-
-const parseJsonc = (text: string): unknown =>
-  JSON.parse(text.replace(/^\/\/.*\n/gmu, "").replace(/,(\s*[}\]])/gu, "$1"));
-
-function targetEnv(name: keyof typeof inventory.targets) {
-  const target = inventory.targets[name];
-  return { ...target.env, ...Object.fromEntries(target.secrets.map((secret) => [secret, synthetic[secret]])) };
-}
+import { build, inventory, issuerHost, parseJsonc, targetEnv, workerDeploy } from "./staging-fixture.ts";
 
 test("keeps the committed definitions identical to the staging declaration", () => {
   for (const [path, contents] of Object.entries(definitionFiles(stagingDeclaration))) {
     expect(readFileSync(new URL(`../../${path}`, import.meta.url), "utf8"), path).toBe(contents);
   }
-  // The local Worker build and the staging definition must run on the same runtime date.
-  expect(readFileSync(new URL("../../apps/site/cloudflare.config.ts", import.meta.url), "utf8")).toContain(
-    `compatibilityDate: "${stagingDeclaration.workers.compatibilityDate}"`,
-  );
 });
 
 test("leaves the release identity to each deploy instead of fixing it in a definition or target", () => {
@@ -122,7 +77,11 @@ test("gives each Worker definition staging names without public dev or preview U
     vars: { STAGING: "true" },
   });
   const workspace = parseJsonc(renderWranglerConfig(stagingDeclaration, "workspace"));
-  expect(workspace).toMatchObject({ name: "lectern-workspace-staging", assets: { run_worker_first: true } });
+  expect(workspace).toMatchObject({
+    name: "lectern-workspace-staging",
+    assets: { run_worker_first: true, html_handling: "none" },
+    vars: { APP_ENVIRONMENT: "staging" },
+  });
   expect(JSON.stringify([site, workspace])).not.toContain("routes");
 });
 
@@ -162,6 +121,8 @@ test("adds the owner's custom domains, host variables and the deployed revision 
     "--domain",
     "app-staging.owner-domain.example",
     "--var",
+    "API_ORIGIN:https://api-staging.owner-domain.example",
+    "--var",
     `RELEASE:${build}`,
   ]);
   // The keep-awake Worker reads no release identity, so its deploy neither requires one nor sets RELEASE.
@@ -197,10 +158,18 @@ test("supplies every variable the API, migration, site and workspace parsers req
     shareHost: inventory.hosts.guest,
     staging: true,
     release: build,
+    // The Worker build and its staging definition share one name and runtime date.
+    worker: { name: "lectern-site-staging", compatibilityDate: stagingDeclaration.workers.compatibilityDate },
   });
   const workspace = { ...targetEnv("workspace"), ...workerDeploy };
   expect(parseWebEnv(workspace).apiOrigin).toBe(inventory.origins.api);
   expect(parseReleaseIdentity(workspace)).toBe(build);
+  // The workspace Worker reads its committed vars and the deploy's host and RELEASE flags at runtime.
+  const workspaceWorker = { APP_ENVIRONMENT: "staging", ...inventory.workers.workspace.vars, RELEASE: build };
+  expect(loadWorkspaceWorkerEnv(workspaceWorker)).toMatchObject({
+    apiOrigin: inventory.origins.api,
+    release: build,
+  });
   for (const app of ["site", "workspace"] as const) {
     expect(deployArguments(inventory, app, workerDeploy, () => true).slice(-2)).toEqual([
       "--var",

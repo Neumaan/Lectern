@@ -1,5 +1,6 @@
 import { ValidationFailure } from "@acme/errors";
 import type { Profile } from "@acme/config";
+import { localDatabase } from "@acme/local-stack";
 import type { MigrationExecutor } from "./migrate.ts";
 import { postgresUrlSchema } from "./settings.ts";
 
@@ -9,10 +10,12 @@ export type ResetPolicy = {
   readonly migratorRole: string;
 };
 
+const { name: localDatabaseName, roles: localRoles } = localDatabase;
+
 export const localResetPolicy: ResetPolicy = {
-  allowedDatabases: new Set(["slides_local", "slides_local_test", "slides_test"]),
-  appRole: "slides_app",
-  migratorRole: "slides_migrator",
+  allowedDatabases: new Set([localDatabaseName, `${localDatabaseName}_test`, "slides_test"]),
+  appRole: localRoles.app.user,
+  migratorRole: localRoles.migrator.user,
 };
 
 const loopbackHosts = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);

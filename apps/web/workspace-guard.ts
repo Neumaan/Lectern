@@ -1,0 +1,161 @@
+import { privateSessionPath } from "@acme/api-contract";
+import { workspaceCookieAuthorization } from "@acme/auth";
+import {
+  APP_ROUTES,
+  GOOGLE_SIGN_IN_CALLBACK_PATH,
+  SIGN_IN_SESSION_PATH,
+  defaultLocalization,
+  defaultProductSettings,
+  defaultPublicContent,
+  formatCopy,
+  publicBrandingPath,
+  publicBrandingSchema,
+  publicContentPath,
+  publicContentSchema,
+  publicLocalizationPath,
+  publicLocalizationSchema,
+  releaseIdentityHeader,
+  type ConsumerLimits,
+} from "@acme/config";
+import { safeFetch, type HttpError } from "@acme/http";
+import { startSignInSession } from "./sign-in-session.ts";
+
+/** The HTML documents the build emits, by the route that serves them. */
+export const shellDocuments = { workspace: "index.html", signIn: "sign-in.html" } as const;
+
+export type WorkspaceGuard = {
+  apiOrigin: string;
+  development: boolean;
+  limits: ConsumerLimits["workspaceAccess"];
+  logger: { warn(message: string): void };
+  /** The release identity each response names in its release header, when the deployment sets one. */
+  release?: string | undefined;
+};
+
+/**
+ * What the access check decided for one request. The Vite servers and the Worker each serve an `asset` or a
+ * shell `document` from their own build output, and send a `response` as it is.
+ */
+type GuardDecision =
+  | { kind: "asset" }
+  | { kind: "document"; path: string }
+  | { kind: "response"; response: Response };
+
+/** A decision, and the headers to add to whatever answers the request. */
+export type GuardResult = { decision: GuardDecision; headers: Headers };
+
+const developmentAssets = /^\/(?:@(?:vite|id|fs)\/|@react-refresh$|src\/|node_modules\/)/u;
+const builtAssets = /^\/assets\/[^/]+\.(?:css|js|woff2?|svg|png|webp)$/u;
+const workspacePaths = new Set([APP_ROUTES.workspace, `${APP_ROUTES.workspace}/`]);
+
+function assetRequest(path: string, request: Request, development: boolean) {
+  if (request.headers.get("accept")?.includes("text/html")) return false;
+  return (
+    !/\.html(?:\/|$)|%/iu.test(path) && (builtAssets.test(path) || (development && developmentAssets.test(path)))
+  );
+}
+
+async function hasWorkspaceSession({ apiOrigin, limits }: WorkspaceGuard, cookies: string | null) {
+  const authorization = workspaceCookieAuthorization(cookies ?? undefined);
+  if (authorization === undefined) return false;
+  const session = await safeFetch(`${apiOrigin}${privateSessionPath}`, {
+    headers: { authorization },
+    empty: true,
+    maxAttempts: 1,
+    deadlineMs: limits.checkDeadlineMs,
+  });
+  return session.isOk();
+}
+
+const answer = (response: Response): GuardDecision => ({ kind: "response", response });
+const serveDocument = (document: string): GuardDecision => ({ kind: "document", path: `/${document}` });
+const redirect = (location: string) => answer(new Response(null, { status: 302, headers: { location } }));
+
+async function navigate(guard: WorkspaceGuard, request: Request, path: string): Promise<GuardDecision> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return answer(new Response(null, { status: 405, headers: { allow: "GET, HEAD" } }));
+  }
+  const signedIn = await hasWorkspaceSession(guard, request.headers.get("cookie"));
+  if (path === APP_ROUTES.signIn || path === GOOGLE_SIGN_IN_CALLBACK_PATH) {
+    return signedIn ? redirect(APP_ROUTES.workspace) : serveDocument(shellDocuments.signIn);
+  }
+  if (!signedIn) return redirect(APP_ROUTES.signIn);
+  if (workspacePaths.has(path)) return serveDocument(shellDocuments.workspace);
+  return answer(notFound(request, await notFoundPage(guard)));
+}
+
+/** The headers the guard adds to its answers. A pass to the assets carries only the release identity. */
+export function guardHeaders(guard: WorkspaceGuard, asset = false) {
+  const headers = new Headers();
+  if (guard.release !== undefined) headers.set(releaseIdentityHeader, guard.release);
+  if (asset) return headers;
+  headers.set("cache-control", "no-store");
+  headers.set("referrer-policy", "no-referrer");
+  headers.set("x-robots-tag", "noindex, nofollow");
+  return headers;
+}
+
+/** The workspace access check, in the Fetch API so that the Vite servers and the Worker share it. */
+export async function guardRequest(guard: WorkspaceGuard, request: Request): Promise<GuardResult> {
+  const path = new URL(request.url).pathname;
+  if (assetRequest(path, request, guard.development))
+    return { decision: { kind: "asset" }, headers: guardHeaders(guard, true) };
+  const headers = guardHeaders(guard);
+  if (path === SIGN_IN_SESSION_PATH) {
+    const target = { apiOrigin: guard.apiOrigin, exchangeDeadlineMs: guard.limits.exchangeDeadlineMs };
+    return { decision: answer(await startSignInSession(target, request)), headers };
+  }
+  return { decision: await navigate(guard, request, path), headers };
+}
+
+function fallback<T>(guard: WorkspaceGuard, what: string, error: HttpError, value: T) {
+  guard.logger.warn(
+    `Workspace not-found page uses the default ${what}: the published ${what} is unavailable (${error.code}).`,
+  );
+  return value;
+}
+
+/**
+ * Reads the published copy, locale and app name the workspace shell uses. A 404 is served only after the
+ * navigation's session check passed, so these reads reuse that check's `checkDeadlineMs` budget rather than a
+ * limit of their own: the whole navigation stays within one session-check deadline per read.
+ */
+async function notFoundPage(guard: WorkspaceGuard) {
+  const budget = { maxAttempts: 1, deadlineMs: guard.limits.checkDeadlineMs } as const;
+  const [content, localization, branding] = await Promise.all([
+    safeFetch(`${guard.apiOrigin}${publicContentPath}`, { ...budget, schema: publicContentSchema }),
+    safeFetch(`${guard.apiOrigin}${publicLocalizationPath}`, { ...budget, schema: publicLocalizationSchema }),
+    safeFetch(`${guard.apiOrigin}${publicBrandingPath}`, { ...budget, schema: publicBrandingSchema }),
+  ]);
+  const { copy } = content.isOk()
+    ? content.value
+    : fallback(guard, "content", content.error, defaultPublicContent);
+  const { locale, direction } = localization.isOk()
+    ? localization.value
+    : fallback(guard, "localization", localization.error, defaultLocalization);
+  const { appName } = branding.isOk()
+    ? branding.value
+    : fallback(guard, "branding", branding.error, { appName: defaultProductSettings.appName });
+  return {
+    locale,
+    direction,
+    title: formatCopy(copy.titleTemplate, { heading: copy.notFoundHeading, appName }),
+    heading: copy.notFoundHeading,
+    backLabel: copy.backToWorkspaceLabel,
+  };
+}
+
+const htmlEntities: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
+
+export function escapeHtml(text: string) {
+  return text.replace(/[&<>"]/gu, (character) => htmlEntities[character] ?? character);
+}
+
+function notFound(request: Request, page: Awaited<ReturnType<typeof notFoundPage>>) {
+  const heading = escapeHtml(page.heading);
+  const body =
+    request.method === "HEAD"
+      ? null
+      : `<!doctype html><html lang="${escapeHtml(page.locale)}" dir="${page.direction}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(page.title)}</title><main><h1>${heading}</h1><a href="${APP_ROUTES.workspace}">${escapeHtml(page.backLabel)}</a></main></html>`;
+  return new Response(body, { status: 404, headers: { "content-type": "text/html; charset=utf-8" } });
+}

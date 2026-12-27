@@ -12,6 +12,7 @@ import {
   type Profile,
 } from "@acme/config";
 import { ValidationFailure } from "@acme/errors";
+import { localDatabaseUrl } from "@acme/local-stack";
 import { z } from "zod";
 
 export const postgresUrlSchema = z
@@ -48,8 +49,8 @@ export type DatabaseSettings = AppDatabaseSettings & {
   readonly migrationLock: Readonly<ConsumerLimits["migrationLock"]>;
 };
 
-const localAppUrl = "postgresql://slides_app:local-app-password@127.0.0.1:5432/slides_local";
-const localMigrationUrl = "postgresql://slides_migrator:local-migrator-password@127.0.0.1:5432/slides_local";
+const localAppUrl = localDatabaseUrl("app");
+const localMigrationUrl = localDatabaseUrl("migrator");
 const loopbackHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const permittedConnectionParameters = new Set(["sslmode", "channel_binding"]);
 
