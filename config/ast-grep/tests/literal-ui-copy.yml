@@ -1,0 +1,25 @@
+id: literal-ui-copy
+valid:
+  - <p>{copy.signInHeading}</p>
+  - <button aria-label={uiLabels.close}>{icon}</button>
+  - <input placeholder={copy[keys.email]} />
+  - <img alt={t("logo")} src={logo} />
+  - <p title={labels["Sign in"]}>{label}</p>
+  - <p className="text-sm" data-state="open" role="status">{message}</p>
+  - <span>{count} · {total}</span>
+  - "<p>{open ? <b>{labels.open}</b> : <i>{labels.closed}</i>}</p>"
+invalid:
+  - <p>Sign in to continue</p>
+  - <button aria-label="Close dialog">{icon}</button>
+  - <a title='Main links' href={home}>{label}</a>
+  - <input placeholder="you@example.com" />
+  - <img alt="Lectern logo" src={logo} />
+  - <Field label="Email" />
+  - <Field label={"Email"} />
+  - <Field label={`Email ${suffix}`} />
+  - '<input placeholder={open ? "Search" : hint} />'
+  - <input placeholder={hint ?? "Search"} />
+  - <div>{cond && <p>Shown here</p>}</div>
+  - "<div>{open ? <b>Open now</b> : null}</div>"
+  - "<div>{open ? null : <i>Closed</i>}</div>"
+  - <ul>{items.map((item) => <li key={item.id}>Item</li>)}</ul>

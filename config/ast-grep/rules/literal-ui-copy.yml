@@ -1,0 +1,33 @@
+id: literal-ui-copy
+message: Take UI copy from the published copy or `uiLabels` in `@acme/config`, not a literal.
+note: >-
+  Visible text and the value of an `aria-label`, `title`, `placeholder`, `alt` or `label` attribute
+  are copy, also when a ternary or logical branch picks them.
+severity: error
+language: Tsx
+files: ["apps/**/src/**/*.tsx"]
+ignores: ["**/*.test.tsx", "**/*.stories.tsx", "**/stories/**"]
+rule:
+  any:
+    - kind: jsx_text
+      regex: "[A-Za-z]{2,}"
+    - any:
+        - kind: string
+          regex: "[A-Za-z]{2,}"
+        - kind: template_string
+          has:
+            kind: string_fragment
+            regex: "[A-Za-z]{2,}"
+      inside:
+        kind: jsx_attribute
+        has:
+          kind: property_identifier
+          regex: ^(aria-label|title|placeholder|alt|label)$
+        # Only the attribute's own value: a string nested in a call or a lookup is a key, not copy.
+        stopBy:
+          not:
+            any:
+              - kind: jsx_expression
+              - kind: parenthesized_expression
+              - kind: ternary_expression
+              - kind: binary_expression
