@@ -10,6 +10,8 @@ import { parseDatabaseEnv } from "@acme/db";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { loadApiEnv, loadSettingsBucketEnv } from "../../apps/api/src/env.ts";
+import { livenessPath as apiLivenessPath, readinessPath } from "../../apps/api/src/probes.ts";
+import { livenessPath as keepAwakePath } from "../../apps/site/src/keep-awake/worker.ts";
 import { loadSiteWorkerEnv } from "../../apps/site/src/env.ts";
 import { definitionFiles, deployArguments, renderBlueprint, renderWranglerConfig } from "./definitions.ts";
 
@@ -102,6 +104,13 @@ test("declares a free Virginia Render service with a health check, manual deploy
   );
 });
 
+test("health-checks and keeps awake only the API's process liveness, never readiness", () => {
+  expect(stagingDeclaration.render.healthCheckPath).toBe("/healthz");
+  expect(apiLivenessPath).toBe(stagingDeclaration.render.healthCheckPath);
+  expect(keepAwakePath).toBe(stagingDeclaration.render.healthCheckPath);
+  expect(readinessPath).not.toBe(keepAwakePath);
+});
+
 test("gives each Worker definition staging names without public dev or preview URLs", () => {
   const site = parseJsonc(renderWranglerConfig(stagingDeclaration, "site"));
   expect(site).toMatchObject({
@@ -114,6 +123,25 @@ test("gives each Worker definition staging names without public dev or preview U
   const workspace = parseJsonc(renderWranglerConfig(stagingDeclaration, "workspace"));
   expect(workspace).toMatchObject({ name: "lectern-workspace-staging", assets: { run_worker_first: true } });
   expect(JSON.stringify([site, workspace])).not.toContain("routes");
+});
+
+test("defines the keep-awake Worker as a staging Cron Worker whose vars repeat the config defaults", () => {
+  expect(parseJsonc(renderWranglerConfig(stagingDeclaration, "keepAwake"))).toEqual({
+    name: "lectern-keep-awake-staging",
+    main: "worker.ts",
+    compatibility_date: stagingDeclaration.workers.compatibilityDate,
+    workers_dev: false,
+    preview_urls: false,
+    triggers: { crons: ["*/5 * * * *"] },
+    vars: {
+      APP_ENVIRONMENT: "staging",
+      KEEP_AWAKE_DEADLINE_MS: "10000",
+      RENDER_MONTHLY_INSTANCE_HOURS: "750",
+      RENDER_IDLE_SUSPEND_MINUTES: "15",
+    },
+    observability: { enabled: true },
+  });
+  expect(Object.keys(definitionFiles(stagingDeclaration))).toContain("apps/site/src/keep-awake/wrangler.jsonc");
 });
 
 test("adds the owner's custom domains, host variables and the deployed revision only when deploying", () => {
@@ -135,6 +163,13 @@ test("adds the owner's custom domains, host variables and the deployed revision 
     "--var",
     `RELEASE:${build}`,
   ]);
+  // The keep-awake Worker reads no release identity, so its deploy neither requires one nor sets RELEASE.
+  for (const deploy of [workerDeploy, {}]) {
+    expect(deployArguments(inventory, "keepAwake", deploy, () => true)).toEqual([
+      "--var",
+      "KEEP_AWAKE_TARGET_ORIGIN:https://api-staging.owner-domain.example",
+    ]);
+  }
   expect(() => deployArguments(inventory, "site", {}, () => true)).toThrow("Invalid RELEASE_IDENTITY");
   expect(() => deployArguments(inventory, "site", { RELEASE_IDENTITY: "stage" }, () => true)).toThrow(
     "Invalid RELEASE_IDENTITY",
