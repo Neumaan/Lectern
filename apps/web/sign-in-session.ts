@@ -3,7 +3,6 @@ import { workspaceSessionCookie } from "@acme/auth";
 import { safeFetch } from "@acme/http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-export const signInSessionPath = "/sign-in/session";
 /** Clerk's browser client leaves short-lived, script-readable session cookies, optionally suffixed per instance. */
 const clerkBrowserSessionCookie = /^__session(?:_[A-Za-z0-9_-]+)?$/u;
 
@@ -19,18 +18,25 @@ function sameOrigin(request: IncomingMessage) {
   return URL.parse(origin)?.host === request.headers.host ? origin : undefined;
 }
 
-async function exchange(apiOrigin: string, authorization: string) {
+/** Where the session exchange goes, and how long the workspace waits for it. */
+export type SessionExchange = { apiOrigin: string; exchangeDeadlineMs: number };
+
+async function exchange({ apiOrigin, exchangeDeadlineMs }: SessionExchange, authorization: string) {
   const grant = await safeFetch(`${apiOrigin}${privateSessionExchangePath}`, {
     method: "POST",
     headers: { authorization },
     schema: privateSessionGrantSchema,
     maxAttempts: 1,
-    deadlineMs: 3000,
+    deadlineMs: exchangeDeadlineMs,
   });
   return grant.isOk() ? grant.value : undefined;
 }
 
-export async function startSignInSession(apiOrigin: string, request: IncomingMessage, response: ServerResponse) {
+export async function startSignInSession(
+  target: SessionExchange,
+  request: IncomingMessage,
+  response: ServerResponse,
+) {
   if (request.method !== "POST") {
     response.statusCode = 405;
     response.setHeader("allow", "POST");
@@ -39,7 +45,7 @@ export async function startSignInSession(apiOrigin: string, request: IncomingMes
   }
   const origin = sameOrigin(request);
   const authorization = request.headers.authorization;
-  const grant = origin && authorization ? await exchange(apiOrigin, authorization) : undefined;
+  const grant = origin && authorization ? await exchange(target, authorization) : undefined;
   if (origin === undefined || grant === undefined) {
     response.statusCode = 401;
     response.end();

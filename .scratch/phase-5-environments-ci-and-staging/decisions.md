@@ -117,6 +117,20 @@ The keep-awake ping (`KEEP_AWAKE_*`) is exempt. Its Worker runs in its own proce
 
 An operator who raises a provider budget must raise the HTTP budget of each process that calls that provider in the same change. Server packages still apply `narrowBudget` to each call, but with a validated configuration it never changes the provider value. Non-idempotent calls keep a single attempt whatever the configured budget allows.
 
+## D-037 — Browser code reports fallbacks through `reportError`
+
+- **Grade:** pending owner confirmation — decided by the orchestrator in the WS-1 web config contract review
+- **Evidence:** `apps/web/src/workspace-screen.tsx`; [D-031](#d-031--observability-email-and-llm-telemetry)
+- **Status:** applied in WS-1, awaiting owner confirmation
+
+### Decision
+
+When a workspace or sign-in page falls back to a default because a published read failed or missed the shell deadline, it reports the fallback with the browser's `reportError` and an `Error` that names the value and the reason. Browser code does not use `@acme/logger`. That package is built on pino for Node processes, and adding a browser logger would add a dependency.
+
+### Consequences
+
+A reported fallback reaches the page's `error` event and the developer console. It reaches Sentry only after the browser SDK is installed and listens to that event. Until then, a hosted page's fallbacks are visible only in the visitor's browser. Browser tests replace `reportError` with a recorder and assert each report.
+
 ## D-038 — The site builds with its settings snapshot and applies published settings after load
 
 - **Grade:** pending owner confirmation — decided by the WS-2 site consumer branch

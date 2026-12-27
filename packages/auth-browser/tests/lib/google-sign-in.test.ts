@@ -14,8 +14,11 @@ test("a Google callback cannot activate a completed email-code attempt", async (
         firstFactorVerification: { strategy: "email_code", status: "verified", error: null },
       }),
   };
-  const { google } = createClerkSignIn("pk_test_invalid", "https://workspace.lectern.test/sign-in/google", () =>
-    Promise.resolve({ ...clerk, client: { signIn } }),
+  const { google } = createClerkSignIn(
+    "pk_test_invalid",
+    "https://workspace.lectern.test/sign-in/google",
+    { deadlineMs: 1500 },
+    () => Promise.resolve({ ...clerk, client: { signIn } }),
   );
   expect(await google.complete()).toEqual({ kind: "unavailable" });
   expect(calls).toEqual([]);

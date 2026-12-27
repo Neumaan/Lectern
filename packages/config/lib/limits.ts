@@ -19,6 +19,8 @@ export const limitsBounds = {
   signInSessionDeadlineMs: { min: 500, max: 30_000 },
   sessionExchangeDeadlineMs: { min: 250, max: 30_000 },
   sessionCheckDeadlineMs: { min: 250, max: 10_000 },
+  signInShellDeadlineMs: { min: 250, max: 10_000 },
+  signInClerkDeadlineMs: { min: 1_000, max: 15_000 },
   workspaceSessionLifetimeSeconds: { min: 900, max: 86_400 },
   settingsDeliveryMaxAttempts: { min: 1, max: 10 },
   eventReplayHistory: { min: 1, max: 1_000 },
@@ -45,6 +47,8 @@ const limitsObjectSchema = z
     signInSessionDeadlineMs: boundedLimit(limitsBounds.signInSessionDeadlineMs),
     sessionExchangeDeadlineMs: boundedLimit(limitsBounds.sessionExchangeDeadlineMs),
     sessionCheckDeadlineMs: boundedLimit(limitsBounds.sessionCheckDeadlineMs),
+    signInShellDeadlineMs: boundedLimit(limitsBounds.signInShellDeadlineMs),
+    signInClerkDeadlineMs: boundedLimit(limitsBounds.signInClerkDeadlineMs),
     workspaceSessionLifetimeSeconds: boundedLimit(limitsBounds.workspaceSessionLifetimeSeconds),
     settingsDeliveryMaxAttempts: boundedLimit(limitsBounds.settingsDeliveryMaxAttempts),
     eventReplayHistory: boundedLimit(limitsBounds.eventReplayHistory),
@@ -123,7 +127,18 @@ export type ConsumerLimits = {
   };
   http: { deadlineMs: number; maxAttempts: number; baseBackoffMs: number; maxBackoffMs: number };
   storage: { temporaryCopyTtlMs: number; maxSignedUrlLifetimeMs: number };
-  workspaceAccess: { handoffDeadlineMs: number; exchangeDeadlineMs: number; checkDeadlineMs: number };
+  /**
+   * `shellDeadlineMs` bounds each workspace and sign-in page's read of the published content and features.
+   * `clerkRequestDeadlineMs` bounds each Clerk request the browser makes over the visitor's own network,
+   * so it is separate from the provider's server-side `clerk.deadlineMs`.
+   */
+  workspaceAccess: {
+    handoffDeadlineMs: number;
+    exchangeDeadlineMs: number;
+    checkDeadlineMs: number;
+    shellDeadlineMs: number;
+    clerkRequestDeadlineMs: number;
+  };
   workspaceSession: { lifetimeSeconds: number };
   settingsDelivery: { maxAttempts: number };
   eventStream: { maxHistory: number };
@@ -154,6 +169,8 @@ const consumerOptions: { readonly [C in LimitConsumer]: (limits: LimitsConfig) =
     handoffDeadlineMs: limits.signInSessionDeadlineMs,
     exchangeDeadlineMs: limits.sessionExchangeDeadlineMs,
     checkDeadlineMs: limits.sessionCheckDeadlineMs,
+    shellDeadlineMs: limits.signInShellDeadlineMs,
+    clerkRequestDeadlineMs: limits.signInClerkDeadlineMs,
   }),
   workspaceSession: (limits) => ({ lifetimeSeconds: limits.workspaceSessionLifetimeSeconds }),
   settingsDelivery: (limits) => ({ maxAttempts: limits.settingsDeliveryMaxAttempts }),
