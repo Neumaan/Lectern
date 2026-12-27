@@ -235,24 +235,28 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
 /** What only the running process holds. Every setting still comes from the environment. */
 type ProcessResources = { database?: Database; operatorHarness?: LocalOperatorHarness };
 
-/** The API that `start` serves, composed from the environment alone. Tests build it through the same call. */
-export function createApiFromEnv(
-  env: NodeJS.ProcessEnv,
-  logger = createLogger(),
-  resources: ProcessResources = {},
-) {
+/** The API that `start` serves, composed from the environment and `resources` alone. */
+function createApiFromEnv(env: NodeJS.ProcessEnv, logger = createLogger(), resources: ProcessResources = {}) {
   const startup = loadApiStartup(env, logger);
   const database = resources.database ?? createDatabase(startup.database, undefined, logger);
   const harness = resources.operatorHarness && { operatorHarness: resources.operatorHarness };
   return { api: createApi(logger, { ...startup.options, database, ...harness }), listen: startup.listen };
 }
 
-export async function start(api?: Api, env: NodeJS.ProcessEnv = process.env, signals: SignalHost = process) {
+/** Serves the API from the environment. `resources` are what only the process holds, as `createApiFromEnv` takes. */
+export async function start(
+  api?: Api,
+  env: NodeJS.ProcessEnv = process.env,
+  signals: SignalHost = process,
+  resources: ProcessResources = {},
+) {
   let instance = api;
   const logger = createLogger();
   try {
     const built =
-      api === undefined ? createApiFromEnv(env, logger) : { api, listen: loadApiStartup(env, logger).listen };
+      api === undefined
+        ? createApiFromEnv(env, logger, resources)
+        : { api, listen: loadApiStartup(env, logger).listen };
     instance = built.api;
     await instance.listen(built.listen);
     bindShutdown(instance, signals);
