@@ -3,7 +3,6 @@ import { defaultFeatures, defaultLocalization, defaultPublicContent } from "@acm
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { createAbortTimeoutRecorder } from "../../../tests/fakes/abort-timeouts.ts";
 import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
 
 const fetchHarness = createFetchHarness();
@@ -192,7 +191,6 @@ test("gives up the workspace session hand-off at the configured deadline", async
 });
 
 test("bounds every sign-in provider request by the deployment's Clerk deadline", async () => {
-  const timeouts = createAbortTimeoutRecorder();
   const provider: string[] = [];
   fetchHarness.respondWith((input) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
@@ -200,7 +198,8 @@ test("bounds every sign-in provider request by the deployment's Clerk deadline",
     provider.push(url.pathname);
     return new Response("down", { status: 503 });
   });
-  timeouts.install();
+  // The real timeout still runs; the spy only records the deadline each provider request asks for.
+  const timeouts = vi.spyOn(AbortSignal, "timeout");
   try {
     await import("./sign-in.tsx");
     const field = await screen.findByLabelText("Studio email", undefined, { timeout: firstRenderMs });
@@ -209,8 +208,8 @@ test("bounds every sign-in provider request by the deployment's Clerk deadline",
     // The page reports the provider unavailable once its client gives up loading.
     expect(await screen.findByText(defaultPublicContent.signIn.unavailableTitle)).not.toBeNull();
     expect(provider.length).toBeGreaterThan(0);
-    expect(timeouts.deadlines).toEqual(provider.map(() => clerkDeadlineMs));
+    expect(timeouts.mock.calls).toEqual(provider.map(() => [clerkDeadlineMs]));
   } finally {
-    timeouts.restore();
+    timeouts.mockRestore();
   }
 }, 30_000);
