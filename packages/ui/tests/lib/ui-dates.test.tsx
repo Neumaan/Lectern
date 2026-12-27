@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, screen } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { Calendar, DatePicker } from "../../index.ts";
 import { markedLabels, publishedLocalization, renderWithUiKit } from "../ui-kit.tsx";
 
@@ -28,4 +28,20 @@ test("shows the picked day in the configured locale and date style", () => {
     localization: publishedLocalization({ locale: "de-DE", dateStyle: "short" }),
   });
   expect(screen.getByRole("button").textContent).toBe("27.12.26");
+});
+
+test("keeps the calendar's month and weekday names on their own day when the host clock is west of UTC", () => {
+  // Node applies a changed TZ to every Date made after it, as DayPicker's local midnights are.
+  vi.stubEnv("TZ", "America/Los_Angeles");
+  try {
+    expect(new Date(2026, 2, 1).getTimezoneOffset()).toBe(480);
+    renderWithUiKit(<Calendar month={3} onSelectDay={() => undefined} year={2026} />);
+    const grid = screen.getByRole("grid", { name: "March 2026" });
+    expect(document.querySelector(".rdp-caption_label")?.textContent).toBe("March 2026");
+    expect(grid.querySelector("thead")?.textContent).toBe("SunMonTueWedThuFriSat");
+    expect(grid.querySelector('th[aria-label="Sunday"]')?.textContent).toBe("Sun");
+    expect(screen.getByRole("button", { name: "Mar 1, 2026" }).textContent).toBe("1");
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
