@@ -137,6 +137,15 @@ export const uiLabelsSchema = z
     details: label,
     trace: label,
     resizePanels: label,
+    searchCommands: label,
+    noCommands: label,
+    noMatches: label,
+    carousel: label,
+    slide: label,
+    removeItem: templateTextSchema(80, ["name"]),
+    messageFrom: templateTextSchema(80, ["sender"]),
+    selectRow: templateTextSchema(80, ["row"]),
+    pageOfTotal: templateTextSchema(80, ["page", "totalPages"]),
   })
   .strict();
 

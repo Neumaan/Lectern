@@ -95,6 +95,15 @@
     "jumpToLatest": "Jump to latest",
     "details": "Details",
     "trace": "Trace",
-    "resizePanels": "Resize panels"
+    "resizePanels": "Resize panels",
+    "searchCommands": "Search commands...",
+    "noCommands": "No commands found.",
+    "noMatches": "No matches found.",
+    "carousel": "carousel",
+    "slide": "slide",
+    "removeItem": "Remove {name}",
+    "messageFrom": "Message from {sender}",
+    "selectRow": "Select row {row}",
+    "pageOfTotal": "Page {page} of {totalPages}"
   }
 }

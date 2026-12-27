@@ -1,0 +1,29 @@
+import { expect, test } from "vitest";
+import { defaultPublicContent, formatCopy, mergePublicContent } from "../../index.ts";
+
+test("publishes the UI kit's empty states, search prompt and carousel roles as labels", () => {
+  const labels = defaultPublicContent.uiLabels;
+  expect(labels.searchCommands).toBe("Search commands...");
+  expect(labels.noCommands).toBe("No commands found.");
+  expect(labels.noMatches).toBe("No matches found.");
+  expect(labels.carousel).toBe("carousel");
+  expect(labels.slide).toBe("slide");
+});
+
+test("fills the UI kit's templated labels from their tokens", () => {
+  const labels = defaultPublicContent.uiLabels;
+  expect(formatCopy(labels.removeItem, { name: "brief.pdf" })).toBe("Remove brief.pdf");
+  expect(formatCopy(labels.messageFrom, { sender: "Asha" })).toBe("Message from Asha");
+  expect(formatCopy(labels.selectRow, { row: "3" })).toBe("Select row 3");
+  expect(formatCopy(labels.pageOfTotal, { page: 2, totalPages: 5 })).toBe("Page 2 of 5");
+});
+
+test("rejects a templated UI label that drops or adds a token", () => {
+  expect(
+    mergePublicContent({ uiLabels: { pageOfTotal: "Seite {page} von {totalPages}" } }).uiLabels.pageOfTotal,
+  ).toBe("Seite {page} von {totalPages}");
+  expect(() => mergePublicContent({ uiLabels: { pageOfTotal: "Page {page}" } })).toThrow();
+  expect(() => mergePublicContent({ uiLabels: { removeItem: "Remove" } })).toThrow();
+  expect(() => mergePublicContent({ uiLabels: { messageFrom: "From {sender} at {time}" } })).toThrow();
+  expect(() => mergePublicContent({ uiLabels: { selectRow: "Select this row" } })).toThrow();
+});

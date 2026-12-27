@@ -130,3 +130,17 @@ When a workspace or sign-in page falls back to a default because a published rea
 ### Consequences
 
 A reported fallback reaches the page's `error` event and the developer console. It reaches Sentry only after the browser SDK is installed and listens to that event. Until then, a hosted page's fallbacks are visible only in the visitor's browser. Browser tests replace `reportError` with a recorder and assert each report.
+
+## D-040 — The UI kit's labels include every string it renders
+
+- **Grade:** pending owner confirmation — decided in the WS-5 UI kit config contract branch
+- **Evidence:** [config audit](config-audit.md) A21; [ADR 0011](../../docs/adr/0011-config-contract-ownership.md); `packages/ui/lib/**`
+- **Status:** applied in WS-5, awaiting owner confirmation
+
+### Decision
+
+The audit listed about 20 UI kit labels, and WS-0 added 22 `uiLabels` keys for them. A sweep of `packages/ui/lib` found nine more strings that the kit renders or announces: the command search prompt, the command and combobox empty states, the carousel and slide role descriptions, and four templated labels. `uiLabels` gains `searchCommands`, `noCommands`, `noMatches`, `carousel`, `slide`, `removeItem` (`{name}`), `messageFrom` (`{sender}`), `selectRow` (`{row}`) and `pageOfTotal` (`{page}`, `{totalPages}`). A templated label must keep its tokens and add no others, as the sign-in templates do. The data table's filter placeholder reuses `filterRows`, so it reads "Filter rows" instead of "Filter rows...". A trace step's duration is formatted with `Intl.NumberFormat` in the millisecond unit, so it needs no label.
+
+### Consequences
+
+A published version can override any of the 31 labels. The OpenAPI baseline gains the nine fields. The `literal-ui-copy` guardrail (WS-7) can cover `packages/ui/lib/**` with no allow-list.
