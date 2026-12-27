@@ -86,7 +86,7 @@
     "@biomejs/biome": "2.6.11",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
-    "@lhci/cli": "0.17.0",
+    "@lhci/cli": "0.18.0",
     "@opentelemetry/api": "1.10.0",
     "@playwright/test": "1.66.0",
     "@storybook/addon-vitest": "11.0.7",
