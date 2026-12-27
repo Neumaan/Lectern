@@ -78,7 +78,7 @@ Offline checks run the sync over the approved fake in `tests/fakes/secret-provid
 
 `pnpm db:migrate` takes a database-wide advisory lock on its single direct session before it reads the migration ledger. A second runner polls for the lock and holds no transaction open while it waits, so the first runner's `CREATE INDEX CONCURRENTLY` cannot deadlock against it. When the lock frees, the second runner finds every migration recorded and skips it. If the lock stays held past `MIGRATION_LOCK_TIMEOUT_MS`, the runner applies nothing and reports `lock_timeout`. A failed migration rolls back alone, and the migrations applied before it in the same run stay recorded. The command then prints one JSON line naming the session role, the migration versions and the outcome, and exits 1. It never prints a URL, host or credential.
 
-Local and CI runs take the lock key, wait and poll interval from `packages/config/defaults/limits.json`. Staging and production must set `MIGRATION_LOCK_KEY`, `MIGRATION_LOCK_TIMEOUT_MS` and `MIGRATION_LOCK_RETRY_MS` explicitly, with the same key for every runner of one database. Hosted environments refuse a runtime URL that shares its role or host with the migration URL. The runtime uses the pooled endpoint and the runtime role. Migrations use the direct endpoint and the migration role, because a session lock does not survive a transaction-mode pooler.
+`@acme/config` owns the lock key, wait and poll interval as the `migrationLockKey`, `migrationLockTimeoutMs` and `migrationLockRetryMs` limits, with their bounds in `limitsBounds` and their defaults in `packages/config/defaults/limits.json`. `@acme/db` reads them through `parseLimitsEnv` and hands the runner `limitsFor("migrationLock", ...)`. Local and CI runs fall back to the defaults. Staging and production must set `MIGRATION_LOCK_KEY`, `MIGRATION_LOCK_TIMEOUT_MS` and `MIGRATION_LOCK_RETRY_MS` explicitly, with the same key for every runner of one database. The staging inventory's migration target carries the defaults for all three. Hosted environments refuse a runtime URL that shares its role or host with the migration URL. The runtime uses the pooled endpoint and the runtime role. Migrations use the direct endpoint and the migration role, because a session lock does not survive a transaction-mode pooler.
 
 Offline and Postgres 18 checks:
 
@@ -121,14 +121,14 @@ Record in the ticket: the UTC window times, the run count with outcomes, any san
 
 The **Source quality** workflow runs on every pull request into `stage` or `main`. Each job runs on Linux and checks out the pull request head commit rather than GitHub's merge commit. The jobs are listed below. [Phase 5 checks](../.scratch/phase-5-environments-ci-and-staging/spec.md#checks-and-promotion)
 
-| Job | Runs |
-|---|---|
-| Promotion branch | For a pull request into `main`, rejects any head other than this repository's `stage` branch. |
-| Source quality | Secret and advisory scans, workflow lint, formatting, lint, typecheck, quality rules, Knip, duplication, dependency rules and the generated OpenAPI artifact. |
-| Unit and data tests | `pnpm test:quality`, including the PGlite data-layer tests and the ast-grep rule tests. |
-| Built browser smoke | `pnpm test:e2e` with `APP_ENVIRONMENT=ci`: a local build of the site, the workspace and the API, the offline Clerk fixture, PGlite and the Astro Worker cache checks. |
+| Job                  | Runs                                                                                                                                                                                                                                                                                                                              |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Promotion branch     | For a pull request into `main`, rejects any head other than this repository's `stage` branch.                                                                                                                                                                                                                                     |
+| Source quality       | Secret and advisory scans, workflow lint, formatting, lint, typecheck, quality rules, Knip, duplication, dependency rules and the generated OpenAPI artifact.                                                                                                                                                                     |
+| Unit and data tests  | `pnpm test:quality`, including the PGlite data-layer tests and the ast-grep rule tests.                                                                                                                                                                                                                                           |
+| Built browser smoke  | `pnpm test:e2e` with `APP_ENVIRONMENT=ci`: a local build of the site, the workspace and the API, the offline Clerk fixture, PGlite and the Astro Worker cache checks.                                                                                                                                                             |
 | Compatibility checks | Starts Postgres 18 and runs `pnpm db:squawk` and `pnpm db:verify:pg` when the pull request changes a database-sensitive file. Runs Schemathesis against a disposable local API when it changes the API. Otherwise it records why nothing was selected. See [compatibility and nightly checks](#compatibility-and-nightly-checks). |
-| Required checks | Passes only when every other job succeeded. A failure, cancellation or skip blocks it. |
+| Required checks      | Passes only when every other job succeeded. A failure, cancellation or skip blocks it.                                                                                                                                                                                                                                            |
 
 Every job except **Promotion branch** writes the tested revision to its job summary. It fails if the checked-out commit differs from the pull request head. It also runs `node tooling/ci/pr-checks.ts offline`, which fails if the job environment holds a provider setting (Clerk, Infisical, Cloudflare, Render, Neon, R2, Sentry, Brevo, PostHog, Langfuse, Upstash or Dodo), `AUTH_MODE`, `READINESS_TOKEN`, a hosted `APP_ENVIRONMENT` or any value that points at a `neon.tech` host. The failure message lists variable names only. The workflow grants `contents: read`, references no repository secrets and uses no deployment environment. `tooling/ci/pr-workflow.test.ts` enforces these properties.
 
@@ -138,15 +138,15 @@ The Vitest suite runs with no `APP_ENVIRONMENT`, as it does in the pre-push hook
 
 `node tooling/ci/pr-checks.ts select` compares the pull request head with its merge base and writes the selection and the reason for each file to the job summary. Markdown files never select a suite. The rules live in `tooling/ci/change-selection.ts`.
 
-| Class | Selects Postgres 18 when a change touches |
-|---|---|
-| Migration | `packages/db/migrations/` or the test fixture migrations |
-| Database code | Any other file in `packages/db/` |
-| Test infrastructure | `tooling/db/`, the PGlite and stalled-Postgres fakes, the selection rules or a workflow |
+| Class               | Selects Postgres 18 when a change touches                                                                                         |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Migration           | `packages/db/migrations/` or the test fixture migrations                                                                          |
+| Database code       | Any other file in `packages/db/`                                                                                                  |
+| Test infrastructure | `tooling/db/`, the PGlite and stalled-Postgres fakes, the selection rules or a workflow                                           |
 | Database dependency | A `package.json`, `pnpm-workspace.yaml` or `pnpm-lock.yaml` line that names `pg`, a `pg-*` package, Drizzle, PGlite or `@acme/db` |
-| Configuration | `packages/config/`, or source that reads a database URL or `DB_*` setting |
-| Tenant isolation | Source or SQL that mentions `tenant_id` or row-level security |
-| Persistence | Source that imports `@acme/db`, judged by its old content when the file is deleted |
+| Configuration       | `packages/config/`, or source that reads a database URL or `DB_*` setting                                                         |
+| Tenant isolation    | Source or SQL that mentions `tenant_id` or row-level security                                                                     |
+| Persistence         | Source that imports `@acme/db`, judged by its old content when the file is deleted                                                |
 
 An API change touches `apps/api/`, `packages/api-contract/`, `packages/config/`, `tooling/openapi/` or the reviewed baseline. For an API change, the job sets `api=true` and runs Schemathesis 4.36.5 against the built API, started on `127.0.0.1:3000` with `APP_PROFILE=local`. It never targets a hosted service.
 
@@ -366,13 +366,13 @@ Restore a staging backup from before a verified payment, an outstanding credit h
   - **Unit, contract, policy, and browser gates:** `pnpm check` (formatting, `oxlint --type-aware --deny-warnings`, `deps:check`, complexity, test policy, ast-grep scan + 7 rule suites, full Vitest suite, `tsc -b`), `pnpm knip`, `pnpm dup`, `pnpm db:squawk` (0 issues across 5 SQL migrations), and `pnpm test:e2e` (19/19 Playwright built-stack tests across all 4 targets under `APP_PROFILE=local`).
 - **Two-axis code review fixes applied.** Fixed `executeRollback` unknown-commit-outcome hash mismatch (omitting `idempotencyKey` to match `rollbackConfigVersion`), typed `actorId` as `UserId` and validated `row.schema_version === SETTINGS_SCHEMA_VERSION`, added structured error logging in `createFilePublicSettingsStore.deliver`, moved `reply.hijack()` after cursor parsing in `event-stream-routes.ts`, updated `applyAuthorshipTheme` to preserve Starlight's manual theme switcher when `defaultMode === "system"`, updated `tooling/db/tenant-boundary.evidence.e2e.ts` for all 5 migrations, validated `webhook_events.payload` as `z.record(...)`, made `workspace-settings.e2e.ts` order-independent, and mapped Fastify `400`/`415` parser errors to sanitized `400 VALIDATION_ERROR`.
 - **Webhook identity and later-phase handoffs.**
-  - *Webhook proof scope:* `app.webhook_events` keys deduplication on `(tenant_id, provider, event_id)` and rejects changed raw-byte SHA-256 hashes under the same key with `409 CONFLICT`. The local route (`/internal/webhooks/test`) is disabled unless `webhookHarness.enabled` is true. Each provider integration (starting with billing in Phase 7) owns its provider-specific signature scheme, event-ID scoping, and sandbox/live verification.
-  - *Phase 5:* hosted public-settings storage, staging smoke, and CI Postgres 18 / Schemathesis / `oasdiff` checks.
-  - *Phase 6:* verified Clerk/staff identity wired to `/internal/config/*` and deployed `/admin/config`.
-  - *Phase 7:* billing catalog and live Dodo webhook integration.
-  - *Phase 11:* real AI job retries using pinned settings versions and retention review.
-  - *Phase 13:* guest comments, event payloads, and stream retention.
-  - *PR promotion:* committed on `stage`. No git remote is configured on this checkout, so promoting `stage` → `main` via PR waits on configuring a remote. [Phase 4 spec](../.scratch/phase-4-api-foundation-and-runtime-configuration/spec.md#phase-4-api-foundation-and-runtime-configuration)
+  - _Webhook proof scope:_ `app.webhook_events` keys deduplication on `(tenant_id, provider, event_id)` and rejects changed raw-byte SHA-256 hashes under the same key with `409 CONFLICT`. The local route (`/internal/webhooks/test`) is disabled unless `webhookHarness.enabled` is true. Each provider integration (starting with billing in Phase 7) owns its provider-specific signature scheme, event-ID scoping, and sandbox/live verification.
+  - _Phase 5:_ hosted public-settings storage, staging smoke, and CI Postgres 18 / Schemathesis / `oasdiff` checks.
+  - _Phase 6:_ verified Clerk/staff identity wired to `/internal/config/*` and deployed `/admin/config`.
+  - _Phase 7:_ billing catalog and live Dodo webhook integration.
+  - _Phase 11:_ real AI job retries using pinned settings versions and retention review.
+  - _Phase 13:_ guest comments, event payloads, and stream retention.
+  - _PR promotion:_ committed on `stage`. No git remote is configured on this checkout, so promoting `stage` → `main` via PR waits on configuring a remote. [Phase 4 spec](../.scratch/phase-4-api-foundation-and-runtime-configuration/spec.md#phase-4-api-foundation-and-runtime-configuration)
 
 ### Earlier verification
 
@@ -383,13 +383,13 @@ Evidence: [D-014](../.scratch/phase-0-scope-and-readiness/decisions.md#d-014--ex
 
 ## Quality and operational risks
 
-| Area | Required control or evidence | Owning specs |
-|---|---|---|
-| Build and dependency integrity | Frozen install, required repo checks, local full Stryker evidence, and approved provider fakes at external boundaries. | 1, 16, 17 |
-| Tenant and guest isolation | Application-role RLS, API permissions, private sources and published snapshot separation, and guest revocation. | 4, 14, 19, 22 |
-| Financial correctness | Verified provider events, concurrent settlement tests and exact ledger, reservation and entitlement assertions. | 5, 6, 17 |
-| Layout and output loss | Visual and structural fixtures for clipping, charts, font fidelity, editable PPTX and offline HTML. Evidence from the supplied prototype assets is pending. | 8, 11, 12, 13 |
-| Provider outage or ambiguous result | Bounded calls, restart and reconnect recovery, durable job state, and reconciliation before eligible retry. | 10, 20, 28 |
-| Responsive and accessible editing | Keyboard, touch, screen-reader and browser checks. Verify the initial deck languages across editing and exports before offering them. | 11–15, 29 |
-| Accidental compute and spend | Process-only liveness, isolated staging checks, no routine CI against hosted Neon, and usage and capacity monitoring. | 17, 21, 28 |
-| Privacy and abuse | 24-hour processing-copy cleanup, private referenced originals, prompt and output moderation, audit controls and guest reporting. | 22, 23, 24 |
+| Area                                | Required control or evidence                                                                                                                                | Owning specs  |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| Build and dependency integrity      | Frozen install, required repo checks, local full Stryker evidence, and approved provider fakes at external boundaries.                                      | 1, 16, 17     |
+| Tenant and guest isolation          | Application-role RLS, API permissions, private sources and published snapshot separation, and guest revocation.                                             | 4, 14, 19, 22 |
+| Financial correctness               | Verified provider events, concurrent settlement tests and exact ledger, reservation and entitlement assertions.                                             | 5, 6, 17      |
+| Layout and output loss              | Visual and structural fixtures for clipping, charts, font fidelity, editable PPTX and offline HTML. Evidence from the supplied prototype assets is pending. | 8, 11, 12, 13 |
+| Provider outage or ambiguous result | Bounded calls, restart and reconnect recovery, durable job state, and reconciliation before eligible retry.                                                 | 10, 20, 28    |
+| Responsive and accessible editing   | Keyboard, touch, screen-reader and browser checks. Verify the initial deck languages across editing and exports before offering them.                       | 11–15, 29     |
+| Accidental compute and spend        | Process-only liveness, isolated staging checks, no routine CI against hosted Neon, and usage and capacity monitoring.                                       | 17, 21, 28    |
+| Privacy and abuse                   | 24-hour processing-copy cleanup, private referenced originals, prompt and output moderation, audit controls and guest reporting.                            | 22, 23, 24    |

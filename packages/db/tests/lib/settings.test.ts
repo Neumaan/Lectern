@@ -57,8 +57,12 @@ test.each(["staging", "production"])("%s binds credentials to their declared dat
   expect(() => parseDatabaseEnv({ ...database, MIGRATION_LOCK_KEY: undefined })).toThrow(
     expect.objectContaining({ fields: ["MIGRATION_LOCK_KEY"] }),
   );
+  // The bounds come from limitsBounds in @acme/config, the one owner of these settings.
   expect(() => parseDatabaseEnv({ ...database, MIGRATION_LOCK_TIMEOUT_MS: "0" })).toThrow(
-    expect.objectContaining({ fields: ["MIGRATION_LOCK_TIMEOUT_MS"] }),
+    "Invalid MIGRATION_LOCK_TIMEOUT_MS. Supply an integer from 1 to 600000.",
+  );
+  expect(() => parseDatabaseEnv({ ...database, MIGRATION_LOCK_RETRY_MS: "1e3" })).toThrow(
+    "Invalid MIGRATION_LOCK_RETRY_MS. Supply an integer from 10 to 10000.",
   );
   expect(() => parseDatabaseEnv({ ...database, APP_DATABASE_TARGET: undefined })).toThrow(
     expect.objectContaining({ fields: ["APP_DATABASE_TARGET"] }),
@@ -117,10 +121,17 @@ test.each(["staging", "production"])(
   },
 );
 
-test("local migrations use the configured lock defaults", () => {
+test("local migrations use the configured lock defaults unless an env var tunes one", () => {
   expect(parseDatabaseEnv({ APP_PROFILE: "local" }).migrationLock).toEqual({
     key: 8_421_513,
     timeoutMs: 30_000,
     retryMs: 250,
   });
+  expect(parseDatabaseEnv({ APP_PROFILE: "local", MIGRATION_LOCK_TIMEOUT_MS: "300" }).migrationLock).toEqual({
+    key: 8_421_513,
+    timeoutMs: 300,
+    retryMs: 250,
+  });
+  // A broken unrelated limit belongs to its own consumer and does not stop migrations.
+  expect(parseDatabaseEnv({ APP_PROFILE: "local", HTTP_DEADLINE_MS: "1" }).migrationLock.key).toBe(8_421_513);
 });

@@ -34,6 +34,7 @@ test("hands each consumer its budget in the option names it takes", () => {
     statementTimeoutMs: 5000,
     maxConnections: 4,
   });
+  expect(limitsFor("migrationLock", defaultLimits)).toEqual({ key: 8_421_513, timeoutMs: 30_000, retryMs: 250 });
 });
 
 test("gives every limits.json key exactly one consumer", () => {

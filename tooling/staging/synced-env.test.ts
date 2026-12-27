@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { defaultProductSettings, SETTINGS_SCHEMA_VERSION } from "@acme/config";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { z } from "zod";
+import { loadOutboundBudgets } from "../../apps/api/src/outbound-budgets.ts";
 import { createR2CopyStorage } from "../../apps/api/src/public-copy-storage.ts";
 import { settingsCredentials, startFakeR2Bucket } from "../../tests/fakes/r2-bucket-server.ts";
 
@@ -51,8 +52,8 @@ function stagingValues(endpoint: string, bucket: string, port: number) {
 // Only what Node needs to run: no inherited Infisical token, CLI session or provider variable.
 const bareEnv = () => ({ PATH: process.env["PATH"] ?? "", SystemRoot: process.env["SystemRoot"] ?? "" });
 
-function runNode(args: readonly string[]) {
-  const child = spawn(process.execPath, args, { env: bareEnv() });
+function runNode(args: readonly string[], platform: Readonly<Record<string, string>> = {}) {
+  const child = spawn(process.execPath, args, { env: { ...bareEnv(), ...platform } });
   const output = { text: "" };
   child.stdout.on("data", (chunk: Buffer) => (output.text += chunk.toString()));
   child.stderr.on("data", (chunk: Buffer) => (output.text += chunk.toString()));
@@ -111,7 +112,7 @@ test("staging preparation from a synced env file keeps a newer copy and the API 
   const first = runNode([`--env-file=${envFile}`, settingsInit]);
   expect([await first.exited, first.output.text.includes('"status":"initialized"')]).toEqual([0, true]);
 
-  const copy = createR2CopyStorage({ binding });
+  const copy = createR2CopyStorage({ binding, ...loadOutboundBudgets({}).r2 });
   await publishVersion(copy, 3, "Published v3");
   const published = (await copy.get())?.body;
 
@@ -119,7 +120,8 @@ test("staging preparation from a synced env file keeps a newer copy and the API 
   expect([await repeat.exited, repeat.output.text.includes('"status":"already_initialized"')]).toEqual([0, true]);
   expect((await copy.get())?.body).toBe(published);
 
-  const api = runNode([`--env-file=${envFile}`, apiEntry]);
+  // Render, not the synced file, supplies the deployed commit.
+  const api = runNode([`--env-file=${envFile}`, apiEntry], { RENDER_GIT_COMMIT: "a".repeat(40) });
   onTestFinished(() => void api.child.kill());
   await vi.waitFor(async () => expect((await getText(port, "/healthz")).status).toBe(200), { timeout: 15_000 });
   const bootstrap = await getText(port, "/rpc/workspace/bootstrap");

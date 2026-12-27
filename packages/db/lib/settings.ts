@@ -1,4 +1,14 @@
-import { defaultLimits, limitsBounds, resolveProfile, type EnvRecord, type Profile } from "@acme/config";
+import {
+  defaultLimits,
+  limitEnvName,
+  limitsBounds,
+  limitsFor,
+  parseLimitsEnv,
+  resolveProfile,
+  type ConsumerLimits,
+  type EnvRecord,
+  type Profile,
+} from "@acme/config";
 import { ValidationFailure } from "@acme/errors";
 import { z } from "zod";
 
@@ -33,7 +43,7 @@ export type AppDatabaseSettings = {
 export type DatabaseSettings = AppDatabaseSettings & {
   readonly migrationUrl: string;
   /** The advisory lock every migration runner of this database takes before reading the ledger. */
-  readonly migrationLock: { readonly key: number; readonly timeoutMs: number; readonly retryMs: number };
+  readonly migrationLock: Readonly<ConsumerLimits["migrationLock"]>;
 };
 
 const localAppUrl = "postgresql://slides_app:local-app-password@127.0.0.1:5432/slides_local";
@@ -136,20 +146,19 @@ export function parseDatabaseEnv(env: EnvRecord, profile: Profile = resolveProfi
   const app = parseAppDatabaseEnv(env, profile);
   const migrationUrl = readDatabaseUrl(env, profile, "MIGRATION_DATABASE_URL", localMigrationUrl);
   assertSeparateMigrationAccess(env, app.appUrl, migrationUrl);
-  const read = (name: string, key: "migrationLockKey" | "migrationLockTimeoutMs" | "migrationLockRetryMs") =>
-    parseSetting(profile, {
-      name,
-      raw: env[name],
-      localFallback: String(defaultLimits[key]),
-      schema: boundedInt(limitsBounds[key]),
-    });
-  return {
-    ...app,
-    migrationUrl,
-    migrationLock: {
-      key: read("MIGRATION_LOCK_KEY", "migrationLockKey"),
-      timeoutMs: read("MIGRATION_LOCK_TIMEOUT_MS", "migrationLockTimeoutMs"),
-      retryMs: read("MIGRATION_LOCK_RETRY_MS", "migrationLockRetryMs"),
-    },
-  };
+  return { ...app, migrationUrl, migrationLock: readMigrationLock(env, profile) };
+}
+
+const migrationLockKeys = ["migrationLockKey", "migrationLockTimeoutMs", "migrationLockRetryMs"] as const;
+
+// Every runner of one database must share the key, so hosted profiles name all three settings instead of relying on defaults.
+function readMigrationLock(env: EnvRecord, profile: Profile): ConsumerLimits["migrationLock"] {
+  const lockEnv: Record<string, string> = {};
+  for (const key of migrationLockKeys) {
+    const name = limitEnvName(key);
+    const raw = env[name];
+    if (raw !== undefined) lockEnv[name] = raw;
+    else if (profile !== "local") throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: [name] });
+  }
+  return limitsFor("migrationLock", parseLimitsEnv(lockEnv));
 }

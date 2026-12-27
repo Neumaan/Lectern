@@ -1,4 +1,4 @@
-import { defaultLimits } from "./limits.ts";
+import { defaultLimits, limitEnvName } from "./limits.ts";
 
 // The parts of the staging declaration that fix API constants.
 type ApiConstantSource = {
@@ -12,6 +12,15 @@ export const databaseLimits = () => ({
   DB_STATEMENT_TIMEOUT_MS: String(defaultLimits.dbStatementTimeoutMs),
   DB_MAX_CONNECTIONS: String(defaultLimits.dbMaxConnections),
 });
+
+/** The migration lock settings. Every runner of one database needs the same key, so staging commits the defaults. */
+export const migrationLockLimits = () =>
+  Object.fromEntries(
+    (["migrationLockKey", "migrationLockTimeoutMs", "migrationLockRetryMs"] as const).map((key) => [
+      limitEnvName(key),
+      String(defaultLimits[key]),
+    ]),
+  );
 
 /** API variables fixed by the declaration. The Render Blueprint commits them. */
 export function stagingApiConstants(declaration: ApiConstantSource): Readonly<Record<string, string>> {

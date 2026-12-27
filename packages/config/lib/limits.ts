@@ -127,6 +127,8 @@ export type ConsumerLimits = {
     statementTimeoutMs: number;
     maxConnections: number;
   };
+  /** The advisory lock every migration runner of one database takes before it reads the ledger. */
+  migrationLock: { key: number; timeoutMs: number; retryMs: number };
   http: { deadlineMs: number; maxAttempts: number; baseBackoffMs: number; maxBackoffMs: number };
   storage: { temporaryCopyTtlMs: number; maxSignedUrlLifetimeMs: number };
   workspaceAccess: { handoffDeadlineMs: number; exchangeDeadlineMs: number; checkDeadlineMs: number };
@@ -145,6 +147,11 @@ const consumerOptions: { readonly [C in LimitConsumer]: (limits: LimitsConfig) =
     idleTimeoutMs: limits.dbIdleTimeoutMs,
     statementTimeoutMs: limits.dbStatementTimeoutMs,
     maxConnections: limits.dbMaxConnections,
+  }),
+  migrationLock: (limits) => ({
+    key: limits.migrationLockKey,
+    timeoutMs: limits.migrationLockTimeoutMs,
+    retryMs: limits.migrationLockRetryMs,
   }),
   http: (limits) => ({
     deadlineMs: limits.httpDeadlineMs,
@@ -172,6 +179,7 @@ const consumerOptions: { readonly [C in LimitConsumer]: (limits: LimitsConfig) =
 
 export const limitConsumers: readonly LimitConsumer[] = [
   "database",
+  "migrationLock",
   "http",
   "storage",
   "workspaceAccess",

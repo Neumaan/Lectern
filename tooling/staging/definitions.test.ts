@@ -1,6 +1,7 @@
 import {
   defaultLimits,
   defaultProductSettings,
+  limitsFor,
   parseReleaseIdentity,
   parseStagingInventory,
   parseWebEnv,
@@ -189,6 +190,7 @@ test("supplies every variable the API, migration, site and workspace parsers req
   const migration = parseDatabaseEnv(targetEnv("migration"));
   expect(new URL(migration.migrationUrl).hostname).toBe("ep-quiet-field-a1b2c3.us-east-1.aws.neon.tech");
   expect(new URL(migration.appUrl).hostname).toBe("ep-quiet-field-a1b2c3-pooler.us-east-1.aws.neon.tech");
+  expect(migration.migrationLock).toEqual(limitsFor("migrationLock", defaultLimits));
   // Each Worker builds and deploys in one job, so its build and its RELEASE binding read the same revision.
   expect(loadSiteWorkerEnv({ ...targetEnv("site"), ...workerDeploy })).toEqual({
     publicHost: inventory.hosts.site,
