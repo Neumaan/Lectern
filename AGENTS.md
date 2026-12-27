@@ -20,7 +20,13 @@ pnpm dup                          # duplicate code
 pnpm deps:check                   # versions, cycles, boundaries
 ```
 
-While you work, run `pnpm check:changed` and `tsc -b` on the projects you touched. Run the full `pnpm check` once per branch, before it merges into `stage`. If a check fails, fix the code. Do not fix the check.
+Verify at the end of a branch, not after each step.
+1. Write all of the branch's code and tests first. The commit hooks still run on every commit.
+2. When the branch is complete, run `pnpm check:changed`, `tsc -b` on the projects you touched, and the mutants and e2e specs that cover the change, once each.
+3. Fix what fails and rerun only the failed checks.
+4. Run the full `pnpm check` once per branch, before it merges into `stage`.
+
+If a check fails, fix the code. Do not fix the check.
 
 ## Definition of done
 
