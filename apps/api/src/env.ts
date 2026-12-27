@@ -1,5 +1,5 @@
 import { parseAppDatabaseEnv, type AppDatabaseSettings } from "@acme/db";
-import { httpOriginSchema, parseApiEnv, type ApiEnv } from "@acme/config";
+import { httpOriginSchema, parseApiEnv, parseReleaseIdentity, type ApiEnv } from "@acme/config";
 import { objectBucketBindingSchema, type ObjectBucketBinding } from "@acme/storage";
 import { z } from "zod";
 import { isAbsolute } from "node:path";
@@ -58,6 +58,7 @@ export function loadApiEnv(env: NodeJS.ProcessEnv = process.env): {
   api: ApiEnv;
   database: AppDatabaseSettings;
   readinessToken: string | undefined;
+  release: string | undefined;
   clerk: { jwtKey: string; secretKey: string; issuer: string } | undefined;
 } {
   const api = parseApiEnv(env);
@@ -76,11 +77,13 @@ export function loadApiEnv(env: NodeJS.ProcessEnv = process.env): {
     env,
   );
   const clerk = loadClerkEnv(env);
+  const release = parseReleaseIdentity(env);
   const database = parseAppDatabaseEnv(env, api.profile);
   return {
     api,
     database,
     readinessToken: READINESS_TOKEN,
+    release,
     clerk,
   };
 }

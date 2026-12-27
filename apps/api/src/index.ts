@@ -11,6 +11,7 @@ import {
   projectPublicTheme,
   publicBrandingPath,
   publicContentPath,
+  releaseIdentityHeader,
   publicContentSchema,
   publicFeaturesPath,
   publicFeaturesSchema,
@@ -74,6 +75,8 @@ export type ApiOptions = {
   extraRouter?: Record<string, AnyRouter>;
   database?: Database;
   readinessToken?: string | undefined;
+  /** The commit this process was built from, sent on every response. */
+  release?: string | undefined;
   operatorHarness?: LocalOperatorHarness;
   webhookHarness?: LocalWebhookHarness;
   eventStreamSource?: EventStateSource<unknown>;
@@ -136,6 +139,7 @@ function publicRequestHook(options: ApiOptions, handler: ReturnType<typeof creat
     const path = request.url.split("?", 1)[0] ?? "";
     const route = request.routeOptions.url;
     const privateRequest = isPrivateRequest(path);
+    if (options.release !== undefined) reply.header(releaseIdentityHeader, options.release);
     if (privateRequest || requiresNoStore(path, route)) reply.header("cache-control", "no-store");
     if (route === readinessPath) return undefined;
     const isPublicSitePath = publicSitePaths.has(path);
@@ -271,6 +275,7 @@ export async function start(api?: Api, env: NodeJS.ProcessEnv = process.env, sig
       siteOrigin: publicSettings.PUBLIC_SITE_ORIGIN,
       database: createDatabase(settings.database, undefined, logger),
       readinessToken: settings.readinessToken,
+      release: settings.release,
       workspaceAuth: configureWorkspaceAuth(settings, logger),
     });
     await instance.listen({ host: settings.api.host, port: settings.api.port });

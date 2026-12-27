@@ -1,7 +1,7 @@
 import { privateSessionPath } from "@acme/api-contract";
 import { workspaceCookieAuthorization } from "@acme/auth";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { APP_ROUTES, GOOGLE_SIGN_IN_CALLBACK_PATH } from "@acme/config";
+import { APP_ROUTES, GOOGLE_SIGN_IN_CALLBACK_PATH, releaseIdentityHeader } from "@acme/config";
 import { safeFetch } from "@acme/http";
 import type { Connect } from "vite";
 import { signInSessionPath, startSignInSession } from "./sign-in-session.ts";
@@ -64,8 +64,13 @@ function navigate(
   });
 }
 
-export function guardWorkspace(apiOrigin: string, development: boolean): Connect.NextHandleFunction {
+export function guardWorkspace(
+  apiOrigin: string,
+  development: boolean,
+  release?: string,
+): Connect.NextHandleFunction {
   return handleNavigation(async (request, response, next) => {
+    if (release !== undefined) response.setHeader(releaseIdentityHeader, release);
     const path = URL.parse(request.url ?? "", "http://localhost")?.pathname;
     if (path === undefined || assetRequest(path, request, development)) return next();
     response.setHeader("cache-control", "no-store");

@@ -3,9 +3,11 @@ import {
   defaultProviders,
   limitEnvName,
   parseStagingInventory,
+  requireReleaseIdentity,
   stagingApiConstants,
   stagingApiDerivedVariables,
   stagingDeclaration,
+  type EnvRecord,
   type StagingDeclaration,
   type StagingInventory,
 } from "@acme/config";
@@ -17,6 +19,8 @@ const appDirectories: Record<WorkerApp, string> = {
   workspace: "apps/web",
   keepAwake: "apps/site/src/keep-awake",
 };
+// Workers that report their revision. The keep-awake Worker reads no release identity, so its deploy takes none.
+const releasedApps: ReadonlySet<WorkerApp> = new Set(["site", "workspace"]);
 const isWorkerApp = (app: string | undefined): app is WorkerApp => app !== undefined && app in appDirectories;
 const header = (comment: string) =>
   [
@@ -131,10 +135,14 @@ export function definitionFiles(declaration: StagingDeclaration): Record<string,
   };
 }
 
-/** Deploy-time flags that attach the owner's custom domains and host variables to a committed definition. */
+/**
+ * Deploy-time flags that attach the owner's custom domains, host variables and the deployed revision to a committed
+ * definition. The deploy job's `RELEASE_IDENTITY` becomes the Worker's `RELEASE` binding, so it is never committed.
+ */
 export function deployArguments(
   inventory: StagingInventory,
   app: WorkerApp,
+  deploy: EnvRecord,
   exists: (path: string) => boolean = existsSync,
 ): string[] {
   const worker = inventory.workers[app];
@@ -144,9 +152,12 @@ export function deployArguments(
       `The ${app} Worker entry ${entry} does not exist. Refusing to deploy assets without the access check.`,
     );
   }
+  const vars: Readonly<Record<string, string>> = releasedApps.has(app)
+    ? { ...worker.vars, RELEASE: requireReleaseIdentity(deploy) }
+    : worker.vars;
   return [
     ...worker.routes.flatMap((host) => ["--domain", host]),
-    ...Object.entries(worker.vars).flatMap(([name, value]) => ["--var", `${name}:${value}`]),
+    ...Object.entries(vars).flatMap(([name, value]) => ["--var", `${name}:${value}`]),
   ];
 }
 
@@ -162,7 +173,7 @@ function main(command: string | undefined, app: string | undefined) {
     return stale.length === 0 ? 0 : 1;
   }
   if (command === "deploy-args" && isWorkerApp(app)) {
-    process.stdout.write(`${deployArguments(parseStagingInventory(process.env), app).join(" ")}\n`);
+    process.stdout.write(`${deployArguments(parseStagingInventory(process.env), app, process.env).join(" ")}\n`);
     return 0;
   }
   process.stderr.write(

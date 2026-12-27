@@ -14,6 +14,7 @@ export default defineConfig({
       PUBLIC_HOST: bindings.text(settings.publicHost),
       SHARE_HOST: bindings.text(settings.shareHost),
       STAGING: bindings.text(String(settings.staging)),
+      RELEASE: bindings.text(settings.release ?? ""),
     },
   },
 });
