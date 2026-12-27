@@ -2,13 +2,22 @@ id: safe-fetch-budget
 message: Pass `safeFetch` a `deadlineMs` and a `maxAttempts` read from `@acme/config`, not literals.
 note: >-
   A spread such as `...limitsFor("http", limits)` passes both. `maxAttempts: 1` is allowed for a call
-  that must not retry. `<script>` blocks in `.astro` files are checked by `apps/site/src/template-copy.test.ts`.
+  that must not retry. `apps/site/src/template-budgets.test.ts` checks `<script>` blocks in `.astro` files.
 severity: error
 language: TypeScript
-files: ["apps/**", "packages/**", "tooling/**", "tests/**"]
-ignores: ["packages/http/**", "**/tests/**", "**/*.test.*", "**/*.e2e.*", "**/*.spec.*"]
+files: ["apps/**", "packages/**", "tooling/**"]
+ignores:
+  # `@acme/http` defines safeFetch, and its own tests call it with the budgets they exercise.
+  - packages/http/**
+  # A test may pass its own budget.
+  - "**/tests/**"
+  - "**/*.test.*"
+  - "**/*.e2e.*"
+  - "**/*.spec.*"
 rule:
-  pattern: safeFetch($$$)
+  any:
+    - pattern: safeFetch($$$)
+    - pattern: $CLIENT.safeFetch($$$)
   has:
     field: arguments
     any:

@@ -4,3 +4,4 @@ valid:
 invalid:
   - "const onClick = () => safeFetch(url, { empty: true, maxAttempts: 1 });"
   - "const onClick = () => safeFetch(url, { empty: true, deadlineMs: 5000, maxAttempts: 1 });"
+  - "const onClick = () => http.safeFetch(url, { empty: true });"
