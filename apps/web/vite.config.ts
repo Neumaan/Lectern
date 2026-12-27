@@ -114,7 +114,7 @@ export default defineConfig(({ mode }) => {
       __CLERK_PUBLISHABLE_KEY__: JSON.stringify(webEnv.clerkPublishableKey),
       __SIGN_IN_HANDOFF_DEADLINE_MS__: JSON.stringify(limits.handoffDeadlineMs),
       __SIGN_IN_CLERK_DEADLINE_MS__: JSON.stringify(limits.clerkRequestDeadlineMs),
-      __SIGN_IN_SHELL_DEADLINE_MS__: JSON.stringify(limits.shellDeadlineMs),
+      __SHELL_DEADLINE_MS__: JSON.stringify(limits.shellDeadlineMs),
     },
     build: {
       rolldownOptions: {

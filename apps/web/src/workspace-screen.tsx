@@ -54,18 +54,20 @@ function WorkspaceHeader({
   );
 }
 
+/** `limitsFor("workspaceAccess").shellDeadlineMs` of the deployment, passed in by the build. */
+declare const __SHELL_DEADLINE_MS__: number;
+
 class ShellDeadlineError extends Error {
   override readonly name = "ShellDeadlineError";
 }
 
-/** Rejects a read that has not answered within `deadlineMs`, and cancels it. Without a deadline it waits. */
+/** Rejects a read that has not answered within `deadlineMs`, and cancels it. */
 async function withinDeadline<T>(
   read: (signal: AbortSignal) => Promise<T>,
   signal: AbortSignal,
-  deadlineMs: number | undefined,
+  deadlineMs: number,
   what: string,
 ) {
-  if (deadlineMs === undefined) return read(signal);
   const controller = new AbortController();
   const cancel = () => controller.abort(signal.reason);
   signal.addEventListener("abort", cancel, { once: true });
@@ -85,39 +87,41 @@ async function withinDeadline<T>(
   }
 }
 
-function boundedRead<T>(
-  queryKey: QueryKey,
-  read: (signal: AbortSignal) => Promise<T>,
-  { deadlineMs }: ShellOptions,
-  what: string,
-) {
-  return queryOptions({ queryKey, queryFn: ({ signal }) => withinDeadline(read, signal, deadlineMs, what) });
+/**
+ * A read the page waits on for at most the deployment's shell deadline. It runs even while the browser reports
+ * itself offline: a paused read would never start its deadline, and the page would wait on it forever.
+ */
+function boundedRead<T>(queryKey: QueryKey, read: (signal: AbortSignal) => Promise<T>, what: string) {
+  return queryOptions({
+    queryKey,
+    networkMode: "always",
+    queryFn: ({ signal }) => withinDeadline(read, signal, __SHELL_DEADLINE_MS__, what),
+  });
 }
 
 function fallbackReason(error: unknown) {
   return error instanceof ShellDeadlineError ? error.message : `the published value is unavailable`;
 }
 
-/** Reports each read that fell back to its default, so a missed deadline or failed read is never silent. */
-function useFallbackReport(onFallback: ShellOptions["onFallback"], what: string, error: unknown) {
-  useEffect(() => {
-    if (onFallback !== undefined && error !== null && error !== undefined) {
-      onFallback(`The page uses the default ${what}: ${fallbackReason(error)}.`);
-    }
-  }, [onFallback, what, error]);
+/** Browser code has no `@acme/logger`, which is Node-only, so a fallback goes to the page's error reporting. */
+function reportFallback(message: string) {
+  reportError(new Error(message));
 }
 
-type ShellOptions = {
-  /** How long the content and features reads may take before the defaults apply. */
-  deadlineMs?: number;
-  onFallback?: (message: string) => void;
-};
+/** Reports each read that fell back to its default, so a missed deadline or failed read is never silent. */
+function useFallbackReport(what: string, error: unknown) {
+  useEffect(() => {
+    if (error !== null && error !== undefined)
+      reportFallback(`The page uses the default ${what}: ${fallbackReason(error)}.`);
+  }, [what, error]);
+}
 
 /**
  * The published shell every workspace and sign-in page shows: app name, navigation, features, localization and
- * content, read from the API's workspace content source. Each value is the default until its read answers.
+ * content, read from the API's workspace content source. Each value is the default until its read answers. The
+ * content and features reads give up at the deployment's shell deadline, and each fallback is reported.
  */
-export function useRuntimeShell(options: ShellOptions = {}) {
+export function useRuntimeShell() {
   const { client, orpc, queryClient } = workspaceClient;
   const [settings, content, features, localization] = useQueries(
     {
@@ -126,13 +130,11 @@ export function useRuntimeShell(options: ShellOptions = {}) {
         boundedRead(
           orpc.workspace.content.queryKey(),
           (signal) => client.workspace.content(undefined, { signal }),
-          options,
           "content",
         ),
         boundedRead(
           orpc.workspace.features.queryKey(),
           (signal) => client.workspace.features(undefined, { signal }),
-          options,
           "features",
         ),
         orpc.workspace.localization.queryOptions(),
@@ -140,8 +142,8 @@ export function useRuntimeShell(options: ShellOptions = {}) {
     },
     queryClient,
   );
-  useFallbackReport(options.onFallback, "content", content.error);
-  useFallbackReport(options.onFallback, "features", features.error);
+  useFallbackReport("content", content.error);
+  useFallbackReport("features", features.error);
   const published = content.data ?? defaultPublicContent;
   const screen = {
     appName: settings.data?.appName ?? defaultProductSettings.appName,
@@ -150,7 +152,7 @@ export function useRuntimeShell(options: ShellOptions = {}) {
     localization: localization.data ?? defaultLocalization,
     titleTemplate: published.copy.titleTemplate,
   };
-  return { pending: content.isPending || features.isPending, content: published, screen };
+  return { pending: content.isPending || features.isPending, content: published, settings, screen };
 }
 
 /** Keeps the document title, language and direction on the published values. */

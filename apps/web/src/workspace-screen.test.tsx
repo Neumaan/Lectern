@@ -15,6 +15,7 @@ afterEach(() => {
 test("renders workspace navigation and reflects the current screen in the title", async () => {
   vi.stubGlobal("__PUBLIC_SITE_ORIGIN__", "http://127.0.0.1:4321");
   vi.stubGlobal("__API_ORIGIN__", "http://127.0.0.1:3000");
+  vi.stubGlobal("__SHELL_DEADLINE_MS__", 10_000);
   const { WorkspaceScreen } = await import("./workspace-screen.tsx");
   const { rerender } = render(
     <WorkspaceScreen heading="Workspace" titleTemplate={titleTemplate}>
@@ -41,6 +42,7 @@ test("renders workspace navigation and reflects the current screen in the title"
 test("uses relative links when the workspace is served from the public site origin", async () => {
   vi.stubGlobal("__PUBLIC_SITE_ORIGIN__", window.location.origin);
   vi.stubGlobal("__API_ORIGIN__", "http://127.0.0.1:3000");
+  vi.stubGlobal("__SHELL_DEADLINE_MS__", 10_000);
   const { WorkspaceScreen } = await import("./workspace-screen.tsx");
   render(
     <WorkspaceScreen heading="Workspace" titleTemplate={titleTemplate}>
@@ -54,6 +56,7 @@ test("uses relative links when the workspace is served from the public site orig
 test("titles the page with the published title template", async () => {
   vi.stubGlobal("__PUBLIC_SITE_ORIGIN__", "http://127.0.0.1:4321");
   vi.stubGlobal("__API_ORIGIN__", "http://127.0.0.1:3000");
+  vi.stubGlobal("__SHELL_DEADLINE_MS__", 10_000);
   const { WorkspaceScreen } = await import("./workspace-screen.tsx");
   render(
     <WorkspaceScreen appName="Studio" heading="Sign in" titleTemplate="{appName} · {heading}">

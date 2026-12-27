@@ -2,25 +2,31 @@
 import { WORKSPACE_SETTINGS_ERROR_MESSAGE, WORKSPACE_SETTINGS_FALLBACK_MESSAGE } from "@acme/api-contract";
 import { defaultFeatures, defaultLocalization, defaultPublicContent } from "@acme/config";
 import { screen, waitFor } from "@testing-library/dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
+import type { workspaceClient as WorkspaceClient } from "./workspace-client.ts";
 import type { WorkspacePage as WorkspacePageComponent } from "./workspace-page.tsx";
 
 const fetchHarness = createFetchHarness();
 let WorkspacePage: typeof WorkspacePageComponent;
+let workspaceClient: typeof WorkspaceClient;
 
 beforeAll(async () => {
   vi.stubGlobal("__PUBLIC_SITE_ORIGIN__", "http://127.0.0.1:4321");
   vi.stubGlobal("__API_ORIGIN__", "http://127.0.0.1:3000");
+  // Real-clock tests must never reach the shell deadline.
+  vi.stubGlobal("__SHELL_DEADLINE_MS__", 10_000);
   // The oRPC link captures globalThis.fetch when the module constructs its client.
   fetchHarness.install();
   ({ WorkspacePage } = await import("./workspace-page.tsx"));
+  ({ workspaceClient } = await import("./workspace-client.ts"));
 }, 30_000);
 
 afterEach(() => {
   cleanup();
+  // The page reads through the shared workspace client, so each test starts from an empty cache.
+  workspaceClient.queryClient.clear();
   fetchHarness.reset();
   document.documentElement.lang = "";
   document.documentElement.dir = "";
@@ -36,12 +42,7 @@ function jsonResponse(payload: unknown, status: number) {
 }
 
 function renderWorkspacePage() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={queryClient}>
-      <WorkspacePage />
-    </QueryClientProvider>,
-  );
+  render(<WorkspacePage />);
 }
 
 function defaultMetaResponse(url: string) {

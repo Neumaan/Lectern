@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { defaultFeatures, defaultLocalization, defaultPublicContent } from "@acme/config";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createAbortTimeoutRecorder } from "../../../tests/fakes/abort-timeouts.ts";
 import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
@@ -20,7 +21,7 @@ beforeEach(() => {
   vi.stubGlobal("__CLERK_PUBLISHABLE_KEY__", `pk_test_${btoa("clerk.lectern.test$")}`);
   vi.stubGlobal("__SIGN_IN_HANDOFF_DEADLINE_MS__", handoffDeadlineMs);
   vi.stubGlobal("__SIGN_IN_CLERK_DEADLINE_MS__", clerkDeadlineMs);
-  vi.stubGlobal("__SIGN_IN_SHELL_DEADLINE_MS__", slowShellDeadlineMs);
+  vi.stubGlobal("__SHELL_DEADLINE_MS__", slowShellDeadlineMs);
   // The oRPC link captures globalThis.fetch when the module constructs its client.
   fetchHarness.install();
   const container = document.createElement("div");
@@ -103,10 +104,15 @@ test("holds the sign-in methods back until the published features arrive", async
 
 async function untilRequested(paths: string[], expected: number) {
   // Query notifications run on zero-delay timers, which the fake clock holds until it advances.
-  while (paths.length < expected) await vi.advanceTimersByTimeAsync(0);
+  // Runs zero-delay timers only, so the clock never moves toward the deadline while the page loads.
+  for (let turn = 0; paths.length < expected; turn += 1) {
+    if (turn === 10_000) throw new Error(`The page sent ${paths.length} of ${expected} shell reads.`);
+    await vi.advanceTimersByTimeAsync(0);
+  }
 }
 
-test("falls back to the default sign-in methods when the published shell misses its deadline", async () => {
+/** Stalls the published content and features reads, records what the page reports, and runs a fake clock. */
+function stalledShell() {
   const reported: string[] = [];
   vi.stubGlobal("reportError", (error: unknown) => reported.push(error instanceof Error ? error.message : "?"));
   const stalled: string[] = [];
@@ -116,8 +122,25 @@ test("falls back to the default sign-in methods when the published shell misses 
     stalled.push(path);
     return new Promise<Response>(() => undefined);
   });
-  vi.stubGlobal("__SIGN_IN_SHELL_DEADLINE_MS__", shellDeadlineMs);
+  vi.stubGlobal("__SHELL_DEADLINE_MS__", shellDeadlineMs);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  return { reported, stalled };
+}
+
+/** At the deadline the page offers the default methods and reports both fallbacks. */
+async function expectDefaultMethodsReported(reported: string[]) {
+  // vi.waitFor moves the fake clock between checks, so the query results reach the page.
+  await vi.waitFor(() => expect(screen.getByLabelText("Email address")).not.toBeNull());
+  expect(screen.getByRole("button", { name: "Continue with Google" })).not.toBeNull();
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(reported.toSorted()).toEqual([
+    "The page uses the default content: the published content did not arrive within 2000 ms.",
+    "The page uses the default features: the published features did not arrive within 2000 ms.",
+  ]);
+}
+
+test("falls back to the default sign-in methods when the published shell misses its deadline", async () => {
+  const { reported, stalled } = stalledShell();
   await import("./sign-in.tsx");
   await untilRequested(stalled, 2);
   await vi.advanceTimersByTimeAsync(shellDeadlineMs - 1);
@@ -127,14 +150,21 @@ test("falls back to the default sign-in methods when the published shell misses 
   expect(reported).toEqual([]);
 
   await vi.advanceTimersByTimeAsync(1);
-  // vi.waitFor moves the fake clock between checks, so the query results reach the page.
-  await vi.waitFor(() => expect(screen.getByLabelText("Email address")).not.toBeNull());
-  expect(screen.getByRole("button", { name: "Continue with Google" })).not.toBeNull();
-  expect(screen.queryByRole("status")).toBeNull();
-  expect(reported.toSorted()).toEqual([
-    "The page uses the default content: the published content did not arrive within 2000 ms.",
-    "The page uses the default features: the published features did not arrive within 2000 ms.",
-  ]);
+  await expectDefaultMethodsReported(reported);
+}, 30_000);
+
+test("still offers the default sign-in methods at the deadline when the browser is offline at load", async () => {
+  const { reported, stalled } = stalledShell();
+  onlineManager.setOnline(false);
+  try {
+    await import("./sign-in.tsx");
+    // A read paused for the offline browser would never be sent, and its deadline would never start.
+    await untilRequested(stalled, 2);
+    await vi.advanceTimersByTimeAsync(shellDeadlineMs);
+    await expectDefaultMethodsReported(reported);
+  } finally {
+    onlineManager.setOnline(true);
+  }
 }, 30_000);
 
 test("gives up the workspace session hand-off at the configured deadline", async () => {

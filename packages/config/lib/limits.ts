@@ -124,7 +124,7 @@ export type ConsumerLimits = {
   http: { deadlineMs: number; maxAttempts: number; baseBackoffMs: number; maxBackoffMs: number };
   storage: { temporaryCopyTtlMs: number; maxSignedUrlLifetimeMs: number };
   /**
-   * `shellDeadlineMs` bounds the sign-in page's read of the published content and features.
+   * `shellDeadlineMs` bounds each workspace and sign-in page's read of the published content and features.
    * `clerkRequestDeadlineMs` bounds each Clerk request the browser makes over the visitor's own network,
    * so it is separate from the provider's server-side `clerk.deadlineMs`.
    */

@@ -1,16 +1,8 @@
 import { resolveWorkspaceSettingsError } from "@acme/api-contract";
-import {
-  APP_ROUTES,
-  defaultFeatures,
-  defaultLocalization,
-  defaultPublicContent,
-  type PublicCopy,
-} from "@acme/config";
+import { APP_ROUTES, type PublicCopy } from "@acme/config";
 import { Alert, Button } from "@acme/ui";
-import { useQuery } from "@tanstack/react-query";
 import { createLazyRoute } from "@tanstack/react-router";
-import { workspaceClient } from "./workspace-client.ts";
-import { WorkspaceScreen } from "./workspace-screen.tsx";
+import { useRuntimeShell, WorkspaceScreen } from "./workspace-screen.tsx";
 
 export const workspacePage = createLazyRoute(APP_ROUTES.workspace)({ component: WorkspacePage });
 
@@ -60,33 +52,12 @@ function ArtifactCatalog({
   );
 }
 
-function useWorkspacePageData() {
-  const settings = useQuery(workspaceClient.orpc.workspace.bootstrap.queryOptions());
-  const content = useQuery(workspaceClient.orpc.workspace.content.queryOptions());
-  const features = useQuery(workspaceClient.orpc.workspace.features.queryOptions());
-  const localization = useQuery(workspaceClient.orpc.workspace.localization.queryOptions());
-  return {
-    settings,
-    copy: content.data?.copy ?? defaultPublicContent.copy,
-    navigation: content.data?.navigation ?? defaultPublicContent.navigation,
-    features: features.data ?? defaultFeatures,
-    localization: localization.data ?? defaultLocalization,
-  };
-}
-
 export function WorkspacePage() {
-  const { settings, copy, navigation, features, localization } = useWorkspacePageData();
-  const screenProps = {
-    heading: copy.workspaceHeading,
-    titleTemplate: copy.titleTemplate,
-    navigation,
-    features,
-    localization,
-    ...(settings.data?.appName === undefined ? {} : { appName: settings.data.appName }),
-  };
+  const { settings, content, screen } = useRuntimeShell();
+  const { copy } = content;
 
   return (
-    <WorkspaceScreen {...screenProps}>
+    <WorkspaceScreen {...screen} heading={copy.workspaceHeading}>
       {settings.isError && (
         <SettingsRecovery
           copy={copy}
@@ -96,7 +67,7 @@ export function WorkspacePage() {
           }}
         />
       )}
-      {settings.isSuccess && features.artifactCatalog && (
+      {settings.isSuccess && screen.features.artifactCatalog && (
         <ArtifactCatalog
           artifactTypes={settings.data.artifactTypes}
           emptyMessage={copy.emptyArtifactsMessage}

@@ -12,14 +12,6 @@ declare const __CLERK_PUBLISHABLE_KEY__: string;
 declare const __SIGN_IN_HANDOFF_DEADLINE_MS__: number;
 /** `limitsFor("workspaceAccess").clerkRequestDeadlineMs` of the deployment, passed in by the build. */
 declare const __SIGN_IN_CLERK_DEADLINE_MS__: number;
-/** `limitsFor("workspaceAccess").shellDeadlineMs` of the deployment, passed in by the build. */
-declare const __SIGN_IN_SHELL_DEADLINE_MS__: number;
-
-/** Past the deadline the page offers the default sign-in methods, and reports that it did. */
-const shellOptions = {
-  deadlineMs: __SIGN_IN_SHELL_DEADLINE_MS__,
-  onFallback: (message: string) => reportError(new Error(message)),
-};
 
 /** Hands the verified browser session to the workspace server, which sets the host cookie. */
 export async function startWorkspaceSession(sessionToken: string) {
@@ -44,7 +36,7 @@ const { email, google } = createClerkSignIn(__CLERK_PUBLISHABLE_KEY__, callbackU
 });
 
 function SignInPage({ problem }: { problem: GoogleSignInProblem | undefined }) {
-  const { pending, content, screen } = useRuntimeShell(shellOptions);
+  const { pending, content, screen } = useRuntimeShell();
   const copy = content.signIn;
   return (
     <WorkspaceScreen heading={copy.heading} {...screen}>
@@ -68,7 +60,7 @@ function SignInPage({ problem }: { problem: GoogleSignInProblem | undefined }) {
 }
 
 function CompletingGoogleSignIn() {
-  const { content, screen } = useRuntimeShell(shellOptions);
+  const { content, screen } = useRuntimeShell();
   return (
     <WorkspaceScreen heading={content.signIn.heading} {...screen}>
       <output>{content.signIn.completingGoogle}</output>
