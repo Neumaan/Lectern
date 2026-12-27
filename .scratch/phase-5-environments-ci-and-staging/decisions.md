@@ -116,3 +116,19 @@ The keep-awake ping (`KEEP_AWAKE_*`) is exempt. Its Worker runs in its own proce
 ### Consequences
 
 An operator who raises a provider budget must raise the HTTP budget of each process that calls that provider in the same change. Server packages still apply `narrowBudget` to each call, but with a validated configuration it never changes the provider value. Non-idempotent calls keep a single attempt whatever the configured budget allows.
+
+## D-039 — Settings delivery retries only a refused conditional write
+
+- **Grade:** pending owner confirmation — decided by the WS-3 implementer in the API config contract branch
+- **Evidence:** [ADR 0010](../../docs/adr/0010-public-settings-without-postgres.md); [ADR 0011](../../docs/adr/0011-config-contract-ownership.md); [config audit](config-audit.md) B11; [D-036](#d-036--provider-budgets-never-exceed-the-process-http-budget)
+- **Status:** applied in WS-3, awaiting owner confirmation
+
+### Decision
+
+Settings delivery to the public settings copy makes up to `SETTINGS_DELIVERY_MAX_ATTEMPTS` attempts (`limitsFor("settingsDelivery")`, 3 by default, bounded 1 to 10). Each attempt reads the copy, settles against it, and makes one conditional write (`If-Match` or `If-None-Match: *`). Delivery starts another attempt only when storage refuses that precondition, which means the write did not happen. A thrown error, such as a timeout with an unknown outcome, ends delivery as pending for repair and is never retried. A repeated attempt is idempotent because it re-reads first: a copy that already holds the same version and content settles as delivered, and a newer copy is never lowered.
+
+These attempts are not HTTP retries and are not compared with `HTTP_MAX_ATTEMPTS`. Inside each attempt the R2 read retries within the R2 budget, and the conditional `PUT` keeps the single attempt that `safeFetch` gives every non-GET call.
+
+### Consequences
+
+`createPublicSettingsStore` takes the budget as a required argument, and `ApiOptions` accepts a durable copy only together with `settingsDelivery`, so no copy is configured with a literal attempt count. `loadApiStartup` reads it with the other startup budgets in one `parseOutboundEnv` call.
