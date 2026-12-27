@@ -18,7 +18,8 @@ import react from "@vitejs/plugin-react";
 import { visualizer } from "rollup-plugin-visualizer";
 import { defineConfig, loadEnv } from "vite";
 import type { Plugin } from "vite";
-import { escapeHtml, guardWorkspace, shellDocuments } from "./workspace-access.ts";
+import { guardWorkspace } from "./workspace-access.ts";
+import { escapeHtml, shellDocuments } from "./workspace-guard.ts";
 
 export const visualizerOptions = {
   filename: "../../reports/bundle/workspace.html",
