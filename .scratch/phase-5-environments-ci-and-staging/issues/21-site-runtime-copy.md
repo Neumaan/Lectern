@@ -10,6 +10,7 @@ Status: needs-triage
 
 - [ ] The guest unavailable page and the Worker's unrouted 404 read the published copy and localization at request time, and fall back to the build's values (D-038) when the read fails or times out. Give the Worker the API origin as a binding in `apps/site/cloudflare.config.ts`, read it in `loadSiteWorkerEnv`, and make the read with `safeFetch` within the deployment's HTTP deadline and one attempt. Guest responses stay `no-store` and expose no artifact data.
 - [ ] The public site follows `copy.titleTemplate`. Starlight formats every title as `<page> | <app name>` with its `titleDelimiter`, and `RuntimeHead.astro` (`applyDocumentTitle`) finds the page part by splitting on `" | "`, so a published template such as `{appName}: {heading}` is ignored at build and at runtime. Render the build's title and the runtime title with `formatCopy(copy.titleTemplate, …)`.
+- [ ] The Starlight skip link and the next and previous page links follow the published `navigation.skipToContentLabel`, `uiLabels.next` and `uiLabels.previous` at runtime, as the rest of the copy does. The build already renders them from the copy, but Starlight writes them without the `data-config-*` hooks that RuntimeHead updates.
 - [ ] A test changes each published value and sees it rendered: the built guest Worker against a running API, and the built site's title in a browser before and after a publish.
 
 ## Comments

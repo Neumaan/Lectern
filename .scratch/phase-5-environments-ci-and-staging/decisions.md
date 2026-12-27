@@ -131,4 +131,4 @@ The guest unavailable page and the Worker's unrouted 404 run on Workers with no 
 
 ### Consequences
 
-Crawlers, link previews and visitors without JavaScript see the build's values. Rebuild the site after publishing a change that must reach them, or the guest page. The docs loader adds the copy to its entry digest, so a rebuild with new copy never reuses cached titles.
+Crawlers, link previews and visitors without JavaScript see the build's values. Rebuild the site after publishing a change that must reach them, or the guest page. The docs loader adds the copy to its entry digest, so a rebuild with new copy never reuses cached titles. The favicon rule (an `.ico`, `.gif`, `.jpg`, `.jpeg`, `.png` or `.svg` file) is stricter than settings schema version 1 as first published, so a stored copy with a `.webp` or extensionless favicon would now fail validation. No real data is affected, because staging is not deployed yet, but such a copy would need a schema version bump or a migration.
