@@ -22,3 +22,12 @@ Related finding from WS-2: with a locale configured, Starlight translates its ow
 On 2026-12-27, the guest Worker implementation landed separately from the public site implementation to keep each change under 400 lines. The Worker reads the public copy with one attempt within its configured HTTP deadline and uses build values on failed reads. RuntimeHead builds titles from the template and applies the published template and link labels after load.
 
 The localized Astro build exercises title rendering and the native Markdown dependency. The built-stack settings test publishes guest copy, a title template and navigation labels through the real API and checks the resulting guest response and browser. A unit test covers both pagination directions.
+
+On 2026-12-27, the ticket 21 review asked why `apps/site/astro.config.mjs` has the `site-native-markdown` prerender plugin, which keeps `satteri` external at its installed location. Commit 8f2cb75 added it with the title template work, and its message says only that it keeps native Markdown dependencies external during prerender. No earlier commit, ticket or decision records a failing command. Earlier history mentions `satteri` only as the native Markdown package under `@astrojs/markdown-satteri`, which Starlight's MDX dependency brings in (`apps/site/package-selection.md`).
+
+The plugin was removed in a scratch copy on Windows 11 with Node 26.15.1, and nothing failed:
+
+- `APP_ENVIRONMENT=local pnpm --filter @slides/site build` exited 0. Both the public site build (3 pages) and the Worker build completed.
+- `pnpm exec vitest run --maxWorkers=1 apps/site/astro.config.test.mjs apps/site/src/content-loaders.test.mjs apps/site/src/guest-worker.test.mjs apps/site/src/components/RuntimeHead.test.mjs` built the localized site and the guest Worker. Every test passed except the `astro.config.test.mjs` assertion that pins the plugin.
+
+This does not show that the plugin is unnecessary on Linux. There, the bundled package must resolve a different platform binary (`@bruits/satteri-linux-*`), so the plugin stays. Remove it only after a Linux build and these build tests pass without it.
