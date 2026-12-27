@@ -23,6 +23,11 @@ import Head from "@astrojs/starlight/components/Head.astro";
   import { safeFetch } from "@acme/http";
   import { PUBLIC_API_ORIGIN } from "astro:env/client";
 
+  /** `limitsFor("http").deadlineMs` of the deployment, passed in by the build. */
+  declare const __RUNTIME_CONFIG_DEADLINE_MS__: number;
+  // The page already shows the built defaults, so a slow or failed read keeps them rather than retrying.
+  const readBudget = { deadlineMs: __RUNTIME_CONFIG_DEADLINE_MS__, maxAttempts: 1 } as const;
+
   function applyBranding(appName: string, theme: Parameters<typeof applyAuthorshipTheme>[0] | undefined) {
     if (theme) applyAuthorshipTheme(theme, document.documentElement.style);
     const label = document.querySelector(".site-title span");
@@ -111,19 +116,19 @@ import Head from "@astrojs/starlight/components/Head.astro";
     const [brandingResult, contentResult, featuresResult, localizationResult] = await Promise.all([
       safeFetch(new URL(publicBrandingPath, origin.data).href, {
         schema: publicBrandingSchema,
-        maxAttempts: 1,
+        ...readBudget,
       }),
       safeFetch(new URL(publicContentPath, origin.data).href, {
         schema: publicContentSchema,
-        maxAttempts: 1,
+        ...readBudget,
       }),
       safeFetch(new URL(publicFeaturesPath, origin.data).href, {
         schema: publicFeaturesSchema,
-        maxAttempts: 1,
+        ...readBudget,
       }),
       safeFetch(new URL(publicLocalizationPath, origin.data).href, {
         schema: publicLocalizationSchema,
-        maxAttempts: 1,
+        ...readBudget,
       }),
     ]);
     if (localizationResult.isOk()) applyLocalization(localizationResult.value);

@@ -18,12 +18,12 @@ import {
   isTemporaryCopyExpired,
   measureTenantBytes,
   SourceRequiredFailure,
+  type StorageLimits,
   type StorageQuota,
   type TenantByteUsage,
 } from "./lifecycle.ts";
 
-export const MAX_SIGNED_URL_LIFETIME_MS = 86_400_000;
-const signedLifetimeSchema = z.number().int().positive().max(MAX_SIGNED_URL_LIFETIME_MS);
+const signedLifetimeSchema = z.number().int().positive();
 const sizeBytesSchema = z.number().int().nonnegative();
 const timestampSchema = z.number();
 
@@ -35,10 +35,10 @@ export type GuestContext = {
 export type StorageServiceOptions = {
   store: ObjectStore;
   catalog: ObjectCatalog;
+  limits: () => StorageLimits;
   clock?: () => number;
   idGenerator?: () => string;
   resolveGuestContext?: (artifactId: ArtifactId) => Promise<GuestContext | undefined>;
-  maxSignedUrlLifetimeMs?: number;
   quota?: StorageQuota;
   logger?: ReturnType<typeof createLogger>;
 };
@@ -81,7 +81,7 @@ type ResolvedRuntime = {
   clock: () => number;
   idGenerator: () => string;
   resolveGuestContext: StorageServiceOptions["resolveGuestContext"];
-  maxLifetime: number;
+  limits: () => StorageLimits;
   quota: StorageQuota | undefined;
   logger: ReturnType<typeof createLogger>;
 };
@@ -176,10 +176,7 @@ async function deletePhysically(runtime: ResolvedRuntime, key: ObjectKey, nowMs:
 }
 
 function sourceRequired(): never {
-  throw new SourceRequiredFailure({
-    code: "SOURCE_REQUIRED",
-    message: "The original source is unavailable. Supply the source again.",
-  });
+  throw new SourceRequiredFailure({ code: "SOURCE_REQUIRED" });
 }
 
 async function copyForProcessing(
@@ -216,7 +213,10 @@ async function sweepExpiredTemporaryCopies(
   runtime: ResolvedRuntime,
   nowMs: number,
 ): Promise<readonly ObjectKey[]> {
-  const expired = (await runtime.catalog.listAll()).filter((record) => isTemporaryCopyExpired(record, nowMs));
+  const ttlMs = runtime.limits().temporaryCopyTtlMs;
+  const expired = (await runtime.catalog.listAll()).filter((record) =>
+    isTemporaryCopyExpired(record, nowMs, ttlMs),
+  );
   const keys: ObjectKey[] = [];
   for (const record of expired) {
     try {
@@ -236,27 +236,28 @@ async function authorizeLiveObject(
   runtime: ResolvedRuntime,
   input: Omit<AccessUrlInput, "action">,
   action: ObjectAction,
-): Promise<{ object: StoredObject; nowMs: number }> {
-  checkLifetime(input.expiresInMs, runtime.maxLifetime);
+): Promise<{ object: StoredObject; expiresInMs: number }> {
+  const { maxSignedUrlLifetimeMs, temporaryCopyTtlMs: ttlMs } = runtime.limits();
+  checkLifetime(input.expiresInMs, maxSignedUrlLifetimeMs);
   const nowMs = input.nowMs ?? runtime.clock();
   const object = await authorizeObject(runtime, { ...input, action }, nowMs);
-  if (isTemporaryCopyExpired(object, nowMs)) throw new NotFoundFailure({ code: "NOT_FOUND" });
-  return { object, nowMs };
+  if (isTemporaryCopyExpired(object, nowMs, ttlMs)) throw new NotFoundFailure({ code: "NOT_FOUND" });
+  return { object, expiresInMs: effectiveSignedLifetime(object, input.expiresInMs, nowMs, ttlMs) };
 }
 
 async function issueReadSignedUrl(
   runtime: ResolvedRuntime,
   input: Omit<AccessUrlInput, "action">,
 ): Promise<SignedAccess> {
-  const { object, nowMs } = await authorizeLiveObject(runtime, input, "read");
-  return runtime.store.signRead(input.key, effectiveSignedLifetime(object, input.expiresInMs, nowMs));
+  const { expiresInMs } = await authorizeLiveObject(runtime, input, "read");
+  return runtime.store.signRead(input.key, expiresInMs);
 }
 
 async function issueWriteSignedUrl(
   runtime: ResolvedRuntime,
   input: Omit<AccessUrlInput, "action">,
 ): Promise<SignedAccess> {
-  const { object, nowMs } = await authorizeLiveObject(runtime, input, "write");
+  const { object, expiresInMs } = await authorizeLiveObject(runtime, input, "write");
   if ((await runtime.store.head(object.key)) !== undefined) {
     throw new ForbiddenFailure({ code: "FORBIDDEN", reason: "OBJECT_IMMUTABLE" });
   }
@@ -266,7 +267,7 @@ async function issueWriteSignedUrl(
   if (sizeBytes !== object.sizeBytes) {
     await runtime.catalog.put({ ...object, sizeBytes });
   }
-  return runtime.store.signWrite(input.key, effectiveSignedLifetime(object, input.expiresInMs, nowMs));
+  return runtime.store.signWrite(input.key, expiresInMs);
 }
 
 export function createStorageService(options: StorageServiceOptions): StorageService {
@@ -276,7 +277,7 @@ export function createStorageService(options: StorageServiceOptions): StorageSer
     clock: options.clock ?? Date.now,
     idGenerator: options.idGenerator ?? defaultIdGenerator,
     resolveGuestContext: options.resolveGuestContext,
-    maxLifetime: options.maxSignedUrlLifetimeMs ?? MAX_SIGNED_URL_LIFETIME_MS,
+    limits: options.limits,
     quota: options.quota,
     logger: options.logger ?? createLogger(),
   };

@@ -24,6 +24,8 @@ export const limitsBounds = {
   workspaceSessionLifetimeSeconds: { min: 900, max: 86_400 },
   settingsDeliveryMaxAttempts: { min: 1, max: 10 },
   eventReplayHistory: { min: 1, max: 1_000 },
+  renderMonthlyInstanceHours: { min: 1, max: 10_000 },
+  renderIdleSuspendMinutes: { min: 1, max: 1_440 },
 } as const;
 
 type Bounds = { readonly min: number; readonly max: number };
@@ -50,6 +52,8 @@ const limitsObjectSchema = z
     workspaceSessionLifetimeSeconds: boundedLimit(limitsBounds.workspaceSessionLifetimeSeconds),
     settingsDeliveryMaxAttempts: boundedLimit(limitsBounds.settingsDeliveryMaxAttempts),
     eventReplayHistory: boundedLimit(limitsBounds.eventReplayHistory),
+    renderMonthlyInstanceHours: boundedLimit(limitsBounds.renderMonthlyInstanceHours),
+    renderIdleSuspendMinutes: boundedLimit(limitsBounds.renderIdleSuspendMinutes),
   })
   .strict();
 
@@ -138,6 +142,8 @@ export type ConsumerLimits = {
   workspaceSession: { lifetimeSeconds: number };
   settingsDelivery: { maxAttempts: number };
   eventStream: { maxHistory: number };
+  /** The Render workspace allowance the API draws on, and how long Render waits before suspending it. */
+  renderBudget: { monthlyInstanceHours: number; idleSuspendMinutes: number };
 };
 
 export type LimitConsumer = keyof ConsumerLimits;
@@ -169,6 +175,10 @@ const consumerOptions: { readonly [C in LimitConsumer]: (limits: LimitsConfig) =
   workspaceSession: (limits) => ({ lifetimeSeconds: limits.workspaceSessionLifetimeSeconds }),
   settingsDelivery: (limits) => ({ maxAttempts: limits.settingsDeliveryMaxAttempts }),
   eventStream: (limits) => ({ maxHistory: limits.eventReplayHistory }),
+  renderBudget: (limits) => ({
+    monthlyInstanceHours: limits.renderMonthlyInstanceHours,
+    idleSuspendMinutes: limits.renderIdleSuspendMinutes,
+  }),
 };
 
 export const limitConsumers: readonly LimitConsumer[] = [
@@ -179,6 +189,7 @@ export const limitConsumers: readonly LimitConsumer[] = [
   "workspaceSession",
   "settingsDelivery",
   "eventStream",
+  "renderBudget",
 ];
 
 /**

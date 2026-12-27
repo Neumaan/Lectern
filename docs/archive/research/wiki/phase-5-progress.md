@@ -84,3 +84,33 @@ On 2026-12-27, a third review rejected WS-4 at `slides@5947946`. Its branch fixe
 3. WS-4 merges `stage`, gives the GitHub client a `maxAttempts` taken from config, and pins `maxAttempts: 1` for the site refresh (mutant R4 survived).
 
 The T3 server restart on 2026-12-27 stopped the tooling branch's suite. It was rerun.
+
+On 2026-12-27, the tooling branch was merged into local `stage` at `slides@5a6ce54` (15 files, +483/−31). Before the merge, the orchestrator added two small commits:
+- `slides@2e63fb1` removes ticket 12's `/// <reference types="node" />` from `tests/fakes/secret-providers.ts`. It is now redundant with `tests/tsconfig.json`, and the `reference-directive` rule rejects it.
+- `slides@a7c9da3` sets `vi.setConfig({ testTimeout: 30_000 })` in `tooling/ci/pr-checks-cli.test.ts`. Under load the 5 s default ran out before the file's 10 s spawn timeouts. A per-test timeout argument made oxfmt re-indent 320 lines, so it was replaced by the file-level setting (a 3-line diff).
+
+The full check passed: 875 of 876 tests, plus the fixed test 7/7 on its own, lint, typecheck, knip, dup and `workflows:check`. The merged `AGENTS.md` allows `pnpm install --lockfile-only --offline` without asking, but only to add a `workspace:*` link to an existing repo package. That allowance covers wiring ticket 17's rollback logger to `@acme/logger`. `AGENTS.md`'s rule "Run `pnpm check` after every edit" was reworded to the owner's targeted-checks rule: `pnpm check:changed` and `tsc -b` while working, and the full `pnpm check` once per branch before merging into `stage`.
+
+On 2026-12-27, ticket 16 merged `stage` (ticket 14) at `slides@f3e4512`. The keep-awake Worker deploy is explicitly excluded from `RELEASE`, because nothing in it reads a release identity. A `releasedApps` set and a test enforce this.
+
+On 2026-12-27, a second review rejected WS-1 at `slides@695fff8`, for three reasons:
+- It conflicts with ticket 14's `guardWorkspace(..., release)`.
+- The browser Clerk deadline is not tested end to end: restoring the hardcoded 5000 ms still passes every test.
+- With the browser offline at load, no sign-in method ever appears, because React Query pauses the query and the deadline timer starts inside it.
+
+On 2026-12-27, ticket 16 was merged into local `stage` at `slides@399bddb` (24 files, +615/−27). The full check on `slides@c1251a2` passed: 906/906 tests, typecheck, lint, quality, `definitions.ts check`, knip and dup. `workflows:check` could not run because the actionlint and zizmor binaries in the old agent scratchpad had been cleaned up. Ticket 16 changes nothing under `.github`, and `stage`'s workflows had last passed that check when ticket 14 merged. WS-4 was sent to merge `stage`, give `tooling/release/github.ts` a `maxAttempts` read from config, and pin `maxAttempts: 1` for the site refresh.
+
+On 2026-12-27, ticket 17 wired its rollback executor to `@acme/logger` at `slides@11d3ad9`. It added `createLoggedRollbackExecutor` and a root `"@acme/logger": "workspace:*"` link, which changes 3 lockfile lines. WS-1 reached `slides@924cd5d` and its third review started. That branch adds a fake, `tests/fakes/abort-timeouts.ts`, which may need owner approval.
+
+On 2026-12-27, ticket 17 was merged into local `stage` at `slides@0031b20` (18 files, +1805). The full check on `slides@8408333` passed: 993/993 tests, typecheck, lint, quality, knip and dup. Not yet implemented: the live provider adapters, the operator command, and the fault injection for the rehearsal runbook. Q55, whether a 5xx can be attributed to the candidate, stays open until before Phase 15.
+
+On 2026-12-27, WS-4 reached `slides@db76df5`. The release gate's GitHub reads now use the process HTTP budget, `limitsFor("http", parseLimitsEnv(env))`. They are GETs, so they retry. An invalid `HTTP_*` value exits with code 2. `RELEASE_REQUEST_TIMEOUT_MS` now bounds only the single-attempt surface probes. There is no `github` provider entry, because GitHub Actions refuses repository variables that start with `GITHUB_`. The orchestrator reviewed that diff directly rather than starting a fourth review. `stage` was merged into WS-4 at `slides@b854c1f`, and its full check started.
+
+On 2026-12-27, WS-4 was merged into local `stage` at `slides@7e67f18`: 67 files, +1326/−343. On `slides@b854c1f`, the full check passed with 1040/1040 tests, typecheck, lint, quality, `definitions.ts check`, knip and dup. After `pnpm build:local`, the 29 covering e2e tests also passed: smoke, workspace-settings, playwright-setup, sign-in-session, workspace-access and sign-in. They include "publishes and rolls back settings in both built apps without rebuilding", which exercises the `RuntimeHead.astro` refresh that the second review had found broken.
+
+On 2026-12-27, with only WS-1 left in review, three implementers started:
+- Ticket 13 finishes on `t3/serialize-migrations`: it merges `stage`, moves its lock keys into `limitsFor`, and makes one attempt at the Postgres 18 tests in a throwaway container.
+- WS-2 (site) starts on `t3/site-config-contract`.
+- WS-3 (API) starts on `t3/api-config-contract`.
+
+Decision numbers were reserved to avoid clashes: D-037 for WS-1, D-038 for WS-2 and D-039 upward for WS-3. WS-5 (UI kit) and WS-7 (guardrails) remain queued.

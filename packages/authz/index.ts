@@ -8,7 +8,6 @@ export {
   type ConfigPermission,
 } from "./lib/config-policy.ts";
 export {
-  PUBLIC_ARTIFACT_UNAVAILABLE_MESSAGE,
   evaluateArtifactAccess,
   toPublicUnavailableResponse,
   type AccessDecision,

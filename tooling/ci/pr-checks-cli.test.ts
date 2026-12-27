@@ -4,10 +4,12 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, onTestFinished, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { gitFixture } from "./git-fixture.ts";
 
 const script = fileURLToPath(new URL("./pr-checks.ts", import.meta.url));
+// Each test spawns the CLI, and most build a git repository, so they need more than the 5 s default on a loaded machine.
+vi.setConfig({ testTimeout: 30_000 });
 async function run(command: string, extra: Record<string, string>, cwd = process.cwd(), args: string[] = []) {
   const folder = await mkdtemp(join(tmpdir(), "slides-pr-checks-"));
   onTestFinished(() => rm(folder, { recursive: true, force: true }));

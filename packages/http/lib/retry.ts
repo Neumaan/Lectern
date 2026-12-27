@@ -1,7 +1,33 @@
-export const DEFAULT_DEADLINE_MS = 8_000;
-export const MAX_TOTAL_ATTEMPTS = 5;
-export const BASE_BACKOFF_MS = 100;
-export const MAX_BACKOFF_MS = 2_000;
+/** The outbound-call budget of one process. The composition root passes the `http` limits of `@acme/config`. */
+export type HttpBudget = {
+  readonly deadlineMs: number;
+  readonly maxAttempts: number;
+  readonly baseBackoffMs: number;
+  readonly maxBackoffMs: number;
+};
+
+/** One attempt never backs off, so it needs only a deadline. */
+export type SingleAttemptBudget = {
+  readonly deadlineMs: number;
+  readonly maxAttempts: 1;
+  readonly baseBackoffMs?: undefined;
+  readonly maxBackoffMs?: undefined;
+};
+
+/** What every call states: a deadline, and either one attempt or a retry budget with its backoff. */
+export type CallBudget = SingleAttemptBudget | HttpBudget;
+
+/** A provider's own deadline and attempts narrow the process budget and never widen it. */
+export function narrowBudget(
+  process: HttpBudget,
+  provider: { readonly deadlineMs: number; readonly maxAttempts: number },
+): HttpBudget {
+  return {
+    ...process,
+    deadlineMs: Math.min(process.deadlineMs, provider.deadlineMs),
+    maxAttempts: Math.min(process.maxAttempts, provider.maxAttempts),
+  };
+}
 
 const transientStatuses = new Set([408, 429, 500, 502, 503, 504]);
 
@@ -9,6 +35,10 @@ export function isTransientStatus(status: number): boolean {
   return transientStatuses.has(status);
 }
 
+/**
+ * Reviewed invariant: only GET retries. A failed PUT, POST or DELETE may already have taken effect (a
+ * conditional write, a minted session token), so it gets one attempt whatever budget the caller passes.
+ */
 export function canRetryMethod(method: string): boolean {
   return method.toUpperCase() === "GET";
 }
@@ -28,14 +58,12 @@ export type BackoffOptions = {
   attempt: number;
   random?: () => number;
   retryAfterMs?: number;
-  baseMs?: number;
-  maxMs?: number;
+  baseMs: number;
+  maxMs: number;
 };
 
 export function computeRetryDelayMs(options: BackoffOptions): number {
-  const base = options.baseMs ?? BASE_BACKOFF_MS;
-  const max = options.maxMs ?? MAX_BACKOFF_MS;
-  const capped = Math.min(max, base * 2 ** Math.max(0, options.attempt - 1));
+  const capped = Math.min(options.maxMs, options.baseMs * 2 ** Math.max(0, options.attempt - 1));
   const sample = (options.random ?? Math.random)();
   const clamped = Math.min(1, Math.max(0, sample));
   const jittered = Math.round(capped * (0.5 + clamped * 0.5));

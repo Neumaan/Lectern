@@ -1,5 +1,7 @@
+import { defaultLimits, limitsFor } from "@acme/config";
 import { afterEach, expect, test } from "vitest";
 import { createGitHubApiFake } from "../../tests/fakes/github-api.ts";
+import { createLocalHttpServerHarness } from "../../tests/fakes/local-http-server.ts";
 import { createGitHubClient } from "./github.ts";
 
 const commit = "3".repeat(40);
@@ -17,7 +19,12 @@ const fake = createGitHubApiFake({
 afterEach(() => fake.close());
 
 const client = async (token = "fixture-token") =>
-  createGitHubClient({ apiOrigin: await fake.start(), repository: "owner/slides", token, deadlineMs: 5_000 });
+  createGitHubClient({
+    apiOrigin: await fake.start(),
+    repository: "owner/slides",
+    token,
+    http: limitsFor("http", defaultLimits),
+  });
 
 test("reads the latest check run by name and the commit's place on a branch", async () => {
   const github = await client();
@@ -57,7 +64,7 @@ test("finds a commit on the branch's first-parent history and rejects one merged
     apiOrigin: await merged.start(),
     repository: "owner/slides",
     token: "fixture-token",
-    deadlineMs: 5_000,
+    http: limitsFor("http", defaultLimits),
   });
   try {
     expect(await github.onFirstParentHistory("stage", merge)).toBe(true);
@@ -71,4 +78,28 @@ test("finds a commit on the branch's first-parent history and rejects one merged
   } finally {
     await merged.close();
   }
+});
+
+// GitHub answers 503 to the first read, then compares the commit.
+const flaky = createLocalHttpServerHarness();
+afterEach(() => flaky.close());
+
+test.each([
+  ["retries a refused read within the process HTTP budget", 2, "identical", 2],
+  ["stops at the budget's attempts", 1, "GitHub request failed: UPSTREAM_ERROR.", 1],
+] as const)("%s", async (_label, maxAttempts, outcome, reads) => {
+  let seen = 0;
+  const apiOrigin = await flaky.start((_req, res) => {
+    seen += 1;
+    res.writeHead(seen === 1 ? 503 : 200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ status: "identical", behind_by: 0 }));
+  });
+  const http = { ...limitsFor("http", defaultLimits), maxAttempts, baseBackoffMs: 1, maxBackoffMs: 5 };
+  const github = createGitHubClient({ apiOrigin, repository: "owner/slides", token: "fixture-token", http });
+  expect(
+    await github
+      .compare("stage", commit)
+      .catch((error: unknown) => (error instanceof Error ? error.message : error)),
+  ).toBe(outcome);
+  expect(seen).toBe(reads);
 });

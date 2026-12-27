@@ -6,6 +6,7 @@ import { defaultProductSettings } from "@acme/config";
 import { afterEach, expect, onTestFinished, test } from "vitest";
 import { settingsCredentials, startFakeR2Bucket } from "../../../tests/fakes/r2-bucket-server.ts";
 import { runPublicSettingsInit } from "./initialize-public-settings.ts";
+import { loadOutboundBudgets } from "./outbound-budgets.ts";
 import { createR2CopyStorage } from "./public-copy-storage.ts";
 
 const folders: string[] = [];
@@ -112,7 +113,7 @@ test("a hosted init creates the R2 copy once and a repeat cannot overwrite it", 
   const { server, binding } = await startFakeR2Bucket("public-settings", settingsCredentials);
   onTestFinished(() => server.close());
   const staging = (settings: object) => stagingEnv(binding, settings);
-  const copy = createR2CopyStorage({ binding });
+  const copy = createR2CopyStorage({ binding, ...loadOutboundBudgets({}).r2 });
 
   const first = recordingLogger();
   expect(await runPublicSettingsInit(staging(defaultProductSettings), first.logger, clock)).toBe(0);

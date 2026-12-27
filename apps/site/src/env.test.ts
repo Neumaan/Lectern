@@ -1,6 +1,6 @@
 import { defaultProductSettings } from "@acme/config";
 import { expect, test } from "vitest";
-import { loadSiteWorkerEnv } from "./env.ts";
+import { loadPublicSiteEnv, loadSiteWorkerEnv } from "./env.ts";
 
 test("requires distinct HTTPS hosts in staging", () => {
   const env = {
@@ -33,4 +33,11 @@ test("requires distinct HTTPS hosts in staging", () => {
       PUBLIC_API_ORIGIN: "http://api-staging.example.test",
     }),
   ).toThrow("PUBLIC_API_ORIGIN must use HTTPS");
+});
+
+test("reads the published settings within the deployment's HTTP deadline", () => {
+  expect(loadPublicSiteEnv({ APP_PROFILE: "local" }).runtimeConfigDeadlineMs).toBe(8_000);
+  expect(loadPublicSiteEnv({ APP_PROFILE: "local", HTTP_DEADLINE_MS: "3000" }).runtimeConfigDeadlineMs).toBe(
+    3_000,
+  );
 });

@@ -29,6 +29,7 @@ test("hands each consumer its budget in the option names it takes", () => {
   expect(limitsFor("workspaceSession", defaultLimits)).toEqual({ lifetimeSeconds: 28_800 });
   expect(limitsFor("settingsDelivery", defaultLimits)).toEqual({ maxAttempts: 3 });
   expect(limitsFor("eventStream", defaultLimits)).toEqual({ maxHistory: 10 });
+  expect(limitsFor("renderBudget", defaultLimits)).toEqual({ monthlyInstanceHours: 750, idleSuspendMinutes: 15 });
   expect(limitsFor("database", defaultLimits)).toEqual({
     connectTimeoutMs: 3000,
     idleTimeoutMs: 10_000,
@@ -63,6 +64,13 @@ test("lets environments tune deployment limits within their bounds", () => {
   expect(parseLimitsEnv({ SIGN_IN_CLERK_DEADLINE_MS: "8000" }).signInClerkDeadlineMs).toBe(8000);
   expect(() => parseLimitsEnv({ SIGN_IN_CLERK_DEADLINE_MS: "999" })).toThrow(
     "Invalid SIGN_IN_CLERK_DEADLINE_MS. Supply an integer from 1000 to 15000.",
+  );
+  expect(parseLimitsEnv({ RENDER_IDLE_SUSPEND_MINUTES: "20" }).renderIdleSuspendMinutes).toBe(20);
+  expect(() => parseLimitsEnv({ RENDER_MONTHLY_INSTANCE_HOURS: "1e4" })).toThrow(
+    "Invalid RENDER_MONTHLY_INSTANCE_HOURS. Supply an integer from 1 to 10000.",
+  );
+  expect(() => parseLimitsEnv({ RENDER_IDLE_SUSPEND_MINUTES: "1441" })).toThrow(
+    "Invalid RENDER_IDLE_SUSPEND_MINUTES. Supply an integer from 1 to 1440.",
   );
 });
 

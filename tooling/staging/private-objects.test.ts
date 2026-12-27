@@ -4,6 +4,7 @@ import { createFakeR2Server } from "../../tests/fakes/r2-bucket-server.ts";
 import {
   MAX_EXERCISE_REQUESTS,
   readExerciseBindings,
+  readExerciseBudget,
   runPrivateObjectExercise,
   syntheticTenantId,
 } from "./private-objects.ts";
@@ -27,6 +28,7 @@ async function exercise() {
   return runPrivateObjectExercise({
     tenant: { endpoint, bucket: "tenant-objects", credentials: tenantCredentials },
     settings: { endpoint, bucket: "public-settings", credentials: settingsCredentials },
+    budget: readExerciseBudget({}),
     tenantId,
     clock: () => nowMs,
     idGenerator: () => ids.shift() ?? "exercise-exhausted",
@@ -94,4 +96,22 @@ test("derives a version 7 synthetic Tenant from the clock and random bytes", () 
     "0199f0c0-0000-7fff-bfff-ffffffffffff",
   );
   expect(syntheticTenantId(0x0199f0c00000, new Uint8Array(10))).toBe("0199f0c0-0000-7000-8000-000000000000");
+});
+
+test("holds the exercise to the R2 deadline and one attempt within the process HTTP budget", () => {
+  expect(readExerciseBudget({})).toEqual({
+    deadlineMs: 5_000,
+    maxAttempts: 1,
+    baseBackoffMs: 100,
+    maxBackoffMs: 2_000,
+  });
+  expect(readExerciseBudget({ R2_DEADLINE_MS: "2000", R2_MAX_ATTEMPTS: "3" })).toMatchObject({
+    deadlineMs: 2_000,
+    maxAttempts: 1,
+  });
+  expect(() => readExerciseBudget({ R2_DEADLINE_MS: "9000" })).toThrow(
+    "Invalid R2_DEADLINE_MS. It must not exceed HTTP_DEADLINE_MS, the process HTTP budget.",
+  );
+  // Render and Infisical allow 3 attempts, but the exercise never calls them.
+  expect(readExerciseBudget({ HTTP_MAX_ATTEMPTS: "2" })).toMatchObject({ deadlineMs: 5_000, maxAttempts: 1 });
 });

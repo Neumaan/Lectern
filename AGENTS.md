@@ -20,7 +20,7 @@ pnpm dup                          # duplicate code
 pnpm deps:check                   # versions, cycles, boundaries
 ```
 
-Run `pnpm check` after every edit. If it fails, fix the code. Do not fix the check.
+While you work, run `pnpm check:changed` and `tsc -b` on the projects you touched. Run the full `pnpm check` once per branch, before it merges into `stage`. If a check fails, fix the code. Do not fix the check.
 
 ## Definition of done
 

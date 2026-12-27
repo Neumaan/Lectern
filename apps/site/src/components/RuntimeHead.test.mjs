@@ -1,5 +1,5 @@
 import { get } from "node:http";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build, preview } from "astro";
@@ -22,6 +22,7 @@ beforeAll(async () => {
     server: { host, port: 0 },
   };
   vi.stubEnv("APP_PROFILE", "local");
+  vi.stubEnv("HTTP_DEADLINE_MS", "4321");
   vi.stubEnv("PUBLIC_WORKSPACE_URL", workspaceUrl);
   vi.stubEnv(
     "PRODUCT_SETTINGS_JSON",
@@ -106,4 +107,17 @@ test("the favicon is available in the static output", async () => {
   const response = await request("/favicon.png");
   expect(response.status).toBe(200);
   expect(response.contentType).toBe("image/png");
+});
+
+// tsc does not read .astro scripts, so only the build shows that every settings read carries a deadline.
+test("the runtime settings script reads within the build's HTTP deadline", async () => {
+  if (!fixture) throw new Error("Astro build did not run.");
+  const dist = join(fixture, "dist");
+  const scripts = (await readdir(dist, { recursive: true })).filter((file) => file.endsWith(".js"));
+  const sources = await Promise.all(scripts.map((file) => readFile(join(dist, file), "utf8")));
+  const runtimeHead = sources.filter((source) => source.includes("/public/content"));
+  expect(runtimeHead).toHaveLength(1);
+  // The page already shows the built defaults, so each read gets one attempt within the build's deadline.
+  expect(runtimeHead[0]).toMatch(/\{deadlineMs:4321,maxAttempts:1\}/u);
+  expect(sources.some((source) => source.includes("__RUNTIME_CONFIG_DEADLINE_MS__"))).toBe(false);
 });

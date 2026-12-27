@@ -1,4 +1,4 @@
-import { safeFetch } from "@acme/http";
+import { safeFetch, type HttpBudget } from "@acme/http";
 import { z } from "zod";
 
 type CheckRunState = { status: string; conclusion: string | null };
@@ -46,13 +46,19 @@ async function walkFirstParents(
   return false;
 }
 
-type GitHubSettings = { apiOrigin: string; repository: string; token: string; deadlineMs: number };
+type GitHubSettings = {
+  apiOrigin: string;
+  repository: string;
+  token: string;
+  /** The release process's HTTP budget. Every GitHub read is a GET, so it retries within this budget. */
+  http: HttpBudget;
+};
 
 export function createGitHubClient(settings: GitHubSettings): GitHubClient {
   async function get<T>(path: string, schema: z.ZodType<T>): Promise<T> {
     const result = await safeFetch(`${settings.apiOrigin}/repos/${settings.repository}/${path}`, {
       schema,
-      deadlineMs: settings.deadlineMs,
+      ...settings.http,
       headers: {
         accept: "application/vnd.github+json",
         authorization: `Bearer ${settings.token}`,

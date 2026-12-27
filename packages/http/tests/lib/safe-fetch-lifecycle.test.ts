@@ -1,7 +1,9 @@
-import { safeFetch } from "../../index.ts";
+import { safeFetch, type HttpBudget } from "../../index.ts";
 import { createLocalHttpServerHarness } from "../../../../tests/fakes/local-http-server.ts";
 import { z } from "zod";
 import { afterEach, expect, test, vi } from "vitest";
+
+const budget: HttpBudget = { deadlineMs: 8_000, maxAttempts: 5, baseBackoffMs: 100, maxBackoffMs: 2_000 };
 
 const server = createLocalHttpServerHarness();
 afterEach(() => server.close());
@@ -32,6 +34,7 @@ test("subtracts current time when checking the retry delay budget", async () => 
     res.end("busy");
   });
   const result = await safeFetch(`${base}/data`, {
+    ...budget,
     schema: z.object({ ok: z.boolean() }),
     deadlineMs: 2_000,
     now: () => ((nowCalls += 1) <= 3 ? 1_000 : 1_500),
@@ -52,7 +55,10 @@ test("clears request deadline timers after a successful response", async () => {
     res.end('{"ok":true}');
   });
   const clearSpy = vi.spyOn(globalThis, "clearTimeout");
-  const result = await safeFetch(`${base}/item`, { schema: z.object({ ok: z.boolean() }) });
+  const result = await safeFetch(`${base}/item`, {
+    ...budget,
+    schema: z.object({ ok: z.boolean() }),
+  });
   const clearCalls = clearSpy.mock.calls.length;
   clearSpy.mockRestore();
   expect(result.isOk()).toBe(true);
@@ -65,7 +71,12 @@ test("registers abort listeners once and removes them after a stalled body timeo
     res.write('{"ok":');
   });
   const { result, adds, removals } = await captureAbortEvents(() =>
-    safeFetch(`${base}/stall`, { schema: z.object({ ok: z.boolean() }), deadlineMs: 60, maxAttempts: 1 }),
+    safeFetch(`${base}/stall`, {
+      ...budget,
+      schema: z.object({ ok: z.boolean() }),
+      deadlineMs: 60,
+      maxAttempts: 1,
+    }),
   );
   expect(result.isErr() ? result.error.code : undefined).toBe("TIMEOUT");
   expect(adds.length).toBeGreaterThan(0);
@@ -85,7 +96,11 @@ test("removes abort listeners after the default sleep timer completes", async ()
     res.end('{"ok":true}');
   });
   const { result, adds, removals } = await captureAbortEvents(() =>
-    safeFetch(`${base}/retry`, { schema: z.object({ ok: z.boolean() }), random: () => 0 }),
+    safeFetch(`${base}/retry`, {
+      ...budget,
+      schema: z.object({ ok: z.boolean() }),
+      random: () => 0,
+    }),
   );
   expect(result.isOk()).toBe(true);
   expect(calls).toBe(2);

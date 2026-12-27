@@ -47,6 +47,7 @@ export {
   type FeaturesOverrides,
   type PublicFeatures,
 } from "./lib/features.ts";
+export { parseKeepAwakeEnv, type KeepAwakeEnv } from "./lib/keep-awake.ts";
 export {
   applyRuntimeLimits,
   defaultLimits,
@@ -76,7 +77,13 @@ export {
   type TextDirection,
 } from "./lib/locales.ts";
 export { cacheControl } from "./lib/cache-control.ts";
-export { defaultProviders, parseProvidersEnv, type ProvidersConfig } from "./lib/providers.ts";
+export {
+  defaultProviders,
+  parseOutboundEnv,
+  parseProvidersEnv,
+  ProviderBudgetError,
+  type ProvidersConfig,
+} from "./lib/providers.ts";
 export {
   parseReleaseIdentity,
   releaseIdentityHeader,

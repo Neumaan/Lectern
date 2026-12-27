@@ -3,12 +3,16 @@ import type { TenantId } from "@acme/ids";
 import { isDurableObjectClass, type ObjectClass, type ObjectKey } from "./keys.ts";
 import type { StoredObject } from "./access.ts";
 
-export const TEMPORARY_COPY_TTL_MS = 86_400_000;
-
+/** The caller renders `copy.sourceUnavailableMessage`; the failure carries only its code. */
 export class SourceRequiredFailure extends TaggedError("SourceRequiredFailure")<{
   readonly code: "SOURCE_REQUIRED";
-  readonly message: string;
 }> {}
+
+/** The `storage` limits. Read on every operation, because a published settings version can change the TTL. */
+export type StorageLimits = {
+  readonly temporaryCopyTtlMs: number;
+  readonly maxSignedUrlLifetimeMs: number;
+};
 
 export type StorageQuota = {
   readonly durableBytesCap: number;
@@ -20,14 +24,19 @@ export type TenantByteUsage = {
   temporaryBytes: number;
 };
 
-export function isTemporaryCopyExpired(record: StoredObject, nowMs: number): boolean {
+export function isTemporaryCopyExpired(record: StoredObject, nowMs: number, ttlMs: number): boolean {
   if (record.physicallyDeletedAtMs !== undefined || record.class !== "temporary-processing") return false;
-  return nowMs >= record.createdAtMs + TEMPORARY_COPY_TTL_MS;
+  return nowMs >= record.createdAtMs + ttlMs;
 }
 
-export function effectiveSignedLifetime(record: StoredObject, expiresInMs: number, nowMs: number): number {
+export function effectiveSignedLifetime(
+  record: StoredObject,
+  expiresInMs: number,
+  nowMs: number,
+  ttlMs: number,
+): number {
   if (record.class !== "temporary-processing") return expiresInMs;
-  return Math.min(expiresInMs, record.createdAtMs + TEMPORARY_COPY_TTL_MS - nowMs);
+  return Math.min(expiresInMs, record.createdAtMs + ttlMs - nowMs);
 }
 
 export function measureTenantBytes(

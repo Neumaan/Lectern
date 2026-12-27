@@ -2,18 +2,23 @@ import { productSettingsSchema, publishedSettingsEnvelopeSchema } from "@acme/co
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
+  FORBIDDEN_ACTION_MESSAGE,
   INTERNAL_ERROR_MESSAGE,
+  RECORD_NOT_FOUND_MESSAGE,
   VALIDATION_ERROR_MESSAGE,
   WORKSPACE_SETTINGS_UNAVAILABLE_MESSAGE,
   serviceErrorPayloadSchema,
 } from "./errors.ts";
 
+const idempotencyKeySchema = z.string().trim().min(1).max(128);
+const reasonSchema = z.string().trim().min(1).max(500);
+
 export const configPublishRequestSchema = z
   .object({
     expectedVersion: z.number().int().min(0),
-    idempotencyKey: z.string().trim().min(1).max(128),
+    idempotencyKey: idempotencyKeySchema,
     settings: productSettingsSchema,
-    reason: z.string().trim().min(1).max(500).optional(),
+    reason: reasonSchema.optional(),
   })
   .strict();
 
@@ -21,8 +26,8 @@ export const configRollbackRequestSchema = z
   .object({
     expectedVersion: z.number().int().min(0),
     sourceVersion: z.number().int().min(1),
-    idempotencyKey: z.string().trim().min(1).max(128),
-    reason: z.string().trim().min(1).max(500),
+    idempotencyKey: idempotencyKeySchema,
+    reason: reasonSchema,
   })
   .strict();
 
@@ -99,12 +104,12 @@ export const serviceContractErrors = {
   BAD_REQUEST: { status: 400, message: VALIDATION_ERROR_MESSAGE, data: serviceErrorPayloadSchema },
   FORBIDDEN: {
     status: 403,
-    message: "You do not have permission for this action.",
+    message: FORBIDDEN_ACTION_MESSAGE,
     data: serviceErrorPayloadSchema,
   },
   NOT_FOUND: {
     status: 404,
-    message: "The requested record was not found.",
+    message: RECORD_NOT_FOUND_MESSAGE,
     data: serviceErrorPayloadSchema,
   },
   CONFLICT: {

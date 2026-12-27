@@ -2,6 +2,9 @@ import { expect, test } from "vitest";
 import { createClerkWorkspaceAuth } from "@acme/auth";
 import { approvedClerkToken, clerkFixture, frontendClerkToken } from "../../../tests/fakes/clerk.ts";
 import { createApi } from "./index.ts";
+import { loadOutboundBudgets } from "./outbound-budgets.ts";
+
+const sessionLimits = loadOutboundBudgets({}).workspaceSession;
 
 test("private preflight admits the configured workspace and rejects other origins", async () => {
   const workspaceOrigin = "https://app.example.test";
@@ -29,7 +32,7 @@ test("the workspace server exchanges a fresh browser session for a workspace ses
   const clerk = clerkFixture(workspaceOrigin);
   const api = createApi(undefined, {
     workspaceOrigin,
-    workspaceAuth: createClerkWorkspaceAuth(clerk.options, clerk.provider),
+    workspaceAuth: createClerkWorkspaceAuth({ ...clerk.options, ...sessionLimits }, clerk.provider),
   });
   try {
     const exchange = (authorization: string, origin?: string) =>

@@ -1,3 +1,4 @@
+import { defaultLimits, limitsFor } from "@acme/config";
 import { afterEach, expect, test } from "vitest";
 import { createGitHubApiFake, type FakeCheckRun } from "../../tests/fakes/github-api.ts";
 import { evaluateReleaseGate, type GateRequest } from "./gate.ts";
@@ -49,7 +50,7 @@ async function gate(overrides: Partial<GateRequest> = {}) {
     apiOrigin: (apiOrigin ??= await fake.start()),
     repository: "owner/slides",
     token: "fixture-token",
-    deadlineMs: 5_000,
+    http: limitsFor("http", defaultLimits),
   });
   const request: GateRequest = {
     candidate,

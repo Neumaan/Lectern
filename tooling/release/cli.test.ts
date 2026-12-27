@@ -131,3 +131,10 @@ test("lists invalid settings by name without echoing their values", async () => 
   expect(await runRelease("deploy", env, clock, (text) => (message = text))).toBe(2);
   expect(message).toBe("Use gate or smoke.\n");
 });
+
+test("refuses a process HTTP budget outside its bounds as an invalid setting", async () => {
+  const { env } = await environment({ HTTP_MAX_ATTEMPTS: "0" });
+  let message = "";
+  expect(await runRelease("gate", env, clock, (text) => (message += text))).toBe(2);
+  expect(message).toMatch(/^Invalid release settings: Invalid HTTP_MAX_ATTEMPTS\./u);
+});

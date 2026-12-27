@@ -6,6 +6,8 @@ export const WORKSPACE_SETTINGS_FALLBACK_MESSAGE = defaultPublicContent.copy.set
 export const VALIDATION_ERROR_MESSAGE = "Check the highlighted fields and try again.";
 export const INTERNAL_ERROR_MESSAGE = "Something went wrong. Try again.";
 export const FORBIDDEN_ORIGIN_MESSAGE = "Origin is not allowed.";
+export const FORBIDDEN_ACTION_MESSAGE = "You do not have permission for this action.";
+export const RECORD_NOT_FOUND_MESSAGE = "The requested record was not found.";
 
 export const WORKSPACE_SETTINGS_UNAVAILABLE_MESSAGE = "Public settings are unavailable. Try again.";
 export const publicErrorCodeSchema = z.enum(["VALIDATION_ERROR", "FORBIDDEN", "INTERNAL_ERROR"]);
