@@ -84,3 +84,16 @@ On 2026-12-27, a third review rejected WS-4 at `slides@5947946`. Its branch fixe
 3. WS-4 merges `stage`, gives the GitHub client a `maxAttempts` taken from config, and pins `maxAttempts: 1` for the site refresh (mutant R4 survived).
 
 The T3 server restart on 2026-12-27 stopped the tooling branch's suite. It was rerun.
+
+On 2026-12-27, the tooling branch was merged into local `stage` at `slides@5a6ce54` (15 files, +483/−31). Before the merge, the orchestrator added two small commits:
+- `slides@2e63fb1` removes ticket 12's `/// <reference types="node" />` from `tests/fakes/secret-providers.ts`. It is now redundant with `tests/tsconfig.json`, and the `reference-directive` rule rejects it.
+- `slides@a7c9da3` sets `vi.setConfig({ testTimeout: 30_000 })` in `tooling/ci/pr-checks-cli.test.ts`. Under load the 5 s default ran out before the file's 10 s spawn timeouts. A per-test timeout argument made oxfmt re-indent 320 lines, so it was replaced by the file-level setting (a 3-line diff).
+
+The full check passed: 875 of 876 tests, plus the fixed test 7/7 on its own, lint, typecheck, knip, dup and `workflows:check`. The merged `AGENTS.md` allows `pnpm install --lockfile-only --offline` without asking, but only to add a `workspace:*` link to an existing repo package. That allowance covers wiring ticket 17's rollback logger to `@acme/logger`. `AGENTS.md`'s rule "Run `pnpm check` after every edit" was reworded to the owner's targeted-checks rule: `pnpm check:changed` and `tsc -b` while working, and the full `pnpm check` once per branch before merging into `stage`.
+
+On 2026-12-27, ticket 16 merged `stage` (ticket 14) at `slides@f3e4512`. The keep-awake Worker deploy is explicitly excluded from `RELEASE`, because nothing in it reads a release identity. A `releasedApps` set and a test enforce this.
+
+On 2026-12-27, a second review rejected WS-1 at `slides@695fff8`, for three reasons:
+- It conflicts with ticket 14's `guardWorkspace(..., release)`.
+- The browser Clerk deadline is not tested end to end: restoring the hardcoded 5000 ms still passes every test.
+- With the browser offline at load, no sign-in method ever appears, because React Query pauses the query and the deadline timer starts inside it.
