@@ -1,4 +1,4 @@
-import { safeFetch, type RawResponse } from "@acme/http";
+import { narrowBudget, safeFetch, type HttpBudget, type RawResponse } from "@acme/http";
 import { NotFoundFailure, UpstreamFailure } from "@acme/errors";
 import { z } from "zod";
 import type { ObjectStore, SignedAccess } from "./access.ts";
@@ -11,10 +11,13 @@ export type ObjectBucketBinding = {
   readonly credentials: ObjectBucketCredentials;
 };
 
+/** `deadlineMs` and `maxAttempts` are `parseProvidersEnv(env).r2`; they narrow the process `http` budget. */
 export type R2ObjectStoreOptions = {
   binding: ObjectBucketBinding;
+  deadlineMs: number;
+  maxAttempts: number;
+  http: HttpBudget;
   clock?: () => number;
-  deadlineMs?: number;
 };
 
 // R2 accepts the S3 region "auto". Source: https://developers.cloudflare.com/r2/api/s3/api/
@@ -52,7 +55,7 @@ export function parseObjectBucketBindings(input: { tenant: unknown; settings: un
   return result.data;
 }
 
-type StoreContext = { binding: ObjectBucketBinding; clock: () => number; deadlineMs: number };
+type StoreContext = { binding: ObjectBucketBinding; clock: () => number; budget: HttpBudget };
 
 function sign(
   context: StoreContext,
@@ -85,11 +88,11 @@ async function call(
   key: string,
   { body, headers }: { body?: Uint8Array; headers?: Readonly<Record<string, string>> } = {},
 ): Promise<RawResponse> {
+  // Only GET retries: a PUT under If-None-Match or If-Match may have landed before it failed (see canRetryMethod).
   const result = await safeFetch(sign(context, method, key, operationLifetimeSeconds).url, {
+    ...context.budget,
     method,
     raw: true,
-    deadlineMs: context.deadlineMs,
-    maxAttempts: 1,
     ...(body === undefined ? {} : { body: new Uint8Array(body) }),
     ...(headers === undefined ? {} : { headers }),
   });
@@ -100,7 +103,7 @@ async function call(
 const contextOf = (options: R2ObjectStoreOptions): StoreContext => ({
   binding: options.binding,
   clock: options.clock ?? Date.now,
-  deadlineMs: options.deadlineMs ?? 5_000,
+  budget: narrowBudget(options.http, options),
 });
 
 const hasStatus = (error: unknown, statuses: readonly number[]) =>

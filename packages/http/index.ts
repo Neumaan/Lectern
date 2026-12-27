@@ -1,14 +1,14 @@
 export {
-  BASE_BACKOFF_MS,
-  DEFAULT_DEADLINE_MS,
-  MAX_BACKOFF_MS,
-  MAX_TOTAL_ATTEMPTS,
   canRetryMethod,
   computeRetryDelayMs,
   hasBudgetForDelay,
   isTransientStatus,
+  narrowBudget,
   parseRetryAfterMs,
   type BackoffOptions,
+  type CallBudget,
+  type HttpBudget,
+  type SingleAttemptBudget,
 } from "./lib/retry.ts";
 export {
   safeFetch,

@@ -1,5 +1,13 @@
 import { expect, test } from "vitest";
-import { defaultProviders, parseProvidersEnv } from "../../index.ts";
+import {
+  defaultLimits,
+  defaultProviders,
+  limitsFor,
+  parseLimitsEnv,
+  parseOutboundEnv,
+  parseProvidersEnv,
+  ProviderBudgetError,
+} from "../../index.ts";
 
 test("declares each provider's endpoint and call budget", () => {
   expect(defaultProviders).toEqual({
@@ -71,3 +79,53 @@ test("requires HTTPS provider endpoints in hosted environments", () => {
       .apiBaseUrl,
   ).toBe("https://api.clerk.com/v1");
 });
+
+const api = ["clerk", "r2"] as const;
+const secretSync = ["render", "infisical"] as const;
+
+// The keep-awake ping's 10 s default exceeds the 8 s HTTP deadline, but its Worker has no HTTP budget to check.
+test("reads the limits, the process HTTP budget and every provider budget together", () => {
+  expect(defaultProviders.keepAwake.deadlineMs).toBeGreaterThan(limitsFor("http", defaultLimits).deadlineMs);
+  expect(parseOutboundEnv({}, [...api, ...secretSync])).toEqual({
+    limits: defaultLimits,
+    http: limitsFor("http", defaultLimits),
+    providers: defaultProviders,
+  });
+  expect(
+    parseOutboundEnv({ HTTP_DEADLINE_MS: "9000", CLERK_DEADLINE_MS: "9000" }, api).providers.clerk.deadlineMs,
+  ).toBe(9000);
+});
+
+test.each([
+  ["HTTP_MAX_ATTEMPTS=2 below the Render and Infisical attempts", { HTTP_MAX_ATTEMPTS: "2" }],
+  ["an R2 deadline within a shorter HTTP deadline", { HTTP_DEADLINE_MS: "4000", R2_DEADLINE_MS: "3000" }],
+  ["an Infisical deadline above the HTTP deadline", { INFISICAL_DEADLINE_MS: "20000" }],
+])("checks only the providers the API calls: accepts %s", (_label, env) => {
+  expect(parseOutboundEnv(env, api).http).toEqual(limitsFor("http", parseLimitsEnv(env)));
+});
+
+test.each([
+  ["CLERK_DEADLINE_MS", api, { CLERK_DEADLINE_MS: "9000" }, "HTTP_DEADLINE_MS"],
+  ["R2_DEADLINE_MS", ["r2"], { R2_DEADLINE_MS: "4000", HTTP_DEADLINE_MS: "3000" }, "HTTP_DEADLINE_MS"],
+  ["CLERK_MAX_ATTEMPTS", api, { CLERK_MAX_ATTEMPTS: "2", HTTP_MAX_ATTEMPTS: "1" }, "HTTP_MAX_ATTEMPTS"],
+  ["RENDER_MAX_ATTEMPTS", secretSync, { HTTP_MAX_ATTEMPTS: "2" }, "HTTP_MAX_ATTEMPTS"],
+  ["INFISICAL_DEADLINE_MS", secretSync, { INFISICAL_DEADLINE_MS: "20000" }, "HTTP_DEADLINE_MS"],
+] as const)(
+  "rejects %s above the process HTTP budget instead of clamping it",
+  (providerVariable, called, env, httpVariable) => {
+    const failure = (() => {
+      try {
+        return parseOutboundEnv(env, called);
+      } catch (error) {
+        return error;
+      }
+    })();
+    expect(failure).toBeInstanceOf(ProviderBudgetError);
+    expect(failure).toMatchObject({
+      code: "PROVIDER_BUDGET_EXCEEDS_HTTP_BUDGET",
+      providerVariable,
+      httpVariable,
+      message: `Invalid ${providerVariable}. It must not exceed ${httpVariable}, the process HTTP budget.`,
+    });
+  },
+);

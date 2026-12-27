@@ -77,7 +77,13 @@ export {
   type TextDirection,
 } from "./lib/locales.ts";
 export { cacheControl } from "./lib/cache-control.ts";
-export { defaultProviders, parseProvidersEnv, type ProvidersConfig } from "./lib/providers.ts";
+export {
+  defaultProviders,
+  parseOutboundEnv,
+  parseProvidersEnv,
+  ProviderBudgetError,
+  type ProvidersConfig,
+} from "./lib/providers.ts";
 export {
   parseReleaseIdentity,
   releaseIdentityHeader,

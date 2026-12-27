@@ -101,6 +101,7 @@ type ServerState = {
   objects: Map<string, Map<string, Uint8Array>>;
   requests: { method: string; bucket: string; status: number }[];
   failures: Failure[];
+  delays: { method: string; ms: number }[];
 };
 
 async function respond(state: ServerState, req: IncomingMessage, res: ServerResponse) {
@@ -112,6 +113,11 @@ async function respond(state: ServerState, req: IncomingMessage, res: ServerResp
 }
 
 async function handle(state: ServerState, req: IncomingMessage, res: ServerResponse) {
+  const delay = state.delays.findIndex(({ method }) => method === req.method);
+  if (delay !== -1) {
+    const ms = state.delays.splice(delay, 1)[0]?.ms ?? 0;
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  }
   const { bucket, status } = await respond(state, req, res);
   state.requests.push({ method: req.method ?? "", bucket, status });
   if (!res.headersSent) {
@@ -127,6 +133,7 @@ export function createFakeR2Server(options: ServerState["options"]) {
     objects: new Map(options.buckets.map((bucket) => [bucket.name, new Map<string, Uint8Array>()])),
     requests: [],
     failures: [],
+    delays: [],
   };
   let endpoint = "";
   return {
@@ -139,6 +146,10 @@ export function createFakeR2Server(options: ServerState["options"]) {
     failNext(method: Method, status: number, skip = 0) {
       state.failures.push({ method, status, skip });
     },
+    // Holds the next request of the method for `ms` before answering it.
+    delayNext(method: Method, ms: number) {
+      state.delays.push({ method, ms });
+    },
     async start() {
       endpoint = await harness.start((req, res) => void handle(state, req, res));
       return endpoint;
@@ -148,6 +159,7 @@ export function createFakeR2Server(options: ServerState["options"]) {
       for (const stored of state.objects.values()) stored.clear();
       state.requests.length = 0;
       state.failures.length = 0;
+      state.delays.length = 0;
     },
   };
 }

@@ -1,10 +1,11 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { createLocalHttpServerHarness } from "../../../../tests/fakes/local-http-server.ts";
-import { safeFetch } from "../../index.ts";
+import { safeFetch, type HttpBudget } from "../../index.ts";
 
 const server = createLocalHttpServerHarness();
 afterEach(() => server.close());
+const budget: HttpBudget = { deadlineMs: 8_000, maxAttempts: 5, baseBackoffMs: 100, maxBackoffMs: 2_000 };
 
 function startSlowRetry() {
   return server.start((_req, res) => {
@@ -21,7 +22,11 @@ test("waits with the default sleep timer between retryable failures", async () =
     res.end(JSON.stringify({ ok: true }));
   });
   const setSpy = vi.spyOn(globalThis, "setTimeout");
-  const result = await safeFetch(`${base}/retry`, { schema: z.object({ ok: z.boolean() }), random: () => 0 });
+  const result = await safeFetch(`${base}/retry`, {
+    ...budget,
+    schema: z.object({ ok: z.boolean() }),
+    random: () => 0,
+  });
   const scheduledDelays = setSpy.mock.calls.map((call) => call[1]);
   setSpy.mockRestore();
   expect(result.isOk()).toBe(true);
@@ -41,6 +46,7 @@ test.each([
     resolveSleepStarted = resolve;
   });
   const pending = safeFetch(`${base}/slow-retry`, {
+    ...budget,
     schema: z.object({ ok: z.boolean() }),
     signal: controller.signal,
     random: () => {
@@ -63,6 +69,7 @@ test("returns CANCELLED when caller aborts an in-flight request or before deadli
   preAborted.abort();
   let clockCalls = 0;
   const early = await safeFetch("http://127.0.0.1:1/never", {
+    ...budget,
     schema: z.object({ ok: z.boolean() }),
     signal: preAborted.signal,
     now: () => {
@@ -80,7 +87,11 @@ test("returns CANCELLED when caller aborts an in-flight request or before deadli
     }, 300);
   });
   const controller = new AbortController();
-  const pending = safeFetch(`${base}/slow`, { schema: z.object({ ok: z.boolean() }), signal: controller.signal });
+  const pending = safeFetch(`${base}/slow`, {
+    ...budget,
+    schema: z.object({ ok: z.boolean() }),
+    signal: controller.signal,
+  });
   setTimeout(() => controller.abort(), 25);
   const inFlight = await pending;
   expect(inFlight.isErr() ? inFlight.error.code : undefined).toBe("CANCELLED");
@@ -98,6 +109,7 @@ test("returns TIMEOUT at zero remaining deadline and does not retry deadline abo
   let clockCalls = 0;
   const setSpy = vi.spyOn(globalThis, "setTimeout");
   const zero = await safeFetch(`${base}/item`, {
+    ...budget,
     schema: z.object({ ok: z.boolean() }),
     deadlineMs: 500,
     now: () => ((clockCalls += 1) === 1 ? 1_000 : 1_500),
@@ -110,6 +122,7 @@ test("returns TIMEOUT at zero remaining deadline and does not retry deadline abo
   expect(timerCalls).toBe(0);
 
   const stalled = await safeFetch(`${base}/stall`, {
+    ...budget,
     schema: z.object({ ok: z.boolean() }),
     deadlineMs: 60,
     now: () => 0,
@@ -124,6 +137,7 @@ test("passes caller signal to sleep and maps sleep rejection or backoff abort to
   const controller = new AbortController();
   let observedSignal: AbortSignal | undefined;
   const rejected = await safeFetch(`${base}/down`, {
+    ...budget,
     schema: z.object({ ok: z.boolean() }),
     signal: controller.signal,
     now: () => 0,
@@ -138,6 +152,7 @@ test("passes caller signal to sleep and maps sleep rejection or backoff abort to
 
   const duringBackoff = new AbortController();
   const aborted = await safeFetch(`${base}/down`, {
+    ...budget,
     schema: z.object({ ok: z.boolean() }),
     signal: duringBackoff.signal,
     now: () => 0,
@@ -153,6 +168,7 @@ test("maps connection failures as retryable and retries after backoff", async ()
   let clock = 0;
   const delays: number[] = [];
   const result = await safeFetch("http://127.0.0.1:1/unreachable", {
+    ...budget,
     schema: z.object({ ok: z.boolean() }),
     maxAttempts: 2,
     now: () => clock,
@@ -173,6 +189,7 @@ test("returns TIMEOUT when deadline expires during retry sleep without caller ab
     res.end("retry later");
   });
   const result = await safeFetch(`${base}/sleep-timeout`, {
+    ...budget,
     schema: z.object({ ok: z.boolean() }),
     deadlineMs: 100,
     now: () => 0,

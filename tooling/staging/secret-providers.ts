@@ -1,4 +1,4 @@
-import { safeFetch, type SafeFetchJsonOptions } from "@acme/http";
+import { narrowBudget, safeFetch, type HttpBudget, type SafeFetchJsonOptions } from "@acme/http";
 import { z } from "zod";
 
 /** A provider step failed. The message names the step and the failure type, never a URL, token or value. */
@@ -23,6 +23,8 @@ type InfisicalOptions = {
   deadlineMs: number;
   /** Attempts for the idempotent listing calls. Sign-in and writes never retry. */
   maxAttempts: number;
+  /** The process HTTP budget. The Infisical deadline and attempts narrow it. */
+  http: HttpBudget;
 };
 
 const loginSchema = z.object({ accessToken: z.string().min(1) });
@@ -52,12 +54,12 @@ async function call<T>(step: string, url: string, options: SafeFetchJsonOptions<
   return result.value;
 }
 
-function signIn(options: InfisicalOptions) {
+function signIn(options: InfisicalOptions, deadlineMs: number) {
   return call("infisical-login", `${options.baseUrl}/v1/auth/universal-auth/login`, {
     method: "POST",
     json: { clientId: options.clientId, clientSecret: options.clientSecret },
     schema: loginSchema,
-    deadlineMs: options.deadlineMs,
+    deadlineMs,
     maxAttempts: 1,
   });
 }
@@ -76,9 +78,10 @@ function pickValues({ secrets, imports }: z.infer<typeof valuesSchema>, names: r
 
 /** Reads one Infisical environment with a machine identity. Listing keeps names and update times only. */
 export function createInfisicalSource(options: InfisicalOptions) {
+  const budget = narrowBudget(options.http, options);
   let login: Promise<{ accessToken: string }> | undefined;
   const authorization = async () => {
-    login ??= signIn(options);
+    login ??= signIn(options, budget.deadlineMs);
     const { accessToken } = await login;
     return { authorization: `Bearer ${accessToken}` };
   };
@@ -89,12 +92,7 @@ export function createInfisicalSource(options: InfisicalOptions) {
     secretPath: options.secretPath,
   });
   const list = async <T>(step: string, schema: z.ZodType<T>) =>
-    call(step, `${options.baseUrl}/v4/secrets?${query}`, {
-      headers: await authorization(),
-      schema,
-      deadlineMs: options.deadlineMs,
-      maxAttempts: options.maxAttempts,
-    });
+    call(step, `${options.baseUrl}/v4/secrets?${query}`, { ...budget, headers: await authorization(), schema });
 
   return {
     async list(): Promise<SecretMetadata[]> {
@@ -118,6 +116,8 @@ type RenderOptions = {
   deadlineMs: number;
   /** Attempts for the idempotent listing call. Writes never retry. */
   maxAttempts: number;
+  /** The process HTTP budget. The Render deadline and attempts narrow it. */
+  http: HttpBudget;
   pageSize: number;
 };
 
@@ -130,18 +130,14 @@ const writtenSchema = z.object({ key: z.string() });
 export function createRenderEnv(options: RenderOptions) {
   const base = `${options.baseUrl}/services/${encodeURIComponent(options.serviceId)}/env-vars`;
   const headers = { authorization: `Bearer ${options.apiKey}` };
+  const budget = narrowBudget(options.http, options);
   return {
     async names(): Promise<string[]> {
       const names: string[] = [];
       let cursor = "";
       for (let page = 0; page < maxPages; page += 1) {
         const query = new URLSearchParams({ limit: String(options.pageSize), ...(cursor ? { cursor } : {}) });
-        const entries = await call("render-list", `${base}?${query}`, {
-          headers,
-          schema: pageSchema,
-          deadlineMs: options.deadlineMs,
-          maxAttempts: options.maxAttempts,
-        });
+        const entries = await call("render-list", `${base}?${query}`, { ...budget, headers, schema: pageSchema });
         names.push(...entries.map(({ envVar }) => envVar.key));
         const next = entries.at(-1)?.cursor;
         if (entries.length < options.pageSize || next === undefined || next === cursor) return names;
@@ -155,7 +151,7 @@ export function createRenderEnv(options: RenderOptions) {
         headers,
         json: { value },
         schema: writtenSchema,
-        deadlineMs: options.deadlineMs,
+        deadlineMs: budget.deadlineMs,
         maxAttempts: 1,
       });
     },

@@ -6,18 +6,18 @@ import {
   Result,
   TimeoutFailure,
   UpstreamFailure,
+  ValidationFailure,
   type AppResult,
 } from "@acme/errors";
 import ky, { HTTPError, TimeoutError } from "ky";
 import type { z } from "zod";
 import {
-  DEFAULT_DEADLINE_MS,
-  MAX_TOTAL_ATTEMPTS,
   canRetryMethod,
   computeRetryDelayMs,
   hasBudgetForDelay,
   isTransientStatus,
   parseRetryAfterMs,
+  type CallBudget,
 } from "./retry.ts";
 
 export type HttpError =
@@ -26,16 +26,15 @@ export type HttpError =
   | InvalidResponseFailure
   | RateLimitedFailure
   | TimeoutFailure
-  | UpstreamFailure;
+  | UpstreamFailure
+  | ValidationFailure;
 
-export type SafeFetchBaseOptions = {
+export type SafeFetchBaseOptions = CallBudget & {
   method?: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
   headers?: Readonly<Record<string, string>>;
   json?: unknown;
   body?: Uint8Array<ArrayBuffer>;
   signal?: AbortSignal;
-  deadlineMs?: number;
-  maxAttempts?: number;
   now?: () => number;
   random?: () => number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
@@ -58,6 +57,7 @@ type RetryState<T> = {
   deadlineMs: number;
   deadlineAt: number;
   maxAttempts: number;
+  backoff: { baseMs: number; maxMs: number } | undefined;
   now: () => number;
   sleep: (ms: number, signal: AbortSignal) => Promise<void>;
   options: SafeFetchOptions<T>;
@@ -173,16 +173,18 @@ function buildRequestOptions<T>(state: RetryState<T>, remainingMs: number, attem
 
 function createRetryState<T>(options: SafeFetchOptions<T>): RetryState<T> {
   const method = options.method ?? "GET";
-  const deadlineMs = options.deadlineMs ?? DEFAULT_DEADLINE_MS;
-  const maxAttempts = canRetryMethod(method)
-    ? Math.min(options.maxAttempts ?? MAX_TOTAL_ATTEMPTS, MAX_TOTAL_ATTEMPTS)
-    : 1;
+  const { deadlineMs, baseBackoffMs, maxBackoffMs } = options;
+  const backoff =
+    canRetryMethod(method) && baseBackoffMs !== undefined && maxBackoffMs !== undefined
+      ? { baseMs: baseBackoffMs, maxMs: maxBackoffMs }
+      : undefined;
   const now = options.now ?? Date.now;
   return {
     method,
     deadlineMs,
     deadlineAt: now() + deadlineMs,
-    maxAttempts,
+    maxAttempts: options.maxAttempts,
+    backoff,
     now,
     sleep: options.sleep ?? defaultSleep,
     options,
@@ -207,8 +209,12 @@ async function handleFailure<T>(
     callerAborted: callerSignal?.aborted === true,
     deadlineAborted: timeoutController.signal.aborted,
   });
-  if (!mapped.retryable || attempt >= state.maxAttempts) return Result.err(mapped.failure);
+  // Without backoff (a single-attempt budget or a method that never retries) the first failure is final.
+  if (!mapped.retryable || attempt >= state.maxAttempts || state.backoff === undefined) {
+    return Result.err(mapped.failure);
+  }
   const delayMs = computeRetryDelayMs({
+    ...state.backoff,
     attempt,
     ...(state.options.random === undefined ? {} : { random: state.options.random }),
     ...(mapped.retryAfterMs === undefined ? {} : { retryAfterMs: mapped.retryAfterMs }),
@@ -246,6 +252,17 @@ async function runAttempt<T>(
   }
 }
 
+/**
+ * The budget options a caller got wrong. A deadline left out of a script that no type checker reads would
+ * otherwise become NaN and fail every call as a connection failure.
+ */
+function invalidBudgetFields({ deadlineMs, maxAttempts }: CallBudget): string[] {
+  return [
+    ...(Number.isFinite(deadlineMs) && deadlineMs > 0 ? [] : ["deadlineMs"]),
+    ...(Number.isSafeInteger(maxAttempts) && maxAttempts > 0 ? [] : ["maxAttempts"]),
+  ];
+}
+
 // Source: https://github.com/sindresorhus/ky#options
 export async function safeFetch(
   url: string,
@@ -263,6 +280,8 @@ export async function safeFetch<T>(
   url: string,
   options: SafeFetchOptions<T>,
 ): Promise<AppResult<T | RawResponse | undefined, HttpError>> {
+  const fields = invalidBudgetFields(options);
+  if (fields.length > 0) return Result.err(new ValidationFailure({ code: "VALIDATION_ERROR", fields }));
   const state = createRetryState(options);
   for (let attempt = 1; attempt <= state.maxAttempts; attempt += 1) {
     const outcome = await runAttempt(url, attempt, state);

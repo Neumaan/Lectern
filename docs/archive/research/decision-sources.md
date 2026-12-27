@@ -47,3 +47,4 @@ The original register stored one graded decision per file. This lookup now point
 | [D-033](../../../.scratch/phase-11-slide-format-and-ai-workflow/decisions.md#d-033--ai-and-media-adapters) | Vercel AI SDK, Mastra and media adapters | C |
 | [D-034](../../../.scratch/phase-0-scope-and-readiness/decisions.md#d-034--out-of-scope-stack-evidence) | Out-of-scope stack evidence archived | C |
 | [D-035](../../../.scratch/phase-14-privacy-support-and-analytics/decisions.md#d-035--share-and-view-analytics-implementation) | Share snapshots and view counters | C |
+| [D-036](../../../.scratch/phase-5-environments-ci-and-staging/decisions.md#d-036--provider-budgets-never-exceed-the-process-http-budget) | Provider budgets never exceed the process HTTP budget | pending owner confirmation |

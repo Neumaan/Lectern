@@ -10,7 +10,13 @@ const actor = { kind: "owner" as const, userId: ownerA, tenantId: tenantA, entit
 test("rejects negative sizes and refuses issuing write URLs over an existing immutable object", async () => {
   const store = createFakeObjectStore(() => 1_000);
   const catalog = createFakeObjectCatalog();
-  const service = createStorageService({ store, catalog, clock: () => 1_000, idGenerator: () => "immutable-1" });
+  const service = createStorageService({
+    store,
+    catalog,
+    clock: () => 1_000,
+    idGenerator: () => "immutable-1",
+    limits: () => ({ temporaryCopyTtlMs: 86_400_000, maxSignedUrlLifetimeMs: 86_400_000 }),
+  });
   await expect(
     service.allocateObject({ tenantId: tenantA, ownerId: ownerA, class: "private-original", sizeBytes: -1 }),
   ).rejects.toMatchObject({ code: "VALIDATION_ERROR", fields: ["sizeBytes"] });

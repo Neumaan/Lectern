@@ -1,5 +1,6 @@
 import { generateInternalOpenApiDocument } from "@acme/api-contract";
-import { httpOriginSchema } from "@acme/config";
+import { httpOriginSchema, limitsFor, parseLimitsEnv } from "@acme/config";
+import type { HttpBudget } from "@acme/http";
 import { appendFile, writeFile } from "node:fs/promises";
 import { z } from "zod";
 import { EVENT_STATE_PATH, EVENT_STREAM_PATH } from "../../apps/api/src/event-stream-routes.ts";
@@ -62,13 +63,13 @@ async function publish(settings: Settings, summary: string, outputs: Record<stri
     await appendFile(settings.GITHUB_OUTPUT, lines.join(""));
 }
 
-async function gate(settings: z.infer<typeof gateSettings>, clock: () => Date) {
+async function gate(settings: z.infer<typeof gateSettings>, http: HttpBudget, clock: () => Date) {
   const transport = createHttpTransport({ deadlineMs: settings.RELEASE_REQUEST_TIMEOUT_MS });
   const github = createGitHubClient({
     apiOrigin: settings.GITHUB_API_URL,
     repository: settings.GITHUB_REPOSITORY,
     token: settings.GITHUB_TOKEN,
-    deadlineMs: settings.RELEASE_REQUEST_TIMEOUT_MS,
+    http,
   });
   const request = {
     candidate: settings.RELEASE_CANDIDATE,
@@ -142,10 +143,24 @@ function settingsFor(command: "gate" | "smoke", env: NodeJS.ProcessEnv) {
   return command === "gate" ? parse(gateSettings, env) : parse(smokeSettings, env);
 }
 
+/**
+ * The process HTTP budget the GitHub reads use, from `HTTP_*` like every other process. `RELEASE_REQUEST_TIMEOUT_MS`
+ * bounds only the single-attempt probes of our own surfaces.
+ */
+function httpBudget(env: NodeJS.ProcessEnv): HttpBudget | string {
+  try {
+    return limitsFor("http", parseLimitsEnv(env));
+  } catch (error) {
+    return `Invalid release settings: ${error instanceof Error ? error.message : "HTTP limits"}\n`;
+  }
+}
+
 async function step(command: "gate" | "smoke", env: NodeJS.ProcessEnv, clock: () => Date) {
   if (command === "gate") {
     const settings = settingsFor(command, env);
-    return typeof settings === "string" ? settings : gate(settings, clock);
+    const http = httpBudget(env);
+    if (typeof settings === "string") return settings;
+    return typeof http === "string" ? http : gate(settings, http, clock);
   }
   const settings = settingsFor(command, env);
   return typeof settings === "string" ? settings : smoke(settings);

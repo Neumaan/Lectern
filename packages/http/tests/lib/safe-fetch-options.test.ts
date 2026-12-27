@@ -1,7 +1,9 @@
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 import { createLocalHttpServerHarness, readRequestBody } from "../../../../tests/fakes/local-http-server.ts";
-import { safeFetch } from "../../index.ts";
+import { safeFetch, type HttpBudget } from "../../index.ts";
+
+const budget: HttpBudget = { deadlineMs: 8_000, maxAttempts: 5, baseBackoffMs: 100, maxBackoffMs: 2_000 };
 
 const server = createLocalHttpServerHarness();
 afterEach(() => server.close());
@@ -11,8 +13,14 @@ test("rejects JSON 204 and non-204 empty responses with exact status codes", asy
     res.writeHead(204);
     res.end();
   });
-  const json204 = await safeFetch(`${base}/empty`, { schema: z.object({ ok: z.boolean() }) });
-  const empty204 = await safeFetch(`${base}/empty`, { empty: true });
+  const json204 = await safeFetch(`${base}/empty`, {
+    ...budget,
+    schema: z.object({ ok: z.boolean() }),
+  });
+  const empty204 = await safeFetch(`${base}/empty`, {
+    ...budget,
+    empty: true,
+  });
   expect(json204.isErr() && json204.error._tag === "InvalidResponseFailure" ? json204.error.status : -1).toBe(204);
   expect(json204.isErr() ? json204.error.code : undefined).toBe("INVALID_RESPONSE");
   expect(empty204.isOk()).toBe(true);
@@ -21,7 +29,10 @@ test("rejects JSON 204 and non-204 empty responses with exact status codes", asy
     res.writeHead(201, { "content-type": "application/json" });
     res.end('{"ok":true}');
   });
-  const empty201 = await safeFetch(`${bad}/created`, { empty: true });
+  const empty201 = await safeFetch(`${bad}/created`, {
+    ...budget,
+    empty: true,
+  });
   expect(empty201.isErr() && empty201.error._tag === "InvalidResponseFailure" ? empty201.error.status : -1).toBe(
     201,
   );
@@ -45,6 +56,7 @@ test("forwards custom headers, JSON bodies and non-normalized methods", async ()
     });
   });
   const result = await safeFetch(`${base}/item`, {
+    ...budget,
     method: "PATCH",
     headers: { "x-token": "deck-token" },
     json: { name: "Q4" },
@@ -62,7 +74,11 @@ test("reports upstream failures with status, retryability and no retry-after key
     res.writeHead(503);
     res.end("unavailable");
   });
-  const failed = await safeFetch(`${base}/down`, { schema: z.object({ ok: z.boolean() }), maxAttempts: 1 });
+  const failed = await safeFetch(`${base}/down`, {
+    ...budget,
+    schema: z.object({ ok: z.boolean() }),
+    maxAttempts: 1,
+  });
   const error = failed.isErr() && failed.error._tag === "UpstreamFailure" ? failed.error : undefined;
   expect(error?.code).toBe("UPSTREAM_ERROR");
   expect(error?.status).toBe(503);
@@ -77,7 +93,10 @@ test("does not retry non-transient statuses and reports retryable false", async 
     res.writeHead(400);
     res.end("bad request");
   });
-  const failed = await safeFetch(`${base}/bad`, { schema: z.object({ ok: z.boolean() }) });
+  const failed = await safeFetch(`${base}/bad`, {
+    ...budget,
+    schema: z.object({ ok: z.boolean() }),
+  });
   const error = failed.isErr() && failed.error._tag === "UpstreamFailure" ? failed.error : undefined;
   expect(calls).toBe(1);
   expect(error?.status).toBe(400);
@@ -91,14 +110,18 @@ test("returns rate limited failures with parsed retry-after milliseconds", async
     res.writeHead(429, { "retry-after": "3" });
     res.end("busy");
   });
-  const failed = await safeFetch(`${base}/busy`, { schema: z.object({ ok: z.boolean() }), maxAttempts: 1 });
+  const failed = await safeFetch(`${base}/busy`, {
+    ...budget,
+    schema: z.object({ ok: z.boolean() }),
+    maxAttempts: 1,
+  });
   const error = failed.isErr() && failed.error._tag === "RateLimitedFailure" ? failed.error : undefined;
   expect(calls).toBe(1);
   expect(error?.code).toBe("RATE_LIMITED");
   expect(error?.retryAfterMs).toBe(3_000);
 });
 
-test("honors maxAttempts bounds and handles zero attempts", async () => {
+test("retries a GET exactly as often as the injected budget allows, with its backoff", async () => {
   let calls = 0;
   let clock = 0;
   const delays: number[] = [];
@@ -107,9 +130,12 @@ test("honors maxAttempts bounds and handles zero attempts", async () => {
     res.writeHead(503);
     res.end("down");
   });
-  const capped = await safeFetch(`${base}/down`, {
+  const exhausted = await safeFetch(`${base}/down`, {
     schema: z.object({ ok: z.boolean() }),
-    maxAttempts: 10,
+    deadlineMs: 8_000,
+    maxAttempts: 7,
+    baseBackoffMs: 40,
+    maxBackoffMs: 60,
     now: () => clock,
     random: () => 0,
     sleep: (ms) => {
@@ -118,19 +144,21 @@ test("honors maxAttempts bounds and handles zero attempts", async () => {
       return Promise.resolve();
     },
   });
-  expect(capped.isErr() ? capped.error.code : undefined).toBe("UPSTREAM_ERROR");
-  expect(calls).toBe(5);
-  expect(delays[0]).toBe(50);
+  expect(exhausted.isErr() ? exhausted.error.code : undefined).toBe("UPSTREAM_ERROR");
+  expect(calls).toBe(7);
+  expect(delays).toEqual([20, 30, 30, 30, 30, 30]);
+});
 
-  calls = 0;
-  const zero = await safeFetch(`${base}/down`, {
-    schema: z.object({ ok: z.boolean() }),
-    maxAttempts: 0,
-    deadlineMs: 1_234,
-    now: () => clock,
+test("gives a write one attempt whatever budget it is handed", async () => {
+  let calls = 0;
+  const base = await server.start((_req, res) => {
+    calls += 1;
+    res.writeHead(503);
+    res.end("down");
   });
-  expect(zero.isErr() && zero.error._tag === "TimeoutFailure" ? zero.error.deadlineMs : -1).toBe(1_234);
-  expect(calls).toBe(0);
+  const failed = await safeFetch(`${base}/object`, { ...budget, method: "PUT", raw: true, maxAttempts: 10 });
+  expect(failed.isErr() ? failed.error.code : undefined).toBe("UPSTREAM_ERROR");
+  expect(calls).toBe(1);
 });
 
 test("sends binary bodies and returns raw status, headers and bytes for object requests", async () => {
@@ -144,8 +172,17 @@ test("sends binary bodies and returns raw status, headers and bytes for object r
       res.end(req.method === "HEAD" ? undefined : Buffer.from([7, 8, 9]));
     });
   });
-  const put = await safeFetch(`${base}/object`, { method: "PUT", body: new Uint8Array([1, 2]), raw: true });
-  const head = await safeFetch(`${base}/object`, { method: "HEAD", raw: true });
+  const put = await safeFetch(`${base}/object`, {
+    ...budget,
+    method: "PUT",
+    body: new Uint8Array([1, 2]),
+    raw: true,
+  });
+  const head = await safeFetch(`${base}/object`, {
+    ...budget,
+    method: "HEAD",
+    raw: true,
+  });
   expect(put.isOk() ? [put.value.status, [...put.value.bytes]] : undefined).toEqual([200, [7, 8, 9]]);
   expect(head.isOk() ? [head.value.headers.get("etag"), head.value.bytes.byteLength] : undefined).toEqual([
     '"v1"',
@@ -157,6 +194,25 @@ test("sends binary bodies and returns raw status, headers and bytes for object r
   ]);
 });
 
+// A missing deadline reached safeFetch as undefined, became NaN and failed every call as CONNECTION_FAILED.
+test.each([
+  [{ deadlineMs: Number.NaN, maxAttempts: 1 }, ["deadlineMs"]],
+  [{ deadlineMs: Number.POSITIVE_INFINITY, maxAttempts: 1 }, ["deadlineMs"]],
+  [{ deadlineMs: 0, maxAttempts: 1 }, ["deadlineMs"]],
+  [{ deadlineMs: -5, maxAttempts: 1 }, ["deadlineMs"]],
+  [{ ...budget, maxAttempts: 0 }, ["maxAttempts"]],
+  [{ ...budget, maxAttempts: 1.5 }, ["maxAttempts"]],
+] as const)("rejects the budget %o before sending a request", async (callBudget, fields) => {
+  let requests = 0;
+  const base = await server.start((_req, res) => {
+    requests += 1;
+    res.writeHead(204).end();
+  });
+  const result = await safeFetch(`${base}/never`, { ...callBudget, empty: true });
+  expect(result.isErr() ? result.error : undefined).toMatchObject({ code: "VALIDATION_ERROR", fields });
+  expect(requests).toBe(0);
+});
+
 test("observes redirects and error statuses exactly when asked, without following or retrying", async () => {
   let calls = 0;
   const base = await server.start((req, res) => {
@@ -165,17 +221,17 @@ test("observes redirects and error statuses exactly when asked, without followin
     else res.writeHead(503, { "cache-control": "no-store" });
     res.end("body");
   });
-  const redirect = await safeFetch(`${base}/private`, { raw: true, observe: true });
+  const redirect = await safeFetch(`${base}/private`, { ...budget, raw: true, observe: true });
   expect(redirect.isOk() ? [redirect.value.status, redirect.value.headers.get("location")] : undefined).toEqual([
     302,
     "/sign-in",
   ]);
   expect(redirect.isOk() ? redirect.value.headers.get("x-release-identity") : undefined).toBe("r1");
-  const unavailable = await safeFetch(`${base}/down`, { raw: true, observe: true });
+  const unavailable = await safeFetch(`${base}/down`, { ...budget, raw: true, observe: true });
   expect(
     unavailable.isOk() ? [unavailable.value.status, unavailable.value.headers.get("cache-control")] : 0,
   ).toEqual([503, "no-store"]);
   expect(calls).toBe(2);
-  const followed = await safeFetch(`${base}/down`, { raw: true, maxAttempts: 1 });
+  const followed = await safeFetch(`${base}/down`, { raw: true, deadlineMs: budget.deadlineMs, maxAttempts: 1 });
   expect(followed.isErr() && followed.error._tag === "UpstreamFailure" ? followed.error.status : -1).toBe(503);
 });

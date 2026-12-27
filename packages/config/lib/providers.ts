@@ -1,7 +1,14 @@
 import { z } from "zod";
 import providerDefaults from "../defaults/providers.json" with { type: "json" };
 import { isHosted, type EnvRecord } from "./deployment-settings.ts";
-import { limitEnvName, parseBoundedIntEnv } from "./limits.ts";
+import {
+  limitEnvName,
+  limitsFor,
+  parseBoundedIntEnv,
+  parseLimitsEnv,
+  type ConsumerLimits,
+  type LimitsConfig,
+} from "./limits.ts";
 
 /** Reviewed ceilings for provider call budgets. GET calls retry up to `maxAttempts`; other methods never retry. */
 const providerBounds = {
@@ -52,14 +59,21 @@ export type ProvidersConfig = z.infer<typeof providersSchema>;
 
 export const defaultProviders: ProvidersConfig = providersSchema.parse(providerDefaults);
 
+const budgetOptions = ["deadlineMs", "maxAttempts"] as const;
+
+/** The env var of one budget option: `KEEP_AWAKE_DEADLINE_MS`, or `HTTP_MAX_ATTEMPTS` for the process budget. */
+function budgetEnvName(owner: keyof typeof providerBounds | "http", option: (typeof budgetOptions)[number]) {
+  return `${limitEnvName(owner)}_${limitEnvName(option)}`;
+}
+
 function readBudget(env: EnvRecord, provider: keyof typeof providerBounds) {
   const defaults = defaultProviders[provider];
   const budget: Record<"deadlineMs" | "maxAttempts", number> = {
     deadlineMs: defaults.deadlineMs,
     maxAttempts: defaults.maxAttempts,
   };
-  for (const option of ["deadlineMs", "maxAttempts"] as const) {
-    const name = `${limitEnvName(provider)}_${limitEnvName(option)}`;
+  for (const option of budgetOptions) {
+    const name = budgetEnvName(provider, option);
     const raw = env[name];
     if (raw !== undefined) budget[option] = parseBoundedIntEnv(name, raw, providerBounds[provider][option]);
   }
@@ -79,7 +93,7 @@ export function readEndpoint(env: EnvRecord, name: string, fallback?: string): s
 }
 
 function readService<P extends "clerk" | "render" | "infisical">(env: EnvRecord, provider: P) {
-  const name = `${provider.toUpperCase()}_API_BASE_URL`;
+  const name = `${limitEnvName(provider)}_API_BASE_URL`;
   return {
     ...readBudget(env, provider),
     apiBaseUrl: readEndpoint(env, name, defaultProviders[provider].apiBaseUrl),
@@ -95,4 +109,45 @@ export function parseProvidersEnv(env: EnvRecord): ProvidersConfig {
     infisical: readService(env, "infisical"),
     keepAwake: providersSchema.shape.keepAwake.parse(readBudget(env, "keepAwake")),
   };
+}
+
+/** A provider budget above the process HTTP budget. The process refuses to start rather than clamp it. */
+export class ProviderBudgetError extends Error {
+  readonly code = "PROVIDER_BUDGET_EXCEEDS_HTTP_BUDGET";
+  readonly providerVariable: string;
+  readonly httpVariable: string;
+  constructor(providerVariable: string, httpVariable: string) {
+    super(`Invalid ${providerVariable}. It must not exceed ${httpVariable}, the process HTTP budget.`);
+    this.name = "ProviderBudgetError";
+    this.providerVariable = providerVariable;
+    this.httpVariable = httpVariable;
+  }
+}
+
+/**
+ * A provider a process calls within its HTTP budget. The keep-awake ping is exempt: its Worker runs in its own
+ * process with no HTTP budget and makes a single attempt (phase 5 decision D-036).
+ */
+type OutboundProvider = Exclude<keyof ProvidersConfig, "keepAwake">;
+
+/**
+ * The parsed limits, the process HTTP budget and the provider settings for one process. A deadline or attempt
+ * count of a provider in `called` above the HTTP budget is a configuration error (phase 5 decision D-036), never
+ * silently lowered. Providers the process does not call are not checked.
+ */
+export function parseOutboundEnv<P extends OutboundProvider>(
+  env: EnvRecord,
+  called: readonly P[],
+): { limits: LimitsConfig; http: ConsumerLimits["http"]; providers: Pick<ProvidersConfig, P> } {
+  const limits = parseLimitsEnv(env);
+  const http = limitsFor("http", limits);
+  const providers = parseProvidersEnv(env);
+  for (const provider of called) {
+    for (const option of budgetOptions) {
+      if (providers[provider][option] > http[option]) {
+        throw new ProviderBudgetError(budgetEnvName(provider, option), budgetEnvName("http", option));
+      }
+    }
+  }
+  return { limits, http, providers };
 }

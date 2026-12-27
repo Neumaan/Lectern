@@ -6,6 +6,7 @@ import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { settingsCredentials, startFakeR2Bucket } from "../../../tests/fakes/r2-bucket-server.ts";
 import { createApi, start } from "./index.ts";
 import { initializePublicCopy } from "./public-settings-store.ts";
+import { loadOutboundBudgets } from "./outbound-budgets.ts";
 import { createR2CopyStorage } from "./public-copy-storage.ts";
 
 const created: Array<{ close: () => Promise<unknown> }> = [];
@@ -245,7 +246,7 @@ test("starts a real server from environment settings and closes it on SIGINT", a
 test("a production-profile start serves bootstrap from the copy in the private settings bucket", async () => {
   const { server, binding } = await startFakeR2Bucket("public-settings", settingsCredentials);
   onTestFinished(() => server.close());
-  const copy = createR2CopyStorage({ binding });
+  const copy = createR2CopyStorage({ binding, ...loadOutboundBudgets({}).r2 });
   const settings = { appName: "BucketApp", artifactTypes: [{ key: "r2", label: "R2", available: true }] };
   await initializePublicCopy(copy, settings, "2026-12-25T09:00:00.000Z");
   const port = await freeLoopbackPort();
