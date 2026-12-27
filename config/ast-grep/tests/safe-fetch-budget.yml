@@ -1,0 +1,18 @@
+id: safe-fetch-budget
+valid:
+  - 'safeFetch(url, { schema, ...limitsFor("http", limits) })'
+  - "safeFetch(url, { raw: true, deadlineMs: config.deadlineMs, maxAttempts: config.maxAttempts })"
+  - 'safeFetch(url, { method: "POST", maxAttempts: 1, deadlineMs: exchangeDeadlineMs })'
+  - "safeFetch(url, { schema, deadlineMs, maxAttempts })"
+  - "safeFetch(url, { ...context.budget, method, raw: true })"
+  - "safeFetch(url, options)"
+  - "client.fetch(url)"
+invalid:
+  - "safeFetch(url)"
+  - "safeFetch(url, { schema })"
+  - "safeFetch(url, { schema, deadlineMs: limits.httpDeadlineMs })"
+  - "safeFetch(url, { schema, maxAttempts: 1 })"
+  - "safeFetch(url, { schema, deadlineMs: 5000, maxAttempts: 1 })"
+  - "safeFetch(url, { schema, deadlineMs: budget.deadlineMs, maxAttempts: 3 })"
+  - "safeFetch(url, { ...budget, deadlineMs: 30 * 1000 })"
+  - "await safeFetch(`${origin}/path`, { raw: true, deadlineMs: 2_500, maxAttempts: 1 })"
