@@ -2,6 +2,7 @@ import { contract, workspaceRpcMethods } from "@acme/api-contract";
 import type { WorkspaceAuth } from "@acme/auth";
 import {
   defaultProductSettings,
+  localOrigins,
   portSchema,
   projectPublicBranding,
   projectPublicContent,
@@ -32,7 +33,6 @@ import Fastify, {
   type FastifyRequest,
   type RawServerDefault,
 } from "fastify";
-import { localStack as local } from "@acme/local-stack";
 import { registerConfigRoutes, type LocalOperatorHarness } from "./config-routes.ts";
 import type { EventStateSource } from "./event-stream.ts";
 import { registerEventStreamRoutes } from "./event-stream-routes.ts";
@@ -137,7 +137,7 @@ function createRpcHandler(store: PublicSettingsStore, extraRouter?: Record<strin
 }
 
 function publicRequestHook(options: ApiOptions, handler: ReturnType<typeof createRpcHandler>) {
-  const workspaceOrigin = options.workspaceOrigin ?? `http://${local.host}:${local.ports.web}`;
+  const workspaceOrigin = options.workspaceOrigin ?? localOrigins.workspace;
   const siteOrigin = options.siteOrigin ?? workspaceOrigin;
   return async (request: FastifyRequest, reply: FastifyReply) => {
     const path = request.url.split("?", 1)[0] ?? "";

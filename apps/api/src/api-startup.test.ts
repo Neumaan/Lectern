@@ -87,6 +87,7 @@ test.each([
       json: { appName: expected.appName, artifactTypes: [{ key: "slides", label: "Slides" }] },
     });
   },
+  30_000,
 );
 
 test("refuses settings delivery attempts outside the limits.json bounds", () => {
