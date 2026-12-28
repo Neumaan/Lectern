@@ -17,7 +17,7 @@ import {
   mergeLocalization,
   type PublicLocalization,
 } from "./locales.ts";
-import { rateLimitOverridesSchema } from "./policies.ts";
+import { personalInstructionsMaxLengthSchema, rateLimitOverridesSchema } from "./policies.ts";
 import { authorshipModeSchema, authorshipThemeSchema, defaultAuthorshipTheme, themeModeSchema } from "./ui.ts";
 
 export const publicBrandingPath = "/public/branding";
@@ -66,6 +66,7 @@ export const productSettingsSchema = z
     features: featuresOverridesSchema.optional(),
     localization: localizationOverridesSchema.optional(),
     deckLanguages: deckLanguageOverridesSchema.optional(),
+    personalInstructionsMaxLength: personalInstructionsMaxLengthSchema.optional(),
     limits: runtimeLimitsOverridesSchema.optional(),
     rateLimits: rateLimitOverridesSchema.optional(),
     branding: brandingOverridesSchema.optional(),

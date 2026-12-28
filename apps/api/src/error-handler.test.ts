@@ -1,4 +1,5 @@
 import { INTERNAL_ERROR_MESSAGE, VALIDATION_ERROR_MESSAGE } from "@acme/api-contract";
+import { ValidationFailure } from "@acme/errors";
 import { ORPCError, ValidationError } from "@orpc/server";
 import { expect, test } from "vitest";
 import { mapErrorToPublicPayload, resolveRequestId, toSanitizedOrpcError } from "./error-handler.ts";
@@ -48,6 +49,37 @@ test("logs only safe code and request ID for unexpected failures", () => {
     requestId: "req-99",
   });
   expect(logged).toEqual([{ errCode: "INTERNAL_ERROR", requestId: "req-99", message: "Request failed" }]);
+});
+
+test("maps ValidationFailure with field issues without leaking input text", () => {
+  const mapped = mapErrorToPublicPayload(
+    new ValidationFailure({
+      code: "VALIDATION_ERROR",
+      fields: ["personalInstructions"],
+      issues: [
+        {
+          path: "personalInstructions",
+          message: "Personal instructions must be 250 characters or fewer.",
+        },
+      ],
+    }),
+    "req-2",
+  );
+  expect(mapped).toEqual({
+    status: 400,
+    orpcCode: "BAD_REQUEST",
+    payload: {
+      code: "VALIDATION_ERROR",
+      message: VALIDATION_ERROR_MESSAGE,
+      requestId: "req-2",
+      issues: [
+        {
+          path: "personalInstructions",
+          message: "Personal instructions must be 250 characters or fewer.",
+        },
+      ],
+    },
+  });
 });
 
 test("maps Fastify malformed JSON, media type, and missing content-type errors to sanitized 400", () => {

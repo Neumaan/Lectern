@@ -96,7 +96,14 @@ export {
   type TextDirection,
 } from "./lib/locales.ts";
 export { cacheControl } from "./lib/cache-control.ts";
-export { parseOperationsTenantEnv, rateLimitsFor } from "./lib/policies.ts";
+export {
+  defaultPersonalInstructionsMaxLength,
+  parseOperationsTenantEnv,
+  personalInstructionsMaxLengthBounds,
+  personalInstructionsMaxLengthFor,
+  personalInstructionsMaxLengthSchema,
+  rateLimitsFor,
+} from "./lib/policies.ts";
 export {
   defaultProviders,
   parseOutboundEnv,

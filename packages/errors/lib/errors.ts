@@ -4,6 +4,7 @@ import { Err, Ok, Result, TaggedError, isTaggedError, matchError } from "better-
 export class ValidationFailure extends TaggedError("ValidationFailure")<{
   readonly code: "VALIDATION_ERROR";
   readonly fields: readonly string[];
+  readonly issues?: readonly { readonly path: string; readonly message: string }[];
 }> {}
 
 export class UnauthorizedFailure extends TaggedError("UnauthorizedFailure")<{

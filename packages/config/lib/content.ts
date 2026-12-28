@@ -115,6 +115,10 @@ export const publicCopySchema = z
     staffConsoleReverificationHeading: safeTextSchema(120),
     staffConsoleReverificationBody: safeTextSchema(240),
     staffConsoleErrorMessage: safeTextSchema(240),
+    personalInstructionsLabel: safeTextSchema(80),
+    personalInstructionsDescription: safeTextSchema(240),
+    personalInstructionsCounter: templateTextSchema(40, ["count", "max"]),
+    personalInstructionsTooLongMessage: templateTextSchema(240, ["max"]),
   })
   .strict();
 

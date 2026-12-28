@@ -52,6 +52,8 @@ const defaultPreferences = {
   deckLanguage: "en-US",
   regionalLocale: "en-US",
   timeZone: "UTC",
+  personalInstructions: "",
+  personalInstructionsMaxLength: 2_000,
 };
 
 test("loads the saved theme, mirrors it to the cookie, saves updates and uses published copy", async () => {
@@ -141,6 +143,99 @@ test("formats preview date and number, saves regional formatting and rejects inv
   fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
   await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved"));
   expect(updates).toEqual([JSON.stringify({ json: { regionalLocale: "de-DE", timeZone: "Asia/Tokyo" } })]);
+});
+
+test("shows a live character count, saves personal instructions and blocks input over the limit", async () => {
+  const updates: string[] = [];
+  const loaded = { ...defaultPreferences, personalInstructions: "Be brief.", personalInstructionsMaxLength: 200 };
+  fetchHarness.respondWith(async (input, init) => {
+    const request = new Request(input, init);
+    const meta = shellResponse(request.url);
+    if (meta) return meta;
+    if (request.url.endsWith("/private/rpc/account/preferences/get")) {
+      return jsonResponse({ json: loaded });
+    }
+    if (request.url.endsWith("/private/rpc/account/preferences/update")) {
+      const body = await request.text();
+      updates.push(body);
+      return jsonResponse({
+        json: { ...loaded, personalInstructions: "Keep bullet points short." },
+      });
+    }
+    return new Response("unexpected", { status: 404 });
+  });
+
+  render(<PreferencesPage />);
+  const textarea = await screen.findByLabelText<HTMLTextAreaElement>(
+    defaultPublicContent.copy.personalInstructionsLabel,
+  );
+  expect(textarea.value).toBe("Be brief.");
+  expect(screen.getByText("9 / 200")).not.toBeNull();
+  expect(textarea.getAttribute("aria-invalid")).toBe("false");
+
+  const tooLong = "x".repeat(201);
+  fireEvent.change(textarea, { target: { value: tooLong } });
+  expect(screen.getByText("201 / 200")).not.toBeNull();
+  expect(textarea.getAttribute("aria-invalid")).toBe("true");
+  expect(textarea.getAttribute("aria-errormessage")).toBe("personal-instructions-error");
+  expect(textarea.getAttribute("aria-describedby")).toContain("personal-instructions-error");
+  expect(screen.getByText("Personal instructions must be 200 characters or fewer.")).not.toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toBe("Personal instructions must be 200 characters or fewer."),
+  );
+  expect(updates).toEqual([]);
+  expect(textarea.value).toBe(tooLong);
+
+  fireEvent.change(textarea, { target: { value: "Keep bullet points short." } });
+  expect(screen.getByText("25 / 200")).not.toBeNull();
+  expect(textarea.getAttribute("aria-invalid")).toBe("false");
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved"));
+  expect(updates).toEqual([JSON.stringify({ json: { personalInstructions: "Keep bullet points short." } })]);
+});
+
+test("displays server validation error naming the limit and keeps the entered instructions", async () => {
+  const serverMessage = "Personal instructions must be 200 characters or fewer.";
+  fetchHarness.respondWith((input) => {
+    const url = input instanceof Request ? input.url : String(input);
+    const meta = shellResponse(url);
+    if (meta) return meta;
+    if (url.endsWith("/private/rpc/account/preferences/get")) {
+      return jsonResponse({ json: defaultPreferences });
+    }
+    if (url.endsWith("/private/rpc/account/preferences/update")) {
+      return jsonResponse(
+        {
+          json: {
+            defined: true,
+            code: "BAD_REQUEST",
+            status: 400,
+            message: "Check the highlighted fields and try again.",
+            data: {
+              code: "VALIDATION_ERROR",
+              message: "Check the highlighted fields and try again.",
+              requestId: "req-pi-1",
+              issues: [{ path: "personalInstructions", message: serverMessage }],
+            },
+          },
+        },
+        400,
+      );
+    }
+    return new Response("unexpected", { status: 404 });
+  });
+
+  render(<PreferencesPage />);
+  const textarea = await screen.findByLabelText<HTMLTextAreaElement>(
+    defaultPublicContent.copy.personalInstructionsLabel,
+  );
+  const draft = "Use clear headlines.";
+  fireEvent.change(textarea, { target: { value: draft } });
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(serverMessage));
+  expect(textarea.value).toBe(draft);
 });
 
 test("keeps the selected input and leaves the cookie unchanged when saving fails", async () => {

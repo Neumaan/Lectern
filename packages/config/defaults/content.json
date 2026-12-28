@@ -83,7 +83,11 @@
     "staffConsoleRollbackAction": "Rollback",
     "staffConsoleReverificationHeading": "Second factor required",
     "staffConsoleReverificationBody": "Verify your authenticator code before viewing configuration history.",
-    "staffConsoleErrorMessage": "We couldn’t load configuration history. Try again."
+    "staffConsoleErrorMessage": "We couldn’t load configuration history. Try again.",
+    "personalInstructionsLabel": "Personal instructions",
+    "personalInstructionsDescription": "Plain-text guidance applied to new chats only.",
+    "personalInstructionsCounter": "{count} / {max}",
+    "personalInstructionsTooLongMessage": "Personal instructions must be {max} characters or fewer."
   },
   "signIn": {
     "heading": "Sign in",
