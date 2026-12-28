@@ -4,6 +4,7 @@ import { safeFetch } from "@acme/http";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { SignInForm } from "./sign-in-form.tsx";
+import { SignUpInvitation } from "./sign-up-invitation.tsx";
 import { useRuntimeShell, WorkspaceScreen } from "./workspace-screen.tsx";
 import "./styles.css";
 
@@ -31,7 +32,7 @@ const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Sign-in root element is missing.");
 const root = createRoot(rootElement);
 const callbackUrl = new URL(GOOGLE_SIGN_IN_CALLBACK_PATH, window.location.origin).href;
-const { email, google, signUp } = createClerkSignIn(__CLERK_PUBLISHABLE_KEY__, callbackUrl, {
+const { email, google, signUp, acceptInvitation } = createClerkSignIn(__CLERK_PUBLISHABLE_KEY__, callbackUrl, {
   deadlineMs: __SIGN_IN_CLERK_DEADLINE_MS__,
 });
 
@@ -59,8 +60,13 @@ function SignInPage({ problem }: { problem: GoogleSignInProblem | undefined }) {
   );
 }
 
-/** Email and Google sign-up. It reads no query parameter, and success always opens `/app`. */
-function SignUpPage() {
+function acceptSignUpInvitation(ticket: string) {
+  // Drop the ticket and any unrelated parameters before the provider SDK loads.
+  window.history.replaceState(null, "", APP_ROUTES.signUp);
+  return acceptInvitation(ticket);
+}
+
+function SignUpPage({ ticket }: { ticket: string | null }) {
   const { pending, content, screen } = useRuntimeShell();
   const copy = content.signIn;
   return (
@@ -68,16 +74,27 @@ function SignUpPage() {
       {pending && <output>{copy.loadingMethods}</output>}
       {!pending && (
         <>
-          <p>{copy.signUpIntro}</p>
-          {!screen.features.emailCodeSignIn && screen.features.googleSignIn && <p>{copy.termsNotice}</p>}
-          <SignInForm
-            challenge={signUp}
-            copy={copy}
-            methods={screen.features}
-            notice={copy.termsNotice}
-            startGoogle={() => google.start()}
-            onSignedIn={startWorkspaceSession}
-          />
+          {ticket ? (
+            <SignUpInvitation
+              accept={acceptSignUpInvitation}
+              copy={copy}
+              onSignedIn={startWorkspaceSession}
+              ticket={ticket}
+            />
+          ) : (
+            <>
+              <p>{copy.signUpIntro}</p>
+              {!screen.features.emailCodeSignIn && screen.features.googleSignIn && <p>{copy.termsNotice}</p>}
+              <SignInForm
+                challenge={signUp}
+                copy={copy}
+                methods={screen.features}
+                notice={copy.termsNotice}
+                startGoogle={() => google.start()}
+                onSignedIn={startWorkspaceSession}
+              />
+            </>
+          )}
           <p className="mt-6">
             <a className="rounded-sm text-link hover:text-link-hover hover:underline" href={APP_ROUTES.signIn}>
               {copy.signInLinkLabel}
@@ -115,10 +132,11 @@ async function finishGoogleSignIn() {
 }
 
 if (window.location.pathname === GOOGLE_SIGN_IN_CALLBACK_PATH) void finishGoogleSignIn();
-else if (window.location.pathname === APP_ROUTES.signUp)
+else if (window.location.pathname === APP_ROUTES.signUp) {
+  const ticket = new URLSearchParams(window.location.search).get("__clerk_ticket");
   root.render(
     <StrictMode>
-      <SignUpPage />
+      <SignUpPage ticket={ticket} />
     </StrictMode>,
   );
-else renderSignIn();
+} else renderSignIn();

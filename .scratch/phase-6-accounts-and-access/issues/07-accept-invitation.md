@@ -8,8 +8,10 @@ Status: ready-for-agent
 
 [Phase 6 · Sign-up, sign-in, verification and recovery](../spec.md#sign-up-sign-in-verification-and-recovery) · [Round 2](../decisions.md#round-2-decisions) Q22
 
-- [ ] Accept Clerk's invitation ticket (`__clerk_ticket`) on `/sign-up` as the only query parameter the page reads, and complete sign-up with it. Every other parameter is still ignored.
-- [ ] Extend the fake with a valid, used and expired invitation ticket. Test each one, and test that a ticket on `/sign-in` or any other route is ignored.
-- [ ] Document the owner's invitation procedure next to the tester procedure in `docs/testing.md`.
+- [x] Accept Clerk's invitation ticket (`__clerk_ticket`) on `/sign-up` as the only query parameter the page reads, and complete sign-up with it. Every other parameter is still ignored.
+- [x] Extend the fake with a valid, used and expired invitation ticket. Test each one, and test that a ticket on `/sign-in` or any other route is ignored.
+- [x] Document the owner's invitation procedure next to the tester procedure in `docs/testing.md`.
 
 ## Comments
+
+- Offline tests exercise Clerk's browser SDK against the Frontend API fixture. The live staging rehearsal is part of [ticket 30](30-verify-customer-accounts.md).

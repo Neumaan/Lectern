@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { frontendClerkToken } from "./clerk.ts";
 import { approvedTester, createClerkFrontendApi, fixtureCodes, unreachableTester } from "./clerk-frontend-api.ts";
-import { newCustomer } from "./clerk-sign-up.ts";
+import { invitationTickets, newCustomer } from "./clerk-sign-up.ts";
 
 const post = (pathname: string, form: Record<string, string>) => ({
   method: "POST",
@@ -28,6 +28,25 @@ test("registers only the new customer, once, and refuses every other address", (
 
 const get = (pathname: string) => ({ method: "GET", pathname, form: new URLSearchParams() });
 const workspace = "http://workspace.localhost:5173";
+
+test("verifies a fresh invitation's email once and refuses used or expired invitation tickets", () => {
+  const api = createClerkFrontendApi(workspace);
+  const redeem = (ticket: string) => api.handle(post("/v1/client/sign_ups", { strategy: "ticket", ticket }));
+  expect(redeem(invitationTickets.expired)).toMatchObject(refusal(400, "ticket_expired_code"));
+  expect(redeem(invitationTickets.used)).toMatchObject(refusal(400, "invitation_already_accepted"));
+  expect(api.handle(get("/v1/client"))).toMatchObject({ json: { response: null } });
+  expect(redeem(invitationTickets.valid)).toMatchObject({
+    json: {
+      response: {
+        status: "complete",
+        email_address: newCustomer,
+        verifications: { email_address: { status: "verified", strategy: "ticket" } },
+      },
+      client: { last_active_session_id: "sess_new" },
+    },
+  });
+  expect(redeem(invitationTickets.valid)).toMatchObject(refusal(400, "invitation_already_accepted"));
+});
 
 test("an email sign-up and a later Google sign-in with the same address open one Clerk user", () => {
   const api = createClerkFrontendApi(workspace);

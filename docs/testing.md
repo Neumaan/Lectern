@@ -30,6 +30,13 @@ To try sign-in by hand, use a Clerk development instance kept only for local wor
 
 Record only the date and result. Keep the keys out of the repository and logs.
 
+### Invite a staging tester
+
+1. In the staging Clerk development instance, confirm **Invite-only** access and email verification codes are enabled. Email should be the only required sign-up field. Choose an approved tester's email address that has no account yet. [Clerk access restrictions](https://clerk.com/docs/guides/secure/restricting-access)
+2. As the owner, use the staging instance's secret from the secret store to authorize `POST https://api.clerk.com/v1/invitations`. Set `email_address` to the tester's address, `redirect_url` to the staging workspace origin followed by `/sign-up`, and `notify` to `true`. Clerk emails the link. The Clerk Dashboard currently has no per-invitation redirect setting. [Clerk invitation API](https://clerk.com/docs/reference/backend/invitations/create-invitation) · [Custom redirect](https://clerk.com/docs/guides/users/inviting#with-a-redirect-url)
+3. In a fresh browser profile, the tester opens the link from Clerk, reads the terms and privacy notice and selects **Accept invitation**. Confirm that `/app` opens and stays open on refresh. Clerk verifies the invited email through the ticket. [Clerk invitation flow](https://clerk.com/docs/guides/development/custom-flows/authentication/legacy/application-invitations)
+4. Try the used link in another signed-out profile and confirm it creates no session. If Clerk sends the tester to ordinary sign-up after a link expires, ask the owner for a fresh invitation. Record the date and result only. Keep the invitation link, email address, API response and secret out of logs and evidence.
+
 ### Remove or reapprove a tester
 
 1. In the dedicated Clerk development instance, open **Users**, find the tester by their approved email address, and choose **Ban**. Revoke any outstanding signup invitation for that tester. The ban ends active sessions and blocks both sign-in methods. Use Invite-only access to restrict new registration. [Clerk access restrictions](https://clerk.com/docs/guides/secure/restricting-access) · [Clerk user management](https://clerk.com/docs/guides/dashboard/user-profile)

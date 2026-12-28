@@ -116,6 +116,9 @@ export const signInCopySchema = z
     signInLinkLabel: label,
     refusedTitle: label,
     refusedBody: message,
+    acceptInvitationLabel: label,
+    invitationRefusedTitle: label,
+    invitationRefusedBody: message,
   })
   .strict();
 
@@ -217,6 +220,7 @@ const signInProblemKeys = {
   cancelled: ["cancelledTitle", "cancelledBody"],
   /** One message for every refused sign-up, so it never says whether the address is known. */
   refused: ["refusedTitle", "refusedBody"],
+  "invitation-refused": ["invitationRefusedTitle", "invitationRefusedBody"],
 } as const satisfies Record<string, readonly [keyof SignInCopy, keyof SignInCopy]>;
 
 export type SignInProblem = keyof typeof signInProblemKeys;

@@ -1,6 +1,11 @@
 /** A new address the restricted instance lets register, as an invitation would. It refuses every other one. */
 export const newCustomer = "new@lectern.test";
 export const newCustomerSession = { name: "new", subject: "user_new" };
+export const invitationTickets = {
+  valid: "fixture-invitation-valid",
+  used: "fixture-invitation-used",
+  expired: "fixture-invitation-expired",
+} as const;
 /** A Google account with no Clerk user, whose address the restricted instance refuses to register. */
 const unknownGoogleAccount = "someone@lectern.test";
 
@@ -26,7 +31,7 @@ export type SignUpHost = {
   users: ReturnType<typeof clerkUsers>;
   unreachable: string;
   refuse(status: number, code: string): Reply;
-  verification(status: string): unknown;
+  verification(status: string, strategy?: "email_code" | "ticket"): unknown;
   client(): object;
   /** The address of the Google account whose sign-in Clerk can transfer to a sign-up, if there is one. */
   transferable(): string | undefined;
@@ -44,28 +49,39 @@ function registrationRefusal(host: SignUpHost, email: string | undefined) {
 const signUps = "POST /v1/client/sign_ups";
 const signUpAttempt = { object: "sign_up_attempt", id: "sua_fixture", email_address: newCustomer };
 
+function invitationError(host: SignUpHost, ticket: string | null) {
+  if (ticket === invitationTickets.expired) return "ticket_expired_code";
+  if (ticket === invitationTickets.used) return "invitation_already_accepted";
+  if (ticket !== invitationTickets.valid) return "ticket_invalid_code";
+  return host.users.find(newCustomer) === undefined ? undefined : "invitation_already_accepted";
+}
+
 /** Clerk's sign-up attempts on a restricted instance, as Frontend API routes keyed by method and path. */
 export function signUpRoutes(host: SignUpHost) {
   let pending = false;
-  const step = (complete: boolean): Reply => {
+  const step = (complete: boolean, strategy: "email_code" | "ticket" = "email_code"): Reply => {
     const attempt = {
       ...signUpAttempt,
       status: complete ? "complete" : "missing_requirements",
       unverified_fields: complete ? [] : ["email_address"],
-      verifications: { email_address: host.verification(complete ? "verified" : "unverified") },
+      verifications: { email_address: host.verification(complete ? "verified" : "unverified", strategy) },
       created_session_id: complete ? `sess_${newCustomerSession.name}` : null,
       created_user_id: complete ? newCustomerSession.subject : null,
     };
     return { status: 200, json: { response: attempt, client: { ...host.client(), sign_up: attempt } } };
   };
-  const finish = () => {
+  const finish = (strategy?: "ticket") => {
     pending = false;
     host.users.register();
     host.signIn();
-    return step(true);
+    return step(true, strategy);
   };
   return {
     [signUps]: ({ form }: { form: URLSearchParams }) => {
+      if (form.get("strategy") === "ticket") {
+        const refusal = invitationError(host, form.get("ticket"));
+        return refusal === undefined ? finish("ticket") : host.refuse(400, refusal);
+      }
       const transfer = form.get("transfer") === "true";
       const refusal = registrationRefusal(
         host,

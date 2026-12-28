@@ -42,10 +42,10 @@ type FixtureState = {
   removed?: boolean;
 };
 
-const verification = (status: string) => ({
+const verification = (status: string, strategy: "email_code" | "ticket" = "email_code") => ({
   object: "verification",
   status,
-  strategy: "email_code",
+  strategy,
   attempts: 0,
   expire_at: never,
   error: null,
