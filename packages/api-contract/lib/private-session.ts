@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const privateSessionPath = "/private/session";
 export const privateSessionExchangePath = "/private/session/exchange";
+export const privateSessionRenewPath = "/private/session/renew";
 export const privateSessionRevokePath = "/private/session/revoke";
 export const privateAccessErrors = {
   unauthorized: { code: "UNAUTHORIZED", message: "Authentication required." },
@@ -15,6 +16,12 @@ export const privateAuthorizationErrorSchema = z.strictObject({
 
 export const privateSessionGrantSchema = z.strictObject({
   token: z.string().min(1),
+  maxAgeSeconds: z.number().int().positive(),
+});
+
+export const privateSessionRenewGrantSchema = z.strictObject({
+  token: z.string().min(1),
+  expiresAt: z.iso.datetime(),
   maxAgeSeconds: z.number().int().positive(),
 });
 
@@ -54,6 +61,26 @@ export function privateSessionOpenApiPaths(): Record<string, unknown> {
             description: "Workspace session for the host cookie",
             content: {
               "application/json": { schema: z.toJSONSchema(privateSessionGrantSchema, { target: "openapi-3.0" }) },
+            },
+          },
+          "401": privateUnauthorizedResponse,
+          "404": { description: "Page not found" },
+        },
+      },
+    },
+    [privateSessionRenewPath]: {
+      post: {
+        summary: "Renew a customer workspace session up to the maximum age",
+        description:
+          "Called by the workspace server only. Requests that carry a browser origin get the generic 404. Staff sessions never renew.",
+        security: [{ WorkspaceSession: [] }],
+        responses: {
+          "200": {
+            description: "Renewed workspace session for the host cookie",
+            content: {
+              "application/json": {
+                schema: z.toJSONSchema(privateSessionRenewGrantSchema, { target: "openapi-3.0" }),
+              },
             },
           },
           "401": privateUnauthorizedResponse,

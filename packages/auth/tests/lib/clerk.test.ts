@@ -15,7 +15,11 @@ import { createClerkSessionProvider, createClerkWorkspaceAuth, type AccountDirec
 const origin = "https://app.example.test";
 const http = { deadlineMs: 8_000, maxAttempts: 5, baseBackoffMs: 10, maxBackoffMs: 20 };
 const clerkApi = { apiBaseUrl: "https://clerk-api.example.test/v1", deadlineMs: 1_500, maxAttempts: 1, http };
-const session = { lifetimeSeconds: 28_800 };
+const session = {
+  lifetimeSeconds: 28_800,
+  staffLifetimeSeconds: 28_800,
+  customerMaxAgeSeconds: 604_800,
+};
 let accounts: AccountDirectory;
 let close: (() => Promise<void>) | undefined;
 beforeAll(async () => {
@@ -109,7 +113,10 @@ test("requires the second-factor claim to be covered by Clerk's signature", asyn
   harness.install();
   try {
     const authorization = `Bearer ${payload}.${signature}`;
-    expect(await auth.exchange(authorization)).toEqual({ token: fixture.workspaceToken, maxAgeSeconds: 28_800 });
+    expect(await auth.exchange(authorization)).toEqual({
+      token: fixture.workspaceToken,
+      maxAgeSeconds: 604_755,
+    });
     const tampered = `${header}.${encode({ ...claims, fva: [5, 0] })}.${signature}`;
     expect(await auth.verify(`Bearer ${tampered}`)).toBeUndefined();
     expect(await auth.verify(authorization)).toMatchObject({ secondFactorAgeSeconds: 225 });
@@ -165,6 +172,7 @@ function createAuthWithClerkBackend(
   onProviderFailure: () => void = () => {
     throw new Error("Unexpected Clerk failure");
   },
+  now?: () => Date,
 ) {
   const { options } = clerkFixture(origin);
   const provider = createClerkSessionProvider({
@@ -175,11 +183,15 @@ function createAuthWithClerkBackend(
     onInvalidToken() {},
     onProviderFailure,
   });
-  return createClerkWorkspaceAuth({ ...options, ...session }, { ...provider, verify }, accounts);
+  return createClerkWorkspaceAuth(
+    { ...options, ...session, ...(now ? { now } : {}) },
+    { ...provider, verify },
+    accounts,
+  );
 }
 
 test("verifies fresh Clerk session status when previously accepted credentials are replayed after revocation", async () => {
-  const { browserToken, workspaceToken, provider } = clerkFixture(origin);
+  const { browserToken, workspaceToken, provider, now } = clerkFixture(origin);
   const active = { status: "active", user_id: "user_fixture" };
   const revoked = { ...active, status: "revoked" };
   const { harness, requests } = recordClerkRequests([
@@ -189,12 +201,12 @@ test("verifies fresh Clerk session status when previously accepted credentials a
     Response.json(revoked),
     Response.json(revoked),
   ]);
-  const auth = createAuthWithClerkBackend((token) => provider.verify(token));
+  const auth = createAuthWithClerkBackend((token) => provider.verify(token), undefined, now);
   const browser = `Bearer ${browserToken}`;
   const workspace = `Bearer ${workspaceToken}`;
   harness.install();
   try {
-    expect(await auth.exchange(browser)).toEqual({ token: workspaceToken, maxAgeSeconds: 28_800 });
+    expect(await auth.exchange(browser)).toEqual({ token: workspaceToken, maxAgeSeconds: 604_800 });
     expect(await auth.check(workspace)).toBe(true);
     expect(await auth.check(workspace)).toBe(false);
     expect(await auth.exchange(browser)).toBeUndefined();
@@ -216,7 +228,7 @@ test("reapproval requires a new session and leaves pre-ban credentials revoked",
   const original = clerkFixture(origin);
   const fresh = clerkFixture(origin, "unavailable", "reapproved");
   const auth = createClerkWorkspaceAuth(
-    { ...original.options, ...session },
+    { ...original.options, ...session, now: original.now },
     clerkFixtureProvider(original, fresh),
     accounts,
   );
@@ -229,7 +241,7 @@ test("reapproval requires a new session and leaves pre-ban credentials revoked",
   fresh.setSessionStatus("active");
   expect(await auth.exchange(`Bearer ${fresh.browserToken}`)).toEqual({
     token: fresh.workspaceToken,
-    maxAgeSeconds: 28_800,
+    maxAgeSeconds: 604_800,
   });
   expect(await auth.check(`Bearer ${fresh.workspaceToken}`)).toBe(true);
   expect(await auth.check(originalWorkspace)).toBe(false);
@@ -294,10 +306,14 @@ test("mints the workspace session through the Clerk Backend API without retrying
 
 test("exchanges only a browser session token for the workspace session lifetime", async () => {
   const active = clerkFixture(origin);
-  const auth = createClerkWorkspaceAuth({ ...active.options, ...session }, active.provider, accounts);
+  const auth = createClerkWorkspaceAuth(
+    { ...active.options, ...session, now: active.now },
+    active.provider,
+    accounts,
+  );
   expect(await auth.exchange(`Bearer ${frontendClerkToken(origin)}`)).toEqual({
     token: approvedClerkToken,
-    maxAgeSeconds: 28_800,
+    maxAgeSeconds: 604_800,
   });
   expect(active.minted).toEqual([28_800]);
 
@@ -314,10 +330,20 @@ test("exchanges only a browser session token for the workspace session lifetime"
 
 test("mints and grants the workspace session for the lifetime it is given", async () => {
   const active = clerkFixture(origin);
-  const auth = createClerkWorkspaceAuth({ ...active.options, lifetimeSeconds: 3_600 }, active.provider, accounts);
+  const auth = createClerkWorkspaceAuth(
+    {
+      ...active.options,
+      lifetimeSeconds: 3_600,
+      staffLifetimeSeconds: 1_800,
+      customerMaxAgeSeconds: 86_400,
+      now: active.now,
+    },
+    active.provider,
+    accounts,
+  );
   expect(await auth.exchange(`Bearer ${frontendClerkToken(origin)}`)).toEqual({
     token: approvedClerkToken,
-    maxAgeSeconds: 3_600,
+    maxAgeSeconds: 86_400,
   });
   expect(active.minted).toEqual([3_600]);
 });
@@ -408,7 +434,7 @@ test("rejects a token at or past exp using the injected clock before contacting 
   );
   expect(await beforeExpiry.exchange(`Bearer ${fixture.browserToken}`)).toEqual({
     token: fixture.workspaceToken,
-    maxAgeSeconds: 28_800,
+    maxAgeSeconds: 604_741,
   });
   expect(await beforeExpiry.verify(`Bearer ${fixture.workspaceToken}`)).toMatchObject({
     sessionExpiresAt: new Date(exp * 1_000),
@@ -483,4 +509,182 @@ test("revokes a live session via the Clerk Backend API without retrying and reje
   }
   expect(unavailable.requests.map((request) => request.method)).toEqual(["POST"]);
   expect(failures).toEqual(["revoke"]);
+});
+
+test("renews an active customer session up to customerMaxAgeSeconds, accepting past exp only on renew", async () => {
+  const sessionStart = Date.parse("2026-12-20T00:00:00.000Z") / 1_000;
+  const maxAge = 604_800;
+  const lifetime = 3_600;
+  // Token issued 6d 22h 40m after session start, expiring 1,200s before max age.
+  const tokenIat = sessionStart + 600_000;
+  const tokenExp = tokenIat + lifetime;
+  const fixture = clerkFixture(origin, "active", "renew", "user_renew", undefined, {
+    createdAt: sessionStart,
+    iat: tokenIat,
+    exp: tokenExp,
+  });
+  const baseOptions = {
+    ...fixture.options,
+    lifetimeSeconds: lifetime,
+    staffLifetimeSeconds: 14_400,
+    customerMaxAgeSeconds: maxAge,
+  };
+
+  // Exchange provisions the account with remaining customer max age from session.created_at.
+  const atTokenIat = createClerkWorkspaceAuth(
+    { ...baseOptions, now: fixedClerkClock(tokenIat * 1_000) },
+    fixture.provider,
+    accounts,
+  );
+  expect(await atTokenIat.exchange(`Bearer ${fixture.browserToken}`)).toEqual({
+    token: fixture.workspaceToken,
+    maxAgeSeconds: 4_800,
+  });
+  expect(fixture.minted).toEqual([3_600]);
+
+  // Past token exp (500s left of the 7-day customer max age): verify fails, renew succeeds and caps mint.
+  const nowAfterExp = sessionStart + maxAge - 500;
+  const afterExp = createClerkWorkspaceAuth(
+    { ...baseOptions, now: fixedClerkClock(nowAfterExp * 1_000) },
+    fixture.provider,
+    accounts,
+  );
+  expect(await afterExp.verify(`Bearer ${fixture.workspaceToken}`)).toBeUndefined();
+  expect(await afterExp.renew(`Bearer ${fixture.workspaceToken}`)).toEqual({
+    token: fixture.workspaceToken,
+    expiresAt: new Date((nowAfterExp + 500) * 1_000).toISOString(),
+    maxAgeSeconds: 500,
+  });
+  expect(fixture.minted).toEqual([3_600, 500]);
+
+  // At and past customerMaxAgeSeconds: renewal is refused.
+  for (const age of [maxAge, maxAge + 1]) {
+    const expiredMax = createClerkWorkspaceAuth(
+      { ...baseOptions, now: fixedClerkClock((sessionStart + age) * 1_000) },
+      fixture.provider,
+      accounts,
+    );
+    expect(await expiredMax.renew(`Bearer ${fixture.workspaceToken}`)).toBeUndefined();
+  }
+  expect(fixture.minted).toEqual([3_600, 500]);
+
+  // Missing session start metadata fails closed on renewal.
+  const noStartProvider = {
+    ...fixture.provider,
+    verify: (token: string) =>
+      token === fixture.workspaceToken
+        ? Promise.resolve({
+            iss: fixture.options.issuer,
+            sid: fixture.sessionId,
+            sub: fixture.subject,
+            exp: tokenExp,
+          })
+        : Promise.resolve(undefined),
+    session: () => Promise.resolve({ status: "active", user_id: fixture.subject }),
+  };
+  const noStartAuth = createClerkWorkspaceAuth(
+    { ...baseOptions, now: fixedClerkClock((sessionStart + 60) * 1_000) },
+    noStartProvider,
+    accounts,
+  );
+  expect(await noStartAuth.renew(`Bearer ${fixture.workspaceToken}`)).toBeUndefined();
+
+  // Revoked session cannot renew.
+  fixture.setSessionStatus("revoked");
+  expect(await afterExp.renew(`Bearer ${fixture.workspaceToken}`)).toBeUndefined();
+});
+
+test("staff exchange uses staffLifetimeSeconds and staff sessions never renew", async () => {
+  const fixture = clerkFixture(origin, "active", "staffrenew", "user_staffrenew");
+  const auth = createClerkWorkspaceAuth(
+    {
+      ...fixture.options,
+      lifetimeSeconds: 28_800,
+      staffLifetimeSeconds: 14_400,
+      customerMaxAgeSeconds: 604_800,
+      isStaff: () => Promise.resolve(true),
+      now: fixedClerkClock(fixture.iat * 1_000),
+    },
+    fixture.provider,
+    accounts,
+  );
+  expect(await auth.exchange(`Bearer ${fixture.browserToken}`)).toEqual({
+    token: fixture.workspaceToken,
+    maxAgeSeconds: 14_400,
+  });
+  expect(fixture.minted).toEqual([14_400]);
+  expect(await auth.renew(`Bearer ${fixture.workspaceToken}`)).toBeUndefined();
+  expect(fixture.minted).toEqual([14_400]);
+});
+
+test("signed expired JWTs verify signature, issuer, azp, nbf and iat when allowExpired is set", async () => {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const fixture = clerkFixture(origin, "active", "expiredrsa", "user_expiredrsa");
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const header = encode({ alg: "RS256", typ: "JWT", cat: "cl_B7d4PD111AAA" });
+  const signJwt = (claims: object) => {
+    const payload = `${header}.${encode(claims)}`;
+    return `${payload}.${sign("RSA-SHA256", Buffer.from(payload), privateKey).toString("base64url")}`;
+  };
+  const iat = Math.floor(Date.now() / 1_000) - 3_600;
+  const exp = iat + 600;
+  const expiredJwt = signJwt({
+    iss: fixture.options.issuer,
+    azp: origin,
+    sid: fixture.sessionId,
+    sub: fixture.subject,
+    iat,
+    nbf: iat,
+    exp,
+  });
+  const wrongIssuer = signJwt({
+    iss: "https://evil.example.test",
+    azp: origin,
+    sid: fixture.sessionId,
+    sub: fixture.subject,
+    iat,
+    nbf: iat,
+    exp,
+  });
+  const wrongAzp = signJwt({
+    iss: fixture.options.issuer,
+    azp: "https://other.example.test",
+    sid: fixture.sessionId,
+    sub: fixture.subject,
+    iat,
+    nbf: iat,
+    exp,
+  });
+  const provider = createClerkSessionProvider({
+    ...fixture.options,
+    ...clerkApi,
+    jwtKey: publicKey.export({ type: "spki", format: "pem" }).toString(),
+    secretKey: "test-secret-key",
+    onInvalidToken() {},
+    onProviderFailure() {
+      throw new Error("Unexpected Clerk request");
+    },
+  });
+  expect(await provider.verify(expiredJwt)).toBeUndefined();
+  expect(await provider.verify(expiredJwt, { allowExpired: true })).toMatchObject({
+    iss: fixture.options.issuer,
+    azp: origin,
+    sid: fixture.sessionId,
+    sub: fixture.subject,
+    exp,
+  });
+  expect(await provider.verify(`${expiredJwt.slice(0, -4)}AAAA`, { allowExpired: true })).toBeUndefined();
+  expect(await provider.verify(wrongIssuer, { allowExpired: true })).toBeUndefined();
+  expect(await provider.verify(wrongAzp, { allowExpired: true })).toBeUndefined();
+
+  // Future nbf / iat must be rejected against the injected clock even when allowExpired is true.
+  const auth = createClerkWorkspaceAuth(
+    { ...fixture.options, ...session, now: fixedClerkClock((iat - 10) * 1_000) },
+    {
+      ...fixture.provider,
+      verify: (token, options) => provider.verify(token, options),
+    },
+    accounts,
+  );
+  expect(await auth.renew(`Bearer ${expiredJwt}`)).toBeUndefined();
 });

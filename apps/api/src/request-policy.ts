@@ -3,6 +3,7 @@ import {
   privateAccessErrors,
   privateSessionExchangePath,
   privateSessionPath,
+  privateSessionRenewPath,
   privateSessionRevokePath,
   publicErrorPayloadSchema,
 } from "@acme/api-contract";
@@ -60,6 +61,7 @@ export function registerPrivateRoutes<TLogger extends FastifyBaseLogger>(
       !isPrivateRequest(path) ||
       path === privateSessionPath ||
       path === privateSessionExchangePath ||
+      path === privateSessionRenewPath ||
       path === privateSessionRevokePath
     )
       return;
@@ -85,6 +87,17 @@ export function registerPrivateRoutes<TLogger extends FastifyBaseLogger>(
         : reply.code(401).send(privateAccessErrors.unauthorized);
     }
     const grant = await auth?.exchange(authorization);
+    return grant ? reply.send(grant) : reply.code(401).send(privateAccessErrors.unauthorized);
+  });
+  api.post(privateSessionRenewPath, async (request, reply) => {
+    const authorization = request.headers.authorization;
+    // The workspace server alone renews the workspace session for the host cookie.
+    if (request.headers.origin !== undefined) {
+      return (await auth?.check(authorization))
+        ? missing(request, reply)
+        : reply.code(401).send(privateAccessErrors.unauthorized);
+    }
+    const grant = await auth?.renew(authorization);
     return grant ? reply.send(grant) : reply.code(401).send(privateAccessErrors.unauthorized);
   });
   api.post(privateSessionRevokePath, async (request, reply) => {

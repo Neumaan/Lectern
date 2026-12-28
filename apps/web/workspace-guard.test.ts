@@ -1,10 +1,11 @@
 import { workspaceSessionCookie } from "@acme/auth";
 import { afterEach, expect, test } from "vitest";
+import { frontendClerkToken } from "../../tests/fakes/clerk.ts";
 import { createFetchHarness } from "../../tests/fakes/fetch-harness.ts";
 import { guardRequest, type WorkspaceGuard } from "./workspace-guard.ts";
 
 const fetchHarness = createFetchHarness();
-const guard = (development: boolean): WorkspaceGuard => ({
+const guard = (development: boolean, now?: () => Date): WorkspaceGuard => ({
   apiOrigin: "http://127.0.0.1:3999",
   development,
   limits: {
@@ -16,6 +17,7 @@ const guard = (development: boolean): WorkspaceGuard => ({
   },
   logger: { warn: () => undefined },
   release: "5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e",
+  ...(now === undefined ? {} : { now }),
 });
 
 afterEach(() => {
@@ -187,4 +189,115 @@ test("serves the opaque 404 for unauthorized, forbidden, or failed staff history
     expect(result.decision.kind).toBe("response");
     if (result.decision.kind === "response") expect(result.decision.response.status).toBe(404);
   }
+});
+
+test("renews proactively when less than half lifetime remains, reactively after 401, and keeps staff sessions until expiry", async () => {
+  const iat = Date.parse("2026-12-28T10:00:00.000Z") / 1_000;
+  const lifetime = 28_800;
+  const exp = iat + lifetime;
+  const token = frontendClerkToken("https://app.example.test", "guard", "user_guard", { iat, exp });
+  const cookieHeader = { cookie: `lectern_session=${token}`, accept: "text/html" };
+  const calls: string[] = [];
+  const renewedBody = {
+    token: "renewed-jwt",
+    expiresAt: "2026-12-28T22:00:00.000Z",
+    maxAgeSeconds: 590_400,
+  };
+
+  // More than half lifetime remaining: only /private/session is checked.
+  fetchHarness.respondWith((input) => {
+    calls.push(new URL(String(input instanceof Request ? input.url : input)).pathname);
+    return new Response(null, { status: 204 });
+  });
+  fetchHarness.install();
+  const fresh = await guardRequest(
+    guard(false, () => new Date((iat + 10_000) * 1_000)),
+    new Request("https://app.example.test/app", { headers: cookieHeader }),
+  );
+  expect(fresh.decision).toEqual({ kind: "document", path: "/index.html" });
+  expect(fresh.headers.getSetCookie()).toEqual([]);
+  expect(calls).toEqual(["/private/session"]);
+
+  // Less than half lifetime remaining: renews proactively and updates HttpOnly host-only cookie.
+  calls.length = 0;
+  fetchHarness.respondWith((input) => {
+    const path = new URL(String(input instanceof Request ? input.url : input)).pathname;
+    calls.push(path);
+    return path === "/private/session/renew" ? Response.json(renewedBody) : new Response(null, { status: 204 });
+  });
+  const proactive = await guardRequest(
+    guard(false, () => new Date((iat + 15_000) * 1_000)),
+    new Request("https://app.example.test/app", { headers: cookieHeader }),
+  );
+  expect(proactive.decision).toEqual({ kind: "document", path: "/index.html" });
+  expect(proactive.headers.getSetCookie()).toEqual([
+    "lectern_session=renewed-jwt; Path=/; HttpOnly; SameSite=Lax; Max-Age=590400; Secure",
+  ]);
+  expect(calls).toEqual(["/private/session/renew"]);
+
+  // Staff session: non-expired token refused by renewal falls back to /private/session and stays signed in.
+  calls.length = 0;
+  fetchHarness.respondWith((input) => {
+    const path = new URL(String(input instanceof Request ? input.url : input)).pathname;
+    calls.push(path);
+    return path === "/private/session/renew"
+      ? new Response(null, { status: 401 })
+      : new Response(null, { status: 204 });
+  });
+  const staff = await guardRequest(
+    guard(false, () => new Date((iat + 20_000) * 1_000)),
+    new Request("https://app.example.test/app", { headers: cookieHeader }),
+  );
+  expect(staff.decision).toEqual({ kind: "document", path: "/index.html" });
+  expect(staff.headers.getSetCookie()).toEqual([]);
+  expect(calls).toEqual(["/private/session/renew", "/private/session"]);
+
+  // Expired token refused by renewal clears lectern_session and redirects to /sign-in.
+  calls.length = 0;
+  const expired = await guardRequest(
+    guard(false, () => new Date((exp + 60) * 1_000)),
+    new Request("https://app.example.test/app", { headers: cookieHeader }),
+  );
+  expect(expired.decision.kind).toBe("response");
+  if (expired.decision.kind === "response") {
+    expect([expired.decision.response.status, expired.decision.response.headers.get("location")]).toEqual([
+      302,
+      "/sign-in",
+    ]);
+  }
+  expect(expired.headers.getSetCookie()).toEqual([
+    "lectern_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure",
+  ]);
+  expect(calls).toEqual(["/private/session/renew"]);
+
+  // Expired-token 401 from /private/session triggers renewal and updates cookie on 200.
+  calls.length = 0;
+  fetchHarness.respondWith((input) => {
+    const path = new URL(String(input instanceof Request ? input.url : input)).pathname;
+    calls.push(path);
+    return path === "/private/session" ? new Response(null, { status: 401 }) : Response.json(renewedBody);
+  });
+  const reactive = await guardRequest(
+    guard(false, () => new Date((iat + 100) * 1_000)),
+    new Request("https://app.example.test/app", { headers: cookieHeader }),
+  );
+  expect(reactive.decision).toEqual({ kind: "document", path: "/index.html" });
+  expect(reactive.headers.getSetCookie()).toEqual([
+    "lectern_session=renewed-jwt; Path=/; HttpOnly; SameSite=Lax; Max-Age=590400; Secure",
+  ]);
+  expect(calls).toEqual(["/private/session", "/private/session/renew"]);
+
+  // Transient renewal failure preserves the cookie.
+  calls.length = 0;
+  fetchHarness.respondWith((input) => {
+    const path = new URL(String(input instanceof Request ? input.url : input)).pathname;
+    calls.push(path);
+    return new Response(null, { status: 503 });
+  });
+  const transient = await guardRequest(
+    guard(false, () => new Date((iat + 15_000) * 1_000)),
+    new Request("https://app.example.test/app", { headers: cookieHeader }),
+  );
+  expect(transient.headers.getSetCookie()).toEqual([]);
+  expect(calls).toEqual(["/private/session/renew"]);
 });

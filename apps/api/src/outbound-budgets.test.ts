@@ -1,6 +1,7 @@
 import { createSign, generateKeyPairSync } from "node:crypto";
 import { request } from "node:http";
 import { createServer } from "node:net";
+import { privateSessionGrantSchema } from "@acme/api-contract";
 import { createDatabase, parseAppDatabaseEnv } from "@acme/db";
 import { tenantIdSchema } from "@acme/ids";
 import { afterEach, expect, test } from "vitest";
@@ -156,11 +157,12 @@ test.each([
       headers: { authorization: `Bearer ${browserSessionToken()}` },
     });
     expect(response.status).toBe(expected.status);
-    const grants = expected.maxAgeSeconds.map((maxAgeSeconds) => ({
-      token: "minted.workspace.session",
-      maxAgeSeconds,
-    }));
-    expect(response.status === 200 ? [JSON.parse(response.body)] : []).toEqual(grants);
+    if (response.status === 200) {
+      const parsed = privateSessionGrantSchema.parse(JSON.parse(response.body));
+      expect(parsed.token).toBe("minted.workspace.session");
+      expect(parsed.maxAgeSeconds).toBeGreaterThan(604_000);
+      expect(parsed.maxAgeSeconds).toBeLessThanOrEqual(604_800);
+    }
     expect(clerk.minted).toEqual(expected.maxAgeSeconds.map((seconds) => ({ expires_in_seconds: seconds })));
     expect(clerk.calls.filter((line) => line.startsWith("GET"))).toEqual(
       Array.from({ length: expected.lookups }, () => "GET /v1/sessions/sess_budget"),

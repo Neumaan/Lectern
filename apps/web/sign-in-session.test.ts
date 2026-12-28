@@ -1,7 +1,12 @@
 import { workspaceSessionCookie } from "@acme/auth";
 import { afterEach, expect, test } from "vitest";
 import { createFetchHarness } from "../../tests/fakes/fetch-harness.ts";
-import { clearWorkspaceSessionCookie, endSignInSession, startSignInSession } from "./sign-in-session.ts";
+import {
+  clearWorkspaceSessionCookie,
+  endSignInSession,
+  renewWorkspaceSession,
+  startSignInSession,
+} from "./sign-in-session.ts";
 
 const apiOrigin = "http://127.0.0.1:3999";
 const workspace = "http://workspace.localhost:5173";
@@ -155,4 +160,30 @@ test("sign-out accepts only a same-origin POST, revokes the session, clears cook
   expect(noCookie.headers.get("location")).toBe("/sign-in");
   expect(noCookie.headers.getSetCookie()).toEqual([clearWorkspaceSessionCookie(false)]);
   expect(calls).toEqual([]);
+});
+
+test("renews a workspace session and reports renewed, rejected or unavailable outcomes", async () => {
+  const calls: string[] = [];
+  fetchHarness.respondWith((input, init) => {
+    const request = new Request(input, init);
+    calls.push(`${request.method} ${new URL(request.url).pathname} ${request.headers.get("authorization")}`);
+    return Response.json({
+      token: "renewed-token",
+      expiresAt: "2026-12-28T18:00:00.000Z",
+      maxAgeSeconds: 500_000,
+    });
+  });
+  fetchHarness.install();
+  const renewalTarget = { apiOrigin, renewDeadlineMs: 400 };
+  expect(await renewWorkspaceSession(renewalTarget, "Bearer old-token")).toEqual({
+    kind: "renewed",
+    grant: { token: "renewed-token", expiresAt: "2026-12-28T18:00:00.000Z", maxAgeSeconds: 500_000 },
+  });
+  expect(calls).toEqual(["POST /private/session/renew Bearer old-token"]);
+
+  fetchHarness.respondWith(() => new Response(null, { status: 401 }));
+  expect(await renewWorkspaceSession(renewalTarget, "Bearer old-token")).toEqual({ kind: "rejected" });
+
+  fetchHarness.respondWith(() => new Response(null, { status: 503 }));
+  expect(await renewWorkspaceSession(renewalTarget, "Bearer old-token")).toEqual({ kind: "unavailable" });
 });

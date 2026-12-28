@@ -27,7 +27,11 @@ test("hands each consumer its budget in the option names it takes", () => {
     shellDeadlineMs: 3000,
     clerkRequestDeadlineMs: 5000,
   });
-  expect(limitsFor("workspaceSession", defaultLimits)).toEqual({ lifetimeSeconds: 28_800 });
+  expect(limitsFor("workspaceSession", defaultLimits)).toEqual({
+    lifetimeSeconds: 28_800,
+    staffLifetimeSeconds: 28_800,
+    customerMaxAgeSeconds: 604_800,
+  });
   expect(limitsFor("staffAuthorization", defaultLimits)).toEqual({ staffSecondFactorMaxAgeSeconds: 900 });
   expect(limitsFor("settingsDelivery", defaultLimits)).toEqual({ maxAttempts: 3 });
   expect(limitsFor("eventStream", defaultLimits)).toEqual({ maxHistory: 10 });
@@ -54,7 +58,11 @@ test("names the limits.json keys behind each consumer's options", () => {
     "signInShellDeadlineMs",
     "signInClerkDeadlineMs",
   ]);
-  expect(limitKeysFor("workspaceSession")).toEqual(["workspaceSessionLifetimeSeconds"]);
+  expect(limitKeysFor("workspaceSession")).toEqual([
+    "workspaceSessionLifetimeSeconds",
+    "staffWorkspaceSessionLifetimeSeconds",
+    "customerSessionMaxAgeSeconds",
+  ]);
   expect(limitKeysFor("staffAuthorization")).toEqual(["staffSecondFactorMaxAgeSeconds"]);
   for (const consumer of limitConsumers) {
     const changed = Object.fromEntries(limitKeysFor(consumer).map((key) => [key, -1]));
@@ -71,6 +79,27 @@ test("bounds the second-factor recency deployment setting", () => {
   for (const value of ["299", "3601", "900.5"]) {
     expect(() => parseLimitsEnv({ STAFF_SECOND_FACTOR_MAX_AGE_SECONDS: value })).toThrow(
       "Invalid STAFF_SECOND_FACTOR_MAX_AGE_SECONDS.",
+    );
+  }
+});
+
+test("bounds the customer max age and staff workspace session lifetime settings", () => {
+  for (const seconds of [900, 86_400]) {
+    const limits = parseLimitsEnv({ STAFF_WORKSPACE_SESSION_LIFETIME_SECONDS: String(seconds) });
+    expect(limits.staffWorkspaceSessionLifetimeSeconds).toBe(seconds);
+  }
+  for (const value of ["899", "86401", "28800.5"]) {
+    expect(() => parseLimitsEnv({ STAFF_WORKSPACE_SESSION_LIFETIME_SECONDS: value })).toThrow(
+      "Invalid STAFF_WORKSPACE_SESSION_LIFETIME_SECONDS.",
+    );
+  }
+  for (const seconds of [3_600, 604_800]) {
+    const limits = parseLimitsEnv({ CUSTOMER_SESSION_MAX_AGE_SECONDS: String(seconds) });
+    expect(limits.customerSessionMaxAgeSeconds).toBe(seconds);
+  }
+  for (const value of ["3599", "604801", "3600.5"]) {
+    expect(() => parseLimitsEnv({ CUSTOMER_SESSION_MAX_AGE_SECONDS: value })).toThrow(
+      "Invalid CUSTOMER_SESSION_MAX_AGE_SECONDS.",
     );
   }
 });

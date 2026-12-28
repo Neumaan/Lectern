@@ -25,6 +25,8 @@ export const limitsBounds = {
   signInShellDeadlineMs: { min: 250, max: 10_000 },
   signInClerkDeadlineMs: { min: 1_000, max: 15_000 },
   workspaceSessionLifetimeSeconds: { min: 900, max: 86_400 },
+  staffWorkspaceSessionLifetimeSeconds: { min: 900, max: 86_400 },
+  customerSessionMaxAgeSeconds: { min: 3_600, max: 604_800 },
   staffSecondFactorMaxAgeSeconds: { min: 300, max: 3_600 },
   settingsDeliveryMaxAttempts: { min: 1, max: 10 },
   eventReplayHistory: { min: 1, max: 1_000 },
@@ -57,6 +59,8 @@ const limitsObjectSchema = z
     signInShellDeadlineMs: boundedLimit(limitsBounds.signInShellDeadlineMs),
     signInClerkDeadlineMs: boundedLimit(limitsBounds.signInClerkDeadlineMs),
     workspaceSessionLifetimeSeconds: boundedLimit(limitsBounds.workspaceSessionLifetimeSeconds),
+    staffWorkspaceSessionLifetimeSeconds: boundedLimit(limitsBounds.staffWorkspaceSessionLifetimeSeconds),
+    customerSessionMaxAgeSeconds: boundedLimit(limitsBounds.customerSessionMaxAgeSeconds),
     staffSecondFactorMaxAgeSeconds: boundedLimit(limitsBounds.staffSecondFactorMaxAgeSeconds),
     settingsDeliveryMaxAttempts: boundedLimit(limitsBounds.settingsDeliveryMaxAttempts),
     eventReplayHistory: boundedLimit(limitsBounds.eventReplayHistory),
@@ -149,7 +153,11 @@ export type ConsumerLimits = {
     shellDeadlineMs: number;
     clerkRequestDeadlineMs: number;
   };
-  workspaceSession: { lifetimeSeconds: number };
+  workspaceSession: {
+    lifetimeSeconds: number;
+    staffLifetimeSeconds: number;
+    customerMaxAgeSeconds: number;
+  };
   staffAuthorization: { staffSecondFactorMaxAgeSeconds: number };
   settingsDelivery: { maxAttempts: number };
   eventStream: { maxHistory: number };
@@ -194,7 +202,11 @@ const consumerOptions: { readonly [C in LimitConsumer]: (read: ReadLimit) => Con
     shellDeadlineMs: read("signInShellDeadlineMs"),
     clerkRequestDeadlineMs: read("signInClerkDeadlineMs"),
   }),
-  workspaceSession: (read) => ({ lifetimeSeconds: read("workspaceSessionLifetimeSeconds") }),
+  workspaceSession: (read) => ({
+    lifetimeSeconds: read("workspaceSessionLifetimeSeconds"),
+    staffLifetimeSeconds: read("staffWorkspaceSessionLifetimeSeconds"),
+    customerMaxAgeSeconds: read("customerSessionMaxAgeSeconds"),
+  }),
   staffAuthorization: (read) => ({ staffSecondFactorMaxAgeSeconds: read("staffSecondFactorMaxAgeSeconds") }),
   settingsDelivery: (read) => ({ maxAttempts: read("settingsDeliveryMaxAttempts") }),
   eventStream: (read) => ({ maxHistory: read("eventReplayHistory") }),

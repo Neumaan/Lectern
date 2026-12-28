@@ -1,5 +1,5 @@
 import { contract, privateRpcPrefix, workspaceRpcMethods } from "@acme/api-contract";
-import type { AccountDirectory, WorkspaceAuth } from "@acme/auth";
+import type { AccountDirectory, StaffMembershipCheck, WorkspaceAuth } from "@acme/auth";
 import {
   defaultLimits,
   defaultProductSettings,
@@ -22,7 +22,8 @@ import {
   publicLocalizationSchema,
   type ProductSettings,
 } from "@acme/config";
-import { createDatabase, formatDatabaseError, type Database } from "@acme/db";
+import { createDatabase, formatDatabaseError, listStaffPermissions, type Database } from "@acme/db";
+import type { UserId } from "@acme/ids";
 import { createLogger } from "@acme/logger";
 import { implement, type AnyRouter } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fastify";
@@ -86,7 +87,7 @@ export type ApiOptions = PublicSettingsCopyOptions & {
   webhookHarness?: LocalWebhookHarness;
   clerkWebhook?: ClerkWebhookOptions | undefined;
   eventStreamSource?: EventStateSource<unknown>;
-  workspaceAuth?: ((accounts: AccountDirectory) => WorkspaceAuth) | undefined;
+  workspaceAuth?: ((accounts: AccountDirectory, isStaff?: StaffMembershipCheck) => WorkspaceAuth) | undefined;
   sentry?: SentryReporter | undefined;
 };
 
@@ -222,9 +223,15 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
   }
   api.addHook("onRequest", publicRequestHook(options, createRpcHandler(store, options.extraRouter)));
   registerPublicRoutes(api, store);
-  const auth = options.database
-    ? options.workspaceAuth?.(createAccountDirectory(options.database, store))
-    : undefined;
+  const operationsTenantId = options.staffAuthorization?.operationsTenantId;
+  const database = options.database;
+  const isStaff: StaffMembershipCheck | undefined =
+    database !== undefined && operationsTenantId !== undefined
+      ? async (userId: UserId) =>
+          (await database.withTenant(operationsTenantId, (tx) => listStaffPermissions(tx, userId))).length > 0
+      : undefined;
+  const auth =
+    database !== undefined ? options.workspaceAuth?.(createAccountDirectory(database, store), isStaff) : undefined;
   registerPrivateRoutes(api, auth);
   registerOptionalRoutes(api, store, options, auth);
   api.get(livenessPath, () => ({ status: "ok" }));
