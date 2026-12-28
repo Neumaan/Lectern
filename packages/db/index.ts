@@ -1,4 +1,5 @@
 export {
+  applyClerkAccountStatus,
   provisionAccount,
   resolveAccount,
   type Account,

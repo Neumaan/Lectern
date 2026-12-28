@@ -14,7 +14,13 @@ const otherUser = userIdSchema.parse("01945c10-0000-7000-8000-000000000021");
 const artifactA = artifactIdSchema.parse("01945c10-0000-7000-8000-000000000030");
 const otherArtifact = artifactIdSchema.parse("01945c10-0000-7000-8000-000000000031");
 const nowMs = 1_700_000_000_000;
-const target: ArtifactTarget = { id: artifactA, tenantId: tenantA, ownerId: ownerA, hasPublishedRevision: true };
+const target: ArtifactTarget = {
+  id: artifactA,
+  tenantId: tenantA,
+  ownerId: ownerA,
+  ownerAccountStatus: "active",
+  hasPublishedRevision: true,
+};
 const grant: ShareGrant = {
   artifactId: artifactA,
   revoked: false,
@@ -101,6 +107,21 @@ test("rejects mismatched, revoked, expired grants and unpublished artifacts", ()
   expect(check({ ...grant, expiresAtMs: nowMs })).toEqual({ allowed: false, reason: "GRANT_EXPIRED" });
   expect(check({ ...grant, expiresAtMs: Number.NaN })).toEqual({ allowed: false, reason: "GRANT_EXPIRED" });
   expect(check(grant, false)).toEqual({ allowed: false, reason: "NO_PUBLISHED_REVISION" });
+});
+
+test("makes a disabled owner's share grants unavailable to Guests", () => {
+  const disabledTarget = { ...target, ownerAccountStatus: "disabled" as const };
+  const actor = {
+    kind: "guest" as const,
+    grant: { ...grant, permissions: { view: true, comment: true, download: true } },
+  };
+  for (const action of ["view", "comment", "download"] as const) {
+    expect(evaluateArtifactAccess({ actor, target: disabledTarget, action, nowMs })).toEqual({
+      allowed: false,
+      reason: "OWNER_ACCOUNT_DISABLED",
+    });
+  }
+  expect(toPublicUnavailableResponse()).toEqual({ status: 404, code: "NOT_FOUND" });
 });
 
 test("maps denied and missing artifacts to the same public unavailable code, leaving the copy to the caller", () => {

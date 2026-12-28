@@ -51,6 +51,7 @@ const recorded = {
       authorization: "Bearer recorded-session-jwt",
       cookie: "lectern_session=recorded-cookie; __session=recorded-clerk-cookie",
       "x-webhook-signature": "sha256=recorded-signature",
+      "svix-signature": "v1,recorded-clerk-signature",
       "x-request-id": "req-1",
     },
   },

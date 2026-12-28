@@ -10,6 +10,7 @@ export const inventoryInputs = {
   NEON_STAGING_DATABASE: "lectern_staging",
   CLERK_STAGING_ISSUER: `https://${issuerHost}`,
   CLERK_STAGING_PUBLISHABLE_KEY: `pk_test_${btoa(`${issuerHost}$`)}`,
+  STAGING_OPERATIONS_TENANT_ID: "0199f0c0-0000-7000-8000-000000000005",
 };
 export const inventory = parseStagingInventory(inventoryInputs);
 
@@ -21,6 +22,7 @@ const synthetic: Record<string, string> = {
   READINESS_TOKEN: "synthetic-readiness-token-0123456789abcdef",
   CLERK_SECRET_KEY: "sk_test_synthetic",
   CLERK_JWT_KEY: "-----BEGIN PUBLIC KEY-----\nsynthetic\n-----END PUBLIC KEY-----",
+  CLERK_WEBHOOK_SIGNING_SECRET: `whsec_${btoa("Synthetic staging test key")}`,
   SENTRY_DSN: "https://aabbccddeeff00112233445566778899@o1.ingest.sentry.io/2",
   PRODUCT_SETTINGS_JSON: JSON.stringify(defaultProductSettings),
   PUBLIC_SETTINGS_R2_ACCESS_KEY_ID: "settings-key",

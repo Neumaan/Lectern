@@ -13,6 +13,7 @@ const inventory = parseStagingInventory({
   NEON_STAGING_DATABASE: "lectern_staging",
   CLERK_STAGING_ISSUER: `https://${issuerHost}`,
   CLERK_STAGING_PUBLISHABLE_KEY: `pk_test_${btoa(`${issuerHost}$`)}`,
+  STAGING_OPERATIONS_TENANT_ID: "0199f0c0-0000-7000-8000-000000000005",
 });
 const nowMs = Date.UTC(2026, 11, 26, 0, 0, 0);
 const fresh = new Date(nowMs - 89 * 86_400_000).toISOString();
@@ -112,6 +113,7 @@ test("apply sets every synced Render variable from the inventory and Infisical",
     "ep-quiet-field-a1b2c3-pooler.us-east-1.aws.neon.tech/lectern_staging",
   );
   expect(server.renderEnv.get("READINESS_TOKEN")).toBe(secretValue("READINESS_TOKEN"));
+  expect(server.renderEnv.get("CLERK_WEBHOOK_SIGNING_SECRET")).toBe(secretValue("CLERK_WEBHOOK_SIGNING_SECRET"));
   expect(server.renderEnv.has("MIGRATION_DATABASE_URL")).toBe(false);
   expect(server.renderEnv.has("TENANT_OBJECTS_R2_SECRET_ACCESS_KEY")).toBe(false);
   expect(JSON.stringify(report)).not.toContain("synthetic-value");

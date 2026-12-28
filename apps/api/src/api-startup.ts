@@ -1,6 +1,12 @@
 import { createLogger } from "@acme/logger";
 import { resolveEnvironment } from "@acme/config";
-import { loadApiEnv, loadPublicSettingsEnv, loadSentryEnv, loadSettingsBucketEnv } from "./env.ts";
+import {
+  loadApiEnv,
+  loadClerkWebhookEnv,
+  loadPublicSettingsEnv,
+  loadSentryEnv,
+  loadSettingsBucketEnv,
+} from "./env.ts";
 import { configureWorkspaceAuth, loadOutboundBudgets } from "./outbound-budgets.ts";
 import { createSentryReporter } from "./sentry.ts";
 
@@ -27,6 +33,7 @@ export function loadApiStartup(env: NodeJS.ProcessEnv, logger: ReturnType<typeof
       siteOrigin: publicSettings.PUBLIC_SITE_ORIGIN,
       readinessToken: settings.readinessToken,
       release: settings.release,
+      clerkWebhook: loadClerkWebhookEnv(env),
       workspaceAuth: configureWorkspaceAuth(settings, budgets, logger),
       sentry:
         sentry === undefined || settings.release === undefined
