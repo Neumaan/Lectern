@@ -40,6 +40,8 @@ async function bootKeepAwake(target: string) {
 }
 
 test("dispatches the declared Cron through Workerd with its deployment bindings", async () => {
+  const [cron] = stagingDeclaration.workers.keepAwake.crons;
+  if (cron === undefined) throw new Error("Keep-awake Cron is missing from the staging declaration.");
   const origin = createLocalHttpServerHarness();
   onTestFinished(() => origin.close());
   const probes: Array<{ path: string | undefined; auth: string | undefined }> = [];
@@ -48,6 +50,6 @@ test("dispatches the declared Cron through Workerd with its deployment bindings"
     response.end('{"status":"ok"}');
   });
   const worker = await bootKeepAwake(target);
-  await worker.scheduled({ cron: stagingDeclaration.workers.keepAwake.crons[0], scheduledTime: 0 });
+  await worker.scheduled({ cron, scheduledTime: new Date(0) });
   expect(probes).toEqual([{ path: stagingDeclaration.render.healthCheckPath, auth: undefined }]);
 }, 30_000);
