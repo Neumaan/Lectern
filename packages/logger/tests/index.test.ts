@@ -42,3 +42,50 @@ test("redacts credentials while retaining request metadata", () => {
   expect(Object.hasOwn(resHeaders, "set-cookie")).toBe(false);
   expect(createLogger().bindings()).toEqual({});
 });
+
+/** A log line as the API would record a webhook request, its answer, an outbound call and its settings. */
+const recorded = {
+  req: {
+    url: "/webhooks/local",
+    headers: {
+      authorization: "Bearer recorded-session-jwt",
+      cookie: "lectern_session=recorded-cookie; __session=recorded-clerk-cookie",
+      "x-webhook-signature": "sha256=recorded-signature",
+      "x-request-id": "req-1",
+    },
+  },
+  res: { headers: { "set-cookie": ["lectern_session=recorded-grant"], "cache-control": "no-store" } },
+  headers: { "x-sentry-auth": "Sentry sentry_key=recorded-key", "content-type": "application/json" },
+  token: "recorded-grant",
+  grant: { token: "recorded-grant", maxAgeSeconds: 28_800 },
+  minted: { jwt: "recorded-minted-jwt" },
+  clerk: { secretKey: "recorded-secret-key", jwtKey: "recorded-jwt-key", issuer: "https://clerk.test" },
+  webhook: { provider: "local", signingSecret: "recorded-signing-secret" },
+  readinessToken: "recorded-readiness",
+  credentials: { accessKeyId: "recorded-key-id", secretAccessKey: "recorded-access-key" },
+  database: { appUrl: "postgres://app:recorded@db/app", migrationUrl: "postgres://m:recorded@db/app" },
+};
+
+test("removes every credential header and field the API and workspace server handle", () => {
+  const chunks: string[] = [];
+  createLogger({ write: (chunk) => chunks.push(chunk) }).warn(recorded, "request");
+  expect(chunks.join("")).not.toContain("recorded");
+  const parsed: unknown = JSON.parse(chunks.join(""));
+  if (typeof parsed !== "object" || parsed === null) throw new Error("Expected a log record.");
+  const line = Object.fromEntries(
+    Object.entries(parsed).filter(([key]) => !["time", "pid", "hostname"].includes(key)),
+  );
+  expect(line).toEqual({
+    level: 40,
+    req: { url: "/webhooks/local", headers: { "x-request-id": "req-1" } },
+    res: { headers: { "cache-control": "no-store" } },
+    headers: { "content-type": "application/json" },
+    grant: { maxAgeSeconds: 28_800 },
+    minted: {},
+    clerk: { issuer: "https://clerk.test" },
+    webhook: { provider: "local" },
+    credentials: {},
+    database: {},
+    msg: "request",
+  });
+});
