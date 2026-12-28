@@ -66,6 +66,7 @@ test("an offline pull request job rejects provider credentials and hosted Neon b
     offlineEnvironmentViolations({ APP_ENVIRONMENT: "ci", AUTH_MODE: "clerk", READINESS_TOKEN: secret }),
   ).toEqual(["AUTH_MODE", "READINESS_TOKEN"]);
   expect(offlineEnvironmentViolations({ APP_ENVIRONMENT: "ci", HOME: "/home/runner" })).toEqual([]);
+  expect(offlineEnvironmentViolations({ APP_ENVIRONMENT: "ci", UNSET_VALUE: undefined })).toEqual([]);
 });
 
 test("the job reports the exact pull request head and rejects a merge or missing revision", () => {

@@ -219,3 +219,50 @@ test("the size command fails above 400 changed lines and measures against a ref 
     `Changed lines against ${atLimit} at ${atLimit}: 1 of 400 allowed.\nLargest files:\n- apps/api/src/extra.ts: 1\n`,
   );
 });
+
+test("the CLI reports usage without writing a summary when no command is given", async () => {
+  const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+  onTestFinished(() => stderr.mockRestore());
+  expect(await run("", {})).toEqual({ status: 2, output: "", summary: "", outputs: "" });
+  expect(runPrCheck(undefined, {})).toBe(2);
+  const usage = "Use offline, revision, verdict, select, size or nightly.\n";
+  expect(stderr.mock.calls).toEqual([[usage], [usage]]);
+});
+
+test("the nightly command fails closed without a revision and treats a missing event as scheduled", async () => {
+  expect(await run("nightly", {})).toEqual({
+    status: 1,
+    output: "Missing nightly revision.\n",
+    summary: "Missing nightly revision.\n",
+    outputs: "",
+  });
+  const sha = "97f01e2a5c3d4b6e8f9012345678901234567890";
+  await expect(run("nightly", { HEAD_SHA: sha })).rejects.toThrow(/ENOENT/u);
+  const folder = await mkdtemp(join(tmpdir(), "slides-nightly-"));
+  onTestFinished(() => rm(folder, { recursive: true, force: true }));
+  const history = join(folder, "runs.json");
+  const passed = { id: 812, head_sha: sha, event: "schedule", status: "completed", conclusion: "success" };
+  await writeFile(history, JSON.stringify({ workflow_runs: [passed] }));
+  expect((await run("nightly", { HEAD_SHA: sha, RUN_ID: "900", HISTORY_FILE: history })).outputs).toBe(
+    "run=false\n",
+  );
+});
+
+test("the size command counts a binary file as no lines and lists files of equal size by path", async () => {
+  const { repo, git, write, base } = await branchRepository();
+  await write("apps/web/src/b.ts", "b\n");
+  await write("apps/web/src/a.ts", "a\n");
+  await writeFile(join(repo, "apps/web/logo.png"), Buffer.from([0, 1, 2, 0, 255]));
+  git("add", ".");
+  git("commit", "-qm", "Equal files and an image");
+  expect((await run("size", {}, repo)).output).toBe(
+    [
+      `Changed lines against stage at ${base}: 2 of 400 allowed.`,
+      "Largest files:",
+      "- apps/web/src/a.ts: 1",
+      "- apps/web/src/b.ts: 1",
+      "- apps/web/logo.png: 0",
+      "",
+    ].join("\n"),
+  );
+});
