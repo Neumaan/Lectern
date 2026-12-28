@@ -10,6 +10,8 @@ import {
   parseDatabaseEnv,
   resetDevelopmentDatabase,
   runMigrations,
+  type AppDatabaseSettings,
+  type DatabasePool,
   type DatabaseSettings,
   type MigrationExecutor,
   type MigrationResult,
@@ -19,6 +21,7 @@ import { resolveProfile, type Profile } from "@acme/config";
 export type CliDeps = {
   env?: NodeJS.ProcessEnv;
   createExecutor?: (settings: DatabaseSettings) => MigrationExecutor;
+  createRuntimePool?: (settings: AppDatabaseSettings) => DatabasePool;
   executeMigrations?: (executor: MigrationExecutor, profile: Profile) => Promise<MigrationResult>;
   write?: (text: string) => void;
 };
@@ -64,8 +67,12 @@ async function migrate(
 }
 
 // Reads only the runtime settings and connects through the runtime pool, as the API does.
-async function verifyRuntimeRole(env: NodeJS.ProcessEnv, write: (text: string) => void) {
-  const pool = createPgPool(parseAppDatabaseEnv(env, resolveProfile(env)));
+async function verifyRuntimeRole(
+  env: NodeJS.ProcessEnv,
+  write: (text: string) => void,
+  createPool: (settings: AppDatabaseSettings) => DatabasePool,
+) {
+  const pool = createPool(parseAppDatabaseEnv(env, resolveProfile(env)));
   try {
     const report = await inspectRuntimeRole(pool);
     write(`${JSON.stringify({ command: "runtime-role", ...report })}\n`);
@@ -78,7 +85,7 @@ async function verifyRuntimeRole(env: NodeJS.ProcessEnv, write: (text: string) =
 export async function runDatabaseCli(args: readonly string[], deps: CliDeps = {}): Promise<void> {
   const env = deps.env ?? process.env;
   const write = deps.write ?? ((text: string) => process.stdout.write(text));
-  if (args[0] === "runtime-role") return verifyRuntimeRole(env, write);
+  if (args[0] === "runtime-role") return verifyRuntimeRole(env, write, deps.createRuntimePool ?? createPgPool);
   const profile = resolveProfile(env);
   const settings = parseDatabaseEnv(env, profile);
   const createExecutor = deps.createExecutor ?? createPgMigrationExecutor;

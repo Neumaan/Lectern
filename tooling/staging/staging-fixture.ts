@@ -1,15 +1,17 @@
 import { defaultProductSettings, parseStagingInventory } from "@acme/config";
+import { onTestFinished, vi } from "vitest";
 
 /** Synthetic owner inputs and secrets for the staging targets. No value names a real account. */
 export const issuerHost = "quiet-owl-12.clerk.accounts.dev";
-export const inventory = parseStagingInventory({
+export const inventoryInputs = {
   STAGING_BASE_DOMAIN: "owner-domain.example",
   CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
   NEON_STAGING_HOST: "ep-quiet-field-a1b2c3.us-east-1.aws.neon.tech",
   NEON_STAGING_DATABASE: "lectern_staging",
   CLERK_STAGING_ISSUER: `https://${issuerHost}`,
   CLERK_STAGING_PUBLISHABLE_KEY: `pk_test_${btoa(`${issuerHost}$`)}`,
-});
+};
+export const inventory = parseStagingInventory(inventoryInputs);
 
 const synthetic: Record<string, string> = {
   APP_DATABASE_URL:
@@ -40,3 +42,16 @@ export function targetEnv(name: keyof typeof inventory.targets) {
 /** Reads a generated `wrangler.jsonc`: comment lines and trailing commas, as the generator writes them. */
 export const parseJsonc = (text: string): unknown =>
   JSON.parse(text.replace(/^\/\/.*\n/gmu, "").replace(/,(\s*[}\]])/gu, "$1"));
+
+/** Collects what a command writes to stdout and stderr during one test, and restores both streams after it. */
+export function captureOutput() {
+  const out: string[] = [];
+  const err: string[] = [];
+  const stdout = vi.spyOn(process.stdout, "write").mockImplementation((text) => out.push(String(text)) > 0);
+  const stderr = vi.spyOn(process.stderr, "write").mockImplementation((text) => err.push(String(text)) > 0);
+  onTestFinished(() => {
+    stdout.mockRestore();
+    stderr.mockRestore();
+  });
+  return { out, err };
+}

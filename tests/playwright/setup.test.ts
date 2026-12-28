@@ -1,5 +1,5 @@
-import { expect, test } from "vitest";
-import { createBrowserStack } from "./setup.ts";
+import { expect, onTestFinished, test, vi } from "vitest";
+import setup, { createBrowserStack } from "./setup.ts";
 
 test("waits for the ready signal, then cancels the real stack on teardown", async () => {
   const events: string[] = [];
@@ -68,3 +68,13 @@ test("observes a mid-suite crash without unhandledRejection and rethrows on tear
     process.removeListener("unhandledRejection", onUnhandled);
   }
 });
+
+test.each(["staging", "production"])(
+  "refuses to start the offline Clerk fixture in the hosted %s environment",
+  async (environment) => {
+    vi.stubEnv("APP_ENVIRONMENT", environment);
+    onTestFinished(() => void vi.unstubAllEnvs());
+    await expect(setup()).rejects.toThrow("The offline Clerk fixture cannot run in a hosted environment.");
+    expect("SLIDES_E2E_OPERATOR_TOKEN" in process.env).toBe(false);
+  },
+);

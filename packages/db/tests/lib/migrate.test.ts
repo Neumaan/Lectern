@@ -1,7 +1,11 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
 import { createPgliteMigrationExecutor } from "../../../../tests/fakes/pglite-pool.ts";
 import {
   loadMigrations,
+  loadWorkspaceMigrations,
   runMigrations,
   splitSqlStatements,
   type Migration,
@@ -191,3 +195,78 @@ test("a failed migration rolls back alone, keeps earlier versions recorded and r
     await executor.close();
   }
 }, 30_000);
+
+test("keeps an explicit transaction whose BEGIN follows a statement other than SET", async () => {
+  const sql = "CREATE TABLE app.first (id int);\nBEGIN;\nCREATE TABLE app.kept (id int);\nCOMMIT;";
+  const txCalls: string[] = [];
+  const { executor: pglite } = createPgliteMigrationExecutor();
+  onTestFinished(() => pglite.close());
+  const executor: MigrationExecutor = {
+    ...pglite,
+    inTransaction(statement, values, followUp) {
+      txCalls.push(statement);
+      return pglite.inTransaction(statement, values, followUp);
+    },
+  };
+  const result = await runMigrations(executor, [migration("0001_preamble.sql", sql)], lock);
+  expect(result.applied).toEqual(["0001_preamble.sql"]);
+  expect(txCalls[1]).toBe(sql);
+}, 30_000);
+
+test.each([
+  ["a file name outside the migration pattern", ["0001_First.sql"], []],
+  ["the same file name in two directories", ["0001_app.sql"], ["0001_app.sql"]],
+])("refuses %s", async (_label, firstFiles, secondFiles) => {
+  const root = await mkdtemp(join(tmpdir(), "slides-migrations-"));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  const directories = [join(root, "a"), join(root, "b")];
+  for (const [index, files] of [firstFiles, secondFiles].entries()) {
+    const directory = directories[index] ?? root;
+    await mkdir(directory);
+    for (const file of files) await writeFile(join(directory, file), "SELECT 1;");
+  }
+  await expect(loadMigrations(directories)).rejects.toMatchObject({
+    code: "VALIDATION_ERROR",
+    fields: ["migration"],
+  });
+});
+
+test("loads the tenant fixtures only for the local profile", async () => {
+  const names = async (profile: "local" | "production") =>
+    (await loadWorkspaceMigrations(profile)).map(({ name }) => name);
+  expect(await names("local")).toEqual([
+    "0001_app_schema.sql",
+    "0002_runtime_settings.sql",
+    "0002_tenant_fixture.sql",
+    "0003_tenant_fixture_index.concurrent.sql",
+    "0003_webhook_events.sql",
+  ]);
+  expect(await names("production")).toEqual([
+    "0001_app_schema.sql",
+    "0002_runtime_settings.sql",
+    "0003_webhook_events.sql",
+  ]);
+});
+
+test.each([
+  ["an error without a code", new Error("driver failed")],
+  ["an error with a non-text code", Object.assign(new Error("driver failed"), { code: 57 })],
+])(
+  "reports no SQL state for a migration that failed with %s",
+  async (_label, failure) => {
+    const { executor: pglite } = createPgliteMigrationExecutor();
+    onTestFinished(() => pglite.close());
+    const executor: MigrationExecutor = {
+      ...pglite,
+      inTransaction: (sql, values, followUp) =>
+        followUp === undefined ? pglite.inTransaction(sql, values) : Promise.reject(failure),
+    };
+    await expect(runMigrations(executor, [migration("0001_first.sql", "SELECT 1;")], lock)).rejects.toMatchObject({
+      _tag: "MigrationFailure",
+      migration: "0001_first.sql",
+      applied: [],
+      sqlState: undefined,
+    });
+  },
+  30_000,
+);

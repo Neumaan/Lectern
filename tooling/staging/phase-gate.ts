@@ -176,14 +176,17 @@ export function evaluatePhaseGate(raw: unknown) {
   return { candidate, base, result: blockers.length === 0 ? "passed" : "incomplete", blockers };
 }
 
-if (import.meta.main) {
+/** Evaluates the evidence file named in `args`, prints the result and returns the exit code. */
+export function runPhaseGateCommand(args: readonly string[]): number {
   try {
-    const [file] = z.tuple([z.string().min(1)]).parse(process.argv.slice(2));
+    const [file] = z.tuple([z.string().min(1)]).parse(args);
     const result = evaluatePhaseGate(JSON.parse(readFileSync(file, "utf8")));
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-    process.exitCode = result.result === "passed" ? 0 : 1;
+    return result.result === "passed" ? 0 : 1;
   } catch {
     process.stderr.write("Invalid Phase 5 evidence or usage. Supply one evidence JSON file.\n");
-    process.exitCode = 2;
+    return 2;
   }
 }
+
+if (import.meta.main) process.exitCode = runPhaseGateCommand(process.argv.slice(2));

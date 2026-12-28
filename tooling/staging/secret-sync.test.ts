@@ -26,14 +26,26 @@ afterEach(() => fake?.close());
 
 const budget = { deadlineMs: 1_000, maxAttempts: 1, http: limitsFor("http", defaultLimits) };
 
-type RunOptions = { apply: boolean; omit?: string[]; old?: string[]; imported?: string[]; renderKey?: string };
+type RunOptions = {
+  apply: boolean;
+  omit?: string[];
+  old?: string[];
+  undated?: string[];
+  imported?: string[];
+  renderKey?: string;
+};
+
+function updatedAt(options: RunOptions, name: string) {
+  if (options.old?.includes(name)) return expired;
+  return options.undated?.includes(name) ? "not-a-date" : fresh;
+}
 
 async function run(options: RunOptions) {
   const secrets: Record<string, FakeSecret> = {};
   const imported: Record<string, string> = {};
   for (const name of declared.filter((secret) => !options.omit?.includes(secret))) {
     if (options.imported?.includes(name)) imported[name] = secretValue(name);
-    else secrets[name] = { value: secretValue(name), updatedAt: options.old?.includes(name) ? expired : fresh };
+    else secrets[name] = { value: secretValue(name), updatedAt: updatedAt(options, name) };
   }
   const renderEnv = { APP_ENVIRONMENT: "staging", LEGACY_FLAG: "1" };
   fake = createFakeSecretProviders({
@@ -158,4 +170,57 @@ test("reads the Infisical and Render settings within the process HTTP budget, ov
   expect(() => readSyncProviders({ RENDER_API_BASE_URL: "http://api.render.test/v1" })).toThrow(
     "Invalid RENDER_API_BASE_URL. Supply an HTTPS URL without credentials, query or fragment.",
   );
+});
+
+test("reports a secret whose update time cannot be read as stale", async () => {
+  const { report } = await run({ apply: false, undated: ["CLERK_SECRET_KEY"] });
+  expect(report.rotation).toMatchObject({ stale: ["CLERK_SECRET_KEY"], unknownAge: [] });
+  expect(syncSucceeded(report)).toBe(false);
+});
+
+// An Infisical source that lists every declared secret but returns no value for any of them.
+const valuelessSource = {
+  list: () => Promise.resolve(declared.map((name) => ({ name, updatedAt: fresh }))),
+  values: () => Promise.resolve(new Map<string, string>()),
+};
+
+test("stops apply at the Infisical read when a listed secret has no value, before writing it", async () => {
+  const written: string[] = [];
+  const report = await syncStagingSecrets({
+    declaration: stagingDeclaration,
+    inventory,
+    source: valuelessSource,
+    render: { names: () => Promise.resolve([]), write: (name) => Promise.resolve(void written.push(name)) },
+    apply: true,
+    now: () => nowMs,
+  });
+  const fromInventory = synced.filter((name) => name in inventory.targets.api.env);
+  expect(report.failedStep).toBe("infisical-read");
+  expect(report.render.written).toEqual(fromInventory);
+  expect(written).toEqual(fromInventory);
+  expect(syncSucceeded(report)).toBe(false);
+});
+
+test("rethrows an error that no provider step raised", async () => {
+  const bug = new TypeError("render client bug");
+  const sync = syncStagingSecrets({
+    declaration: stagingDeclaration,
+    inventory,
+    source: valuelessSource,
+    render: { names: () => Promise.reject(bug), write: () => Promise.resolve() },
+    apply: false,
+    now: () => nowMs,
+  });
+  await expect(sync).rejects.toBe(bug);
+});
+
+test("returns the operator credentials when every field is valid", () => {
+  const env = {
+    INFISICAL_CLIENT_ID: "client",
+    INFISICAL_CLIENT_SECRET: "client-secret",
+    INFISICAL_PROJECT_ID: "project-1",
+    RENDER_API_KEY: "render-key",
+    RENDER_SERVICE_ID: "srv-staging1",
+  };
+  expect(readOperatorEnv({ ...env, UNRELATED: "ignored" })).toEqual(env);
 });

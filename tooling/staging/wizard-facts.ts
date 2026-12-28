@@ -14,4 +14,9 @@ export function wizardFact(name: string): string {
   return value;
 }
 
-if (import.meta.main) process.stdout.write(wizardFact(process.argv[2] ?? ""));
+/** Prints the fact the first argument names, as the provisioning wizard reads it. */
+export function printWizardFact(args: readonly string[]): void {
+  process.stdout.write(wizardFact(args[0] ?? ""));
+}
+
+if (import.meta.main) printWizardFact(process.argv.slice(2));

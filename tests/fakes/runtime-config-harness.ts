@@ -1,8 +1,16 @@
-import { createDatabase, loadWorkspaceMigrations, parseDatabaseEnv, runMigrations, type Database } from "@acme/db";
+import {
+  createDatabase,
+  loadWorkspaceMigrations,
+  parseDatabaseEnv,
+  runMigrations,
+  type Database,
+  type DatabasePool,
+} from "@acme/db";
 import { createLogger } from "@acme/logger";
 import { createPglitePoolHarness } from "./pglite-pool.ts";
 
-export async function createMigratedPgliteDatabase({ useRuntimeRole = false } = {}): Promise<Database> {
+/** A PGlite pool with the production migrations applied, optionally connected as the runtime role. */
+export async function createMigratedPglitePool({ useRuntimeRole = false } = {}): Promise<DatabasePool> {
   const harness = createPglitePoolHarness();
   if (useRuntimeRole) await harness.query("CREATE ROLE slides_app LOGIN");
   const migrations = await loadWorkspaceMigrations("production");
@@ -23,6 +31,10 @@ export async function createMigratedPgliteDatabase({ useRuntimeRole = false } = 
     parseDatabaseEnv({ APP_PROFILE: "local" }).migrationLock,
   );
   if (useRuntimeRole) await harness.query("GRANT USAGE ON SCHEMA app TO slides_app; SET ROLE slides_app");
+  return harness.pool;
+}
+
+export async function createMigratedPgliteDatabase({ useRuntimeRole = false } = {}): Promise<Database> {
   return createDatabase(
     {
       profile: "local",
@@ -32,6 +44,6 @@ export async function createMigratedPgliteDatabase({ useRuntimeRole = false } = 
       statementTimeoutMs: 5000,
       maxConnections: 2,
     },
-    harness.pool,
+    await createMigratedPglitePool({ useRuntimeRole }),
   );
 }

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { createApi } from "../../apps/api/src/index.ts";
-import { createHttpTransport } from "../release/smoke.ts";
+import { createHttpTransport, type SmokeTransport } from "../release/smoke.ts";
 import { captureTraffic, makeStagingProbes, renderK6, renderZap } from "./phase-probes.ts";
 
 const candidate = "ab".repeat(32);
@@ -64,6 +64,16 @@ test("sets fixed load limits and configures ZAP to import without sending reques
   });
 });
 
+// Passes each response on as received, less its content type.
+const withoutContentType =
+  (transport: SmokeTransport): SmokeTransport =>
+  async (method, url) => {
+    const observed = await transport(method, url);
+    if (observed === undefined) return undefined;
+    const headers = new Headers([...observed.headers].filter(([name]) => name !== "content-type"));
+    return { ...observed, headers };
+  };
+
 test("captures live API liveness in HAR and refuses a stale release", async () => {
   const api = createApi(undefined, { release: candidate });
   api.addHook("onSend", (_request, reply, _payload, done) => {
@@ -89,6 +99,13 @@ test("captures live API liveness in HAR and refuses a stale release", async () =
     await expect(captureTraffic(targets, "ef".repeat(32), transport)).rejects.toThrow(
       "Unexpected status or revision on api.",
     );
+    // A response without a content type is archived as plain text.
+    const plain = await captureTraffic(targets, candidate, withoutContentType(transport));
+    expect(plain.log.entries[0]?.response.content).toEqual({
+      size: 15,
+      mimeType: "text/plain",
+      text: '{"status":"ok"}',
+    });
   } finally {
     await api.close();
   }
