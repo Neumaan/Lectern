@@ -27,6 +27,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { createLazyRoute, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { StaffConsoleActions, type ReverifySecondFactor } from "./staff-console-actions.tsx";
 import { fetchConfigHistory, type ConfigHistory } from "./staff-console-client.ts";
 import { workspaceClient } from "./workspace-client.ts";
 import { useRuntimeShell, WorkspaceScreen } from "./workspace-screen.tsx";
@@ -186,9 +187,17 @@ function AuditLogSection({
 
 /**
  * Staff configuration console displaying the active version, version history, and audit log.
- * Accepts optional `actions` content beside the active version summary for follow-on config commands.
+ * Renders config review/publish/rollback, delivery repair, and readiness actions, plus optional `actions`.
  */
-export function StaffConsolePage({ actions }: { actions?: ReactNode } = {}) {
+export function StaffConsolePage({
+  actions,
+  onReverify,
+  createIdempotencyKey,
+}: {
+  actions?: ReactNode;
+  onReverify?: ReverifySecondFactor;
+  createIdempotencyKey?: () => string;
+} = {}) {
   const { content, screen } = useRuntimeShell();
   const { copy } = content;
   const history = useQuery(
@@ -263,6 +272,13 @@ export function StaffConsolePage({ actions }: { actions?: ReactNode } = {}) {
         <div className="space-y-6">
           <ActiveVersionCard activeVersion={history.data.data.activeVersion} copy={copy} />
           {actions !== undefined && <div className="flex flex-wrap gap-2">{actions}</div>}
+          <StaffConsoleActions
+            content={content}
+            createIdempotencyKey={createIdempotencyKey}
+            history={history.data.data}
+            onHistoryInvalidated={retry}
+            onReverify={onReverify}
+          />
           <VersionHistorySection
             activeVersion={history.data.data.activeVersion}
             copy={copy}

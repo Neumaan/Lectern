@@ -1,7 +1,9 @@
 import { configHistoryResponseSchema } from "@acme/api-contract";
 import { workspaceSessionCookie } from "@acme/auth";
+import { defaultProductSettings, publicSettingsSchema } from "@acme/config";
 import { localStack as local } from "@acme/local-stack";
 import { expect, test } from "@playwright/test";
+import { z } from "zod";
 import {
   staffSessionToken,
   staffWithoutHistorySessionToken,
@@ -114,4 +116,81 @@ test("same-origin forwarder refuses cross-site requests to /internal/config/hist
   });
   expect(refused.status()).toBe(401);
   expect(await refused.text()).not.toContain(staffToken);
+});
+
+const rpcBootstrapSchema = z.object({ json: publicSettingsSchema });
+
+test("staff publishes and rolls back settings from /admin/config and public bootstrap reflects both", async ({
+  browser,
+  request,
+}) => {
+  const staffToken = staffSessionToken();
+  const initialHistoryResponse = await request.get(`${api}/internal/config/history`, {
+    headers: { authorization: `Bearer ${staffToken}` },
+  });
+  expect(initialHistoryResponse.status()).toBe(200);
+  const initialHistory = configHistoryResponseSchema.parse(await initialHistoryResponse.json());
+  const baselineSettings =
+    initialHistory.versions.find((entry) => entry.version === initialHistory.activeVersion)?.settings ??
+    defaultProductSettings;
+  const updatedAppName = "Lectern E2E Publish";
+
+  const context = await browser.newContext({ storageState: sessionState(staffToken) });
+  try {
+    const page = await context.newPage();
+    await page.goto(`${workspace}/admin/config`);
+    await expect(page.getByRole("heading", { level: 1, name: "Staff console", exact: true })).toBeVisible();
+
+    await page
+      .getByLabel("Settings JSON")
+      .fill(JSON.stringify({ ...baselineSettings, appName: updatedAppName }, null, 2));
+    await page.locator("#staff-publish-reason").fill("E2E publish check");
+    await page.getByRole("button", { name: "Review changes" }).click();
+    await expect(page.getByText("Review summary")).toBeVisible();
+    await expect(page.getByText("appName")).toBeVisible();
+
+    await page.getByRole("button", { name: "Publish version" }).click();
+    await expect(page.getByText(/Published version v\d+\./u)).toBeVisible();
+
+    const publishedBootstrap = await request.get(`${api}/rpc/workspace/bootstrap`);
+    expect(publishedBootstrap.status()).toBe(200);
+    expect(rpcBootstrapSchema.parse(await publishedBootstrap.json()).json.appName).toBe(updatedAppName);
+
+    // Repair delivery succeeds for staff with config:repair.
+    await page.getByRole("button", { name: "Repair delivery" }).click();
+    await expect(page.getByText(/Public delivery is up to date at version v\d+\./u)).toBeVisible();
+
+    if (initialHistory.activeVersion >= 1) {
+      await page.getByLabel("Source version").selectOption(String(initialHistory.activeVersion));
+      await page.locator("#staff-rollback-reason").fill("E2E rollback check");
+      await page.getByRole("button", { name: "Roll back version" }).click();
+      await expect(page.getByText(/Rolled back to version v\d+ as v\d+\./u)).toBeVisible();
+
+      const restoredBootstrap = await request.get(`${api}/rpc/workspace/bootstrap`);
+      expect(restoredBootstrap.status()).toBe(200);
+      expect(rpcBootstrapSchema.parse(await restoredBootstrap.json()).json.appName).toBe(baselineSettings.appName);
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test("staff without config:repair or config:rollback receives 404 from the forwarder", async ({ request }) => {
+  const staffNoHistoryToken = staffWithoutHistorySessionToken();
+  for (const subpath of ["rollback", "repair-delivery"]) {
+    const response = await request.post(`${workspace}/internal/config/${subpath}`, {
+      headers: {
+        origin: workspace,
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/json",
+        cookie: `${workspaceSessionCookie}=${staffNoHistoryToken}`,
+      },
+      data: JSON.stringify(
+        subpath === "rollback"
+          ? { expectedVersion: 1, sourceVersion: 1, idempotencyKey: "e2e-missing-perm", reason: "Denied" }
+          : {},
+      ),
+    });
+    expect(response.status()).toBe(404);
+  }
 });
