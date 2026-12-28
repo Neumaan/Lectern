@@ -362,3 +362,62 @@ test("serves the workspace shell for /app/settings/preferences when signed in", 
     body: "document /index.html",
   });
 });
+
+function postWithBody(url: string, body: string, headers: Record<string, string>): Promise<Reply> {
+  return new Promise((resolve, reject) => {
+    const outgoing = httpRequest(url, { method: "POST", headers }, (response) => {
+      let responseBody = "";
+      response.setEncoding("utf8");
+      response.on("data", (chunk: string) => {
+        responseBody += chunk;
+      });
+      response.on("end", () =>
+        resolve({
+          status: response.statusCode ?? 0,
+          location: response.headers.location,
+          body: responseBody,
+          headers: response.headers,
+        }),
+      );
+    });
+    outgoing.on("error", reject);
+    outgoing.end(body);
+  });
+}
+
+test("forwards POST bodies for staff config routes and refuses oversized payloads", async () => {
+  const captured: Array<{ path: string; authorization: string | null; body: string }> = [];
+  fetchHarness.respondWith(async (input, init) => {
+    const request = new Request(input, init);
+    captured.push({
+      path: new URL(request.url).pathname,
+      authorization: request.headers.get("authorization"),
+      body: await request.text(),
+    });
+    return Response.json({ activeVersion: 1, changedFields: ["appName"] });
+  });
+  fetchHarness.install();
+  const { origin } = await startGuard();
+  const payload = JSON.stringify({ settings: { appName: "Studio", artifactTypes: [] } });
+  const ok = await postWithBody(`${origin}/internal/config/review`, payload, {
+    origin,
+    "sec-fetch-site": "same-origin",
+    "content-type": "application/json",
+    cookie: `${workspaceSessionCookie}=staff-token`,
+  });
+  expect(ok.status).toBe(200);
+  expect(ok.headers["cache-control"]).toBe("no-store");
+  expect(captured).toEqual([
+    { path: "/internal/config/review", authorization: "Bearer staff-token", body: payload },
+  ]);
+
+  const oversized = await postWithBody(`${origin}/internal/config/publish`, "x".repeat(1_048_577), {
+    origin,
+    "sec-fetch-site": "same-origin",
+    "content-type": "application/json",
+    cookie: `${workspaceSessionCookie}=staff-token`,
+  });
+  expect(oversized.status).toBe(413);
+  expect(oversized.headers["cache-control"]).toBe("no-store");
+  expect(captured).toHaveLength(1);
+});

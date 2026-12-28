@@ -60,10 +60,15 @@ function browserClerk(workspaceOrigin: string) {
     fva: [0, 0],
     iat: Math.floor(Date.now() / 1_000),
   });
+  const staffNoHistory = clerkFixture(workspaceOrigin, "active", "staff-no-history", "user_staff_no_history", {
+    fva: [0, 0],
+    iat: Math.floor(Date.now() / 1_000),
+  });
   return {
     ...tester,
     staff,
-    provider: clerkFixtureProvider(tester, customer, staff),
+    staffNoHistory,
+    provider: clerkFixtureProvider(tester, customer, staff, staffNoHistory),
   };
 }
 
@@ -106,7 +111,31 @@ async function createBrowserApi(path: string, token: string) {
       write: () => {},
     });
   }
-  return { api, staffToken: clerk.staff.workspaceToken };
+  const exchangeNoHistory = await api.inject({
+    method: "POST",
+    url: privateSessionExchangePath,
+    headers: { authorization: `Bearer ${clerk.staffNoHistory.browserToken}` },
+  });
+  if (exchangeNoHistory.statusCode !== 200) {
+    throw new Error("Could not sign in the browser staff-without-history fixture.");
+  }
+  const accountNoHistory = await database.resolveAccount({
+    provider: "clerk",
+    subject: clerk.staffNoHistory.subject,
+  });
+  if (accountNoHistory === undefined) {
+    throw new Error("The browser staff-without-history fixture account was not provisioned.");
+  }
+  await runStaffCli(["grant", accountNoHistory.userId, "config:publish", "Playwright browser setup"], {
+    env: { APP_PROFILE: "local", OPERATIONS_TENANT_ID: operationsTenantId },
+    openDatabase: () => ({ ...database, close: () => Promise.resolve() }),
+    write: () => {},
+  });
+  return {
+    api,
+    staffToken: clerk.staff.workspaceToken,
+    staffNoHistoryToken: clerk.staffNoHistory.workspaceToken,
+  };
 }
 
 async function startOfflineStack(environment: string | undefined) {
@@ -130,6 +159,7 @@ export default async function setup() {
   async function cleanup() {
     delete process.env["SLIDES_E2E_OPERATOR_TOKEN"];
     delete process.env["SLIDES_E2E_STAFF_TOKEN"];
+    delete process.env["SLIDES_E2E_STAFF_NO_HISTORY_TOKEN"];
     try {
       await api?.close();
     } finally {
@@ -142,6 +172,7 @@ export default async function setup() {
     await api.listen({ host: localStack.host, port: localStack.ports.api });
     process.env["SLIDES_E2E_OPERATOR_TOKEN"] = token;
     process.env["SLIDES_E2E_STAFF_TOKEN"] = browserApi.staffToken;
+    process.env["SLIDES_E2E_STAFF_NO_HISTORY_TOKEN"] = browserApi.staffNoHistoryToken;
     const stop = await startOfflineStack(environment);
     return async () => {
       try {

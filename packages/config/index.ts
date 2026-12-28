@@ -111,9 +111,14 @@ export {
   requireReleaseIdentity,
 } from "./lib/release.ts";
 export {
+  ADMIN_CONFIG_PATH,
+  ADMIN_PATH,
   APP_ROUTES,
+  CONFIG_HISTORY_PATH,
+  CONFIG_INTERNAL_PREFIX,
   GOOGLE_SIGN_IN_CALLBACK_PATH,
   PUBLIC_SITE_ROUTE_METADATA,
+  READINESS_PATH,
   SIGN_IN_SESSION_PATH,
   SIGN_OUT_PATH,
   publicSiteHref,

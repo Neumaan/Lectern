@@ -1,4 +1,4 @@
-import { APP_ROUTES, applyAuthorshipTheme, publicThemeSchema } from "@acme/config";
+import { ADMIN_CONFIG_PATH, ADMIN_PATH, APP_ROUTES, applyAuthorshipTheme, publicThemeSchema } from "@acme/config";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import {
   createRootRoute,
@@ -30,8 +30,20 @@ const preferencesRoute = createRoute({
   path: APP_ROUTES.preferences,
   errorComponent: workspaceErrorComponent,
 }).lazy(async () => (await import("./preferences-page.tsx")).preferencesPage);
+const staffAdminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: ADMIN_PATH,
+  errorComponent: workspaceErrorComponent,
+}).lazy(async () => (await import("./staff-console-page.tsx")).staffAdminPage);
+const staffConfigRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: ADMIN_CONFIG_PATH,
+  errorComponent: workspaceErrorComponent,
+}).lazy(async () => (await import("./staff-console-page.tsx")).staffConfigPage);
 
-export const router = createRouter({ routeTree: rootRoute.addChildren([workspaceRoute, preferencesRoute]) });
+export const router = createRouter({
+  routeTree: rootRoute.addChildren([workspaceRoute, preferencesRoute, staffAdminRoute, staffConfigRoute]),
+});
 
 declare module "@tanstack/react-router" {
   interface Register {
