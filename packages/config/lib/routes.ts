@@ -5,6 +5,7 @@ export const APP_ROUTES = {
   help: "/help",
   workspace: "/app",
   preferences: "/app/settings/preferences",
+  profile: "/app/settings/profile",
   signIn: "/sign-in",
   signUp: "/sign-up",
 } as const;

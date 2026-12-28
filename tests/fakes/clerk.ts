@@ -22,6 +22,51 @@ export function fixedClerkClock(isoOrMs: string | number): () => Date {
   return () => new Date(time);
 }
 
+type FixtureUserProfile = {
+  email?: string | null;
+  emailVerified?: boolean;
+  google?: {
+    firstName?: string | null;
+    lastName?: string | null;
+    avatarUrl?: string | null;
+    verified?: boolean;
+  };
+};
+
+function buildFixtureUser(subject: string, sessionName: string, profile?: FixtureUserProfile) {
+  const emailId = `idn_${sessionName}_email`;
+  const email = profile?.email === undefined ? `${subject}@example.test` : profile.email;
+  const emailAddresses =
+    email === null
+      ? []
+      : [
+          {
+            id: emailId,
+            email_address: email,
+            verification: { status: profile?.emailVerified === false ? "unverified" : "verified" },
+          },
+        ];
+  const externalAccounts =
+    profile?.google === undefined
+      ? []
+      : [
+          {
+            id: `ext_${sessionName}_google`,
+            provider: "oauth_google",
+            first_name: profile.google.firstName ?? null,
+            last_name: profile.google.lastName ?? null,
+            avatar_url: profile.google.avatarUrl ?? null,
+            verification: { status: profile.google.verified === false ? "unverified" : "verified" },
+          },
+        ];
+  return {
+    id: subject,
+    primary_email_address_id: email === null ? null : emailId,
+    email_addresses: emailAddresses,
+    external_accounts: externalAccounts,
+  };
+}
+
 /** Base64url without padding, built from web APIs so browser-environment tests can mint the same tokens. */
 function encodeJwtPart(value: object) {
   const binary = String.fromCharCode(...new TextEncoder().encode(JSON.stringify(value)));
@@ -66,6 +111,7 @@ export function clerkFixture(
   subject = defaultSubject,
   factorClaims?: { iat: number | undefined; fva: unknown },
   timing?: FixtureSessionTiming,
+  userProfile?: FixtureUserProfile,
 ) {
   const minted: number[] = [];
   const revoked: string[] = [];
@@ -79,6 +125,7 @@ export function clerkFixture(
   const session = `sess_${sessionName}`;
   const claims = { iss: issuer, sid: session, sub: subject, sts: "active", exp, iat, ...factorClaims };
   let status = initialStatus;
+  let profile = userProfile;
   return {
     minted,
     revoked,
@@ -93,6 +140,9 @@ export function clerkFixture(
     options: { issuer, workspaceOrigin },
     setSessionStatus: (next: FixtureSessionStatus) => {
       status = next;
+    },
+    setUserProfile: (next: FixtureUserProfile | undefined) => {
+      profile = next;
     },
     provider: {
       verify(token: string) {
@@ -116,6 +166,11 @@ export function clerkFixture(
         status = "revoked";
         return Promise.resolve({ status: "revoked", user_id: subject });
       },
+      user(id: string) {
+        return Promise.resolve(
+          id === subject && status !== "unavailable" ? buildFixtureUser(subject, sessionName, profile) : undefined,
+        );
+      },
     },
   };
 }
@@ -137,6 +192,9 @@ export function clerkFixtureProvider(...sessions: ReturnType<typeof clerkFixture
     },
     async revoke(id: string) {
       return findSession(id)?.provider.revoke(id);
+    },
+    async user(id: string) {
+      return sessions.find((session) => session.subject === id)?.provider.user(id);
     },
   };
 }

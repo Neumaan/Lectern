@@ -230,6 +230,7 @@ test("applies the workspace migrations of the profile when no runner is supplied
       "0007_clerk_account_status.sql",
       "0008_account_preferences_locale.sql",
       "0009_account_preferences_instructions.sql",
+      "0010_account_profile_display_name.sql",
     ],
     skipped: 0,
   });

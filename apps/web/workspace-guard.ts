@@ -12,6 +12,7 @@ import {
   defaultProductSettings,
   defaultPublicContent,
   formatCopy,
+  googleAvatarOrigin,
   publicBrandingPath,
   publicBrandingSchema,
   publicContentPath,
@@ -60,8 +61,15 @@ export type GuardResult = { decision: GuardDecision; headers: Headers };
 
 const developmentAssets = /^\/(?:@(?:vite|id|fs)\/|@react-refresh$|src\/|node_modules\/)/u;
 const builtAssets = /^\/assets\/[^/]+\.(?:css|js|woff2?|svg|png|webp)$/u;
-const workspacePaths = new Set<string>([APP_ROUTES.workspace, `${APP_ROUTES.workspace}/`, APP_ROUTES.preferences]);
+const workspacePaths = new Set<string>([
+  APP_ROUTES.workspace,
+  `${APP_ROUTES.workspace}/`,
+  APP_ROUTES.preferences,
+  APP_ROUTES.profile,
+]);
 const adminPaths = new Set<string>([ADMIN_PATH, `${ADMIN_PATH}/`, ADMIN_CONFIG_PATH, `${ADMIN_CONFIG_PATH}/`]);
+/** The Content-Security-Policy applied to workspace HTML documents, allowing only Google's avatar host for images. */
+export const workspaceContentSecurityPolicy = `img-src 'self' ${googleAvatarOrigin}`;
 /** The public pages the sign-in document serves, each by its path alone. */
 const signInPaths = new Set<string>([APP_ROUTES.signIn, APP_ROUTES.signUp, GOOGLE_SIGN_IN_CALLBACK_PATH]);
 
@@ -222,7 +230,11 @@ export async function guardRequest(guard: WorkspaceGuard, request: Request): Pro
     };
     return { decision: answer(await endSignInSession(target, request)), headers };
   }
-  return { decision: await navigate(guard, request, path, headers), headers };
+  const decision = await navigate(guard, request, path, headers);
+  if (decision.kind === "document" && decision.path === `/${shellDocuments.workspace}`) {
+    headers.set("content-security-policy", workspaceContentSecurityPolicy);
+  }
+  return { decision, headers };
 }
 
 function fallback<T>(guard: WorkspaceGuard, what: string, error: HttpError, value: T) {

@@ -1,7 +1,11 @@
 import { expect, test } from "vitest";
 import {
+  defaultDisplayNameMaxLength,
   defaultPersonalInstructionsMaxLength,
   defaultProductSettings,
+  displayNameMaxLengthBounds,
+  displayNameMaxLengthFor,
+  googleAvatarOrigin,
   personalInstructionsMaxLengthBounds,
   personalInstructionsMaxLengthFor,
   productSettingsSchema,
@@ -63,6 +67,31 @@ test("validates personal instructions max length within bounds and keeps it out 
       productSettingsSchema.safeParse({
         ...defaultProductSettings,
         personalInstructionsMaxLength: invalid,
+      }).success,
+    ).toBe(false);
+  }
+});
+
+test("validates display name max length within bounds and keeps it out of public settings", () => {
+  expect(defaultDisplayNameMaxLength).toBe(80);
+  expect(displayNameMaxLengthBounds).toEqual({ min: 1, max: 200 });
+  expect(displayNameMaxLengthFor(defaultProductSettings)).toBe(80);
+  expect(googleAvatarOrigin).toBe("https://lh3.googleusercontent.com");
+
+  for (const valid of [1, 80, 200]) {
+    const parsed = productSettingsSchema.parse({
+      ...defaultProductSettings,
+      displayNameMaxLength: valid,
+    });
+    expect(displayNameMaxLengthFor(parsed)).toBe(valid);
+    expect(projectPublicSettings(parsed)).toEqual(projectPublicSettings(defaultProductSettings));
+  }
+
+  for (const invalid of [0, -1, 201, 80.5, "80"]) {
+    expect(
+      productSettingsSchema.safeParse({
+        ...defaultProductSettings,
+        displayNameMaxLength: invalid,
       }).success,
     ).toBe(false);
   }

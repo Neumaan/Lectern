@@ -39,6 +39,7 @@ test("applies compatible checked-in migrations to an empty database and reruns s
       "0007_clerk_account_status.sql",
       "0008_account_preferences_locale.sql",
       "0009_account_preferences_instructions.sql",
+      "0010_account_profile_display_name.sql",
     ]);
     expect(all[3]?.concurrently).toBe(true);
     const migrations = all.filter((migration) => !migration.concurrently);
@@ -252,6 +253,7 @@ test("loads the tenant fixtures only for the local profile", async () => {
     "0007_clerk_account_status.sql",
     "0008_account_preferences_locale.sql",
     "0009_account_preferences_instructions.sql",
+    "0010_account_profile_display_name.sql",
   ]);
   expect(await names("production")).toEqual([
     "0001_app_schema.sql",
@@ -263,6 +265,7 @@ test("loads the tenant fixtures only for the local profile", async () => {
     "0007_clerk_account_status.sql",
     "0008_account_preferences_locale.sql",
     "0009_account_preferences_instructions.sql",
+    "0010_account_profile_display_name.sql",
   ]);
 });
 

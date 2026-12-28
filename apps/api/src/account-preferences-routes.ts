@@ -1,7 +1,8 @@
 import { privateAccessErrors, privateAccountContract, privateRpcPrefix } from "@acme/api-contract";
-import type { Principal } from "@acme/auth";
+import type { Principal, WorkspaceAuth } from "@acme/auth";
 import {
   deckLanguagesFor,
+  displayNameMaxLengthFor,
   isOfferedDeckLanguage,
   localeTagSchema,
   personalInstructionsMaxLengthFor,
@@ -9,8 +10,15 @@ import {
   resolveDeckLanguage,
   type ProductSettings,
 } from "@acme/config";
-import { getAccountPreferences, saveAccountPreferences, type AccountPreferences, type Database } from "@acme/db";
-import { ValidationFailure } from "@acme/errors";
+import {
+  getAccountPreferences,
+  getDisplayName,
+  saveAccountPreferences,
+  saveDisplayName,
+  type AccountPreferences,
+  type Database,
+} from "@acme/db";
+import { UpstreamFailure, ValidationFailure } from "@acme/errors";
 import { implement } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fastify";
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest, RawServerDefault } from "fastify";
@@ -21,6 +29,7 @@ import { sanitizeRpcError } from "./rpc-routes.ts";
 type PreferencesContext = ApiRequestContext & {
   principal: Principal;
   acceptLanguage: string | undefined;
+  authorization: string | undefined;
 };
 
 type BrowserHints = {
@@ -53,10 +62,34 @@ function resolveDefaults(
   };
 }
 
+function validateDisplayName(displayName: string, maxLength: number): void {
+  if (displayName.length === 0) {
+    throw new ValidationFailure({
+      code: "VALIDATION_ERROR",
+      fields: ["displayName"],
+      issues: [{ path: "displayName", message: "Enter a display name." }],
+    });
+  }
+  if (displayName.length > maxLength) {
+    throw new ValidationFailure({
+      code: "VALIDATION_ERROR",
+      fields: ["displayName"],
+      issues: [{ path: "displayName", message: `Display name must be ${maxLength} characters or fewer.` }],
+    });
+  }
+}
+
+async function readVerifiedProfile(auth: WorkspaceAuth | undefined, authorization: string | undefined) {
+  const profile = await auth?.profile(authorization);
+  if (profile === undefined) throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: true });
+  return profile;
+}
+
 export function registerAccountPreferencesRoutes<TLogger extends FastifyBaseLogger>(
   api: FastifyInstance<RawServerDefault, FastifyRequest["raw"], FastifyReply["raw"], TLogger>,
   database: Database,
   settingsStore: PublicSettingsStore,
+  auth?: WorkspaceAuth,
 ) {
   const os = implement(privateAccountContract).$context<PreferencesContext>();
   const router = os.router({
@@ -104,6 +137,38 @@ export function registerAccountPreferencesRoutes<TLogger extends FastifyBaseLogg
           },
         ),
       },
+      profile: {
+        get: os.account.profile.get.handler(async ({ context: { principal, authorization } }) => {
+          const { settings } = await settingsStore.read();
+          const [profile, displayName] = await Promise.all([
+            readVerifiedProfile(auth, authorization),
+            database.withTenant(principal.tenantId, (tx) => getDisplayName(tx, principal.userId)),
+          ]);
+          return {
+            displayName,
+            displayNameMaxLength: displayNameMaxLengthFor(settings),
+            email: profile.email,
+            avatarUrl: profile.avatarUrl,
+            linkedMethods: [...profile.linkedMethods],
+          };
+        }),
+        update: os.account.profile.update.handler(async ({ input, context: { principal, authorization } }) => {
+          const { settings } = await settingsStore.read();
+          const maxLength = displayNameMaxLengthFor(settings);
+          validateDisplayName(input.displayName, maxLength);
+          const profile = await readVerifiedProfile(auth, authorization);
+          const displayName = await database.withTenant(principal.tenantId, (tx) =>
+            saveDisplayName(tx, principal.userId, input.displayName),
+          );
+          return {
+            displayName,
+            displayNameMaxLength: maxLength,
+            email: profile.email,
+            avatarUrl: profile.avatarUrl,
+            linkedMethods: [...profile.linkedMethods],
+          };
+        }),
+      },
     },
   });
   const handler = new RPCHandler<PreferencesContext>(router, { interceptors: [sanitizeRpcError] });
@@ -116,6 +181,7 @@ export function registerAccountPreferencesRoutes<TLogger extends FastifyBaseLogg
       requestId: request.id,
       log: request.log,
       acceptLanguage: firstAcceptLanguage(request.headers["accept-language"]),
+      authorization: request.headers.authorization,
     };
     const { matched } = await handler.handle(request, reply, { prefix: privateRpcPrefix, context });
     if (!matched) return reply.code(404).send(privateAccessErrors.unavailable);

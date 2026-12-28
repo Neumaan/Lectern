@@ -1,4 +1,6 @@
 import {
+  displayNameMaxLengthSchema,
+  googleAvatarOrigin,
   localeTagSchema,
   personalInstructionsMaxLengthSchema,
   themeModeSchema,
@@ -12,6 +14,7 @@ import { contractErrors } from "./errors.ts";
 
 export const privateRpcPrefix = "/private/rpc";
 const preferencesPath = `${privateRpcPrefix}/account/preferences` as const;
+const profilePath = `${privateRpcPrefix}/account/profile` as const;
 const accountPreferencesSchema = z.strictObject({
   theme: themeModeSchema,
   deckLanguage: localeTagSchema,
@@ -30,6 +33,26 @@ const accountPreferencesGetInputSchema = z
   })
   .optional();
 
+const accountProfileLinkedMethodSchema = z.enum(["email", "google"]);
+const accountProfileAvatarUrlSchema = z
+  .url()
+  .refine((value) => {
+    const parsed = URL.parse(value);
+    return parsed !== null && parsed.protocol === "https:" && parsed.origin === googleAvatarOrigin;
+  }, "Avatar URL must come from the Google avatar host.")
+  .nullable();
+const accountProfileOutputSchema = z.strictObject({
+  displayName: z.string(),
+  displayNameMaxLength: displayNameMaxLengthSchema,
+  email: z.string().nullable(),
+  avatarUrl: accountProfileAvatarUrlSchema,
+  linkedMethods: z.array(accountProfileLinkedMethodSchema),
+});
+const accountProfileGetInputSchema = z.strictObject({}).optional();
+const accountProfileUpdateInputSchema = z.strictObject({
+  displayName: z.string().trim(),
+});
+
 export const privateAccountContract = {
   account: {
     preferences: {
@@ -43,6 +66,18 @@ export const privateAccountContract = {
         .errors(contractErrors)
         .input(accountPreferencesSchema.partial())
         .output(accountPreferencesOutputSchema),
+    },
+    profile: {
+      get: oc
+        .route({ method: "POST", path: `${profilePath}/get`, summary: "Read account profile" })
+        .errors(contractErrors)
+        .input(accountProfileGetInputSchema)
+        .output(accountProfileOutputSchema),
+      update: oc
+        .route({ method: "POST", path: `${profilePath}/update`, summary: "Update account display name" })
+        .errors(contractErrors)
+        .input(accountProfileUpdateInputSchema)
+        .output(accountProfileOutputSchema),
     },
   },
 };

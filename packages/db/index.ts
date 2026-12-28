@@ -1,6 +1,9 @@
 export {
   getAccountPreferences,
+  getDisplayName,
   saveAccountPreferences,
+  saveDisplayName,
+  seedDisplayNameIfEmpty,
   type AccountPreferences,
   type AccountPreferencesUpdate,
 } from "./lib/account-preferences.ts";
