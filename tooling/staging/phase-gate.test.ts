@@ -119,6 +119,40 @@ test("refuses smoke before redeploy, unresolved findings and a regression hidden
   expect(evaluatePhaseGate({ ...complete, rollback: regressed }).blockers).toEqual(["rollback", "redeploy"]);
 });
 
+test.each([
+  { label: "absent", smoke: undefined },
+  { label: "foreign", smoke: { ...evidence.smoke, report: { ...evidence.smoke.report, candidate: predecessor } } },
+  {
+    label: "inconsistent",
+    smoke: {
+      ...evidence.smoke,
+      report: { ...evidence.smoke.report, findings: [{ category: "https", surface: "site" }] },
+    },
+  },
+])("refuses $label final smoke evidence", ({ smoke }) => {
+  expect(evaluatePhaseGate({ ...complete, smoke }).blockers).toEqual(["deployment-smoke"]);
+});
+
+test.each([
+  { ...rollback, environment: "production" },
+  { ...rollback, candidate: predecessor },
+  { ...rollback, result: "ambiguous-failure" },
+  { ...rollback, candidateSmoke: { ...rollback.candidateSmoke, cause: "ambiguous" } },
+  { ...rollback, activations: activations(candidate) },
+  { ...rollback, activations: [...activations(predecessor), ...activations(predecessor)] },
+  { ...rollback, stepFailures: [{ step: "smoke", failure: "timeout" }] },
+])("refuses unqualified rollback evidence even if a redeploy is recorded", (unqualified) => {
+  expect(evaluatePhaseGate({ ...complete, rollback: unqualified }).blockers).toEqual(["rollback", "redeploy"]);
+});
+
+test.each([
+  { ...redeploy, recordedAt: "2026-12-28T09:00:00.000Z" },
+  { ...redeploy, result: "redeploy-failed" },
+  { ...redeploy, versions: { ...redeploy.versions, before: { ...versions, settingsVersion: 2 } } },
+])("refuses an unqualified redeployment", (unqualified) => {
+  expect(evaluatePhaseGate({ ...complete, redeploy: unqualified }).blockers).toEqual(["redeploy"]);
+});
+
 test("rejects mismatched check revisions, local comparison bases and live surface identities", () => {
   const result = evaluatePhaseGate({
     ...evidence,
@@ -146,4 +180,16 @@ test("refuses records that can expose raw session details", () => {
   expect(() => evaluatePhaseGate({ ...evidence, recovery: { ...evidence.recovery, message: "private" } })).toThrow(
     "Invalid Phase 5 evidence.",
   );
+});
+
+test("requires a reviewed evidence reference for each check", () => {
+  expect(() =>
+    evaluatePhaseGate({ ...complete, checks: { ...evidence.checks, k6: { candidate, result: "passed" } } }),
+  ).toThrow("Invalid Phase 5 evidence.");
+  expect(() =>
+    evaluatePhaseGate({
+      ...complete,
+      checks: { ...evidence.checks, k6: { ...pass, evidence: "https://example.test/raw" } },
+    }),
+  ).toThrow("Invalid Phase 5 evidence.");
 });

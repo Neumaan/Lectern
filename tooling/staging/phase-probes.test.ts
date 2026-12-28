@@ -37,10 +37,39 @@ test("sets fixed load limits and configures ZAP to import without sending reques
   const zap = renderZap(probes);
   expect(zap.jobs.map(({ type }) => type)).toEqual(["passiveScan-config", "import", "passiveScan-wait", "report"]);
   expect(zap.jobs[1]?.parameters).toEqual({ type: "har", fileName: "traffic.har", sendRequests: false });
+  expect(zap.env).toEqual({
+    contexts: [
+      {
+        name: "phase-5-staging",
+        urls: [
+          "https://api-staging.owner.example",
+          "https://staging.owner.example",
+          "https://share-staging.owner.example",
+          "https://app-staging.owner.example",
+        ],
+      },
+    ],
+    parameters: { failOnError: true, failOnWarning: true },
+  });
+  expect(zap.jobs[0]).toEqual({
+    type: "passiveScan-config",
+    parameters: { scanOnlyInScope: true },
+    rules: [{ id: 10116, threshold: "off" }],
+  });
+  expect(zap.jobs[2]?.parameters).toEqual({ maxDuration: 1 });
+  expect(zap.jobs[3]?.parameters).toEqual({
+    template: "traditional-json",
+    reportDir: ".",
+    reportFile: "zap-passive.json",
+  });
 });
 
 test("captures live API liveness in HAR and refuses a stale release", async () => {
   const api = createApi(undefined, { release: candidate });
+  api.addHook("onSend", (_request, reply, _payload, done) => {
+    reply.header("set-cookie", "synthetic=temporary-value; Secure; HttpOnly");
+    done();
+  });
   try {
     const origin = await api.listen({ host: "127.0.0.1", port: 0 });
     const targets = makeStagingProbes(scope).filter(({ surface }) => surface === "api");
@@ -52,6 +81,11 @@ test("captures live API liveness in HAR and refuses a stale release", async () =
         response: { status: 200, content: { text: '{"status":"ok"}' } },
       },
     ]);
+    expect(archive.log.entries[0]?.response.headers).toContainEqual({
+      name: "set-cookie",
+      value: "synthetic=redacted; Secure; HttpOnly",
+    });
+    expect(JSON.stringify(archive)).not.toContain("temporary-value");
     await expect(captureTraffic(targets, "ef".repeat(32), transport)).rejects.toThrow(
       "Unexpected status or revision on api.",
     );
