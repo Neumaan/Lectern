@@ -6,9 +6,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { gitFixture } from "./git-fixture.ts";
+import { runPrCheck } from "./pr-checks.ts";
 
 const script = fileURLToPath(new URL("./pr-checks.ts", import.meta.url));
-// Each test spawns the CLI, and most build a git repository, so they need more than the 5 s default on a loaded machine.
+// The Git fixtures create commits and refs, which can take more than the default timeout on a loaded machine.
 vi.setConfig({ testTimeout: 30_000 });
 // The CLI sees only these variables. The revision test reads HEAD with them too, so a GIT_DIR
 // from a hook cannot make the test and the CLI read different repositories.
@@ -22,15 +23,12 @@ async function run(command: string, extra: Record<string, string>, cwd = process
   onTestFinished(() => rm(folder, { recursive: true, force: true }));
   const summary = join(folder, "summary.md");
   const output = join(folder, "output.txt");
-  const result = spawnSync(process.execPath, [script, command, ...args], {
-    cwd,
-    env: { ...cliEnv, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output, ...extra },
-    encoding: "utf8",
-    timeout: 10_000,
-  });
+  const env = { ...cliEnv, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output, ...extra };
+  const reports: string[] = [];
+  const status = runPrCheck(command, env, args, { cwd, write: (line) => reports.push(line) });
   return {
-    status: result.status,
-    output: result.stdout + result.stderr,
+    status,
+    output: reports.join(""),
     summary: existsSync(summary) ? await readFile(summary, "utf8") : "",
     outputs: existsSync(output) ? await readFile(output, "utf8") : "",
   };
@@ -61,7 +59,25 @@ test("the revision and verdict commands record the checked-out head in the job s
   const verdict = await run("verdict", { HEAD_SHA: head, NEEDS_JSON: needs });
   expect(verdict.status).toBe(1);
   expect(verdict.summary).toBe(`Required checks failed for ${head}.\n- browser: failure\n`);
-  expect((await run("unknown", {})).output).toBe("Use offline, revision, verdict, select, size or nightly.\n");
+});
+
+test("the CLI process exits with usage status for an unknown command", () => {
+  const result = spawnSync(process.execPath, [script, "unknown"], {
+    env: cliEnv,
+    encoding: "utf8",
+    timeout: 10_000,
+  });
+  expect(result.status).toBe(2);
+  expect(result.stderr).toBe("Use offline, revision, verdict, select, size or nightly.\n");
+});
+
+test("the revision and verdict commands fail closed when a CI payload is absent", async () => {
+  const revision = await run("revision", {});
+  expect(revision.status).toBe(1);
+  expect(revision.summary).toBe("Missing pull request head SHA.\n");
+  const verdict = await run("verdict", {});
+  expect(verdict.status).toBe(1);
+  expect(verdict.summary).toBe("Required checks failed for unknown revision.\n");
 });
 
 const fixtureRepository = () => gitFixture("slides-select-");
@@ -119,7 +135,7 @@ test("the nightly command reads run history and tells later jobs whether to run"
   await writeFile(history, JSON.stringify({ workflow_runs: [{ ...passed, conclusion: "failure" }] }));
   expect((await run("nightly", { ...env, EVENT_NAME: "schedule" })).outputs).toBe("run=true\n");
   await writeFile(history, "{}");
-  expect((await run("nightly", { ...env, EVENT_NAME: "schedule" })).status).not.toBe(0);
+  await expect(run("nightly", { ...env, EVENT_NAME: "schedule" })).rejects.toThrow("workflow_runs");
 });
 
 async function branchRepository() {

@@ -1,11 +1,11 @@
 import { APP_ROUTES, cacheControl, releaseIdentityHeader } from "@acme/config";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createFakeReleaseProviders } from "../../tests/fakes/release-providers.ts";
 import { createLoggedRollbackExecutor } from "./rollback-executor.ts";
-import { rehearsalFault } from "./rollback-operator.ts";
+import { recoverStagingRelease, rehearsalFault } from "./rollback-operator.ts";
 import { parseSmokeReport, type SmokePlan } from "./smoke.ts";
 
 const predecessorRelease = "a".repeat(40);
@@ -20,7 +20,7 @@ const predecessor = {
   recordedAt: "2026-12-26T08:00:00.000Z",
   status: "available",
   release: predecessorRelease,
-};
+} as const;
 let directory: string;
 
 beforeEach(async () => {
@@ -32,25 +32,107 @@ afterEach(async () => {
 });
 
 // Staging serves the regressed candidate; the logger writes each JSON line into `lines`.
-function operator(lines: string[]) {
+function operator(lines: string[], regressedRevisions: string[] = [candidate]) {
   const fake = createFakeReleaseProviders({
     retained: { site: releases, workspace: releases, api: releases },
     active: surfaces,
     versions,
-    regressedRevisions: [candidate],
+    regressedRevisions,
   });
+  let runId = 0;
   const executor = createLoggedRollbackExecutor(
     {
       adapters: fake.adapters,
       policy: { activationTimeoutMs: 20, activationAttempts: 2, smokeTimeoutMs: 20, versionsTimeoutMs: 20 },
       evidenceDirectory: directory,
       clock: () => new Date("2026-12-26T09:30:00.000Z"),
-      runId: () => "run-1",
+      runId: () => `run-${++runId}`,
     },
     { write: (line: string) => void lines.push(line) },
   );
   return { fake, executor };
 }
+
+function releaseRun(regressed: boolean) {
+  const regressions = regressed ? [candidate] : [];
+  const { fake, executor } = operator([], regressions);
+  const reports: string[] = [];
+  const run = {
+    candidate,
+    predecessor,
+    executor,
+    readVersions: () => Promise.resolve(versions),
+    providers: {
+      render: { activeId: () => Promise.resolve("api-deploy") },
+      cloudflare: { activeId: (target: "site" | "workspace") => Promise.resolve(`${target}-deploy`) },
+    },
+    write: (line: string) => reports.push(line),
+    async smoke(release: string, signal: AbortSignal, fault = false) {
+      if (fault) regressions.push(candidate);
+      try {
+        return parseSmokeReport(await fake.adapters.smoke({ release, signal }));
+      } finally {
+        if (fault) regressions.pop();
+      }
+    },
+  };
+  return { run, fake, reports };
+}
+
+test("a clean staging release reports provider IDs without changing an active deployment", async () => {
+  const { run, fake, reports } = releaseRun(false);
+  await recoverStagingRelease(run, undefined, false);
+  expect(fake.calls).toEqual([`smoke ${candidate}`]);
+  expect(reports.map((line): unknown => JSON.parse(line))).toMatchObject([
+    {
+      candidate,
+      deploymentIds: { site: "site-deploy", workspace: "workspace-deploy", api: "api-deploy" },
+      versions,
+    },
+  ]);
+});
+
+test("a controlled failure restores the predecessor before redeploying the same candidate", async () => {
+  const { run, fake, reports } = releaseRun(false);
+  const snapshot = join(directory, "snapshot.json");
+  await writeFile(snapshot, JSON.stringify(versions));
+  await recoverStagingRelease(run, snapshot, true);
+  expect(fake.served()).toEqual(surfaces);
+  expect(reports.map((line): unknown => JSON.parse(line))).toMatchObject([
+    { decision: { action: "stop", reason: "candidate-reverted" } },
+    { result: "redeployed" },
+    { candidate, versions },
+  ]);
+});
+
+test("a real regression restores staging without redeploying the failed candidate", async () => {
+  const { run, fake, reports } = releaseRun(true);
+  const snapshot = join(directory, "snapshot.json");
+  await writeFile(snapshot, JSON.stringify(versions));
+  await expect(recoverStagingRelease(run, snapshot, false)).rejects.toThrow(
+    "Release stopped after recovery evaluation.",
+  );
+  expect(fake.served()).toEqual({
+    api: predecessorRelease,
+    site: predecessorRelease,
+    guest: predecessorRelease,
+    workspace: predecessorRelease,
+  });
+  expect(reports.map((line): unknown => JSON.parse(line))).toMatchObject([
+    { decision: { action: "stop", reason: "candidate-reverted" } },
+  ]);
+});
+
+test("a regression without a version snapshot stops before activating its predecessor", async () => {
+  const { run, fake, reports } = releaseRun(true);
+  await expect(recoverStagingRelease(run, undefined, false)).rejects.toThrow(
+    "Release stopped after recovery evaluation.",
+  );
+  expect(fake.served()).toEqual(surfaces);
+  expect(reports.map((line): unknown => JSON.parse(line))).toMatchObject([
+    { decision: { action: "stop", reason: "invalid-versions" } },
+  ]);
+});
 
 test("logs step failures as warnings through @acme/logger when built for the operator", async () => {
   const lines: string[] = [];

@@ -115,6 +115,26 @@ test("admits deployment only after a successful migration", async () => {
   expect(await read(files.output)).toContain("verdict=ready-to-deploy\n");
 });
 
+test("stops before migration when release origins do not match staging", async () => {
+  const { env, files, read } = await environment({ STAGING_BASE_DOMAIN: "example.test" });
+  const errors: string[] = [];
+  expect(await runRelease("gate", env, clock, (message) => errors.push(message))).toBe(1);
+  expect(errors).toEqual(["Release gate stopped: Release origins do not match the staging inventory.\n"]);
+  expect(await read(files.output)).toBe("");
+});
+
+test("compares the post-migration predecessor with the admitted candidate", async () => {
+  const { env, files, read } = await environment();
+  expect(await runRelease("gate", env, clock)).toBe(0);
+  const initial = await read(files.predecessor);
+  const afterMigration = { ...env, MIGRATION_RESULT: "success", RELEASE_PREDECESSOR: initial };
+  expect(await runRelease("gate", afterMigration, clock)).toBe(0);
+  const stale = { ...afterMigration, RELEASE_PREDECESSOR: initial.replace(candidate, "a".repeat(40)) };
+  const errors: string[] = [];
+  expect(await runRelease("gate", stale, clock, (message) => errors.push(message))).toBe(1);
+  expect(errors).toEqual(["Release gate stopped: The staging predecessor changed during migrations.\n"]);
+});
+
 test("requires the migration result instead of assuming migrations have not run", async () => {
   const { env } = await environment();
   const { MIGRATION_RESULT: _omitted, ...withoutResult } = env;
