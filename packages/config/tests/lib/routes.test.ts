@@ -1,5 +1,14 @@
 import { expect, test } from "vitest";
-import { APP_ROUTES, publicSiteHref, publicSiteRouteSchema } from "../../index.ts";
+import {
+  ADMIN_CONFIG_PATH,
+  ADMIN_PATH,
+  APP_ROUTES,
+  CONFIG_HISTORY_PATH,
+  CONFIG_INTERNAL_PREFIX,
+  READINESS_PATH,
+  publicSiteHref,
+  publicSiteRouteSchema,
+} from "../../index.ts";
 
 test("builds relative or cross-origin site URLs from shared route constants", () => {
   expect(APP_ROUTES).toEqual({
@@ -8,6 +17,13 @@ test("builds relative or cross-origin site URLs from shared route constants", ()
     workspace: "/app",
     signIn: "/sign-in",
     signUp: "/sign-up",
+  });
+  expect({ ADMIN_PATH, ADMIN_CONFIG_PATH, CONFIG_INTERNAL_PREFIX, CONFIG_HISTORY_PATH, READINESS_PATH }).toEqual({
+    ADMIN_PATH: "/admin",
+    ADMIN_CONFIG_PATH: "/admin/config",
+    CONFIG_INTERNAL_PREFIX: "/internal/config",
+    CONFIG_HISTORY_PATH: "/internal/config/history",
+    READINESS_PATH: "/readyz",
   });
   expect(publicSiteRouteSchema.parse("/help")).toBe("/help");
   expect(publicSiteHref("http://127.0.0.1:4321", "http://127.0.0.1:5173", APP_ROUTES.home)).toBe(

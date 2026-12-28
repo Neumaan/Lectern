@@ -1,7 +1,10 @@
-import { privateSessionPath } from "@acme/api-contract";
+import { privateSessionPath, serviceErrorPayloadSchema } from "@acme/api-contract";
 import { workspaceCookieAuthorization } from "@acme/auth";
 import {
+  ADMIN_CONFIG_PATH,
+  ADMIN_PATH,
   APP_ROUTES,
+  CONFIG_HISTORY_PATH,
   GOOGLE_SIGN_IN_CALLBACK_PATH,
   SIGN_IN_SESSION_PATH,
   defaultLocalization,
@@ -19,6 +22,7 @@ import {
 } from "@acme/config";
 import { safeFetch, type HttpError } from "@acme/http";
 import { startSignInSession } from "./sign-in-session.ts";
+import { forwardStaffRequest, isStaffForwardPath } from "./staff-proxy.ts";
 
 /** The HTML documents the build emits, by the route that serves them. */
 export const shellDocuments = { workspace: "index.html", signIn: "sign-in.html" } as const;
@@ -47,6 +51,7 @@ export type GuardResult = { decision: GuardDecision; headers: Headers };
 const developmentAssets = /^\/(?:@(?:vite|id|fs)\/|@react-refresh$|src\/|node_modules\/)/u;
 const builtAssets = /^\/assets\/[^/]+\.(?:css|js|woff2?|svg|png|webp)$/u;
 const workspacePaths = new Set([APP_ROUTES.workspace, `${APP_ROUTES.workspace}/`]);
+const adminPaths = new Set<string>([ADMIN_PATH, `${ADMIN_PATH}/`, ADMIN_CONFIG_PATH, `${ADMIN_CONFIG_PATH}/`]);
 /** The public pages the sign-in document serves, each by its path alone. */
 const signInPaths = new Set<string>([APP_ROUTES.signIn, APP_ROUTES.signUp, GOOGLE_SIGN_IN_CALLBACK_PATH]);
 
@@ -69,6 +74,34 @@ async function hasWorkspaceSession({ apiOrigin, limits }: WorkspaceGuard, cookie
   return session.isOk();
 }
 
+async function checkStaffConsoleAccess(
+  { apiOrigin, limits }: WorkspaceGuard,
+  cookies: string | null,
+): Promise<"allowed" | "signed-out" | "unavailable"> {
+  const authorization = workspaceCookieAuthorization(cookies ?? undefined);
+  if (authorization === undefined) return "signed-out";
+  const result = await safeFetch(`${apiOrigin}${CONFIG_HISTORY_PATH}`, {
+    headers: { authorization },
+    raw: true,
+    observe: true,
+    maxAttempts: 1,
+    deadlineMs: limits.checkDeadlineMs,
+  });
+  if (result.isErr()) return "unavailable";
+  if (result.value.status === 200) return "allowed";
+  if (result.value.status === 401) return "signed-out";
+  if (result.value.status === 403) {
+    try {
+      const text = new TextDecoder().decode(result.value.bytes);
+      const parsed = serviceErrorPayloadSchema.safeParse(JSON.parse(text), { jitless: true });
+      if (parsed.success && parsed.data.code === "REVERIFICATION_REQUIRED") return "allowed";
+    } catch {
+      return "unavailable";
+    }
+  }
+  return "unavailable";
+}
+
 const answer = (response: Response): GuardDecision => ({ kind: "response", response });
 const serveDocument = (document: string): GuardDecision => ({ kind: "document", path: `/${document}` });
 const redirect = (location: string) => answer(new Response(null, { status: 302, headers: { location } }));
@@ -83,6 +116,11 @@ async function navigate(guard: WorkspaceGuard, request: Request, path: string): 
   }
   if (!signedIn) return redirect(APP_ROUTES.signIn);
   if (workspacePaths.has(path)) return serveDocument(shellDocuments.workspace);
+  if (adminPaths.has(path)) {
+    const access = await checkStaffConsoleAccess(guard, request.headers.get("cookie"));
+    if (access === "allowed") return serveDocument(shellDocuments.workspace);
+    if (access === "signed-out") return redirect(APP_ROUTES.signIn);
+  }
   return answer(notFound(request, await notFoundPage(guard)));
 }
 
@@ -106,6 +144,10 @@ export async function guardRequest(guard: WorkspaceGuard, request: Request): Pro
   if (path === SIGN_IN_SESSION_PATH) {
     const target = { apiOrigin: guard.apiOrigin, exchangeDeadlineMs: guard.limits.exchangeDeadlineMs };
     return { decision: answer(await startSignInSession(target, request)), headers };
+  }
+  if (isStaffForwardPath(path)) {
+    const target = { apiOrigin: guard.apiOrigin, deadlineMs: guard.limits.exchangeDeadlineMs };
+    return { decision: answer(await forwardStaffRequest(target, request)), headers };
   }
   return { decision: await navigate(guard, request, path), headers };
 }

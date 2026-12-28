@@ -14,6 +14,8 @@ test("merges navigation and copy overrides with validated defaults", () => {
   expect(SETTINGS_SCHEMA_VERSION).toBe(1);
   expect(defaultPublicContent.navigation.helpLabel).toBe("Help");
   expect(defaultPublicContent.copy.workspaceHeading).toBe("Workspace");
+  expect(defaultPublicContent.copy.staffConsoleHeading).toBe("Staff console");
+  expect(defaultPublicContent.copy.staffConsoleActorColumn).toBe("Staff member");
   expect(defaultPublicContent.copy.retryLabel).toBe("Retry");
   expect(defaultPublicContent.copy.referenceLabel).toBe("Reference");
   expect(defaultPublicContent.copy.notFoundSiteMessage).toBe(

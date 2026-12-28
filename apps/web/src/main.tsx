@@ -1,4 +1,4 @@
-import { APP_ROUTES, applyAuthorshipTheme, publicThemeSchema } from "@acme/config";
+import { ADMIN_CONFIG_PATH, ADMIN_PATH, APP_ROUTES, applyAuthorshipTheme, publicThemeSchema } from "@acme/config";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import {
   createRootRoute,
@@ -20,8 +20,20 @@ const workspaceRoute = createRoute({
   path: APP_ROUTES.workspace,
   errorComponent: lazyRouteComponent(() => import("./workspace-recovery.tsx"), "WorkspaceUnavailable"),
 }).lazy(async () => (await import("./workspace-page.tsx")).workspacePage);
+const staffAdminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: ADMIN_PATH,
+  errorComponent: lazyRouteComponent(() => import("./workspace-recovery.tsx"), "WorkspaceUnavailable"),
+}).lazy(async () => (await import("./staff-console-page.tsx")).staffAdminPage);
+const staffConfigRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: ADMIN_CONFIG_PATH,
+  errorComponent: lazyRouteComponent(() => import("./workspace-recovery.tsx"), "WorkspaceUnavailable"),
+}).lazy(async () => (await import("./staff-console-page.tsx")).staffConfigPage);
 
-export const router = createRouter({ routeTree: rootRoute.addChildren([workspaceRoute]) });
+export const router = createRouter({
+  routeTree: rootRoute.addChildren([workspaceRoute, staffAdminRoute, staffConfigRoute]),
+});
 
 declare module "@tanstack/react-router" {
   interface Register {

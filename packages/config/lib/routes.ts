@@ -11,6 +11,14 @@ export const APP_ROUTES = {
 export const GOOGLE_SIGN_IN_CALLBACK_PATH = "/sign-in/google";
 /** The workspace server route that turns a verified sign-in into a workspace session cookie. */
 export const SIGN_IN_SESSION_PATH = "/sign-in/session";
+/** The workspace host routes for the staff configuration console. */
+export const ADMIN_PATH = "/admin";
+export const ADMIN_CONFIG_PATH = "/admin/config";
+/** The internal configuration command prefix and history path forwarded by the workspace host. */
+export const CONFIG_INTERNAL_PREFIX = "/internal/config";
+export const CONFIG_HISTORY_PATH = `${CONFIG_INTERNAL_PREFIX}/history`;
+/** The staff-only database readiness probe path forwarded by the workspace host. */
+export const READINESS_PATH = "/readyz";
 
 export type PublicSiteRoute = typeof APP_ROUTES.home | typeof APP_ROUTES.help;
 

@@ -1,16 +1,60 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Connect } from "vite";
+import { isStaffForwardPath, MAX_STAFF_PROXY_BODY_BYTES } from "./staff-proxy.ts";
 import { guardHeaders, guardRequest, type WorkspaceGuard } from "./workspace-guard.ts";
 
 // Methods the Fetch API refuses to build a request for. They get the 405 the guard gives any other non-GET.
 const unsupportedMethods = /^(?:CONNECT|TRACE|TRACK)$/iu;
 
-function fetchRequest(request: IncomingMessage, url: URL) {
+function readBoundedBody(request: IncomingMessage, maxBytes: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  return new Promise((resolve, reject) => {
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    let oversized = false;
+    request.on("data", (chunk: unknown) => {
+      if (oversized) return;
+      const bytes =
+        chunk instanceof Uint8Array
+          ? chunk
+          : typeof chunk === "string"
+            ? new TextEncoder().encode(chunk)
+            : undefined;
+      if (bytes === undefined) {
+        reject(new TypeError("Unexpected request body chunk."));
+        return;
+      }
+      total += bytes.byteLength;
+      if (total > maxBytes) {
+        oversized = true;
+        chunks.length = 0;
+        resolve(null);
+        return;
+      }
+      chunks.push(bytes);
+    });
+    request.on("error", (error) => {
+      if (!oversized) reject(error);
+    });
+    request.on("end", () => {
+      if (oversized) return;
+      const buffer = new ArrayBuffer(total);
+      const body = new Uint8Array(buffer);
+      let offset = 0;
+      for (const chunk of chunks) {
+        body.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      resolve(body);
+    });
+  });
+}
+
+function fetchRequest(request: IncomingMessage, url: URL, body?: Uint8Array<ArrayBuffer>) {
   const headers = new Headers();
   for (const [name, value] of Object.entries(request.headers)) {
     if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(", ") : value);
   }
-  return new Request(url, { method: request.method ?? "GET", headers });
+  return new Request(url, { method: request.method ?? "GET", headers, ...(body === undefined ? {} : { body }) });
 }
 
 async function send(response: ServerResponse, reply: Response) {
@@ -43,7 +87,13 @@ async function handle(
   // A request the guard cannot read is refused, never passed on: Vite would serve it a document unchecked.
   if (url === null) return refuse(guard, response, 400);
   if (unsupportedMethods.test(request.method ?? "")) return refuse(guard, response, 405, { allow: "GET, HEAD" });
-  const { decision, headers } = await guardRequest(guard, fetchRequest(request, url));
+  let body: Uint8Array<ArrayBuffer> | undefined;
+  if (request.method === "POST" && isStaffForwardPath(url.pathname)) {
+    const read = await readBoundedBody(request, MAX_STAFF_PROXY_BODY_BYTES);
+    if (read === null) return refuse(guard, response, 413);
+    if (read.byteLength > 0) body = read;
+  }
+  const { decision, headers } = await guardRequest(guard, fetchRequest(request, url, body));
   for (const [name, value] of headers) response.setHeader(name, value);
   if (decision.kind === "asset") return next();
   if (decision.kind === "document") {

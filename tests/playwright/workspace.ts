@@ -24,6 +24,18 @@ export const workspaceStorageState = {
 
 export const test = base.extend({ baseURL: workspaceOrigin, storageState: workspaceStorageState });
 
+export function staffSessionToken(): string {
+  const token = process.env["SLIDES_E2E_STAFF_TOKEN"];
+  if (!token) throw new Error("Missing SLIDES_E2E_STAFF_TOKEN from Playwright setup.");
+  return token;
+}
+
+export function staffWithoutHistorySessionToken(): string {
+  const token = process.env["SLIDES_E2E_STAFF_NO_HISTORY_TOKEN"];
+  if (!token) throw new Error("Missing SLIDES_E2E_STAFF_NO_HISTORY_TOKEN from Playwright setup.");
+  return token;
+}
+
 export async function setClerkSessionStatus(
   request: APIRequestContext,
   status: "active" | "revoked" | "unavailable",

@@ -186,3 +186,34 @@ test("the deployed entry reports fallbacks through workerd's global reportError"
     "Workspace not-found page uses the default branding: the published branding is unavailable (UPSTREAM_ERROR).",
   ]);
 });
+
+test("gates /admin/config and forwards /internal/config/history through the Worker", async () => {
+  const seen: Array<{ path: string; authorization: string | null }> = [];
+  fetchHarness.respondWith((input, init) => {
+    const request = new Request(input, init);
+    const path = new URL(request.url).pathname;
+    seen.push({ path, authorization: request.headers.get("authorization") });
+    if (path === "/private/session") return new Response(null, { status: 204 });
+    if (path === "/internal/config/history") {
+      return Response.json({ activeVersion: 1, versions: [], audit: [] });
+    }
+    return new Response("unexpected", { status: 503 });
+  });
+  fetchHarness.install();
+  const { assets, visit } = startWorker();
+  const page = await visit("/admin/config", { headers: signedIn });
+  expect([page.status, await page.text()]).toEqual([200, "workspace shell"]);
+  expect(page.headers.get("cache-control")).toBe("no-store");
+  expect(assets.requested).toEqual(["/index.html"]);
+
+  const proxied = await visit("/internal/config/history", {
+    headers: { "sec-fetch-site": "same-origin", cookie: signedIn.cookie },
+  });
+  expect(proxied.status).toBe(200);
+  expect(await proxied.json()).toEqual({ activeVersion: 1, versions: [], audit: [] });
+  expect(seen).toEqual([
+    { path: "/private/session", authorization: "Bearer session-token" },
+    { path: "/internal/config/history", authorization: "Bearer session-token" },
+    { path: "/internal/config/history", authorization: "Bearer session-token" },
+  ]);
+});

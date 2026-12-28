@@ -1,3 +1,4 @@
+import { workspaceSessionCookie } from "@acme/auth";
 import { afterEach, expect, test } from "vitest";
 import { createFetchHarness } from "../../tests/fakes/fetch-harness.ts";
 import { guardRequest, type WorkspaceGuard } from "./workspace-guard.ts";
@@ -72,4 +73,87 @@ test("names the shell document a signed-out visitor may load, and redirects the 
     405,
     "GET, HEAD",
   ]);
+});
+
+const signedInHeaders = { cookie: `${workspaceSessionCookie}=staff-token`, accept: "text/html" };
+
+function stubSessionAndHistory(historyResponse: () => Response | Promise<Response>) {
+  const calls: string[] = [];
+  fetchHarness.respondWith((input) => {
+    const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
+    calls.push(path);
+    if (path === "/private/session") return new Response(null, { status: 204 });
+    if (path === "/internal/config/history") return historyResponse();
+    return new Response("unexpected", { status: 503 });
+  });
+  fetchHarness.install();
+  return calls;
+}
+
+test("redirects signed-out visitors on /admin and /admin/config to /sign-in", async () => {
+  fetchHarness.install();
+  for (const path of ["/admin", "/admin/config"]) {
+    const { decision } = await decide(path, { headers: { accept: "text/html" } });
+    expect(decision.kind, path).toBe("response");
+    if (decision.kind === "response") {
+      expect([decision.response.status, decision.response.headers.get("location")], path).toEqual([
+        302,
+        "/sign-in",
+      ]);
+    }
+  }
+  expect(fetchHarness.callCount).toBe(0);
+});
+
+test("gates /admin and /admin/config on staff history access and allows REVERIFICATION_REQUIRED through", async () => {
+  stubSessionAndHistory(() => Response.json({ activeVersion: 0, versions: [], audit: [] }));
+  for (const path of ["/admin", "/admin/config", "/admin/"]) {
+    expect((await decide(path, { headers: signedInHeaders })).decision, path).toEqual({
+      kind: "document",
+      path: "/index.html",
+    });
+  }
+
+  stubSessionAndHistory(() =>
+    Response.json(
+      { code: "REVERIFICATION_REQUIRED", message: "Verify second factor.", requestId: "req-mfa" },
+      { status: 403 },
+    ),
+  );
+  expect((await decide("/admin/config", { headers: signedInHeaders })).decision).toEqual({
+    kind: "document",
+    path: "/index.html",
+  });
+
+  stubSessionAndHistory(() => new Response(null, { status: 401 }));
+  const signedOut = await decide("/admin/config", { headers: signedInHeaders });
+  expect(signedOut.decision.kind).toBe("response");
+  if (signedOut.decision.kind === "response") {
+    expect([signedOut.decision.response.status, signedOut.decision.response.headers.get("location")]).toEqual([
+      302,
+      "/sign-in",
+    ]);
+  }
+});
+
+test("serves the opaque 404 for unauthorized, forbidden, or failed staff history checks", async () => {
+  stubSessionAndHistory(() => new Response(null, { status: 404 }));
+  const missing = await decide("/app/missing", { headers: signedInHeaders });
+  const denied = await decide("/admin/config", { headers: signedInHeaders });
+  expect(missing.decision.kind).toBe("response");
+  expect(denied.decision.kind).toBe("response");
+  if (missing.decision.kind !== "response" || denied.decision.kind !== "response") return;
+  expect(denied.decision.response.status).toBe(404);
+  expect(await denied.decision.response.text()).toBe(await missing.decision.response.text());
+
+  for (const responder of [
+    () => Response.json({ code: "FORBIDDEN", message: "No.", requestId: "req-f" }, { status: 403 }),
+    () => new Response("not json", { status: 403 }),
+    () => Promise.reject(new TypeError("network down")),
+  ]) {
+    stubSessionAndHistory(responder);
+    const result = await decide("/admin/config", { headers: signedInHeaders });
+    expect(result.decision.kind).toBe("response");
+    if (result.decision.kind === "response") expect(result.decision.response.status).toBe(404);
+  }
 });
