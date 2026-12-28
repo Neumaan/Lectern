@@ -27,6 +27,7 @@ export const limitsBounds = {
   workspaceSessionLifetimeSeconds: { min: 900, max: 86_400 },
   staffWorkspaceSessionLifetimeSeconds: { min: 900, max: 86_400 },
   customerSessionMaxAgeSeconds: { min: 3_600, max: 604_800 },
+  emailChangeSignInWindowSeconds: { min: 300, max: 3_600 },
   staffSecondFactorMaxAgeSeconds: { min: 300, max: 3_600 },
   settingsDeliveryMaxAttempts: { min: 1, max: 10 },
   eventReplayHistory: { min: 1, max: 1_000 },
@@ -61,6 +62,7 @@ const limitsObjectSchema = z
     workspaceSessionLifetimeSeconds: boundedLimit(limitsBounds.workspaceSessionLifetimeSeconds),
     staffWorkspaceSessionLifetimeSeconds: boundedLimit(limitsBounds.staffWorkspaceSessionLifetimeSeconds),
     customerSessionMaxAgeSeconds: boundedLimit(limitsBounds.customerSessionMaxAgeSeconds),
+    emailChangeSignInWindowSeconds: boundedLimit(limitsBounds.emailChangeSignInWindowSeconds),
     staffSecondFactorMaxAgeSeconds: boundedLimit(limitsBounds.staffSecondFactorMaxAgeSeconds),
     settingsDeliveryMaxAttempts: boundedLimit(limitsBounds.settingsDeliveryMaxAttempts),
     eventReplayHistory: boundedLimit(limitsBounds.eventReplayHistory),
@@ -158,6 +160,7 @@ export type ConsumerLimits = {
     staffLifetimeSeconds: number;
     customerMaxAgeSeconds: number;
   };
+  emailChange: { emailChangeSignInWindowSeconds: number };
   staffAuthorization: { staffSecondFactorMaxAgeSeconds: number };
   settingsDelivery: { maxAttempts: number };
   eventStream: { maxHistory: number };
@@ -207,6 +210,7 @@ const consumerOptions: { readonly [C in LimitConsumer]: (read: ReadLimit) => Con
     staffLifetimeSeconds: read("staffWorkspaceSessionLifetimeSeconds"),
     customerMaxAgeSeconds: read("customerSessionMaxAgeSeconds"),
   }),
+  emailChange: (read) => ({ emailChangeSignInWindowSeconds: read("emailChangeSignInWindowSeconds") }),
   staffAuthorization: (read) => ({ staffSecondFactorMaxAgeSeconds: read("staffSecondFactorMaxAgeSeconds") }),
   settingsDelivery: (read) => ({ maxAttempts: read("settingsDeliveryMaxAttempts") }),
   eventStream: (read) => ({ maxHistory: read("eventReplayHistory") }),
@@ -223,6 +227,7 @@ export const limitConsumers: readonly LimitConsumer[] = [
   "storage",
   "workspaceAccess",
   "workspaceSession",
+  "emailChange",
   "staffAuthorization",
   "settingsDelivery",
   "eventStream",

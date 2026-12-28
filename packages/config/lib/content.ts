@@ -179,6 +179,22 @@ export const publicCopySchema = z
     linkedMethodEmailLabel: safeTextSchema(60),
     linkedMethodGoogleLabel: safeTextSchema(60),
     linkedMethodsUnavailableMessage: safeTextSchema(240),
+    changeEmailHeading: safeTextSchema(80),
+    changeEmailDescription: safeTextSchema(240),
+    newEmailLabel: safeTextSchema(80),
+    sendEmailChangeCodeLabel: safeTextSchema(60),
+    sendingEmailChangeCodeLabel: safeTextSchema(60),
+    emailChangeCodeLabel: safeTextSchema(80),
+    emailChangeCodePrompt: templateTextSchema(240, ["email"]),
+    verifyEmailChangeLabel: safeTextSchema(60),
+    verifyingEmailChangeLabel: safeTextSchema(60),
+    cancelEmailChangeLabel: safeTextSchema(40),
+    emailChangeSuccessMessage: safeTextSchema(120),
+    emailChangeReauthHeading: safeTextSchema(120),
+    emailChangeReauthBody: safeTextSchema(240),
+    emailChangeInvalidEmailMessage: safeTextSchema(160),
+    emailChangeInvalidCodeMessage: safeTextSchema(160),
+    emailChangeErrorMessage: safeTextSchema(240),
   })
   .strict();
 

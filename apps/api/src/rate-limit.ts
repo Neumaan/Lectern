@@ -9,7 +9,7 @@ import type { PublicSettingsStore } from "./public-settings-store.ts";
 const minuteMs = 60_000;
 const hourMs = 3_600_000;
 const accountWritePathPattern =
-  /^\/private\/rpc\/account\/(?:[a-z-]+\/)*(?:update|create|delete|remove|set|change|write|save)$/u;
+  /^\/private\/rpc\/account\/(?:[a-z-]+\/)*(?:update|create|delete|remove|set|change|write|save|verify)$/u;
 
 export type RateLimiter = Pick<ReturnType<typeof createRateLimiter>, "check">;
 

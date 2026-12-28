@@ -25,6 +25,7 @@ export function loadOutboundBudgets(env: NodeJS.ProcessEnv) {
     sentry: providers.sentry,
     upstash: providers.upstash,
     workspaceSession: limitsFor("workspaceSession", limits),
+    emailChange: limitsFor("emailChange", limits),
     staffAuthorization: limitsFor("staffAuthorization", limits),
     settingsDelivery: limitsFor("settingsDelivery", limits),
   };

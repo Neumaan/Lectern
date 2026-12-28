@@ -2,6 +2,7 @@ import { privateAccessErrors, privateAccountContract, privateRpcPrefix } from "@
 import type { Principal, WorkspaceAuth } from "@acme/auth";
 import {
   deckLanguagesFor,
+  defaultLimits,
   displayNameMaxLengthFor,
   isOfferedDeckLanguage,
   localeTagSchema,
@@ -18,7 +19,7 @@ import {
   type AccountPreferences,
   type Database,
 } from "@acme/db";
-import { UpstreamFailure, ValidationFailure } from "@acme/errors";
+import { ReverificationRequiredFailure, UpstreamFailure, ValidationFailure } from "@acme/errors";
 import { implement } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fastify";
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest, RawServerDefault } from "fastify";
@@ -85,11 +86,19 @@ async function readVerifiedProfile(auth: WorkspaceAuth | undefined, authorizatio
   return profile;
 }
 
+function requireRecentFirstFactor(principal: Principal, windowSeconds: number): void {
+  const age = principal.firstFactorAgeSeconds;
+  if (age === undefined || !Number.isFinite(age) || age < 0 || age > windowSeconds) {
+    throw new ReverificationRequiredFailure({ code: "REVERIFICATION_REQUIRED" });
+  }
+}
+
 export function registerAccountPreferencesRoutes<TLogger extends FastifyBaseLogger>(
   api: FastifyInstance<RawServerDefault, FastifyRequest["raw"], FastifyReply["raw"], TLogger>,
   database: Database,
   settingsStore: PublicSettingsStore,
   auth?: WorkspaceAuth,
+  emailChangeSignInWindowSeconds: number = defaultLimits.emailChangeSignInWindowSeconds,
 ) {
   const os = implement(privateAccountContract).$context<PreferencesContext>();
   const router = os.router({
@@ -168,6 +177,70 @@ export function registerAccountPreferencesRoutes<TLogger extends FastifyBaseLogg
             linkedMethods: [...profile.linkedMethods],
           };
         }),
+        email: {
+          change: os.account.profile.email.change.handler(
+            async ({ input, context: { principal, authorization } }) => {
+              requireRecentFirstFactor(principal, emailChangeSignInWindowSeconds);
+              if (auth === undefined) {
+                throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: true });
+              }
+              const result = await auth.startEmailChange(authorization, input.email);
+              if (result.kind === "rejected") {
+                throw new ValidationFailure({
+                  code: "VALIDATION_ERROR",
+                  fields: ["email"],
+                  issues: [
+                    {
+                      path: "email",
+                      message: "We couldn’t update your sign-in email. Check the address and try again.",
+                    },
+                  ],
+                });
+              }
+              if (result.kind !== "verification-sent") {
+                throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: true });
+              }
+              return { status: "verification-sent" as const, email: result.email };
+            },
+          ),
+          verify: os.account.profile.email.verify.handler(
+            async ({ input, context: { principal, authorization } }) => {
+              requireRecentFirstFactor(principal, emailChangeSignInWindowSeconds);
+              if (auth === undefined) {
+                throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: true });
+              }
+              const result = await auth.completeEmailChange(authorization, input.email, input.code);
+              if (result.kind === "incorrect") {
+                throw new ValidationFailure({
+                  code: "VALIDATION_ERROR",
+                  fields: ["code"],
+                  issues: [{ path: "code", message: "That code is incorrect. Check the code and try again." }],
+                });
+              }
+              if (result.kind === "expired") {
+                throw new ValidationFailure({
+                  code: "VALIDATION_ERROR",
+                  fields: ["code"],
+                  issues: [{ path: "code", message: "That code has expired. Request a new code to try again." }],
+                });
+              }
+              if (result.kind !== "updated") {
+                throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: true });
+              }
+              const [{ settings }, displayName] = await Promise.all([
+                settingsStore.read(),
+                database.withTenant(principal.tenantId, (tx) => getDisplayName(tx, principal.userId)),
+              ]);
+              return {
+                displayName,
+                displayNameMaxLength: displayNameMaxLengthFor(settings),
+                email: result.profile.email,
+                avatarUrl: result.profile.avatarUrl,
+                linkedMethods: [...result.profile.linkedMethods],
+              };
+            },
+          ),
+        },
       },
     },
   });

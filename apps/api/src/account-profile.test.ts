@@ -3,10 +3,11 @@ import { createClerkWorkspaceAuth } from "@acme/auth";
 import { defaultProductSettings, type ProductSettings } from "@acme/config";
 import { createDatabase, parseAppDatabaseEnv } from "@acme/db";
 import { expect, onTestFinished, test } from "vitest";
-import { clerkFixture, clerkFixtureProvider } from "../../../tests/fakes/clerk.ts";
+import { clerkFixture, clerkFixtureProvider, fixtureEmailChangeCodes } from "../../../tests/fakes/clerk.ts";
 import { createMigratedPglitePool } from "../../../tests/fakes/runtime-config-harness.ts";
 import { createApi } from "./index.ts";
 import { loadOutboundBudgets } from "./outbound-budgets.ts";
+import { isAccountWritePath } from "./rate-limit.ts";
 
 const origin = "https://app.example.test";
 const profilePath = "/private/rpc/account/profile";
@@ -210,4 +211,151 @@ test("enforces auth, strict input keys and runtime displayNameMaxLength bounds",
   ]) {
     expect((await env.call("update", env.first.workspaceToken, extra)).statusCode).toBe(400);
   }
+}, 30_000);
+
+async function setupEmailChange({
+  windowSeconds = 600,
+  firstFactorMinutes,
+  elapsedSeconds = 0,
+}: {
+  windowSeconds?: number;
+  firstFactorMinutes: number | undefined;
+  elapsedSeconds?: number;
+}) {
+  const pool = await createMigratedPglitePool({ useRuntimeRole: true });
+  const database = createDatabase(parseAppDatabaseEnv({ APP_PROFILE: "local" }), pool);
+  const iat = Date.parse("2026-12-28T10:00:00.000Z") / 1_000;
+  const factorClaims = firstFactorMinutes === undefined ? undefined : { iat, fva: [firstFactorMinutes, -1] };
+  const fixture = clerkFixture(
+    origin,
+    "active",
+    "emailflow",
+    "user_email_flow",
+    factorClaims,
+    { iat, exp: iat + 3_600, now: () => new Date((iat + elapsedSeconds) * 1_000) },
+    { email: "old@example.test" },
+  );
+  const api = createApi(undefined, {
+    database,
+    productSettings: defaultProductSettings,
+    workspaceOrigin: origin,
+    emailChangeSignInWindowSeconds: windowSeconds,
+    workspaceAuth: (accounts) =>
+      createClerkWorkspaceAuth(
+        { ...fixture.options, ...limits, now: () => new Date((iat + elapsedSeconds) * 1_000) },
+        clerkFixtureProvider(fixture),
+        accounts,
+      ),
+  });
+  onTestFinished(() => api.close());
+  expect(
+    (
+      await api.inject({
+        method: "POST",
+        url: "/private/session/exchange",
+        headers: { authorization: `Bearer ${fixture.browserToken}` },
+      })
+    ).statusCode,
+  ).toBe(200);
+  const accountBefore = await database.resolveAccount({ provider: "clerk", subject: fixture.subject });
+  if (!accountBefore) throw new Error("Expected fixture account");
+  const callEmail = (step: "change" | "verify", input: object, token?: string) =>
+    api.inject({
+      method: "POST",
+      url: `${profilePath}/email/${step}`,
+      headers: token === undefined ? {} : { authorization: `Bearer ${token}` },
+      payload: { json: input },
+    });
+  return { api, callEmail, database, fixture, accountBefore };
+}
+
+test("refuses email change outside the sign-in window or without first-factor age", async () => {
+  for (const scenario of [
+    { windowSeconds: 600, firstFactorMinutes: undefined, elapsedSeconds: 0 },
+    { windowSeconds: 600, firstFactorMinutes: 10, elapsedSeconds: 1 },
+  ]) {
+    const { callEmail, fixture } = await setupEmailChange(scenario);
+    const start = await callEmail("change", { email: "new@example.test" }, fixture.workspaceToken);
+    expect(start.statusCode).toBe(403);
+    expect(start.json()).toMatchObject({ json: { data: { code: "REVERIFICATION_REQUIRED" } } });
+
+    const verify = await callEmail(
+      "verify",
+      { email: "new@example.test", code: fixtureEmailChangeCodes.valid },
+      fixture.workspaceToken,
+    );
+    expect(verify.statusCode).toBe(403);
+    expect(verify.json()).toMatchObject({ json: { data: { code: "REVERIFICATION_REQUIRED" } } });
+    expect(fixture.emailOperations).toEqual([]);
+  }
+}, 30_000);
+
+test("changes the sign-in email inside the window and keeps the internal user ID unchanged", async () => {
+  const { callEmail, database, fixture, accountBefore } = await setupEmailChange({
+    windowSeconds: 600,
+    firstFactorMinutes: 9,
+    elapsedSeconds: 60,
+  });
+
+  const unauth = await callEmail("change", { email: "new@example.test" });
+  expect(unauth.statusCode).toBe(401);
+
+  const invalid = await callEmail("change", { email: "not-an-email" }, fixture.workspaceToken);
+  expect(invalid.statusCode).toBe(400);
+
+  const started = await callEmail("change", { email: "  New@Example.test " }, fixture.workspaceToken);
+  expect(started.statusCode).toBe(200);
+  expect(started.json()).toEqual({ json: { status: "verification-sent", email: "new@example.test" } });
+
+  const wrongCode = await callEmail(
+    "verify",
+    { email: "new@example.test", code: "000000" },
+    fixture.workspaceToken,
+  );
+  expect(wrongCode.statusCode).toBe(400);
+  expect(wrongCode.json()).toMatchObject({
+    json: { data: { code: "VALIDATION_ERROR", issues: [{ path: "code" }] } },
+  });
+
+  const expiredCode = await callEmail(
+    "verify",
+    { email: "new@example.test", code: fixtureEmailChangeCodes.expired },
+    fixture.workspaceToken,
+  );
+  expect(expiredCode.statusCode).toBe(400);
+  expect(expiredCode.json()).toMatchObject({
+    json: { data: { code: "VALIDATION_ERROR", issues: [{ path: "code" }] } },
+  });
+
+  const completed = await callEmail(
+    "verify",
+    { email: "new@example.test", code: fixtureEmailChangeCodes.valid },
+    fixture.workspaceToken,
+  );
+  expect(completed.statusCode).toBe(200);
+  expect(completed.json()).toEqual({
+    json: {
+      displayName: "",
+      displayNameMaxLength: 80,
+      email: "new@example.test",
+      avatarUrl: null,
+      linkedMethods: ["email"],
+    },
+  });
+  expect(completed.body).not.toContain(fixture.subject);
+  expect(completed.body).not.toContain("idn_");
+  expect(fixture.emailOperations).toEqual([
+    "create:new@example.test",
+    "prepare:new@example.test",
+    "attempt:new@example.test",
+    "attempt:new@example.test",
+    "attempt:new@example.test",
+    "primary:new@example.test",
+    "delete:old@example.test",
+  ]);
+
+  const accountAfter = await database.resolveAccount({ provider: "clerk", subject: fixture.subject });
+  expect(accountAfter).toEqual(accountBefore);
+  expect(isAccountWritePath(`${profilePath}/email/change`)).toBe(true);
+  expect(isAccountWritePath(`${profilePath}/email/verify`)).toBe(true);
 }, 30_000);

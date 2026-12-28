@@ -20,6 +20,17 @@ test("loads the operations tenant and second-factor window for staff authorizati
   });
 });
 
+test("loads the email-change sign-in window within limits.json bounds", () => {
+  expect(loadApiStartup({ APP_PROFILE: "local" }).options.emailChangeSignInWindowSeconds).toBe(600);
+  expect(
+    loadApiStartup({ APP_PROFILE: "local", EMAIL_CHANGE_SIGN_IN_WINDOW_SECONDS: "1200" }).options
+      .emailChangeSignInWindowSeconds,
+  ).toBe(1200);
+  expect(() => loadApiStartup({ APP_PROFILE: "local", EMAIL_CHANGE_SIGN_IN_WINDOW_SECONDS: "299" })).toThrow(
+    "Invalid EMAIL_CHANGE_SIGN_IN_WINDOW_SECONDS. Supply an integer from 300 to 3600.",
+  );
+});
+
 test("refuses an Upstash deadline above the process HTTP budget and composes a rate limiter when configured", () => {
   expect(() =>
     loadApiStartup({

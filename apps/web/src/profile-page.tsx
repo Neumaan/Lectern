@@ -1,5 +1,5 @@
-import { publicErrorPayloadSchema } from "@acme/api-contract";
-import { APP_ROUTES, formatCopy, type PublicCopy } from "@acme/config";
+import { publicErrorPayloadSchema, serviceErrorPayloadSchema } from "@acme/api-contract";
+import { APP_ROUTES, formatCopy, SIGN_OUT_PATH, type PublicCopy } from "@acme/config";
 import {
   Alert,
   Avatar,
@@ -43,25 +43,216 @@ function avatarInitials(displayName: string, email: string | null): string {
   return source.length > 0 ? source.slice(0, 1).toUpperCase() : "?";
 }
 
-function readDisplayNameError(error: unknown, fallback: string): string {
+function readFieldError(error: unknown, path: string, fallback: string): string {
   const candidate: unknown = typeof error === "object" && error !== null ? Reflect.get(error, "data") : undefined;
   const parsed = publicErrorPayloadSchema.safeParse(candidate, { jitless: true });
   if (!parsed.success) return fallback;
-  return parsed.data.issues?.find((item) => item.path === "displayName")?.message ?? fallback;
+  return parsed.data.issues?.find((item) => item.path === path)?.message ?? fallback;
+}
+
+function readServiceError(
+  error: unknown,
+  path: string,
+  fallback: string,
+): { reauthRequired: true } | { reauthRequired: false; message: string } {
+  const candidate: unknown = typeof error === "object" && error !== null ? Reflect.get(error, "data") : undefined;
+  const parsed = serviceErrorPayloadSchema.safeParse(candidate, { jitless: true });
+  if (!parsed.success) return { reauthRequired: false, message: fallback };
+  if (parsed.data.code === "REVERIFICATION_REQUIRED") return { reauthRequired: true };
+  return {
+    reauthRequired: false,
+    message: parsed.data.issues?.find((item) => item.path === path)?.message ?? fallback,
+  };
 }
 
 function methodLabel(copy: PublicCopy, method: LinkedMethod): string {
   return method === "google" ? copy.linkedMethodGoogleLabel : copy.linkedMethodEmailLabel;
 }
 
+type EmailChangeStep =
+  | { kind: "idle" }
+  | { kind: "awaiting-code"; email: string }
+  | { kind: "reauth-required" }
+  | { kind: "updated" };
+
+function ChangeEmailSection({
+  copy,
+  onStart,
+  onVerify,
+}: {
+  copy: PublicCopy;
+  onStart: (email: string) => Promise<{ status: "verification-sent"; email: string }>;
+  onVerify: (email: string, code: string) => Promise<AccountProfile>;
+}) {
+  const [step, setStep] = useState<EmailChangeStep>({ kind: "idle" });
+  const [draftEmail, setDraftEmail] = useState("");
+  const [draftCode, setDraftCode] = useState("");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const start = useMutation(
+    {
+      mutationFn: onStart,
+      onSuccess: (result) => {
+        setErrorMessage(null);
+        setDraftCode("");
+        setStep({ kind: "awaiting-code", email: result.email });
+      },
+      onError: (error) => {
+        const mapped = readServiceError(error, "email", copy.emailChangeErrorMessage);
+        if (mapped.reauthRequired) {
+          setErrorMessage(null);
+          setStep({ kind: "reauth-required" });
+          return;
+        }
+        setErrorMessage(mapped.message);
+      },
+    },
+    workspaceClient.queryClient,
+  );
+
+  const verify = useMutation(
+    {
+      mutationFn: ({ email, code }: { email: string; code: string }) => onVerify(email, code),
+      onSuccess: () => {
+        setErrorMessage(null);
+        setDraftEmail("");
+        setDraftCode("");
+        setStep({ kind: "updated" });
+      },
+      onError: (error) => {
+        const mapped = readServiceError(error, "code", copy.emailChangeErrorMessage);
+        if (mapped.reauthRequired) {
+          setErrorMessage(null);
+          setStep({ kind: "reauth-required" });
+          return;
+        }
+        setErrorMessage(mapped.message);
+      },
+    },
+    workspaceClient.queryClient,
+  );
+
+  const busy = start.isPending || verify.isPending;
+
+  const handleStart = (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+    const trimmed = draftEmail.trim();
+    if (!trimmed.includes("@")) {
+      setErrorMessage(copy.emailChangeInvalidEmailMessage);
+      return;
+    }
+    setErrorMessage(null);
+    start.mutate(trimmed);
+  };
+
+  const handleVerify = (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy || step.kind !== "awaiting-code") return;
+    const trimmedCode = draftCode.trim();
+    if (trimmedCode.length === 0) {
+      setErrorMessage(copy.emailChangeInvalidCodeMessage);
+      return;
+    }
+    setErrorMessage(null);
+    verify.mutate({ email: step.email, code: trimmedCode });
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{copy.changeEmailHeading}</CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-4 text-sm">
+        <p className="text-muted-foreground">{copy.changeEmailDescription}</p>
+        {step.kind === "updated" && <Alert title={copy.emailChangeSuccessMessage} variant="success" />}
+        {step.kind === "reauth-required" ? (
+          <div className="grid gap-3">
+            <Alert title={copy.emailChangeReauthHeading} variant="destructive">
+              {copy.emailChangeReauthBody}
+            </Alert>
+            <form action={SIGN_OUT_PATH} method="post">
+              <Button type="submit">{copy.signInAgainLabel}</Button>
+            </form>
+          </div>
+        ) : step.kind === "awaiting-code" ? (
+          <form aria-busy={busy} className="grid gap-4" onSubmit={handleVerify}>
+            {errorMessage !== null && <Alert title={errorMessage} variant="destructive" />}
+            <p className="text-foreground">{formatCopy(copy.emailChangeCodePrompt, { email: step.email })}</p>
+            <Field invalid={errorMessage !== null}>
+              <FieldLabel htmlFor="email-change-code-input">{copy.emailChangeCodeLabel}</FieldLabel>
+              <Input
+                autoComplete="one-time-code"
+                disabled={busy}
+                id="email-change-code-input"
+                inputMode="numeric"
+                onChange={(event) => {
+                  setDraftCode(event.target.value);
+                  setErrorMessage(null);
+                }}
+                value={draftCode}
+              />
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              <Button disabled={busy} type="submit">
+                {verify.isPending ? copy.verifyingEmailChangeLabel : copy.verifyEmailChangeLabel}
+              </Button>
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  setErrorMessage(null);
+                  setDraftCode("");
+                  setStep({ kind: "idle" });
+                }}
+                type="button"
+                variant="outline"
+              >
+                {copy.cancelEmailChangeLabel}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <form aria-busy={busy} className="grid gap-4" noValidate onSubmit={handleStart}>
+            {errorMessage !== null && <Alert title={errorMessage} variant="destructive" />}
+            <Field invalid={errorMessage !== null}>
+              <FieldLabel htmlFor="new-email-input">{copy.newEmailLabel}</FieldLabel>
+              <Input
+                autoComplete="email"
+                disabled={busy}
+                id="new-email-input"
+                onChange={(event) => {
+                  setDraftEmail(event.target.value);
+                  setErrorMessage(null);
+                  if (step.kind === "updated") setStep({ kind: "idle" });
+                }}
+                type="email"
+                value={draftEmail}
+              />
+            </Field>
+            <div>
+              <Button disabled={busy} type="submit">
+                {start.isPending ? copy.sendingEmailChangeCodeLabel : copy.sendEmailChangeCodeLabel}
+              </Button>
+            </div>
+          </form>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function ProfileForm({
   copy,
   initialProfile,
   onSave,
+  onStartEmailChange,
+  onVerifyEmailChange,
 }: {
   copy: PublicCopy;
   initialProfile: AccountProfile;
   onSave: (displayName: string) => Promise<AccountProfile>;
+  onStartEmailChange: (email: string) => Promise<{ status: "verification-sent"; email: string }>;
+  onVerifyEmailChange: (email: string, code: string) => Promise<AccountProfile>;
 }) {
   const [profile, setProfile] = useState<AccountProfile>(initialProfile);
   const [draftName, setDraftName] = useState<string>(initialProfile.displayName);
@@ -90,7 +281,7 @@ function ProfileForm({
         setSaveState("saved");
       },
       onError: (error) => {
-        setServerError(readDisplayNameError(error, copy.profileSaveErrorMessage));
+        setServerError(readFieldError(error, "displayName", copy.profileSaveErrorMessage));
         setSaveState("failed");
       },
     },
@@ -205,6 +396,16 @@ function ProfileForm({
           </div>
         </CardContent>
       </Card>
+      <ChangeEmailSection
+        copy={copy}
+        onStart={onStartEmailChange}
+        onVerify={async (email, code) => {
+          const updated = await onVerifyEmailChange(email, code);
+          setProfile(updated);
+          workspaceClient.queryClient.setQueryData(profileQueryKey, updated);
+          return updated;
+        }}
+      />
     </div>
   );
 }
@@ -250,6 +451,8 @@ export function ProfilePage() {
           copy={copy}
           initialProfile={profile.data}
           onSave={(displayName) => accountClient.account.profile.update({ displayName })}
+          onStartEmailChange={(email) => accountClient.account.profile.email.change({ email })}
+          onVerifyEmailChange={(email, code) => accountClient.account.profile.email.verify({ email, code })}
         />
       )}
     </WorkspaceScreen>

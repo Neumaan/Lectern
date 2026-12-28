@@ -798,3 +798,143 @@ test("seeds the Google display name only on first provisioning", async () => {
   });
   expect(seeded).toEqual(["Alan Turing"]);
 });
+
+test.each([
+  { fva: [2, -1], iat: issuedAt, firstAge: 165, secondAge: undefined },
+  { fva: [8, 3], iat: issuedAt, firstAge: 525, secondAge: 225 },
+  { fva: [-1, 0], iat: issuedAt, firstAge: undefined, secondAge: 45 },
+  { fva: [0, -1], iat: undefined, firstAge: undefined, secondAge: undefined },
+  { fva: [0, -1], iat: issuedAt + 46, firstAge: undefined, secondAge: undefined },
+])("reads the first-factor age from verified claims ($fva, $iat)", async ({ fva, iat, firstAge, secondAge }) => {
+  const fixture = clerkFixture(origin, "active", "firstfactor", "user_firstfactor", { iat, fva });
+  const auth = createClerkWorkspaceAuth(
+    { ...fixture.options, ...session, now: () => new Date("2026-12-28T10:00:45Z") },
+    fixture.provider,
+    accounts,
+  );
+  await auth.exchange(`Bearer ${fixture.browserToken}`);
+  const principal = await auth.verify(`Bearer ${fixture.workspaceToken}`);
+  expect(principal?.firstFactorAgeSeconds).toBe(firstAge);
+  expect(principal?.secondFactorAgeSeconds).toBe(secondAge);
+});
+
+test("runs the full Clerk Backend API email change flow and maps verification errors", async () => {
+  const userJson = (emails: object[], primaryId: string) => ({
+    id: "user_email_change",
+    primary_email_address_id: primaryId,
+    email_addresses: emails,
+    external_accounts: [],
+  });
+  const oldEmail = { id: "idn_old", email_address: "old@example.test", verification: { status: "verified" } };
+  const newPending = {
+    id: "idn_new",
+    email_address: "new@example.test",
+    verification: { status: "unverified" },
+  };
+  const newVerified = {
+    id: "idn_new",
+    email_address: "new@example.test",
+    verification: { status: "verified" },
+  };
+  const { harness, requests } = recordClerkRequests([
+    // startEmailChange
+    Response.json({ status: "active", user_id: "user_email_change" }),
+    Response.json(userJson([oldEmail], "idn_old")),
+    Response.json(newPending),
+    Response.json(newPending),
+    // completeEmailChange (wrong code)
+    Response.json({ status: "active", user_id: "user_email_change" }),
+    Response.json(userJson([oldEmail, newPending], "idn_old")),
+    Response.json({ errors: [{ code: "form_code_incorrect" }] }, { status: 422 }),
+    // completeEmailChange (expired code)
+    Response.json({ status: "active", user_id: "user_email_change" }),
+    Response.json(userJson([oldEmail, newPending], "idn_old")),
+    Response.json({ verification: { status: "expired" } }),
+    // completeEmailChange (success)
+    Response.json({ status: "active", user_id: "user_email_change" }),
+    Response.json(userJson([oldEmail, newPending], "idn_old")),
+    Response.json(newVerified),
+    Response.json({ ...newVerified, primary: true }),
+    Response.json({ deleted: true, id: "idn_old" }),
+    Response.json(userJson([newVerified], "idn_new")),
+  ]);
+  const fixture = clerkFixture(origin, "active", "emailchg", "user_email_change");
+  const auth = createAuthWithClerkBackend((token) => fixture.provider.verify(token));
+  harness.install();
+  try {
+    expect(await auth.startEmailChange(`Bearer ${fixture.workspaceToken}`, "  New@Example.test  ")).toEqual({
+      kind: "verification-sent",
+      email: "new@example.test",
+    });
+    expect(
+      await auth.completeEmailChange(`Bearer ${fixture.workspaceToken}`, "new@example.test", "000000"),
+    ).toEqual({ kind: "incorrect" });
+    expect(
+      await auth.completeEmailChange(`Bearer ${fixture.workspaceToken}`, "new@example.test", "111111"),
+    ).toEqual({ kind: "expired" });
+    const completed = await auth.completeEmailChange(
+      `Bearer ${fixture.workspaceToken}`,
+      "new@example.test",
+      "424242",
+    );
+    expect(completed).toEqual({
+      kind: "updated",
+      profile: {
+        email: "new@example.test",
+        avatarUrl: null,
+        linkedMethods: ["email"],
+        googleName: null,
+      },
+    });
+    expect(JSON.stringify(completed)).not.toContain("idn_new");
+    expect(JSON.stringify(completed)).not.toContain("idn_old");
+    expect(JSON.stringify(completed)).not.toContain("user_email_change");
+  } finally {
+    harness.restore();
+  }
+  const mutations = requests
+    .filter((request) => request.method !== "GET")
+    .map((request) => ({ method: request.method, url: request.url, body: request.body }));
+  expect(mutations).toEqual([
+    {
+      method: "POST",
+      url: "https://clerk-api.example.test/v1/email_addresses",
+      body: {
+        user_id: "user_email_change",
+        email_address: "new@example.test",
+        verified: false,
+        primary: false,
+      },
+    },
+    {
+      method: "POST",
+      url: "https://clerk-api.example.test/v1/email_addresses/idn_new/prepare_verification",
+      body: { strategy: "email_code" },
+    },
+    {
+      method: "POST",
+      url: "https://clerk-api.example.test/v1/email_addresses/idn_new/attempt_verification",
+      body: { code: "000000" },
+    },
+    {
+      method: "POST",
+      url: "https://clerk-api.example.test/v1/email_addresses/idn_new/attempt_verification",
+      body: { code: "111111" },
+    },
+    {
+      method: "POST",
+      url: "https://clerk-api.example.test/v1/email_addresses/idn_new/attempt_verification",
+      body: { code: "424242" },
+    },
+    {
+      method: "PATCH",
+      url: "https://clerk-api.example.test/v1/email_addresses/idn_new",
+      body: { primary: true },
+    },
+    {
+      method: "DELETE",
+      url: "https://clerk-api.example.test/v1/email_addresses/idn_old",
+      body: undefined,
+    },
+  ]);
+});

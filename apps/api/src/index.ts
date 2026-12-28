@@ -82,6 +82,7 @@ export type ApiOptions = PublicSettingsCopyOptions & {
   productSettings?: ProductSettings;
   extraRouter?: Record<string, AnyRouter>;
   database?: Database;
+  emailChangeSignInWindowSeconds?: number | undefined;
   staffAuthorization?: StaffAuthorizationOptions | undefined;
   /** The commit this process was built from, sent on every response. */
   release?: string | undefined;
@@ -260,7 +261,13 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
   });
   if (options.database) {
     const database = options.database;
-    registerAccountPreferencesRoutes(api, database, store, auth);
+    registerAccountPreferencesRoutes(
+      api,
+      database,
+      store,
+      auth,
+      options.emailChangeSignInWindowSeconds ?? defaultLimits.emailChangeSignInWindowSeconds,
+    );
     api.addHook("onClose", async () => {
       await database.close();
     });

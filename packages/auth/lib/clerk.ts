@@ -49,12 +49,21 @@ type WorkspaceSessionOptions = ClerkWorkspaceOptions & {
 
 type VerifyTokenOptions = { allowExpired?: boolean };
 
+type ClerkEmailMutationResult = { ok: true } | { ok: false; reason: "rejected" | "unavailable" };
+type ClerkEmailCreateResult = { ok: true; id: string } | { ok: false; reason: "rejected" | "unavailable" };
+type ClerkEmailVerificationStatus = "verified" | "incorrect" | "expired" | "unavailable";
+
 type ClerkSessionProvider = {
   verify(token: string, options?: VerifyTokenOptions): Promise<unknown>;
   session(id: string): Promise<unknown>;
   mint(id: string, expiresInSeconds: number): Promise<unknown>;
   revoke(id: string): Promise<unknown>;
   user?(id: string): Promise<unknown>;
+  createEmailAddress?(userId: string, emailAddress: string): Promise<ClerkEmailCreateResult>;
+  prepareEmailVerification?(emailAddressId: string): Promise<ClerkEmailMutationResult>;
+  attemptEmailVerification?(emailAddressId: string, code: string): Promise<ClerkEmailVerificationStatus>;
+  updateEmailAddress?(emailAddressId: string, params: { primary: boolean }): Promise<boolean>;
+  deleteEmailAddress?(emailAddressId: string): Promise<boolean>;
 };
 
 const claimsSchema = z.object({
@@ -95,10 +104,19 @@ const clerkUserSchema = z.object({
   email_addresses: z.array(clerkEmailAddressSchema).default([]),
   external_accounts: z.array(clerkExternalAccountSchema).default([]),
 });
-const factorClaimsSchema = z.object({
+const firstFactorClaimsSchema = z.object({
+  iat: z.int().positive(),
+  fva: z.tuple([z.int().nonnegative(), z.int().min(-1)]),
+});
+const secondFactorClaimsSchema = z.object({
   iat: z.int().positive(),
   fva: z.tuple([z.int().min(-1), z.int().nonnegative()]),
 });
+const clerkErrorBodySchema = z.object({ errors: z.array(z.object({ code: z.string() })).min(1) });
+const clerkEmailVerificationBodySchema = z.object({
+  verification: clerkVerificationSchema,
+});
+const expiredVerificationCodes = new Set(["verification_expired", "verification_failed"]);
 
 function googleAvatarUrl(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -134,12 +152,54 @@ function toAccountProfile(raw: unknown): AccountProfile | undefined {
   };
 }
 
-function readSecondFactorAge(claims: unknown, now: Date): number | undefined {
-  const parsed = factorClaimsSchema.safeParse(claims);
+function readFactorAge(claims: unknown, now: Date, index: 0 | 1): number | undefined {
+  const schema = index === 0 ? firstFactorClaimsSchema : secondFactorClaimsSchema;
+  const parsed = schema.safeParse(claims);
   if (!parsed.success) return undefined;
   // Clerk reports factor ages in minutes at issuance. A replayed token must still age.
   const elapsedSeconds = now.getTime() / 1_000 - parsed.data.iat;
-  return elapsedSeconds >= 0 ? parsed.data.fva[1] * 60 + elapsedSeconds : undefined;
+  return elapsedSeconds >= 0 ? parsed.data.fva[index] * 60 + elapsedSeconds : undefined;
+}
+
+function readClerkErrorCode(body: unknown): string | undefined {
+  const parsed = clerkErrorBodySchema.safeParse(body);
+  return parsed.success ? parsed.data.errors[0]?.code : undefined;
+}
+
+function isOkStatus(status: number): boolean {
+  return status >= 200 && status < 300;
+}
+
+function isClientRejection(status: number): boolean {
+  return status === 400 || status === 422;
+}
+
+async function clerkApiMutation(
+  options: ClerkCredentials,
+  path: string,
+  method: "POST" | "PATCH" | "DELETE",
+  json?: Record<string, unknown>,
+): Promise<{ status: number; body: unknown } | undefined> {
+  const result = await safeFetch(`${options.apiBaseUrl}/${path}`, {
+    ...narrowBudget(options.http, options),
+    method,
+    headers: { authorization: `Bearer ${options.secretKey}` },
+    raw: true,
+    observe: true,
+    ...(json === undefined ? {} : { json }),
+  });
+  if (result.isErr()) {
+    options.onProviderFailure();
+    return undefined;
+  }
+  const text = new TextDecoder().decode(result.value.bytes);
+  let body: unknown;
+  try {
+    body = text.length > 0 ? JSON.parse(text) : undefined;
+  } catch {
+    body = undefined;
+  }
+  return { status: result.value.status, body };
 }
 
 async function clerkApi<T>(
@@ -198,6 +258,79 @@ export function createClerkSessionProvider(options: ClerkCredentials): ClerkSess
       clerkApi(options, `sessions/${id}/tokens`, mintedTokenSchema, { expires_in_seconds: expiresInSeconds }),
     revoke: (id) => clerkApi(options, `sessions/${id}/revoke`, sessionSchema, {}),
     user: (id) => clerkApi(options, `users/${encodeURIComponent(id)}`, clerkUserSchema),
+    async createEmailAddress(userId, emailAddress) {
+      const response = await clerkApiMutation(options, "email_addresses", "POST", {
+        user_id: userId,
+        email_address: emailAddress,
+        verified: false,
+        primary: false,
+      });
+      if (response === undefined) return { ok: false, reason: "unavailable" };
+      if (isOkStatus(response.status)) {
+        const parsed = clerkEmailAddressSchema.safeParse(response.body);
+        if (parsed.success) return { ok: true, id: parsed.data.id };
+      }
+      if (isClientRejection(response.status)) return { ok: false, reason: "rejected" };
+      options.onProviderFailure();
+      return { ok: false, reason: "unavailable" };
+    },
+    async prepareEmailVerification(emailAddressId) {
+      const response = await clerkApiMutation(
+        options,
+        `email_addresses/${encodeURIComponent(emailAddressId)}/prepare_verification`,
+        "POST",
+        { strategy: "email_code" },
+      );
+      if (response === undefined) return { ok: false, reason: "unavailable" };
+      if (isOkStatus(response.status)) return { ok: true };
+      if (isClientRejection(response.status)) return { ok: false, reason: "rejected" };
+      options.onProviderFailure();
+      return { ok: false, reason: "unavailable" };
+    },
+    async attemptEmailVerification(emailAddressId, code) {
+      const response = await clerkApiMutation(
+        options,
+        `email_addresses/${encodeURIComponent(emailAddressId)}/attempt_verification`,
+        "POST",
+        { code },
+      );
+      if (response === undefined) return "unavailable";
+      if (isOkStatus(response.status)) {
+        const parsed = clerkEmailVerificationBodySchema.safeParse(response.body);
+        const status = parsed.success ? parsed.data.verification?.status : undefined;
+        if (status === "verified") return "verified";
+        if (status === "expired" || status === "failed") return "expired";
+        if (status === "unverified") return "incorrect";
+      }
+      if (isClientRejection(response.status)) {
+        const errorCode = readClerkErrorCode(response.body) ?? "";
+        if (errorCode === "form_code_incorrect") return "incorrect";
+        if (expiredVerificationCodes.has(errorCode)) return "expired";
+      }
+      options.onProviderFailure();
+      return "unavailable";
+    },
+    async updateEmailAddress(emailAddressId, params) {
+      const response = await clerkApiMutation(
+        options,
+        `email_addresses/${encodeURIComponent(emailAddressId)}`,
+        "PATCH",
+        params,
+      );
+      if (response !== undefined && isOkStatus(response.status)) return true;
+      if (response !== undefined) options.onProviderFailure();
+      return false;
+    },
+    async deleteEmailAddress(emailAddressId) {
+      const response = await clerkApiMutation(
+        options,
+        `email_addresses/${encodeURIComponent(emailAddressId)}`,
+        "DELETE",
+      );
+      if (response !== undefined && isOkStatus(response.status)) return true;
+      if (response !== undefined) options.onProviderFailure();
+      return false;
+    },
   };
 }
 
@@ -257,11 +390,13 @@ export function createClerkWorkspaceAuth(
       if (session === undefined) return undefined;
       const account = await accounts.resolve(session.identity);
       if (account === undefined) return undefined;
-      const secondFactorAgeSeconds = readSecondFactorAge(session.verifiedClaims, current);
+      const firstFactorAgeSeconds = readFactorAge(session.verifiedClaims, current, 0);
+      const secondFactorAgeSeconds = readFactorAge(session.verifiedClaims, current, 1);
       return {
         userId: account.userId,
         tenantId: account.tenantId,
         sessionExpiresAt: session.expiresAt,
+        ...(firstFactorAgeSeconds === undefined ? {} : { firstFactorAgeSeconds }),
         ...(secondFactorAgeSeconds === undefined ? {} : { secondFactorAgeSeconds }),
       };
     },
@@ -328,6 +463,62 @@ export function createClerkWorkspaceAuth(
       const session = await activeSession(token, false, now());
       if (session === undefined || provider.user === undefined) return undefined;
       return toAccountProfile(await provider.user(session.identity.subject));
+    },
+    async startEmailChange(token, rawEmail) {
+      const session = await activeSession(token, false, now());
+      if (
+        session === undefined ||
+        provider.user === undefined ||
+        provider.createEmailAddress === undefined ||
+        provider.prepareEmailVerification === undefined
+      ) {
+        return { kind: "unavailable" };
+      }
+      const parsedUser = clerkUserSchema.safeParse(await provider.user(session.identity.subject));
+      if (!parsedUser.success) return { kind: "unavailable" };
+      const normalizedEmail = rawEmail.trim().toLowerCase();
+      const existing = parsedUser.data.email_addresses.find(
+        (entry) => entry.email_address.toLowerCase() === normalizedEmail,
+      );
+      if (existing?.verification?.status === "verified") return { kind: "rejected" };
+      let emailAddressId = existing?.id;
+      if (emailAddressId === undefined) {
+        const created = await provider.createEmailAddress(session.identity.subject, normalizedEmail);
+        if (!created.ok) return { kind: created.reason };
+        emailAddressId = created.id;
+      }
+      const prepared = await provider.prepareEmailVerification(emailAddressId);
+      if (!prepared.ok) return { kind: prepared.reason };
+      return { kind: "verification-sent", email: normalizedEmail };
+    },
+    async completeEmailChange(token, rawEmail, code) {
+      const session = await activeSession(token, false, now());
+      if (
+        session === undefined ||
+        provider.user === undefined ||
+        provider.attemptEmailVerification === undefined ||
+        provider.updateEmailAddress === undefined ||
+        provider.deleteEmailAddress === undefined
+      ) {
+        return { kind: "unavailable" };
+      }
+      const parsedUser = clerkUserSchema.safeParse(await provider.user(session.identity.subject));
+      if (!parsedUser.success) return { kind: "unavailable" };
+      const normalizedEmail = rawEmail.trim().toLowerCase();
+      const oldPrimaryId = parsedUser.data.primary_email_address_id;
+      const pending = parsedUser.data.email_addresses.find(
+        (entry) => entry.email_address.toLowerCase() === normalizedEmail,
+      );
+      if (pending === undefined) return { kind: "expired" };
+      if (pending.id === oldPrimaryId) return { kind: "unavailable" };
+      const verification = await provider.attemptEmailVerification(pending.id, code.trim());
+      if (verification !== "verified") return { kind: verification };
+      if (!(await provider.updateEmailAddress(pending.id, { primary: true }))) return { kind: "unavailable" };
+      if (oldPrimaryId !== null && oldPrimaryId !== undefined) {
+        if (!(await provider.deleteEmailAddress(oldPrimaryId))) return { kind: "unavailable" };
+      }
+      const profile = toAccountProfile(await provider.user(session.identity.subject));
+      return profile === undefined ? { kind: "unavailable" } : { kind: "updated", profile };
     },
   });
 }
