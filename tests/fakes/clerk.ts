@@ -9,14 +9,14 @@ function encodeJwtPart(value: object) {
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
 }
 
-export function frontendClerkToken(workspaceOrigin: string, sessionName = "fixture") {
+export function frontendClerkToken(workspaceOrigin: string, sessionName = "fixture", subject = user) {
   const claims = {
     azp: workspaceOrigin,
     exp: 4_102_444_800,
     iat: 1_798_000_000,
     iss: issuer,
     sid: `sess_${sessionName}`,
-    sub: user,
+    sub: subject,
   };
   return `${encodeJwtPart({ alg: "RS256", typ: "JWT" })}.${encodeJwtPart(claims)}.offline-fixture-signature`;
 }
@@ -39,13 +39,14 @@ export function clerkFixture(
   workspaceOrigin: string,
   initialStatus: FixtureSessionStatus = "active",
   sessionName = "fixture",
+  subject = user,
 ) {
   const minted: number[] = [];
-  const browserToken = frontendClerkToken(workspaceOrigin, sessionName);
+  const browserToken = frontendClerkToken(workspaceOrigin, sessionName, subject);
   const workspaceToken =
     sessionName === "fixture" ? approvedClerkToken : `offline-approved-session-${sessionName}`;
   const session = `sess_${sessionName}`;
-  const claims = { iss: issuer, sid: session, sub: user, sts: "active" };
+  const claims = { iss: issuer, sid: session, sub: subject, sts: "active" };
   let status = initialStatus;
   return {
     minted,
@@ -61,7 +62,9 @@ export function clerkFixture(
         return Promise.resolve(token === workspaceToken ? claims : undefined);
       },
       session(id: string) {
-        return Promise.resolve(id === session && status !== "unavailable" ? { status, user_id: user } : undefined);
+        return Promise.resolve(
+          id === session && status !== "unavailable" ? { status, user_id: subject } : undefined,
+        );
       },
       mint(id: string, expiresInSeconds: number) {
         minted.push(expiresInSeconds);

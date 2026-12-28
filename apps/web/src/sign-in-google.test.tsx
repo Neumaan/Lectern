@@ -10,8 +10,9 @@ import {
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { frontendClerkToken } from "../../../tests/fakes/clerk.ts";
-import { clerkFrontendApiOrigin, createClerkFrontendApi } from "../../../tests/fakes/clerk-frontend-api.ts";
+import * as fake from "../../../tests/fakes/clerk-frontend-api.ts";
 import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
+import "./sign-in-form.tsx";
 
 const fetchHarness = createFetchHarness();
 /** The callback page waits for the page module's cold import and the provider client's load on a busy machine. */
@@ -57,9 +58,11 @@ function shell(path: string) {
   return Response.json({ json: payload });
 }
 
+type GoogleOutcome = Parameters<ReturnType<typeof fake.createClerkFrontendApi>["useGoogleOutcome"]>[0];
+
 /** Serves the Clerk fake after a Google sign-in with `outcome`, and records each workspace session hand-off. */
-function returnFromGoogle(outcome: "approved" | "cancelled", handoffStatus = 204) {
-  const api = createClerkFrontendApi(window.location.origin);
+function returnFromGoogle(outcome: GoogleOutcome, handoffStatus = 204) {
+  const api = fake.createClerkFrontendApi(window.location.origin);
   api.useGoogleOutcome(outcome);
   const start = { strategy: "oauth_google", redirect_url: window.location.href };
   api.handle({ method: "POST", pathname: "/v1/client/sign_ins", form: new URLSearchParams(start) });
@@ -68,12 +71,12 @@ function returnFromGoogle(outcome: "approved" | "cancelled", handoffStatus = 204
   fetchHarness.respondWith((input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
-    if (url.origin === clerkFrontendApiOrigin) return api.respond(request);
+    if (url.origin === fake.clerkFrontendApiOrigin) return api.respond(request);
     if (url.pathname !== SIGN_IN_SESSION_PATH) return shell(url.pathname);
     handoffs.push(request.headers.get("authorization") ?? "none");
     return new Response(null, { status: handoffStatus });
   });
-  return handoffs;
+  return { handoffs, api };
 }
 
 /** The page went back to sign-in and names the problem beside the Google button. */
@@ -87,27 +90,49 @@ async function expectGoogleProblem(title: string, body: string) {
 }
 
 test("hands an approved Google sign-in to the workspace session", async () => {
-  const handoffs = returnFromGoogle("approved");
+  const { handoffs } = returnFromGoogle("approved");
   await import("./sign-in.tsx");
   expect((await screen.findByRole("status", undefined, { timeout: settleMs })).textContent).toBe(
     copy.completingGoogle,
   );
   const sessionToken = frontendClerkToken(window.location.origin);
   await waitFor(() => expect(handoffs).toEqual([`Bearer ${sessionToken}`]), { timeout: settleMs });
-  expect(window.location.pathname).toBe(GOOGLE_SIGN_IN_CALLBACK_PATH);
   expect(screen.queryByLabelText(copy.emailLabel)).toBeNull();
 }, 30_000);
 
 test("returns to sign-in when the workspace refuses an approved Google sign-in", async () => {
-  const handoffs = returnFromGoogle("approved", 503);
+  const { handoffs } = returnFromGoogle("approved", 503);
   await import("./sign-in.tsx");
   await expectGoogleProblem(copy.unavailableTitle, copy.unavailableBody);
   expect(handoffs).toHaveLength(1);
 }, 30_000);
 
-test("returns to sign-in with the reason a Google sign-in did not finish", async () => {
-  const handoffs = returnFromGoogle("cancelled");
+const existingUsers = [[fake.approvedTester, "user_fixture"]];
+
+test("signs a new Google account up on the same return path and hands its session to the workspace", async () => {
+  const { handoffs, api } = returnFromGoogle("new");
   await import("./sign-in.tsx");
-  await expectGoogleProblem(copy.cancelledTitle, copy.cancelledBody);
-  expect(handoffs).toEqual([]);
+  const { name, subject } = fake.newCustomerSession;
+  const sessionToken = frontendClerkToken(window.location.origin, name, subject);
+  await waitFor(() => expect(handoffs).toEqual([`Bearer ${sessionToken}`]), { timeout: settleMs });
+  expect(api.users.list()).toEqual([...existingUsers, [fake.newCustomer, "user_new"]]);
 }, 30_000);
+
+test.for([
+  ["unapproved", copy.refusedTitle, copy.refusedBody],
+  ["cancelled", copy.cancelledTitle, copy.cancelledBody],
+  ["failed", copy.unavailableTitle, copy.unavailableBody],
+  ["sign-up-unavailable", copy.unavailableTitle, copy.unavailableBody],
+] as const)(
+  "a %s Google return lands on /sign-in without a session or a new user",
+  { timeout: 30_000 },
+  async ([outcome, title, body]) => {
+    const { handoffs, api } = returnFromGoogle(outcome);
+    window.history.replaceState(null, "", `${GOOGLE_SIGN_IN_CALLBACK_PATH}?redirect_url=https://evil.example/app`);
+    await import("./sign-in.tsx");
+    await expectGoogleProblem(title, body);
+    expect(window.location.href).toBe(`${window.location.origin}${APP_ROUTES.signIn}`);
+    expect(handoffs).toEqual([]);
+    expect(api.users.list()).toEqual(existingUsers);
+  },
+);

@@ -13,3 +13,5 @@ Status: ready-for-agent
 - [ ] Test that an email sign-up followed by Google sign-in with the same address resolves to the same internal user in the fake. Record in Comments that live linking is verified in ticket 30.
 
 ## Comments
+
+The offline Clerk fixture verifies that email sign-up and Google sign-in on the same verified address return the same Clerk identity. After [ticket 02](02-resolve-principal.md) lands, exchange sessions from both methods through `POST /private/session/exchange` and assert the same internal user and personal Tenant, with one account provisioned. [Ticket 30](30-verify-customer-accounts.md) verifies live linking on staging.

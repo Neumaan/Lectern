@@ -59,7 +59,7 @@ function SignInPage({ problem }: { problem: GoogleSignInProblem | undefined }) {
   );
 }
 
-/** Email sign-up with the sign-in controls. It reads no query parameter, and success always opens `/app`. */
+/** Email and Google sign-up. It reads no query parameter, and success always opens `/app`. */
 function SignUpPage() {
   const { pending, content, screen } = useRuntimeShell();
   const copy = content.signIn;
@@ -69,11 +69,13 @@ function SignUpPage() {
       {!pending && (
         <>
           <p>{copy.signUpIntro}</p>
+          {!screen.features.emailCodeSignIn && screen.features.googleSignIn && <p>{copy.termsNotice}</p>}
           <SignInForm
             challenge={signUp}
             copy={copy}
-            methods={{ emailCodeSignIn: screen.features.emailCodeSignIn, googleSignIn: false }}
+            methods={screen.features}
             notice={copy.termsNotice}
+            startGoogle={() => google.start()}
             onSignedIn={startWorkspaceSession}
           />
           <p className="mt-6">

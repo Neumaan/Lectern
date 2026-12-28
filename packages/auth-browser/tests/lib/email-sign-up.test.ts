@@ -29,7 +29,7 @@ test("refuses every address the instance will not register, then registers the n
   expect(await signUp.verify("000000")).toEqual({ kind: "incorrect" });
   expect(await signUp.verify(fake.fixtureCodes.expired)).toEqual({ kind: "expired" });
   expect(await signUp.resend()).toBe("code-sent");
-  const sessionToken = frontendClerkToken(window.location.origin);
+  const sessionToken = frontendClerkToken(window.location.origin, "new", "user_new");
   expect(await signUp.verify(fake.fixtureCodes.valid)).toEqual({ kind: "signed-in", sessionToken });
   const attempt = "POST /v1/client/sign_ups/sua_fixture";
   expect(api.calls.filter((call) => call.includes("sign_ups"))).toEqual([

@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { frontendClerkToken } from "./clerk.ts";
 import { approvedTester, createClerkFrontendApi, fixtureCodes, unreachableTester } from "./clerk-frontend-api.ts";
 import { newCustomer } from "./clerk-sign-up.ts";
 
@@ -20,7 +21,32 @@ test("registers only the new customer, once, and refuses every other address", (
     api.handle(post("/v1/client/sign_ups/sua_fixture/attempt_verification", { code }));
   expect(attempt("000000")).toMatchObject(refusal(422, "form_code_incorrect"));
   expect(attempt(fixtureCodes.valid)).toMatchObject({
-    json: { response: { status: "complete" }, client: { last_active_session_id: "sess_fixture" } },
+    json: { response: { status: "complete" }, client: { last_active_session_id: "sess_new" } },
   });
   expect(signUp(newCustomer)).toMatchObject(refusal(422, "form_identifier_exists"));
+});
+
+const get = (pathname: string) => ({ method: "GET", pathname, form: new URLSearchParams() });
+const workspace = "http://workspace.localhost:5173";
+
+test("an email sign-up and a later Google sign-in with the same address open one Clerk user", () => {
+  const api = createClerkFrontendApi(workspace);
+  const token = () => api.handle(post("/v1/client/sessions/sess_new/tokens", {})).json;
+  api.handle(post("/v1/client/sign_ups", { email_address: newCustomer }));
+  api.handle(post("/v1/client/sign_ups/sua_fixture/attempt_verification", { code: fixtureCodes.valid }));
+  const emailToken = token();
+  expect(emailToken).toEqual({ object: "token", jwt: frontendClerkToken(workspace, "new", "user_new") });
+  api.useGoogleOutcome("new");
+  api.handle(
+    post("/v1/client/sign_ins", { strategy: "oauth_google", redirect_url: `${workspace}/sign-in/google` }),
+  );
+  api.handle(get("/fixture/google"));
+  expect(api.handle(get("/v1/client/sign_ins/sia_fixture"))).toMatchObject({
+    json: { response: { status: "complete", first_factor_verification: { status: "verified" } } },
+  });
+  expect(token()).toEqual(emailToken);
+  expect(api.users.list()).toEqual([
+    [approvedTester, "user_fixture"],
+    [newCustomer, "user_new"],
+  ]);
 });

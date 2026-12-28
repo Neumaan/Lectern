@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { frontendClerkToken } from "../../../tests/fakes/clerk.ts";
 import * as frontendApi from "../../../tests/fakes/clerk-frontend-api.ts";
 import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
+import "./sign-in-form.tsx";
 
 const fetchHarness = createFetchHarness();
 const handoffDeadlineMs = 600;
@@ -268,7 +269,8 @@ test("signs up on /sign-up after the terms notice, whatever destination the link
   const code = await screen.findByLabelText(copy.codeLabel, undefined, { timeout: firstRenderMs });
   fireEvent.change(code, { target: { value: frontendApi.fixtureCodes.valid } });
   fireEvent.click(screen.getByRole("button", { name: copy.verifyLabel }));
-  const session = `Bearer ${frontendClerkToken(window.location.origin)}`;
+  const { name, subject } = frontendApi.newCustomerSession;
+  const session = `Bearer ${frontendClerkToken(window.location.origin, name, subject)}`;
   await waitFor(() => expect(handoffs).toEqual([session]), { timeout: firstRenderMs });
   expect(api.calls.filter((call) => call.includes("sign_ups"))).toHaveLength(4);
 }, 30_000);
