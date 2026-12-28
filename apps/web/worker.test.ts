@@ -101,6 +101,35 @@ test("sets the workspace session cookie from a same-origin sign-in on the Worker
   expect((await visit("/sign-in/session", { method: "POST", headers: crossSite })).status).toBe(401);
 });
 
+test("a refused or failed sign-in and session check carry no token or cookie value back", async () => {
+  const credentials = {
+    origin,
+    "sec-fetch-site": "same-origin",
+    accept: "text/html",
+    authorization: "Bearer canary-browser-session",
+    cookie: `${workspaceSessionCookie}=canary-cookie-value; __session=canary-clerk-cookie`,
+  };
+  const { reports, visit } = startWorker();
+  const answers = [];
+  // The API refuses the hand-off, then fails with a body that echoes the credential it was sent.
+  for (const status of [401, 503]) {
+    fetchHarness.respondWith(() => new Response(`refused canary-browser-session`, { status }));
+    fetchHarness.install();
+    for (const reply of [
+      await visit("/sign-in/session", { method: "POST", headers: credentials }),
+      await visit("/app", { headers: credentials }),
+    ]) {
+      const headers = [...reply.headers].filter(([name]) => !["cache-control", "referrer-policy"].includes(name));
+      answers.push({ status: reply.status, headers: Object.fromEntries(headers), body: await reply.text() });
+    }
+  }
+  const refused = { "x-release-identity": release, "x-robots-tag": "noindex, nofollow" };
+  const signIn = { status: 401, headers: refused, body: "" };
+  const redirected = { status: 302, headers: { ...refused, location: "/sign-in" }, body: "" };
+  expect(answers).toEqual([signIn, redirected, signIn, redirected]);
+  expect(reports).toEqual([]);
+});
+
 test("reports a not-found page's fallback copy instead of failing the response", async () => {
   signedInWithPublicReadsDown();
   const { reports, visit } = startWorker();
