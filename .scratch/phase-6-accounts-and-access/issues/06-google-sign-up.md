@@ -1,0 +1,15 @@
+# 06. Sign up with Google
+
+Status: ready-for-agent
+
+**What to build** — A visitor creates an account with Google, and Google and email sign-in on the same verified address open one account.
+
+**Blocked by** — [05 Sign up with an email code](05-email-sign-up.md)
+
+[Phase 6 · Sign-up, sign-in, verification and recovery](../spec.md#sign-up-sign-in-verification-and-recovery) · [Decisions](../decisions.md)
+
+- [ ] Complete Clerk's transfer from a Google sign-in attempt to a sign-up on the existing `/sign-in/google` return path. Add no new callback.
+- [ ] Extend the Frontend API fake with the transfer step. Test success, refusal, cancellation, provider failure and an injected return destination, each with the expected landing and no provisioning on failure.
+- [ ] Test that an email sign-up followed by Google sign-in with the same address resolves to the same internal user in the fake. Record in Comments that live linking is verified in ticket 25.
+
+## Comments
