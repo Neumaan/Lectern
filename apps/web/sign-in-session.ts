@@ -10,7 +10,7 @@ function clerkSessionCookies(cookie: string | null) {
   return [...new Set(names.filter((name) => clerkBrowserSessionCookie.test(name)))];
 }
 
-function sameOrigin(request: Request) {
+export function sameOrigin(request: Request) {
   const origin = request.headers.get("origin");
   const site = request.headers.get("sec-fetch-site");
   if (origin === null || (site !== null && site !== "same-origin")) return undefined;

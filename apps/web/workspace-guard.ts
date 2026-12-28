@@ -18,6 +18,7 @@ import {
   type ConsumerLimits,
 } from "@acme/config";
 import { safeFetch, type HttpError } from "@acme/http";
+import { forwardPrivateRpc, isPrivateRpcPath } from "./private-rpc.ts";
 import { startSignInSession } from "./sign-in-session.ts";
 
 /** The HTML documents the build emits, by the route that serves them. */
@@ -46,7 +47,7 @@ export type GuardResult = { decision: GuardDecision; headers: Headers };
 
 const developmentAssets = /^\/(?:@(?:vite|id|fs)\/|@react-refresh$|src\/|node_modules\/)/u;
 const builtAssets = /^\/assets\/[^/]+\.(?:css|js|woff2?|svg|png|webp)$/u;
-const workspacePaths = new Set([APP_ROUTES.workspace, `${APP_ROUTES.workspace}/`]);
+const workspacePaths = new Set<string>([APP_ROUTES.workspace, `${APP_ROUTES.workspace}/`, APP_ROUTES.preferences]);
 /** The public pages the sign-in document serves, each by its path alone. */
 const signInPaths = new Set<string>([APP_ROUTES.signIn, APP_ROUTES.signUp, GOOGLE_SIGN_IN_CALLBACK_PATH]);
 
@@ -106,6 +107,10 @@ export async function guardRequest(guard: WorkspaceGuard, request: Request): Pro
   if (path === SIGN_IN_SESSION_PATH) {
     const target = { apiOrigin: guard.apiOrigin, exchangeDeadlineMs: guard.limits.exchangeDeadlineMs };
     return { decision: answer(await startSignInSession(target, request)), headers };
+  }
+  if (isPrivateRpcPath(path)) {
+    const target = { apiOrigin: guard.apiOrigin, deadlineMs: guard.limits.exchangeDeadlineMs };
+    return { decision: answer(await forwardPrivateRpc(target, request)), headers };
   }
   return { decision: await navigate(guard, request, path), headers };
 }

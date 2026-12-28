@@ -10,18 +10,28 @@ import {
 } from "@tanstack/react-router";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { workspaceClient } from "./workspace-client.ts";
+import { applyThemePreference, parseThemeCookie } from "./theme-preference.ts";
+import { createWorkspaceAccountClient, workspaceClient } from "./workspace-client.ts";
 import { useRuntimeShell, WorkspaceScreen } from "./workspace-screen.tsx";
 import "./styles.css";
 
 const rootRoute = createRootRoute({ notFoundComponent: PageNotFound });
+const workspaceErrorComponent = lazyRouteComponent(
+  () => import("./workspace-recovery.tsx"),
+  "WorkspaceUnavailable",
+);
 const workspaceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: APP_ROUTES.workspace,
-  errorComponent: lazyRouteComponent(() => import("./workspace-recovery.tsx"), "WorkspaceUnavailable"),
+  errorComponent: workspaceErrorComponent,
 }).lazy(async () => (await import("./workspace-page.tsx")).workspacePage);
+const preferencesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: APP_ROUTES.preferences,
+  errorComponent: workspaceErrorComponent,
+}).lazy(async () => (await import("./preferences-page.tsx")).preferencesPage);
 
-export const router = createRouter({ routeTree: rootRoute.addChildren([workspaceRoute]) });
+export const router = createRouter({ routeTree: rootRoute.addChildren([workspaceRoute, preferencesRoute]) });
 
 declare module "@tanstack/react-router" {
   interface Register {
@@ -48,8 +58,28 @@ function WorkspacePalette() {
     const settings = publicThemeSchema.safeParse(palette.data, { jitless: true });
     if (settings.success && settings.data.theme) {
       applyAuthorshipTheme(settings.data.theme, document.documentElement.style);
+      const current = document.documentElement.dataset["theme"];
+      if (current === "light" || current === "dark") {
+        document.documentElement.style.removeProperty("color-scheme");
+      }
     }
   }, [palette.data]);
+  return null;
+}
+
+function WorkspaceThemeSync() {
+  const shouldSync =
+    parseThemeCookie(document.cookie) === undefined &&
+    (window.location.pathname === APP_ROUTES.workspace ||
+      window.location.pathname.startsWith(`${APP_ROUTES.workspace}/`));
+  const preferences = useQuery({
+    queryKey: ["account", "preferences"],
+    enabled: shouldSync && window.location.pathname !== APP_ROUTES.preferences,
+    queryFn: () => createWorkspaceAccountClient().account.preferences.get({}),
+  });
+  useEffect(() => {
+    if (preferences.data) applyThemePreference(preferences.data.theme);
+  }, [preferences.data]);
   return null;
 }
 
@@ -60,6 +90,7 @@ function mount(container: HTMLElement | null) {
     <StrictMode>
       <QueryClientProvider client={workspaceClient.queryClient}>
         <WorkspacePalette />
+        <WorkspaceThemeSync />
         <RouterProvider router={router} />
       </QueryClientProvider>
     </StrictMode>,

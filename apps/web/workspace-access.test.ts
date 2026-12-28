@@ -43,7 +43,10 @@ async function startGuard(release?: string) {
 }
 
 /** Uses node:http so the visitor's request does not pass through the fake fetch the guard calls. */
-function visit(url: string, init: { method?: string; headers?: Record<string, string> } = {}): Promise<Reply> {
+function visit(
+  url: string,
+  init: { method?: string; headers?: Record<string, string>; body?: string } = {},
+): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const outgoing = httpRequest(url, { method: init.method ?? "GET", headers: init.headers }, (response) => {
       let body = "";
@@ -61,7 +64,7 @@ function visit(url: string, init: { method?: string; headers?: Record<string, st
       );
     });
     outgoing.on("error", reject);
-    outgoing.end();
+    outgoing.end(init.body);
   });
 }
 
@@ -294,4 +297,68 @@ test("forwards every cookie the session hand-off sets as its own Set-Cookie head
   ]);
   expect(reply.headers["cache-control"]).toBe("no-store");
   expect(exchanges).toEqual(["/private/session/exchange"]);
+});
+
+test("forwards same-origin private RPC bodies and blocks cross-site and oversized requests", async () => {
+  const seen: { path: string; authorization: string | null; origin: string | null; body: string }[] = [];
+  fetchHarness.respondWith(async (input, init) => {
+    const request = new Request(input, init);
+    seen.push({
+      path: apiPath(request.url),
+      authorization: request.headers.get("authorization"),
+      origin: request.headers.get("origin"),
+      body: await request.text(),
+    });
+    return Response.json({ json: { theme: "dark" } });
+  });
+  fetchHarness.install();
+  const { origin } = await startGuard();
+  const rpcHeaders = {
+    origin,
+    "sec-fetch-site": "same-origin",
+    cookie: `${workspaceSessionCookie}=session-token`,
+    "content-type": "application/json",
+  };
+  const payload = JSON.stringify({ json: { theme: "dark" } });
+  const ok = await visit(`${origin}/private/rpc/account/preferences/update`, {
+    method: "POST",
+    headers: rpcHeaders,
+    body: payload,
+  });
+  expect(ok.status).toBe(200);
+  expect(JSON.parse(ok.body)).toEqual({ json: { theme: "dark" } });
+  expect(ok.headers["cache-control"]).toBe("no-store");
+  expect(seen).toEqual([
+    {
+      path: "/private/rpc/account/preferences/update",
+      authorization: "Bearer session-token",
+      origin: null,
+      body: payload,
+    },
+  ]);
+
+  const crossSite = await visit(`${origin}/private/rpc/account/preferences/update`, {
+    method: "POST",
+    headers: { ...rpcHeaders, "sec-fetch-site": "cross-site" },
+    body: payload,
+  });
+  expect(crossSite.status).toBe(401);
+  expect(seen).toHaveLength(1);
+
+  const tooLarge = await visit(`${origin}/private/rpc/account/preferences/update`, {
+    method: "POST",
+    headers: rpcHeaders,
+    body: "a".repeat(1_048_577),
+  });
+  expect(tooLarge.status).toBe(413);
+  expect(seen).toHaveLength(1);
+});
+
+test("serves the workspace shell for /app/settings/preferences when signed in", async () => {
+  signedInApi(() => undefined);
+  const { origin } = await startGuard();
+  expect(await visit(`${origin}/app/settings/preferences`, { headers: signedIn })).toMatchObject({
+    status: 200,
+    body: "document /index.html",
+  });
 });
