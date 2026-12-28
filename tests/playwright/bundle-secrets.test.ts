@@ -30,7 +30,6 @@ test("names the server secrets that neither browser target receives, so not PROD
     "MIGRATION_DATABASE_URL",
     "PUBLIC_SETTINGS_R2_ACCESS_KEY_ID",
     "PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY",
-    "READINESS_TOKEN",
     "RENDER_API_KEY",
     "SENTRY_DSN",
     "TENANT_OBJECTS_R2_ACCESS_KEY_ID",

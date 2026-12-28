@@ -5,7 +5,7 @@ import { createFakeSecretProviders } from "./secret-providers.ts";
 const fake = createFakeSecretProviders({
   identity: { clientId: "client", clientSecret: "client-secret" },
   project: { id: "project", environment: "staging", secretPath: "/" },
-  secrets: { READINESS_TOKEN: { value: "synthetic", updatedAt: "2026-12-01T00:00:00.000Z" } },
+  secrets: { SENTRY_DSN: { value: "synthetic", updatedAt: "2026-12-01T00:00:00.000Z" } },
   imports: [{ environment: "shared", secretPath: "/clerk", secrets: { CLERK_JWT_KEY: "synthetic-jwt" } }],
   render: { apiKey: "render-key", serviceId: "srv-fake", env: { A: "1", B: "2", C: "3" }, pageSize: 2 },
 });
@@ -77,7 +77,7 @@ test("lists the scoped secrets and imports in the v4 response shape", async () =
         environment: "staging",
         version: 1,
         type: "shared",
-        secretKey: "READINESS_TOKEN",
+        secretKey: "SENTRY_DSN",
         secretValue: "synthetic",
         secretComment: "",
         secretValueHidden: false,

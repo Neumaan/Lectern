@@ -19,7 +19,6 @@ const synthetic: Record<string, string> = {
     "postgresql://slides_app:synthetic@ep-quiet-field-a1b2c3-pooler.us-east-1.aws.neon.tech/lectern_staging?sslmode=require",
   MIGRATION_DATABASE_URL:
     "postgresql://slides_migrator:synthetic@ep-quiet-field-a1b2c3.us-east-1.aws.neon.tech/lectern_staging?sslmode=require",
-  READINESS_TOKEN: "synthetic-readiness-token-0123456789abcdef",
   CLERK_SECRET_KEY: "sk_test_synthetic",
   CLERK_JWT_KEY: "-----BEGIN PUBLIC KEY-----\nsynthetic\n-----END PUBLIC KEY-----",
   CLERK_WEBHOOK_SIGNING_SECRET: `whsec_${btoa("Synthetic staging test key")}`,

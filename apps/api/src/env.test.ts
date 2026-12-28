@@ -13,7 +13,6 @@ test("loads local API and database settings using the resolved profile", () => {
     statementTimeoutMs: 5_000,
   });
   expect(loaded.database.appUrl).toContain("slides_local");
-  expect(loaded.readinessToken).toBeUndefined();
   expect(loaded.release).toBeUndefined();
 });
 
@@ -29,14 +28,6 @@ test("validates the operations tenant deployment setting", () => {
   expect(loadApiEnv(local).operationsTenantId).toBeUndefined();
   expect(loadApiEnv({ ...local, OPERATIONS_TENANT_ID: tenant }).operationsTenantId).toBe(tenant);
   expect(() => loadApiEnv({ ...local, OPERATIONS_TENANT_ID: "invalid" })).toThrow("Invalid OPERATIONS_TENANT_ID.");
-});
-
-test("validates the operator readiness credential without echoing invalid values", () => {
-  const env = { APP_PROFILE: "local", READINESS_TOKEN: "fixture-readiness-token-for-tests" };
-  expect(loadApiEnv(env).readinessToken).toBe(env.READINESS_TOKEN);
-  const invalid = { ...env, READINESS_TOKEN: "invalid fixture token" };
-  expect(() => loadApiEnv(invalid)).toThrow("Invalid configuration. Fields: READINESS_TOKEN");
-  expect(() => loadApiEnv(invalid)).not.toThrow(invalid.READINESS_TOKEN);
 });
 
 test("requires the production adapter inputs when Clerk is selected", () => {

@@ -52,6 +52,7 @@ import {
 } from "./public-settings-store.ts";
 import { handleRpcRequest, sanitizeRpcError } from "./rpc-routes.ts";
 import { createRuntimeSettingsService } from "./runtime-settings-service.ts";
+import { createStaffAuthorizer, type StaffAuthorizationOptions } from "./staff-authorization.ts";
 import { registerWebhookRoutes, type LocalWebhookHarness } from "./webhook-routes.ts";
 import type { SentryReporter } from "./sentry.ts";
 
@@ -77,7 +78,7 @@ export type ApiOptions = PublicSettingsCopyOptions & {
   productSettings?: ProductSettings;
   extraRouter?: Record<string, AnyRouter>;
   database?: Database;
-  readinessToken?: string | undefined;
+  staffAuthorization?: StaffAuthorizationOptions | undefined;
   /** The commit this process was built from, sent on every response. */
   release?: string | undefined;
   operatorHarness?: LocalOperatorHarness;
@@ -219,7 +220,11 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
   registerPrivateRoutes(api, auth);
   registerOptionalRoutes(api, store, options);
   api.get(livenessPath, () => ({ status: "ok" }));
-  api.get(readinessPath, readinessHandler(options.database, options.readinessToken));
+  const authorizeStaff =
+    options.database && options.staffAuthorization
+      ? createStaffAuthorizer(options.database, auth, options.staffAuthorization)
+      : undefined;
+  api.get(readinessPath, readinessHandler(options.database, authorizeStaff));
   let draining = false;
   api.addHook("preClose", (done) => {
     draining = true;

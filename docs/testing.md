@@ -147,7 +147,7 @@ Run this after the staging release in [ticket 14](../.scratch/phase-5-environmen
    - the matching `GET /healthz` 200 lines, with request IDs, from the Render API logs;
    - the Neon compute state for the whole window, plus the compute graph or compute-time figure. Both must show no activity after the start time.
 4. If anything other than the pings reached staging during the window, discard it and start again at step 2.
-5. Separately, wake Neon through authorized readiness. Load `READINESS_TOKEN` from the secret store into the shell without echoing it, then run `curl -sS -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $READINESS_TOKEN" https://<staging-api-origin>/readyz`. Expect `200`. Confirm that the Neon compute becomes active at that time, then returns to idle after its suspend delay.
+5. Separately, wake Neon through staff readiness. Sign in as a **Staff member** with `ops:readiness` and a **Second factor**, and run the readiness check from the staff console (or call `GET https://<staging-api-origin>/readyz` with that session's bearer token). Expect `200` and `{"status":"ready"}`. Confirm that the Neon compute becomes active at that time, then returns to idle after its suspend delay.
 
 Record in the ticket: the UTC window times, the run count with outcomes, any sanitized failure messages, the Neon state at the start and end, the readiness status code and the time compute started. Keep tokens, account IDs, request headers and dashboard links out of the record.
 
