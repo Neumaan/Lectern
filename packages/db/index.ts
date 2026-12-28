@@ -1,4 +1,9 @@
-export { getAccountPreferences, saveAccountTheme } from "./lib/account-preferences.ts";
+export {
+  getAccountPreferences,
+  saveAccountPreferences,
+  type AccountPreferences,
+  type AccountPreferencesUpdate,
+} from "./lib/account-preferences.ts";
 export {
   applyClerkAccountStatus,
   provisionAccount,

@@ -83,6 +83,16 @@ export const publicCopySchema = z
     preferencesSavedMessage: safeTextSchema(80),
     preferencesLoadErrorMessage: safeTextSchema(240),
     preferencesSaveErrorMessage: safeTextSchema(240),
+    deckLanguageLabel: safeTextSchema(80),
+    deckLanguageDescription: safeTextSchema(240),
+    regionalLocaleLabel: safeTextSchema(80),
+    regionalLocaleDescription: safeTextSchema(240),
+    timeZoneLabel: safeTextSchema(80),
+    timeZoneDescription: safeTextSchema(240),
+    formattingPreviewLabel: safeTextSchema(80),
+    formattingPreviewDateLabel: safeTextSchema(80),
+    formattingPreviewNumberLabel: safeTextSchema(80),
+    regionalFormatErrorMessage: safeTextSchema(240),
   })
   .strict();
 

@@ -1,31 +1,84 @@
 import { privateAccessErrors, privateAccountContract, privateRpcPrefix } from "@acme/api-contract";
 import type { Principal } from "@acme/auth";
-import { getAccountPreferences, saveAccountTheme, type Database } from "@acme/db";
+import {
+  deckLanguagesFor,
+  isOfferedDeckLanguage,
+  localeTagSchema,
+  projectPublicLocalization,
+  resolveDeckLanguage,
+  type ProductSettings,
+} from "@acme/config";
+import { getAccountPreferences, saveAccountPreferences, type AccountPreferences, type Database } from "@acme/db";
+import { ValidationFailure } from "@acme/errors";
 import { implement } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fastify";
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest, RawServerDefault } from "fastify";
 import type { ApiRequestContext } from "./error-handler.ts";
+import type { PublicSettingsStore } from "./public-settings-store.ts";
 import { sanitizeRpcError } from "./rpc-routes.ts";
 
-type PreferencesContext = ApiRequestContext & { principal: Principal };
+type PreferencesContext = ApiRequestContext & {
+  principal: Principal;
+  acceptLanguage: string | undefined;
+};
+
+type BrowserHints = {
+  browserLanguage?: string | undefined;
+  browserLocale?: string | undefined;
+  browserTimeZone?: string | undefined;
+};
+
+function firstAcceptLanguage(header: string | string[] | undefined): string | undefined {
+  if (typeof header !== "string") return undefined;
+  const candidate = header.split(",", 1)[0]?.split(";", 1)[0]?.trim();
+  const parsed = localeTagSchema.safeParse(candidate);
+  return parsed.success ? parsed.data : undefined;
+}
+
+function resolveDefaults(
+  settings: ProductSettings,
+  hints: BrowserHints = {},
+  acceptLanguage?: string,
+): AccountPreferences {
+  const deckLanguages = deckLanguagesFor(settings);
+  const localization = projectPublicLocalization(settings);
+  const browserLanguage = hints.browserLanguage ?? hints.browserLocale ?? acceptLanguage;
+  return {
+    theme: "system",
+    deckLanguage: resolveDeckLanguage(browserLanguage, deckLanguages),
+    regionalLocale: hints.browserLocale ?? hints.browserLanguage ?? acceptLanguage ?? localization.locale,
+    timeZone: hints.browserTimeZone ?? localization.timeZone,
+  };
+}
 
 export function registerAccountPreferencesRoutes<TLogger extends FastifyBaseLogger>(
   api: FastifyInstance<RawServerDefault, FastifyRequest["raw"], FastifyReply["raw"], TLogger>,
   database: Database,
+  settingsStore: PublicSettingsStore,
 ) {
   const os = implement(privateAccountContract).$context<PreferencesContext>();
   const router = os.router({
     account: {
       preferences: {
-        get: os.account.preferences.get.handler(({ context: { principal } }) =>
-          database.withTenant(principal.tenantId, (tx) => getAccountPreferences(tx, principal.userId)),
-        ),
-        update: os.account.preferences.update.handler(({ input: { theme }, context: { principal } }) =>
-          database.withTenant(principal.tenantId, (tx) =>
-            theme === undefined
-              ? getAccountPreferences(tx, principal.userId)
-              : saveAccountTheme(tx, principal.userId, theme),
-          ),
+        get: os.account.preferences.get.handler(async ({ input, context: { principal, acceptLanguage } }) => {
+          const { settings } = await settingsStore.read();
+          const defaults = resolveDefaults(settings, input, acceptLanguage);
+          return database.withTenant(principal.tenantId, (tx) =>
+            getAccountPreferences(tx, principal.userId, defaults),
+          );
+        }),
+        update: os.account.preferences.update.handler(
+          async ({ input, context: { principal, acceptLanguage } }) => {
+            const { settings } = await settingsStore.read();
+            const deckLanguages = deckLanguagesFor(settings);
+            if (input.deckLanguage !== undefined && !isOfferedDeckLanguage(input.deckLanguage, deckLanguages)) {
+              throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["deckLanguage"] });
+            }
+            const defaults = resolveDefaults(settings, {}, acceptLanguage);
+            return database.withTenant(principal.tenantId, (tx) =>
+              saveAccountPreferences(tx, principal.userId, input, defaults),
+            );
+          },
         ),
       },
     },
@@ -35,7 +88,12 @@ export function registerAccountPreferencesRoutes<TLogger extends FastifyBaseLogg
   api.post(`${privateRpcPrefix}/*`, async (request, reply) => {
     const { principal } = request;
     if (principal === null) return reply.code(401).send(privateAccessErrors.unauthorized);
-    const context = { principal, requestId: request.id, log: request.log };
+    const context: PreferencesContext = {
+      principal,
+      requestId: request.id,
+      log: request.log,
+      acceptLanguage: firstAcceptLanguage(request.headers["accept-language"]),
+    };
     const { matched } = await handler.handle(request, reply, { prefix: privateRpcPrefix, context });
     if (!matched) return reply.code(404).send(privateAccessErrors.unavailable);
     return reply;

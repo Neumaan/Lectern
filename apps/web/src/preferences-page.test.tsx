@@ -47,6 +47,13 @@ function shellResponse(url: string, content = defaultPublicContent) {
   return undefined;
 }
 
+const defaultPreferences = {
+  theme: "light" as const,
+  deckLanguage: "en-US",
+  regionalLocale: "en-US",
+  timeZone: "UTC",
+};
+
 test("loads the saved theme, mirrors it to the cookie, saves updates and uses published copy", async () => {
   const customContent = {
     ...defaultPublicContent,
@@ -65,11 +72,11 @@ test("loads the saved theme, mirrors it to the cookie, saves updates and uses pu
     const meta = shellResponse(request.url, customContent);
     if (meta) return meta;
     if (request.url.endsWith("/private/rpc/account/preferences/get")) {
-      return jsonResponse({ json: { theme: "light" } });
+      return jsonResponse({ json: defaultPreferences });
     }
     if (request.url.endsWith("/private/rpc/account/preferences/update")) {
       updates.push(await request.text());
-      return jsonResponse({ json: { theme: "dark" } });
+      return jsonResponse({ json: { ...defaultPreferences, theme: "dark" } });
     }
     return new Response("unexpected", { status: 404 });
   });
@@ -90,13 +97,59 @@ test("loads the saved theme, mirrors it to the cookie, saves updates and uses pu
   expect(readThemeCookie(document.cookie)).toBe("dark");
 });
 
+test("formats preview date and number, saves regional formatting and rejects invalid values", async () => {
+  const updates: string[] = [];
+  fetchHarness.respondWith(async (input, init) => {
+    const request = new Request(input, init);
+    const meta = shellResponse(request.url);
+    if (meta) return meta;
+    if (request.url.endsWith("/private/rpc/account/preferences/get")) {
+      return jsonResponse({ json: defaultPreferences });
+    }
+    if (request.url.endsWith("/private/rpc/account/preferences/update")) {
+      updates.push(await request.text());
+      return jsonResponse({
+        json: { ...defaultPreferences, regionalLocale: "de-DE", timeZone: "Asia/Tokyo" },
+      });
+    }
+    return new Response("unexpected", { status: 404 });
+  });
+
+  render(<PreferencesPage />);
+  const localeInput = await screen.findByLabelText<HTMLInputElement>(
+    defaultPublicContent.copy.regionalLocaleLabel,
+  );
+  const timeZoneInput = screen.getByLabelText<HTMLInputElement>(defaultPublicContent.copy.timeZoneLabel);
+  expect(screen.getByTestId("preferences-preview-number").textContent).toBe("12,345.67");
+  expect(screen.getByTestId("preferences-preview-date").textContent).toContain("12:30");
+
+  fireEvent.change(localeInput, { target: { value: "de-DE" } });
+  fireEvent.change(timeZoneInput, { target: { value: "Mars/Olympus" } });
+  expect(screen.getByText(defaultPublicContent.copy.regionalFormatErrorMessage)).not.toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toBe(defaultPublicContent.copy.regionalFormatErrorMessage),
+  );
+  expect(updates).toEqual([]);
+  expect(localeInput.value).toBe("de-DE");
+  expect(timeZoneInput.value).toBe("Mars/Olympus");
+
+  fireEvent.change(timeZoneInput, { target: { value: "Asia/Tokyo" } });
+  expect(screen.getByTestId("preferences-preview-number").textContent).toBe("12.345,67");
+  expect(screen.getByTestId("preferences-preview-date").textContent).toContain("21:30");
+
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved"));
+  expect(updates).toEqual([JSON.stringify({ json: { regionalLocale: "de-DE", timeZone: "Asia/Tokyo" } })]);
+});
+
 test("keeps the selected input and leaves the cookie unchanged when saving fails", async () => {
   fetchHarness.respondWith((input) => {
     const url = input instanceof Request ? input.url : String(input);
     const meta = shellResponse(url);
     if (meta) return meta;
     if (url.endsWith("/private/rpc/account/preferences/get")) {
-      return jsonResponse({ json: { theme: "light" } });
+      return jsonResponse({ json: defaultPreferences });
     }
     if (url.endsWith("/private/rpc/account/preferences/update")) {
       return new Response("boom", { status: 500 });
@@ -106,12 +159,15 @@ test("keeps the selected input and leaves the cookie unchanged when saving fails
 
   render(<PreferencesPage />);
   const darkRadio = await screen.findByRole("radio", { name: "Dark" });
+  const localeInput = screen.getByLabelText<HTMLInputElement>(defaultPublicContent.copy.regionalLocaleLabel);
   fireEvent.click(darkRadio);
+  fireEvent.change(localeInput, { target: { value: "fr-FR" } });
   fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
   await waitFor(() =>
     expect(screen.getByRole("alert").textContent).toBe(defaultPublicContent.copy.preferencesSaveErrorMessage),
   );
   expect(darkRadio.getAttribute("aria-checked")).toBe("true");
+  expect(localeInput.value).toBe("fr-FR");
   expect(document.documentElement.dataset["theme"]).toBe("light");
   expect(readThemeCookie(document.cookie)).toBe("light");
 });
@@ -124,7 +180,9 @@ test("shows a load error and retries successfully", async () => {
     if (meta) return meta;
     if (url.endsWith("/private/rpc/account/preferences/get")) {
       reads += 1;
-      return reads === 1 ? new Response("down", { status: 503 }) : jsonResponse({ json: { theme: "system" } });
+      return reads === 1
+        ? new Response("down", { status: 503 })
+        : jsonResponse({ json: { ...defaultPreferences, theme: "system" } });
     }
     return new Response("unexpected", { status: 404 });
   });

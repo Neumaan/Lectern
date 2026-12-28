@@ -26,7 +26,7 @@ function isValidTimeZone(value: string): boolean {
   }
 }
 
-const localeTagSchema = z
+export const localeTagSchema = z
   .string()
   .trim()
   .min(2)
@@ -40,7 +40,94 @@ const currencyCodeSchema = z
   .regex(/^[A-Z]{3}$/u)
   .refine(isValidCurrency, "Must be a valid ISO 4217 currency code.");
 
-const timeZoneSchema = z.string().trim().min(1).max(64).refine(isValidTimeZone, "Must be a valid IANA time zone.");
+export const timeZoneSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .refine(isValidTimeZone, "Must be a valid IANA time zone.");
+
+/** Deck languages whose editing and export checks have passed. */
+export const verifiedDeckLanguages = ["en-US"] as const;
+export const deckLanguageSchema = z.enum(verifiedDeckLanguages);
+export type DeckLanguage = z.infer<typeof deckLanguageSchema>;
+
+export const deckLanguageSettingsSchema = z
+  .strictObject({
+    offered: z
+      .array(deckLanguageSchema)
+      .min(1)
+      .refine((items) => new Set(items).size === items.length, "Offered deck languages must be unique."),
+    fallback: deckLanguageSchema,
+  })
+  .refine(
+    (settings) => settings.offered.includes(settings.fallback),
+    "Fallback deck language must be in the offered list.",
+  );
+
+export type DeckLanguageSettings = z.infer<typeof deckLanguageSettingsSchema>;
+
+export const defaultDeckLanguages: Readonly<DeckLanguageSettings> = deckLanguageSettingsSchema.parse({
+  offered: ["en-US"],
+  fallback: "en-US",
+});
+
+export const deckLanguageOverridesSchema = z
+  .strictObject({
+    offered: z.array(deckLanguageSchema).min(1).optional(),
+    fallback: deckLanguageSchema.optional(),
+  })
+  .refine(
+    (overrides) =>
+      deckLanguageSettingsSchema.safeParse({
+        offered: overrides.offered ?? defaultDeckLanguages.offered,
+        fallback: overrides.fallback ?? defaultDeckLanguages.fallback,
+      }).success,
+    "Offered deck languages must be unique and include the fallback language.",
+  );
+
+export type DeckLanguageOverrides = z.infer<typeof deckLanguageOverridesSchema>;
+
+export function deckLanguagesFor(settings: {
+  deckLanguages?: DeckLanguageOverrides | undefined;
+}): DeckLanguageSettings {
+  const overrides = settings.deckLanguages;
+  if (!overrides) return { offered: [...defaultDeckLanguages.offered], fallback: defaultDeckLanguages.fallback };
+  return deckLanguageSettingsSchema.parse({
+    offered: overrides.offered ?? defaultDeckLanguages.offered,
+    fallback: overrides.fallback ?? defaultDeckLanguages.fallback,
+  });
+}
+
+export function isOfferedDeckLanguage(
+  language: string,
+  settings: DeckLanguageSettings = defaultDeckLanguages,
+): language is DeckLanguage {
+  return settings.offered.some((offered) => offered === language);
+}
+
+/** Matches a browser language tag against the offered list, otherwise returns the configured fallback. */
+export function resolveDeckLanguage(
+  browserLanguage: string | undefined,
+  settings: DeckLanguageSettings = defaultDeckLanguages,
+): DeckLanguage {
+  if (browserLanguage !== undefined) {
+    let canonical: string | undefined;
+    try {
+      [canonical] = Intl.getCanonicalLocales(browserLanguage);
+    } catch {
+      canonical = undefined;
+    }
+    if (canonical !== undefined) {
+      const exact = settings.offered.find((tag) => tag.toLowerCase() === canonical.toLowerCase());
+      if (exact !== undefined) return exact;
+      const base = canonical.split("-", 1)[0]?.toLowerCase();
+      const byBase = settings.offered.find((tag) => tag.split("-", 1)[0]?.toLowerCase() === base);
+      if (byBase !== undefined) return byBase;
+    }
+  }
+  return settings.fallback;
+}
 
 export const textDirectionSchema = z.enum(["ltr", "rtl"]);
 const dateTimeStyleSchema = z.enum(["full", "long", "medium", "short"]);

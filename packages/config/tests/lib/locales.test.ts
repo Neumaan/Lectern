@@ -1,14 +1,22 @@
 import { expect, test } from "vitest";
 import {
+  deckLanguageOverridesSchema,
+  deckLanguagesFor,
+  defaultDeckLanguages,
   defaultLocalization,
+  defaultProductSettings,
   formatCalendarDate,
   formatCurrency,
   formatDateTime,
   formatNumber,
+  isOfferedDeckLanguage,
   mergeLocalization,
+  productSettingsSchema,
   projectPublicLocalization,
+  projectPublicSettings,
   publicLocalizationPath,
   publicLocalizationSchema,
+  resolveDeckLanguage,
 } from "../../index.ts";
 
 test("validates localization defaults, overrides, and invalid tags", () => {
@@ -69,4 +77,40 @@ test("formats a calendar day with the configured locale and date style, in any t
     "Sunday, December 27, 2026",
   );
   expect(formatCalendarDate(day, mergeLocalization({ timeZone: "Pacific/Pago_Pago" }))).toBe("Dec 27, 2026");
+});
+
+test("validates offered deck languages, fallback membership and browser resolution", () => {
+  expect(defaultDeckLanguages).toEqual({ offered: ["en-US"], fallback: "en-US" });
+  expect(deckLanguagesFor(defaultProductSettings)).toEqual({ offered: ["en-US"], fallback: "en-US" });
+  const parsed = productSettingsSchema.parse({
+    ...defaultProductSettings,
+    deckLanguages: { offered: ["en-US"], fallback: "en-US" },
+  });
+  expect(deckLanguagesFor(parsed)).toEqual({ offered: ["en-US"], fallback: "en-US" });
+  expect(projectPublicSettings(parsed)).toEqual(projectPublicSettings(defaultProductSettings));
+
+  for (const invalid of [
+    { offered: [] },
+    { offered: ["fr-FR"] },
+    { offered: ["en-US", "en-US"] },
+    { fallback: "fr-FR" },
+    { offered: ["en-US"], fallback: "de-DE" },
+    { offered: ["en-US"], extra: true },
+  ]) {
+    expect(deckLanguageOverridesSchema.safeParse(invalid).success).toBe(false);
+    expect(productSettingsSchema.safeParse({ ...defaultProductSettings, deckLanguages: invalid }).success).toBe(
+      false,
+    );
+  }
+
+  expect(isOfferedDeckLanguage("en-US")).toBe(true);
+  expect(isOfferedDeckLanguage("en-us")).toBe(false);
+  expect(isOfferedDeckLanguage("fr-FR")).toBe(false);
+
+  expect(resolveDeckLanguage("en-US")).toBe("en-US");
+  expect(resolveDeckLanguage("en-us")).toBe("en-US");
+  expect(resolveDeckLanguage("en")).toBe("en-US");
+  expect(resolveDeckLanguage("fr-FR")).toBe("en-US");
+  expect(resolveDeckLanguage("bad_locale!")).toBe("en-US");
+  expect(resolveDeckLanguage(undefined)).toBe("en-US");
 });

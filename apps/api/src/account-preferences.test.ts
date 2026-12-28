@@ -31,13 +31,20 @@ async function setup() {
     });
     expect(grant.statusCode).toBe(200);
   }
-  const call = (name: "get" | "update", token?: string, input?: object, browserOrigin?: string) =>
+  const call = (
+    name: "get" | "update",
+    token?: string,
+    input?: object,
+    browserOrigin?: string,
+    extraHeaders?: Record<string, string>,
+  ) =>
     api.inject({
       method: "POST",
       url: `${preferencesPath}/${name}`,
       headers: {
         ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
         ...(browserOrigin === undefined ? {} : { origin: browserOrigin }),
+        ...extraHeaders,
       },
       payload: input === undefined ? {} : { json: input },
     });
@@ -50,29 +57,90 @@ async function setup() {
 test("reads defaults without writing and saves preferences only for the session account", async () => {
   const { call, database, first, second, firstAccount, secondAccount } = await setup();
   const rows = (tenantId: typeof firstAccount.tenantId) =>
-    database.withTenant(tenantId, (tx) => tx.execute("SELECT user_id, theme FROM app.account_preferences"));
+    database.withTenant(tenantId, (tx) =>
+      tx.execute("SELECT user_id, theme, deck_language, regional_locale, time_zone FROM app.account_preferences"),
+    );
   const read = await call("get", first.workspaceToken);
   expect(read.statusCode).toBe(200);
   expect(read.headers["cache-control"]).toBe("no-store");
-  expect(read.json()).toEqual({ json: { theme: "system" } });
-  expect((await call("update", first.workspaceToken, {})).json()).toEqual({ json: { theme: "system" } });
+  expect(read.json()).toEqual({
+    json: { theme: "system", deckLanguage: "en-US", regionalLocale: "en-US", timeZone: "UTC" },
+  });
+  expect(
+    (
+      await call("get", first.workspaceToken, {
+        browserLanguage: "fr-FR",
+        browserLocale: "de-DE",
+        browserTimeZone: "Europe/Berlin",
+      })
+    ).json(),
+  ).toEqual({
+    json: { theme: "system", deckLanguage: "en-US", regionalLocale: "de-DE", timeZone: "Europe/Berlin" },
+  });
+  expect(
+    (await call("get", first.workspaceToken, {}, undefined, { "accept-language": "ja-JP,en;q=0.8" })).json(),
+  ).toEqual({
+    json: { theme: "system", deckLanguage: "en-US", regionalLocale: "ja-JP", timeZone: "UTC" },
+  });
+  expect((await call("update", first.workspaceToken, {})).json()).toEqual({
+    json: { theme: "system", deckLanguage: "en-US", regionalLocale: "en-US", timeZone: "UTC" },
+  });
   expect(await rows(firstAccount.tenantId)).toEqual([]);
 
   expect((await call("update", first.workspaceToken, { theme: "dark" })).json()).toEqual({
-    json: { theme: "dark" },
+    json: { theme: "dark", deckLanguage: "en-US", regionalLocale: "en-US", timeZone: "UTC" },
   });
-  expect((await call("get", second.workspaceToken)).json()).toEqual({ json: { theme: "system" } });
+  expect(
+    (
+      await call("update", first.workspaceToken, {
+        deckLanguage: "en-US",
+        regionalLocale: "de-DE",
+        timeZone: "Europe/Berlin",
+      })
+    ).json(),
+  ).toEqual({
+    json: { theme: "dark", deckLanguage: "en-US", regionalLocale: "de-DE", timeZone: "Europe/Berlin" },
+  });
+  expect((await call("get", second.workspaceToken)).json()).toEqual({
+    json: { theme: "system", deckLanguage: "en-US", regionalLocale: "en-US", timeZone: "UTC" },
+  });
   expect((await call("update", second.workspaceToken, { theme: "light" })).json()).toEqual({
-    json: { theme: "light" },
+    json: { theme: "light", deckLanguage: "en-US", regionalLocale: "en-US", timeZone: "UTC" },
   });
-  expect((await call("update", first.workspaceToken, {})).json()).toEqual({ json: { theme: "dark" } });
-  expect(await rows(firstAccount.tenantId)).toEqual([{ user_id: firstAccount.userId, theme: "dark" }]);
-  expect(await rows(secondAccount.tenantId)).toEqual([{ user_id: secondAccount.userId, theme: "light" }]);
+  expect((await call("update", first.workspaceToken, {})).json()).toEqual({
+    json: { theme: "dark", deckLanguage: "en-US", regionalLocale: "de-DE", timeZone: "Europe/Berlin" },
+  });
+  expect(await rows(firstAccount.tenantId)).toEqual([
+    {
+      user_id: firstAccount.userId,
+      theme: "dark",
+      deck_language: "en-US",
+      regional_locale: "de-DE",
+      time_zone: "Europe/Berlin",
+    },
+  ]);
+  expect(await rows(secondAccount.tenantId)).toEqual([
+    {
+      user_id: secondAccount.userId,
+      theme: "light",
+      deck_language: "en-US",
+      regional_locale: "en-US",
+      time_zone: "UTC",
+    },
+  ]);
 
   expect((await call("update", first.workspaceToken, { theme: "system" })).json()).toEqual({
-    json: { theme: "system" },
+    json: { theme: "system", deckLanguage: "en-US", regionalLocale: "de-DE", timeZone: "Europe/Berlin" },
   });
-  expect(await rows(firstAccount.tenantId)).toEqual([{ user_id: firstAccount.userId, theme: "system" }]);
+  expect(await rows(firstAccount.tenantId)).toEqual([
+    {
+      user_id: firstAccount.userId,
+      theme: "system",
+      deck_language: "en-US",
+      regional_locale: "de-DE",
+      time_zone: "Europe/Berlin",
+    },
+  ]);
 }, 30_000);
 
 test("blocks missing sessions, browser origins and inputs outside the preferences contract", async () => {
@@ -88,19 +156,27 @@ test("blocks missing sessions, browser origins and inputs outside the preference
   }
   for (const input of [
     { theme: "sepia" },
+    { deckLanguage: "fr-FR" },
+    { deckLanguage: "en-us" },
+    { deckLanguage: "bad_locale!" },
+    { regionalLocale: "bad_locale!" },
+    { timeZone: "Mars/Olympus" },
     { tenantId: secondAccount.tenantId },
     { userId: secondAccount.userId },
   ]) {
     const rejected = await call("update", first.workspaceToken, input);
     expect(rejected.statusCode).toBe(400);
+    expect(rejected.json()).toMatchObject({ json: { data: { code: "VALIDATION_ERROR" } } });
   }
   expect((await call("get", first.workspaceToken, { userId: secondAccount.userId })).statusCode).toBe(400);
+  expect((await call("get", first.workspaceToken, { browserLocale: "bad_locale!" })).statusCode).toBe(400);
+  expect((await call("get", first.workspaceToken, { browserTimeZone: "Mars/Olympus" })).statusCode).toBe(400);
   first.setSessionStatus("revoked");
   const revoked = await call("update", first.workspaceToken, { theme: "dark" });
   expect(revoked.statusCode).toBe(401);
   expect(revoked.json()).toEqual(privateAccessErrors.unauthorized);
   const rows = await database.withTenant(firstAccount.tenantId, (tx) =>
-    tx.execute("SELECT theme FROM app.account_preferences"),
+    tx.execute("SELECT theme, deck_language, regional_locale, time_zone FROM app.account_preferences"),
   );
   expect(rows).toEqual([]);
 }, 30_000);
