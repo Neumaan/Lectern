@@ -27,3 +27,5 @@ The Phase 5 review found these open implementation items:
 [Ticket 02](02-operator-recovery.md) waived the provisioning block. The phase completion criteria still require passing recovery evidence.
 
 Local rehearsal evidence (2026-12-28): k6 2.4.0 completed 32 loopback API requests and passed all 64 status and identity checks. ZAP 2.17.1 imported the captured API response and completed the passive plan. The built-stack Playwright suite passed all 38 tests. These runs did not contact hosted staging.
+
+The account-free follow-up wired migration, deployment and recovery into the staging workflow. The CI jobs run the pinned OpenAPI compatibility tool and a Workerd binding test. The Neon tenant proof rolls back its synthetic writes, and the API sends sanitized Sentry envelopes with a bounded drain. Provider effects, hosted checks and final promotion evidence still need the live acceptance runs.

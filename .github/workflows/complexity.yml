@@ -189,6 +189,12 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      - name: Check for OpenAPI breaking changes
+        if: steps.select.outputs.api == 'true'
+        shell: bash
+        env:
+          OPENAPI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash tooling/openapi/check-breaking.sh "$OPENAPI_BASE_SHA"
       - name: Start Postgres 18
         if: steps.select.outputs.postgres == 'true'
         run: pnpm db:up --wait

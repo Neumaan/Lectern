@@ -14,39 +14,54 @@ test("a release starts only when an operator dispatches it with a candidate", ()
   expect(header).toMatch(/^permissions: \{\}$/mu);
 });
 
-test("the gate runs from stage before smoke, and neither job deploys", () => {
-  expect(Object.keys(jobs)).toEqual(["gate", "smoke"]);
-  const { gate = "", smoke = "" } = jobs;
+test("admission restricts staging to an exact candidate, then orders migrations and deployment before recovery", () => {
+  expect(Object.keys(jobs)).toEqual(["gate", "release"]);
+  const { gate = "", release = "" } = jobs;
   expect(gate).toContain("    if: github.ref == 'refs/heads/stage'\n");
   expect(gate).toContain("    permissions:\n      checks: read\n      contents: read\n");
   expect(gate).toContain("run: node tooling/release/cli.ts gate\n");
-  expect(gate).toContain("RELEASE_CANDIDATE: ${{ inputs.candidate }}\n");
-  expect(gate).toContain("RELEASE_BRANCH: stage\n");
+  expect(header).toContain("RELEASE_CANDIDATE: ${{ inputs.candidate }}\n");
+  expect(header).toContain("RELEASE_BRANCH: stage\n");
   expect(gate).toContain('MIGRATION_RESULT: "not-run"\n');
-  expect(smoke).toContain("    needs: gate\n");
-  expect(smoke).toContain("    permissions:\n      contents: read\n");
-  expect(smoke).toContain("run: node tooling/release/cli.ts smoke\n");
+  expect(gate).not.toContain("secrets.");
+  expect(release).toContain("    needs: gate\n");
+  expect(release).toContain("    if: needs.gate.outputs.verdict == 'ready-to-migrate'\n");
+  expect(release).toContain("    environment: staging\n");
+  expect(release).toContain("ref: ${{ inputs.candidate }}\n");
+  expect(
+    release.match(
+      /(?:snapshot|migrate \||verify release admission after migrations|rollback-operator\.ts render|staging:deploy-workers|rollback-operator\.ts recover)/giu,
+    ),
+  ).toEqual([
+    "Snapshot",
+    "snapshot",
+    "migrate |",
+    "Verify release admission after migrations",
+    "rollback-operator.ts render",
+    "staging:deploy-workers",
+    "snapshot",
+    "snapshot",
+    "snapshot",
+    "rollback-operator.ts recover",
+  ]);
   for (const [name, block] of Object.entries(jobs)) {
     expect(block, name).toContain("    runs-on: ubuntu-latest\n");
     expect(block, name).toMatch(/^ {4}timeout-minutes: \d+$/mu);
     expect(block, name).toContain("persist-credentials: false");
-    expect(block, name).not.toMatch(/wrangler|render|deploy:/iu);
     expect(block, name).not.toMatch(/run: .*\$\{\{/u);
   }
 });
 
-test("both jobs name the guest host with the glossary term", () => {
-  for (const [name, block] of Object.entries(jobs)) {
-    expect(block, name).toContain("RELEASE_GUEST_ORIGIN: ${{ vars.RELEASE_GUEST_ORIGIN }}\n");
-    expect(block, name).not.toMatch(/share/iu);
-  }
+test("the release uses the guest origin and passes the same address to the site build", () => {
+  expect(header).toContain("RELEASE_GUEST_ORIGIN: ${{ vars.RELEASE_GUEST_ORIGIN }}\n");
+  expect(jobs["release"]).toContain("PUBLIC_SHARE_ORIGIN: ${{ vars.RELEASE_GUEST_ORIGIN }}\n");
 });
 
-test("rollback can read the predecessor and the smoke report from job outputs", () => {
-  const { gate = "", smoke = "" } = jobs;
+test("rollback receives the predecessor and retains sanitized evidence even on failure", () => {
+  const { gate = "", release = "" } = jobs;
   expect(gate).toContain("      predecessor: ${{ steps.gate.outputs.predecessor }}\n");
-  expect(smoke).toContain(
-    "    outputs:\n      qualified: ${{ steps.smoke.outputs.qualified }}\n      report: ${{ steps.smoke.outputs.report }}\n",
-  );
-  expect(smoke).toContain("      - id: smoke\n        run: node tooling/release/cli.ts smoke\n");
+  expect(release).toContain("RELEASE_PREDECESSOR: ${{ needs.gate.outputs.predecessor }}");
+  expect(release).toContain("MIGRATION_RESULT: ${{ steps.migrations.outcome }}");
+  expect(release).toContain("name: Keep sanitized staging evidence\n        if: always()");
+  expect(release).toContain("path: ${{ runner.temp }}/release-evidence");
 });

@@ -2,7 +2,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
 const folder = new URL("../../.github/workflows/", import.meta.url);
-const workflows = readdirSync(folder).map((name) => readFileSync(new URL(name, folder), "utf8"));
+const offlineWorkflows = readdirSync(folder)
+  .filter((name) => name !== "release.yml")
+  .map((name) => readFileSync(new URL(name, folder), "utf8"));
 const pullRequest = readFileSync(new URL("complexity.yml", folder), "utf8");
 const nightly = readFileSync(new URL("nightly.yml", folder), "utf8");
 
@@ -17,8 +19,8 @@ function jobs(workflow: string) {
 
 const checkout = "uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1";
 
-test("no workflow can read repository secrets or a deployment environment", () => {
-  for (const workflow of workflows) {
+test("the ordinary CI workflows run without repository secrets or deployment environments", () => {
+  for (const workflow of offlineWorkflows) {
     expect(workflow).not.toMatch(/\bsecrets\./u);
     expect(workflow).not.toMatch(/^\s+environment:/mu);
   }
@@ -111,7 +113,10 @@ function expectSchemathesis(job: string | undefined) {
 test("API changes run hash-locked Schemathesis against a disposable local API", () => {
   const { compatibility } = jobs(pullRequest);
   expectSchemathesis(compatibility);
-  expect(compatibility?.match(/ {8}if: steps\.select\.outputs\.api == 'true'\n/gu)).toHaveLength(4);
+  expect(compatibility).toContain(
+    "- name: Check for OpenAPI breaking changes\n        if: steps.select.outputs.api == 'true'\n",
+  );
+  expect(compatibility?.match(/ {8}if: steps\.select\.outputs\.api == 'true'\n/gu)).toHaveLength(5);
   const nightlyContract = jobs(nightly)["compatibility"];
   expectSchemathesis(nightlyContract);
   expect(nightlyContract).not.toMatch(/^ {8}if: /mu);

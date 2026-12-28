@@ -90,6 +90,11 @@ jobs:
           APP_PROFILE: local
       - name: Compare generated OpenAPI with the reviewed baseline
         run: pnpm exec vitest run tooling/openapi/baseline.test.ts
+      - name: Check for OpenAPI breaking changes
+        shell: bash
+        run: bash tooling/openapi/check-breaking.sh
+      - name: Exercise the keep-awake binding in Workerd
+        run: pnpm exec vitest run apps/site/src/keep-awake/worker-bindings.test.ts
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"

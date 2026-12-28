@@ -7,12 +7,34 @@ on:
         description: "Full commit SHA on stage to release"
         required: true
         type: string
+      initialize_settings:
+        description: Initialize the private settings copy for fresh staging
+        type: boolean
+        default: false
+      rehearse_rollback:
+        description: Rehearse rollback and redeploy after clean staging smoke
+        type: boolean
+        default: false
 
 concurrency:
   group: staging-release
   cancel-in-progress: false
 
 permissions: {}
+
+env:
+  HUSKY: "0"
+  APP_ENVIRONMENT: staging
+  RELEASE_CANDIDATE: ${{ inputs.candidate }}
+  RELEASE_BRANCH: stage
+  RELEASE_REQUIRED_CHECKS: ${{ vars.RELEASE_REQUIRED_CHECKS }}
+  STAGING_BASE_DOMAIN: ${{ vars.STAGING_BASE_DOMAIN }}
+  RELEASE_API_ORIGIN: ${{ vars.RELEASE_API_ORIGIN }}
+  RELEASE_SITE_ORIGIN: ${{ vars.RELEASE_SITE_ORIGIN }}
+  RELEASE_GUEST_ORIGIN: ${{ vars.RELEASE_GUEST_ORIGIN }}
+  RELEASE_WORKSPACE_ORIGIN: ${{ vars.RELEASE_WORKSPACE_ORIGIN }}
+  RELEASE_GUEST_PATH: ${{ vars.RELEASE_GUEST_PATH }}
+  RELEASE_REQUEST_TIMEOUT_MS: ${{ vars.RELEASE_REQUEST_TIMEOUT_MS }}
 
 jobs:
   gate:
@@ -23,8 +45,6 @@ jobs:
     permissions:
       checks: read
       contents: read
-    env:
-      HUSKY: "0"
     outputs:
       verdict: ${{ steps.gate.outputs.verdict }}
       predecessor: ${{ steps.gate.outputs.predecessor }}
@@ -42,34 +62,34 @@ jobs:
       - id: gate
         run: node tooling/release/cli.ts gate
         env:
-          RELEASE_CANDIDATE: ${{ inputs.candidate }}
-          RELEASE_BRANCH: stage
           MIGRATION_RESULT: "not-run"
-          RELEASE_REQUIRED_CHECKS: ${{ vars.RELEASE_REQUIRED_CHECKS }}
-          RELEASE_API_ORIGIN: ${{ vars.RELEASE_API_ORIGIN }}
-          RELEASE_SITE_ORIGIN: ${{ vars.RELEASE_SITE_ORIGIN }}
-          RELEASE_GUEST_ORIGIN: ${{ vars.RELEASE_GUEST_ORIGIN }}
-          RELEASE_WORKSPACE_ORIGIN: ${{ vars.RELEASE_WORKSPACE_ORIGIN }}
-          RELEASE_GUEST_PATH: ${{ vars.RELEASE_GUEST_PATH }}
-          RELEASE_REQUEST_TIMEOUT_MS: ${{ vars.RELEASE_REQUEST_TIMEOUT_MS }}
           RELEASE_PREDECESSOR_FILE: ${{ runner.temp }}/release-predecessor.json
           GITHUB_TOKEN: ${{ github.token }}
-  smoke:
-    name: Release smoke
+  release:
+    name: Migrate, deploy and qualify staging
     needs: gate
+    if: needs.gate.outputs.verdict == 'ready-to-migrate'
+    environment: staging
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
     permissions:
+      checks: read
       contents: read
     env:
-      HUSKY: "0"
-    outputs:
-      qualified: ${{ steps.smoke.outputs.qualified }}
-      report: ${{ steps.smoke.outputs.report }}
+      RELEASE_IDENTITY: ${{ inputs.candidate }}
+      RELEASE_PREDECESSOR: ${{ needs.gate.outputs.predecessor }}
+      RELEASE_INITIALIZE_SETTINGS: ${{ inputs.initialize_settings }}
+      RELEASE_REHEARSE_ROLLBACK: ${{ inputs.rehearse_rollback }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      NEON_STAGING_HOST: ${{ vars.NEON_STAGING_HOST }}
+      NEON_STAGING_DATABASE: ${{ vars.NEON_STAGING_DATABASE }}
+      CLERK_STAGING_ISSUER: ${{ vars.CLERK_STAGING_ISSUER }}
+      CLERK_STAGING_PUBLISHABLE_KEY: ${{ vars.CLERK_STAGING_PUBLISHABLE_KEY }}
+      RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.candidate }}
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -77,14 +97,79 @@ jobs:
           node-version-file: package.json
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
-      - id: smoke
-        run: node tooling/release/cli.ts smoke
+      - name: Verify checkout and deployment definitions
         env:
-          RELEASE_CANDIDATE: ${{ inputs.candidate }}
-          RELEASE_API_ORIGIN: ${{ vars.RELEASE_API_ORIGIN }}
-          RELEASE_SITE_ORIGIN: ${{ vars.RELEASE_SITE_ORIGIN }}
-          RELEASE_GUEST_ORIGIN: ${{ vars.RELEASE_GUEST_ORIGIN }}
-          RELEASE_WORKSPACE_ORIGIN: ${{ vars.RELEASE_WORKSPACE_ORIGIN }}
-          RELEASE_GUEST_PATH: ${{ vars.RELEASE_GUEST_PATH }}
-          RELEASE_REQUEST_TIMEOUT_MS: ${{ vars.RELEASE_REQUEST_TIMEOUT_MS }}
-          RELEASE_SMOKE_REPORT: ${{ runner.temp }}/release-smoke.json
+          HEAD_SHA: ${{ inputs.candidate }}
+        run: |
+          node tooling/ci/pr-checks.ts revision
+          node tooling/staging/definitions.ts check
+          mkdir -m 700 "$RUNNER_TEMP/release-evidence"
+          printf 'RELEASE_EVIDENCE_DIRECTORY=%s/release-evidence\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Require a predecessor for a rollback rehearsal
+        if: inputs.rehearse_rollback && fromJSON(needs.gate.outputs.predecessor).status != 'available'
+        run: exit 1
+      - name: Snapshot predecessor data versions
+        if: fromJSON(needs.gate.outputs.predecessor).status == 'available'
+        env:
+          APP_DATABASE_URL: ${{ secrets.APP_DATABASE_URL }}
+          MIGRATION_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+          PUBLIC_SETTINGS_R2_ACCESS_KEY_ID: ${{ secrets.PUBLIC_SETTINGS_R2_ACCESS_KEY_ID }}
+          PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY: ${{ secrets.PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY }}
+        run: node tooling/release/rollback-operator.ts snapshot "$RELEASE_EVIDENCE_DIRECTORY/before.json"
+      - name: Migrate Neon and verify the runtime role
+        id: migrations
+        shell: bash
+        env:
+          APP_DATABASE_URL: ${{ secrets.APP_DATABASE_URL }}
+          MIGRATION_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+          PRODUCT_SETTINGS_JSON: ${{ secrets.PRODUCT_SETTINGS_JSON }}
+          PUBLIC_SETTINGS_R2_ACCESS_KEY_ID: ${{ secrets.PUBLIC_SETTINGS_R2_ACCESS_KEY_ID }}
+          PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY: ${{ secrets.PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY }}
+        run: node tooling/release/rollback-operator.ts migrate | tee "$RELEASE_EVIDENCE_DIRECTORY/migrations.jsonl"
+      - name: Verify release admission after migrations
+        env:
+          MIGRATION_RESULT: ${{ steps.migrations.outcome }}
+          RELEASE_PREDECESSOR_FILE: ${{ runner.temp }}/release-admission.json
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tooling/release/cli.ts gate
+      - name: Build the exact site and workspace candidate
+        env:
+          PRODUCT_SETTINGS_JSON: ${{ secrets.PRODUCT_SETTINGS_JSON }}
+          PUBLIC_SITE_ORIGIN: ${{ vars.RELEASE_SITE_ORIGIN }}
+          PUBLIC_SHARE_ORIGIN: ${{ vars.RELEASE_GUEST_ORIGIN }}
+          PUBLIC_WORKSPACE_URL: ${{ format('{0}/app', vars.RELEASE_WORKSPACE_ORIGIN) }}
+          PUBLIC_API_ORIGIN: ${{ vars.RELEASE_API_ORIGIN }}
+          VITE_API_ORIGIN: ${{ vars.RELEASE_API_ORIGIN }}
+          VITE_PUBLIC_SITE_ORIGIN: ${{ vars.RELEASE_SITE_ORIGIN }}
+          VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.CLERK_STAGING_PUBLISHABLE_KEY }}
+        run: pnpm --filter @slides/site --filter @slides/web build
+      - name: Deploy the exact Render commit
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: node tooling/release/rollback-operator.ts render
+      - name: Deploy the site, workspace and keep-awake Workers
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: pnpm staging:deploy-workers
+      - name: Qualify staging or apply bounded rollback
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          APP_DATABASE_URL: ${{ secrets.APP_DATABASE_URL }}
+          MIGRATION_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+          PUBLIC_SETTINGS_R2_ACCESS_KEY_ID: ${{ secrets.PUBLIC_SETTINGS_R2_ACCESS_KEY_ID }}
+          PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY: ${{ secrets.PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY }}
+        run: |
+          snapshot="$RELEASE_EVIDENCE_DIRECTORY/before.json"
+          args=()
+          if [[ -f $snapshot ]]; then args+=("$snapshot"); fi
+          node tooling/release/rollback-operator.ts recover "${args[@]}" | tee "$RELEASE_EVIDENCE_DIRECTORY/release.jsonl"
+      - name: Keep sanitized staging evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staging-release-evidence
+          path: ${{ runner.temp }}/release-evidence
+          if-no-files-found: ignore
