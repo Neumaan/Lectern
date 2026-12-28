@@ -24,7 +24,7 @@ export const publicFeaturesSchema = featureFlagsSchema.refine(
 
 export type PublicFeatures = z.infer<typeof publicFeaturesSchema>;
 
-export const defaultFeatures: PublicFeatures = publicFeaturesSchema.parse(featureDefaults);
+export const defaultFeatures: PublicFeatures = publicFeaturesSchema.parse(featureDefaults, { jitless: true });
 
 /** Overrides are checked merged over the defaults, so a publish can never turn off every sign-in method. */
 export const featuresOverridesSchema = featureFlagsSchema

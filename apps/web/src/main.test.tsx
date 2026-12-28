@@ -49,7 +49,7 @@ test("refuses to mount without the workspace root element", async () => {
 }, 30_000);
 
 test("renders the not-found page, opens the lazy workspace page, and offers a reload fallback", async () => {
-  const { router, WorkspaceUnavailable } = await mountWorkspace();
+  const { router } = await mountWorkspace();
   await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Page not found"));
   expect(screen.getByText("This address does not match a workspace page.").tagName).toBe("P");
   const link = screen.getByRole("link", { name: "Back to workspace" });
@@ -66,6 +66,7 @@ test("renders the not-found page, opens the lazy workspace page, and offers a re
 
   cleanup();
   document.body.innerHTML = "";
+  const { WorkspaceUnavailable } = await import("./workspace-recovery.tsx");
   const reload = vi.fn();
   render(<WorkspaceUnavailable reload={reload} />);
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Workspace unavailable");
@@ -76,9 +77,10 @@ test("renders the not-found page, opens the lazy workspace page, and offers a re
 }, 30_000);
 
 test("reloads the page through the browser location by default", async () => {
-  const { reloadPage, WorkspaceUnavailable } = await mountWorkspace();
+  await mountWorkspace();
   await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Page not found"));
   cleanup();
+  const { reloadPage, WorkspaceUnavailable } = await import("./workspace-recovery.tsx");
   render(<WorkspaceUnavailable />);
   expect(screen.getByRole("button", { name: "Reload workspace" }).getAttribute("type")).toBe("button");
   const reload = vi.fn();

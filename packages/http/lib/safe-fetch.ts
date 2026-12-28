@@ -40,7 +40,11 @@ export type SafeFetchBaseOptions = CallBudget & {
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 };
 
-export type SafeFetchJsonOptions<T> = SafeFetchBaseOptions & { schema: z.ZodType<T>; empty?: false; raw?: false };
+export type SafeFetchJsonOptions<T> = SafeFetchBaseOptions & {
+  schema: Pick<z.ZodType<T>, "safeParse">;
+  empty?: false;
+  raw?: false;
+};
 export type SafeFetchEmptyOptions = SafeFetchBaseOptions & { empty: true; schema?: undefined; raw?: false };
 export type SafeFetchRawOptions = SafeFetchBaseOptions & {
   raw: true;

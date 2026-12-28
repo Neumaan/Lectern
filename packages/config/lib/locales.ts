@@ -63,7 +63,9 @@ export type TextDirection = z.infer<typeof textDirectionSchema>;
 export type PublicLocalization = z.infer<typeof publicLocalizationSchema>;
 export type LocalizationOverrides = z.infer<typeof localizationOverridesSchema>;
 
-export const defaultLocalization: PublicLocalization = publicLocalizationSchema.parse(localizationDefaults);
+export const defaultLocalization: PublicLocalization = publicLocalizationSchema.parse(localizationDefaults, {
+  jitless: true,
+});
 
 export function mergeLocalization(overrides?: {
   [K in keyof PublicLocalization]?: PublicLocalization[K] | undefined;

@@ -8,7 +8,7 @@ import {
   publicLocalizationPath,
   publicLocalizationSchema,
 } from "@acme/config";
-import type { SingleAttemptBudget } from "@acme/http";
+import type { SafeFetchJsonOptions, SingleAttemptBudget } from "@acme/http";
 import { createPublishedRead } from "../published-read.ts";
 
 export type RuntimeSettingsOptions = {
@@ -28,11 +28,14 @@ export async function readRuntimeSettings({ apiOrigin, budget, report }: Runtime
     budget,
     report,
   });
+  // These responses are validated once per page. Compiling the parsers here costs more than reusing them would save.
+  const readOnce = <T>(path: string, schema: SafeFetchJsonOptions<T>["schema"]) =>
+    read(path, { safeParse: (value) => schema.safeParse(value, { jitless: true }) });
   const [branding, content, features, localization] = await Promise.all([
-    read(publicBrandingPath, publicBrandingSchema),
-    read(publicContentPath, publicContentSchema),
-    read(publicFeaturesPath, publicFeaturesSchema),
-    read(publicLocalizationPath, publicLocalizationSchema),
+    readOnce(publicBrandingPath, publicBrandingSchema),
+    readOnce(publicContentPath, publicContentSchema),
+    readOnce(publicFeaturesPath, publicFeaturesSchema),
+    readOnce(publicLocalizationPath, publicLocalizationSchema),
   ]);
   return { branding, content, features, localization };
 }

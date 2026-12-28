@@ -1,7 +1,13 @@
 import { APP_ROUTES, applyAuthorshipTheme, publicThemeSchema } from "@acme/config";
-import { Button } from "@acme/ui";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { createRootRoute, createRoute, createRouter, Link, RouterProvider } from "@tanstack/react-router";
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+  lazyRouteComponent,
+  Link,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { workspaceClient } from "./workspace-client.ts";
@@ -12,7 +18,7 @@ const rootRoute = createRootRoute({ notFoundComponent: PageNotFound });
 const workspaceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: APP_ROUTES.workspace,
-  errorComponent: WorkspaceUnavailable,
+  errorComponent: lazyRouteComponent(() => import("./workspace-recovery.tsx"), "WorkspaceUnavailable"),
 }).lazy(async () => (await import("./workspace-page.tsx")).workspacePage);
 
 export const router = createRouter({ routeTree: rootRoute.addChildren([workspaceRoute]) });
@@ -21,23 +27,6 @@ declare module "@tanstack/react-router" {
   interface Register {
     router: typeof router;
   }
-}
-
-export function reloadPage() {
-  window.location.reload();
-}
-
-export function WorkspaceUnavailable({ reload = reloadPage }: { reload?: () => void } = {}) {
-  const { content, screen } = useRuntimeShell();
-  const { copy } = content;
-  return (
-    <WorkspaceScreen {...screen} heading={copy.unavailableHeading}>
-      <p>{copy.unavailableBody}</p>
-      <Button className="mt-4" onClick={reload} type="button">
-        {copy.reloadLabel}
-      </Button>
-    </WorkspaceScreen>
-  );
 }
 
 function PageNotFound() {
@@ -56,7 +45,7 @@ function PageNotFound() {
 function WorkspacePalette() {
   const palette = useQuery(workspaceClient.orpc.workspace.theme.queryOptions());
   useEffect(() => {
-    const settings = publicThemeSchema.safeParse(palette.data);
+    const settings = publicThemeSchema.safeParse(palette.data, { jitless: true });
     if (settings.success && settings.data.theme) {
       applyAuthorshipTheme(settings.data.theme, document.documentElement.style);
     }

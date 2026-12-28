@@ -110,4 +110,6 @@ export function applyAuthorshipTheme(
   }
 }
 
-export const defaultAuthorshipTheme: AuthorshipTheme = authorshipThemeSchema.parse(authorshipDefaults);
+export const defaultAuthorshipTheme: AuthorshipTheme = authorshipThemeSchema.parse(authorshipDefaults, {
+  jitless: true,
+});

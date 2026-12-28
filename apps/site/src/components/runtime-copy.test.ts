@@ -47,6 +47,18 @@ test("applies the published skip link and page link labels and keeps the linked 
   expect(document.querySelectorAll(".link-title")).toHaveLength(2);
 });
 
+test("refreshing identical published copy leaves the rendered DOM untouched", () => {
+  document.title = "Support | Studio & Co";
+  document.body.innerHTML = starlightLinks;
+  const observer = new MutationObserver(() => undefined);
+  observer.observe(document.documentElement, { childList: true, characterData: true, subtree: true });
+  applyDocumentTitle(document, defaultPublicContent.copy.titleTemplate);
+  applyStarlightLabels(document, { skipToContentLabel: "Skip to content", previous: "Previous", next: "Next" });
+  const changes = observer.takeRecords();
+  observer.disconnect();
+  expect(changes).toEqual([]);
+});
+
 test("leaves a page without page links unchanged", () => {
   document.body.innerHTML = '<a class="sl-skip-link" href="#_top">Skip to content</a><main></main>';
   applyStarlightLabels(document, { skipToContentLabel: "Jump to the page", previous: "Back", next: "Onward" });

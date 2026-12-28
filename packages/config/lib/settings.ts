@@ -94,7 +94,9 @@ export type ProductSettings = z.infer<typeof productSettingsSchema>;
 export type PublicSettings = z.infer<typeof publicSettingsSchema>;
 export type PublishedSettingsEnvelope = z.infer<typeof publishedSettingsEnvelopeSchema>;
 
-export const defaultProductSettings: ProductSettings = productSettingsSchema.parse(productDefaults);
+export const defaultProductSettings: ProductSettings = productSettingsSchema.parse(productDefaults, {
+  jitless: true,
+});
 
 type SettingsField = keyof ProductSettings;
 const settingsFields: readonly SettingsField[] = productSettingsSchema.keyof().options;

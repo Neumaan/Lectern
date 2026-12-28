@@ -15,7 +15,7 @@ applyTitleTemplate(Astro.locals.starlightRoute, {
   import { APP_ROUTES, PUBLIC_SITE_ROUTE_METADATA, publicSiteRouteSchema } from "@acme/config";
   import { PUBLIC_API_ORIGIN } from "astro:env/client";
   import { applyBranding } from "./runtime-branding.ts";
-  import { applyDocumentTitle, applyStarlightLabels } from "./runtime-copy.ts";
+  import { applyDocumentTitle, applyStarlightLabels, updateAttribute, updateText } from "./runtime-copy.ts";
   import { readRuntimeSettings } from "./runtime-settings.ts";
 
   /** `limitsFor("http").deadlineMs` of the deployment, passed in by the build. */
@@ -29,7 +29,7 @@ applyTitleTemplate(Astro.locals.starlightRoute, {
     for (const element of document.querySelectorAll(selector)) {
       const key = element.getAttribute(attribute);
       const value = key === null ? undefined : values[key];
-      if (value !== undefined) element.textContent = value;
+      if (value !== undefined) updateText(element, value);
     }
   }
 
@@ -37,7 +37,7 @@ applyTitleTemplate(Astro.locals.starlightRoute, {
     for (const element of document.querySelectorAll("[data-config-nav-label]")) {
       const key = element.getAttribute("data-config-nav-label");
       const value = key === null ? undefined : navigation[key];
-      if (value !== undefined) element.setAttribute("aria-label", value);
+      if (value !== undefined) updateAttribute(element, "aria-label", value);
     }
   }
 
@@ -46,7 +46,7 @@ applyTitleTemplate(Astro.locals.starlightRoute, {
     if (heading?.textContent?.trim() !== "404") return;
     const notFoundBody = document.querySelector("main .sl-markdown-content p");
     const message = copy["notFoundSiteMessage"];
-    if (notFoundBody && message) notFoundBody.textContent = message;
+    if (message) updateText(notFoundBody, message);
   }
 
   function applyRouteMetadata(copy: Readonly<Record<string, string>>) {
@@ -59,9 +59,8 @@ applyTitleTemplate(Astro.locals.starlightRoute, {
     const keys = PUBLIC_SITE_ROUTE_METADATA[parsedRoute.data];
     const nextTitle = copy[keys.titleKey];
     const nextDesc = copy[keys.descKey];
-    const heading = document.querySelector("main h1");
-    if (heading && nextTitle) heading.textContent = nextTitle;
-    if (nextDesc) document.querySelector('meta[name="description"]')?.setAttribute("content", nextDesc);
+    if (nextTitle) updateText(document.querySelector("main h1"), nextTitle);
+    if (nextDesc) updateAttribute(document.querySelector('meta[name="description"]'), "content", nextDesc);
   }
 
   function applyContent(content: {
@@ -83,19 +82,18 @@ applyTitleTemplate(Astro.locals.starlightRoute, {
   function applyFeatures(features: { helpPage: boolean }) {
     for (const link of document.querySelectorAll<HTMLAnchorElement>("a[href]")) {
       const target = URL.parse(link.href, window.location.origin);
-      if (target && target.origin === window.location.origin) {
-        const normalized = target.pathname.replace(/\/$/u, "") || APP_ROUTES.home;
-        if (normalized === APP_ROUTES.help) {
-          link.hidden = !features.helpPage;
-          link.style.display = features.helpPage ? "" : "none";
-        }
-      }
+      if (!target || target.origin !== window.location.origin) continue;
+      const normalized = target.pathname.replace(/\/$/u, "") || APP_ROUTES.home;
+      if (normalized !== APP_ROUTES.help) continue;
+      if (link.hidden === features.helpPage) link.hidden = !features.helpPage;
+      const display = features.helpPage ? "" : "none";
+      if (link.style.display !== display) link.style.display = display;
     }
   }
 
   function applyLocalization(localization: { locale: string; direction: "ltr" | "rtl" }) {
-    document.documentElement.lang = localization.locale;
-    document.documentElement.dir = localization.direction;
+    updateAttribute(document.documentElement, "lang", localization.locale);
+    updateAttribute(document.documentElement, "dir", localization.direction);
   }
 
   async function refreshRuntimeConfig() {
