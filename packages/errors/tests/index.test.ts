@@ -40,6 +40,7 @@ function toHttpStatus(error: AppError): number {
     ValidationFailure: () => 400,
     UnauthorizedFailure: () => 401,
     ForbiddenFailure: () => 403,
+    ReverificationRequiredFailure: () => 403,
     NotFoundFailure: () => 404,
     RateLimitedFailure: () => 429,
     UpstreamFailure: () => 502,
