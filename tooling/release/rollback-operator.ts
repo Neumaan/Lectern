@@ -246,7 +246,12 @@ async function redeployFrom(operator: Operator, file: string) {
   await redeploy(operator);
 }
 
-async function run(command: string | undefined, file: string | undefined, env: NodeJS.ProcessEnv) {
+/** Runs one operator command. Every refusal throws; the CLI turns it into one sanitized line and exit code 1. */
+export async function runStagingOperation(
+  command: string | undefined,
+  file: string | undefined,
+  env: NodeJS.ProcessEnv,
+) {
   z.literal("staging").parse(env["APP_ENVIRONMENT"]);
   if (command === "migrate") return migrate(env);
   if (command === "snapshot" && file !== undefined) {
@@ -268,7 +273,7 @@ async function run(command: string | undefined, file: string | undefined, env: N
 
 if (import.meta.main) {
   try {
-    await run(process.argv[2], process.argv[3], process.env);
+    await runStagingOperation(process.argv[2], process.argv[3], process.env);
   } catch {
     process.stderr.write(
       "Staging release operation stopped. Check the stage inventory, provider health and sanitized step evidence.\n",
