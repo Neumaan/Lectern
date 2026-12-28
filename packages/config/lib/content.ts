@@ -157,6 +157,12 @@ export const publicCopySchema = z
     staffConsoleIdempotencyKeyLabel: safeTextSchema(80),
     staffConsoleCancelAction: safeTextSchema(40),
     staffConsoleReplayedMessage: safeTextSchema(160),
+    securityHeading: safeTextSchema(80),
+    securityIntro: safeTextSchema(240),
+    signOutEverywhereLabel: safeTextSchema(60),
+    signingOutEverywhereLabel: safeTextSchema(60),
+    signOutEverywhereSuccessMessage: safeTextSchema(240),
+    signOutEverywhereErrorMessage: safeTextSchema(240),
   })
   .strict();
 

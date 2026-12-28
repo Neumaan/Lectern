@@ -30,6 +30,11 @@ const preferencesRoute = createRoute({
   path: APP_ROUTES.preferences,
   errorComponent: workspaceErrorComponent,
 }).lazy(async () => (await import("./preferences-page.tsx")).preferencesPage);
+const securityRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: APP_ROUTES.security,
+  errorComponent: workspaceErrorComponent,
+}).lazy(async () => (await import("./security-page.tsx")).securityPage);
 const staffAdminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: ADMIN_PATH,
@@ -42,7 +47,13 @@ const staffConfigRoute = createRoute({
 }).lazy(async () => (await import("./staff-console-page.tsx")).staffConfigPage);
 
 export const router = createRouter({
-  routeTree: rootRoute.addChildren([workspaceRoute, preferencesRoute, staffAdminRoute, staffConfigRoute]),
+  routeTree: rootRoute.addChildren([
+    workspaceRoute,
+    preferencesRoute,
+    securityRoute,
+    staffAdminRoute,
+    staffConfigRoute,
+  ]),
 });
 
 declare module "@tanstack/react-router" {

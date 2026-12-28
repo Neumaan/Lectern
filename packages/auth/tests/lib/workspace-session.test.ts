@@ -11,6 +11,7 @@ test("only verified bearer sessions pass the shared workspace guard", async () =
     exchange: unexpected,
     renew: unexpected,
     revoke: verifyClerkFixture,
+    revokeAll: verifyClerkFixture,
   });
   expect(await auth.check(`Bearer ${approvedClerkToken}`)).toBe(true);
   expect(await auth.check(`Basic ${approvedClerkToken}`)).toBe(false);
@@ -20,6 +21,10 @@ test("only verified bearer sessions pass the shared workspace guard", async () =
   expect(await auth.revoke(`Basic ${approvedClerkToken}`)).toBe(false);
   expect(await auth.revoke("Bearer invalid")).toBe(false);
   expect(await auth.revoke(undefined)).toBe(false);
+  expect(await auth.revokeAll(`Bearer ${approvedClerkToken}`)).toBe(true);
+  expect(await auth.revokeAll(`Basic ${approvedClerkToken}`)).toBe(false);
+  expect(await auth.revokeAll("Bearer invalid")).toBe(false);
+  expect(await auth.revokeAll(undefined)).toBe(false);
 });
 
 test("an exchange and renewal grant only a cookie-safe token", async () => {
@@ -33,6 +38,7 @@ test("an exchange and renewal grant only a cookie-safe token", async () => {
       exchange: grant(token),
       renew: renewGrant(token),
       revoke: unexpected,
+      revokeAll: unexpected,
     });
   expect(await exchange(approvedClerkToken).exchange(`Bearer ${approvedClerkToken}`)).toEqual({
     token: approvedClerkToken,

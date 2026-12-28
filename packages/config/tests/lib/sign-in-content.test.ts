@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import {
   APP_ROUTES,
   SIGN_IN_SESSION_PATH,
+  SIGN_OUT_EVERYWHERE_PATH,
   SIGN_OUT_PATH,
   defaultFeatures,
   defaultPublicContent,
@@ -76,8 +77,27 @@ test("maps each sign-in problem to its title and body", () => {
 
 test("names the sign-in routes once", () => {
   expect(APP_ROUTES.signIn).toBe("/sign-in");
+  expect(APP_ROUTES.security).toBe("/app/settings/security");
   expect(SIGN_IN_SESSION_PATH).toBe("/sign-in/session");
   expect(SIGN_OUT_PATH).toBe("/sign-out");
+  expect(SIGN_OUT_EVERYWHERE_PATH).toBe("/sign-out/everywhere");
+});
+
+test("publishes security sign-out-everywhere copy", () => {
+  expect(defaultPublicContent.copy.securityHeading).toBe("Security");
+  expect(defaultPublicContent.copy.signOutEverywhereLabel).toBe("Sign out of all devices");
+  expect(defaultPublicContent.copy.signOutEverywhereSuccessMessage).toBe(
+    "You have been signed out of all devices.",
+  );
+  const projected = projectPublicContent({
+    ...settings,
+    copy: {
+      signOutEverywhereLabel: "End all sessions",
+      signOutEverywhereSuccessMessage: "All devices signed out.",
+    },
+  });
+  expect(projected.copy.signOutEverywhereLabel).toBe("End all sessions");
+  expect(projected.copy.signOutEverywhereSuccessMessage).toBe("All devices signed out.");
 });
 
 test("publishes session-expired recovery copy", () => {

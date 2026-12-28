@@ -125,7 +125,13 @@
     "staffConsoleReverificationActionBody": "Enter your authenticator code to verify and retry this action.",
     "staffConsoleIdempotencyKeyLabel": "Idempotency key",
     "staffConsoleCancelAction": "Cancel",
-    "staffConsoleReplayedMessage": "Returned the result of the earlier request."
+    "staffConsoleReplayedMessage": "Returned the result of the earlier request.",
+    "securityHeading": "Security",
+    "securityIntro": "Manage access to your account across devices.",
+    "signOutEverywhereLabel": "Sign out of all devices",
+    "signingOutEverywhereLabel": "Signing out…",
+    "signOutEverywhereSuccessMessage": "You have been signed out of all devices.",
+    "signOutEverywhereErrorMessage": "We couldn’t sign you out of all devices. Try again."
   },
   "signIn": {
     "heading": "Sign in",

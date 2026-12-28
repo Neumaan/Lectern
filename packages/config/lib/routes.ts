@@ -5,6 +5,7 @@ export const APP_ROUTES = {
   help: "/help",
   workspace: "/app",
   preferences: "/app/settings/preferences",
+  security: "/app/settings/security",
   signIn: "/sign-in",
   signUp: "/sign-up",
 } as const;
@@ -14,6 +15,8 @@ export const GOOGLE_SIGN_IN_CALLBACK_PATH = "/sign-in/google";
 export const SIGN_IN_SESSION_PATH = "/sign-in/session";
 /** The workspace server route that revokes the current session and clears its host cookie. */
 export const SIGN_OUT_PATH = "/sign-out";
+/** The workspace server route that revokes every session of the current user and clears the host cookie. */
+export const SIGN_OUT_EVERYWHERE_PATH = "/sign-out/everywhere";
 /** The workspace host routes for the staff configuration console. */
 export const ADMIN_PATH = "/admin";
 export const ADMIN_CONFIG_PATH = "/admin/config";

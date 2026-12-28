@@ -127,6 +127,7 @@ export {
   PUBLIC_SITE_ROUTE_METADATA,
   READINESS_PATH,
   SIGN_IN_SESSION_PATH,
+  SIGN_OUT_EVERYWHERE_PATH,
   SIGN_OUT_PATH,
   publicSiteHref,
   publicSiteRouteSchema,

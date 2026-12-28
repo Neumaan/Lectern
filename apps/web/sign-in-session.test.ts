@@ -3,6 +3,7 @@ import { afterEach, expect, test } from "vitest";
 import { createFetchHarness } from "../../tests/fakes/fetch-harness.ts";
 import {
   clearWorkspaceSessionCookie,
+  endAllSignInSessions,
   endSignInSession,
   renewWorkspaceSession,
   startSignInSession,
@@ -186,4 +187,71 @@ test("renews a workspace session and reports renewed, rejected or unavailable ou
 
   fetchHarness.respondWith(() => new Response(null, { status: 503 }));
   expect(await renewWorkspaceSession(renewalTarget, "Bearer old-token")).toEqual({ kind: "unavailable" });
+});
+
+test("sign-out-everywhere accepts only a same-origin POST with a session cookie, revokes all sessions and clears cookies only on 204", async () => {
+  const warnings: string[] = [];
+  const calls: string[] = [];
+  fetchHarness.respondWith((input, init) => {
+    const request = new Request(input, init);
+    calls.push(`${request.method} ${new URL(request.url).pathname} ${request.headers.get("authorization")}`);
+    return new Response(null, { status: 204 });
+  });
+  fetchHarness.install();
+  const revokeTarget = {
+    apiOrigin,
+    revokeDeadlineMs: 400,
+    warn: (message: string) => warnings.push(message),
+  };
+  const revokeAll = (headers: Record<string, string>, method = "POST") =>
+    endAllSignInSessions(revokeTarget, new Request(`${workspace}/sign-out/everywhere`, { method, headers }));
+
+  const methodNotAllowed = await revokeAll({ origin: workspace, "sec-fetch-site": "same-origin" }, "GET");
+  expect(methodNotAllowed.status).toBe(405);
+  expect(methodNotAllowed.headers.get("allow")).toBe("POST");
+
+  for (const headers of [
+    { "sec-fetch-site": "same-origin", cookie: `${workspaceSessionCookie}=t` },
+    { origin: workspace, "sec-fetch-site": "cross-site", cookie: `${workspaceSessionCookie}=t` },
+    { origin: "http://elsewhere.localhost:5173", cookie: `${workspaceSessionCookie}=t` },
+    { origin: workspace, "sec-fetch-site": "same-origin" },
+  ]) {
+    const refused = await revokeAll(headers);
+    expect(refused.status, JSON.stringify(headers)).toBe(401);
+    expect(refused.headers.getSetCookie()).toEqual([]);
+  }
+  expect(calls).toEqual([]);
+
+  const ok = await revokeAll({
+    origin: workspace,
+    "sec-fetch-site": "same-origin",
+    cookie: `${workspaceSessionCookie}=session-tok; __session=a; theme=dark; __session_Ab3=b`,
+  });
+  expect(ok.status).toBe(204);
+  expect(ok.headers.getSetCookie()).toEqual([
+    clearWorkspaceSessionCookie(false),
+    "__session=; Path=/; Max-Age=0",
+    "__session_Ab3=; Path=/; Max-Age=0",
+  ]);
+  expect(calls).toEqual(["POST /private/session/revoke-all Bearer session-tok"]);
+  expect(warnings).toEqual([]);
+
+  fetchHarness.respondWith(() => new Response("canary-session-tok", { status: 503 }));
+  const unavailable = await revokeAll({
+    origin: workspace,
+    "sec-fetch-site": "same-origin",
+    cookie: `${workspaceSessionCookie}=canary-session-tok`,
+  });
+  expect(unavailable.status).toBe(503);
+  expect(unavailable.headers.getSetCookie()).toEqual([]);
+  expect(warnings).toEqual(["Workspace sign-out-everywhere could not revoke sessions (UPSTREAM_ERROR)."]);
+
+  fetchHarness.respondWith(() => new Response(null, { status: 401 }));
+  const unauthorized = await revokeAll({
+    origin: workspace,
+    "sec-fetch-site": "same-origin",
+    cookie: `${workspaceSessionCookie}=canary-session-tok`,
+  });
+  expect(unauthorized.status).toBe(401);
+  expect(unauthorized.headers.getSetCookie()).toEqual([]);
 });

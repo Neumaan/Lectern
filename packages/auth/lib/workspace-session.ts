@@ -38,6 +38,8 @@ export type WorkspaceAuth = {
   renew(authorization: string | undefined): Promise<WorkspaceSessionRenewGrant | undefined>;
   /** Ends the current session at the identity provider. Returns true when revoked. */
   revoke(authorization: string | undefined): Promise<boolean>;
+  /** Ends every active session of the current user at the identity provider. Returns true when all are revoked. */
+  revokeAll(authorization: string | undefined): Promise<boolean>;
 };
 type TokenChecks = {
   check(token: string): Promise<boolean>;
@@ -45,6 +47,7 @@ type TokenChecks = {
   exchange(token: string): Promise<WorkspaceSessionGrant | undefined>;
   renew(token: string): Promise<WorkspaceSessionRenewGrant | undefined>;
   revoke(token: string): Promise<boolean>;
+  revokeAll(token: string): Promise<boolean>;
 };
 
 function bearerToken(authorization: string | undefined) {
@@ -75,6 +78,10 @@ export function createWorkspaceAuth(checks: TokenChecks): WorkspaceAuth {
     async revoke(authorization) {
       const token = bearerToken(authorization);
       return token ? checks.revoke(token) : false;
+    },
+    async revokeAll(authorization) {
+      const token = bearerToken(authorization);
+      return token ? checks.revokeAll(token) : false;
     },
   };
 }

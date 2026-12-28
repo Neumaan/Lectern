@@ -3,6 +3,7 @@ import {
   privateSessionGrantSchema,
   privateSessionRenewGrantSchema,
   privateSessionRenewPath,
+  privateSessionRevokeAllPath,
   privateSessionRevokePath,
 } from "@acme/api-contract";
 import { workspaceCookieAuthorization, workspaceSessionCookie } from "@acme/auth";
@@ -93,6 +94,36 @@ export async function startSignInSession(target: SessionExchange, request: Reque
   return new Response(null, { status: 204, headers });
 }
 
+function clearedSessionHeaders(request: Request, origin: string, location?: string): Headers {
+  const secure = origin.startsWith("https://");
+  const headers = new Headers(location === undefined ? undefined : { location });
+  headers.append("set-cookie", clearWorkspaceSessionCookie(secure));
+  for (const name of clerkSessionCookies(request.headers.get("cookie"))) {
+    headers.append("set-cookie", `${name}=; Path=/; Max-Age=0${secure ? "; Secure" : ""}`);
+  }
+  return headers;
+}
+
+export async function endAllSignInSessions(target: SessionRevocation, request: Request): Promise<Response> {
+  if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
+  const origin = sameOrigin(request);
+  const authorization = workspaceCookieAuthorization(request.headers.get("cookie") ?? undefined);
+  if (origin === undefined || authorization === undefined) return new Response(null, { status: 401 });
+  const revoked = await safeFetch(`${target.apiOrigin}${privateSessionRevokeAllPath}`, {
+    method: "POST",
+    headers: { authorization },
+    empty: true,
+    maxAttempts: 1,
+    deadlineMs: target.revokeDeadlineMs,
+  });
+  if (revoked.isErr()) {
+    target.warn?.(`Workspace sign-out-everywhere could not revoke sessions (${revoked.error.code}).`);
+    const status = revoked.error.code === "UPSTREAM_ERROR" && revoked.error.status === 401 ? 401 : 503;
+    return new Response(null, { status });
+  }
+  return new Response(null, { status: 204, headers: clearedSessionHeaders(request, origin) });
+}
+
 export async function endSignInSession(target: SessionRevocation, request: Request): Promise<Response> {
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
   const origin = sameOrigin(request);
@@ -110,11 +141,5 @@ export async function endSignInSession(target: SessionRevocation, request: Reque
       target.warn?.(`Workspace sign-out could not revoke the session (${revoked.error.code}).`);
     }
   }
-  const secure = origin.startsWith("https://");
-  const headers = new Headers({ location: APP_ROUTES.signIn });
-  headers.append("set-cookie", clearWorkspaceSessionCookie(secure));
-  for (const name of clerkSessionCookies(request.headers.get("cookie"))) {
-    headers.append("set-cookie", `${name}=; Path=/; Max-Age=0${secure ? "; Secure" : ""}`);
-  }
-  return new Response(null, { status: 303, headers });
+  return new Response(null, { status: 303, headers: clearedSessionHeaders(request, origin, APP_ROUTES.signIn) });
 }

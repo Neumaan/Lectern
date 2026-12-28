@@ -688,3 +688,112 @@ test("signed expired JWTs verify signature, issuer, azp, nbf and iat when allowE
   );
   expect(await auth.renew(`Bearer ${expiredJwt}`)).toBeUndefined();
 });
+
+test("revokes every active session for the user via the Clerk Backend API and fails closed on errors", async () => {
+  const s1 = clerkFixture(origin, "active", "dev1", "user_all");
+  const s2 = clerkFixture(origin, "active", "dev2", "user_all");
+  const s3 = clerkFixture(origin, "active", "dev3", "user_all");
+  const combined = clerkFixtureProvider(s1, s2, s3);
+
+  const { harness, requests } = recordClerkRequests([
+    Response.json({ status: "active", user_id: "user_all" }),
+    Response.json({
+      data: [
+        { id: "sess_dev1", status: "active", user_id: "user_all" },
+        { id: "sess_dev2", status: "active", user_id: "user_all" },
+        { id: "sess_dev3", status: "active", user_id: "user_all" },
+      ],
+      total_count: 3,
+    }),
+    Response.json({ status: "revoked", user_id: "user_all" }),
+    Response.json({ status: "revoked", user_id: "user_all" }),
+    Response.json({ status: "revoked", user_id: "user_all" }),
+  ]);
+  const auth = createAuthWithClerkBackend((token) => combined.verify(token));
+  harness.install();
+  try {
+    expect(await auth.revokeAll(`Bearer ${s1.workspaceToken}`)).toBe(true);
+  } finally {
+    harness.restore();
+  }
+  expect(requests).toEqual([
+    {
+      url: "https://clerk-api.example.test/v1/sessions/sess_dev1",
+      method: "GET",
+      body: undefined,
+      authorization: "Bearer test-secret-key",
+      cacheControl: "no-cache, no-store",
+    },
+    {
+      url: "https://clerk-api.example.test/v1/sessions?user_id=user_all&status=active&paginated=true&limit=100",
+      method: "GET",
+      body: undefined,
+      authorization: "Bearer test-secret-key",
+      cacheControl: "no-cache, no-store",
+    },
+    {
+      url: "https://clerk-api.example.test/v1/sessions/sess_dev1/revoke",
+      method: "POST",
+      body: {},
+      authorization: "Bearer test-secret-key",
+      cacheControl: null,
+    },
+    {
+      url: "https://clerk-api.example.test/v1/sessions/sess_dev2/revoke",
+      method: "POST",
+      body: {},
+      authorization: "Bearer test-secret-key",
+      cacheControl: null,
+    },
+    {
+      url: "https://clerk-api.example.test/v1/sessions/sess_dev3/revoke",
+      method: "POST",
+      body: {},
+      authorization: "Bearer test-secret-key",
+      cacheControl: null,
+    },
+  ]);
+
+  // Refuses when the session list includes another user's session.
+  const crossUser = clerkFixture(origin, "active", "cross", "user_cross");
+  const crossAuth = createClerkWorkspaceAuth(
+    { ...crossUser.options, ...session, now: crossUser.now },
+    {
+      ...crossUser.provider,
+      sessionsForUser: () =>
+        Promise.resolve({
+          data: [
+            { id: crossUser.sessionId, status: "active", user_id: "user_cross" },
+            { id: "sess_intruder", status: "active", user_id: "user_other" },
+          ],
+          total_count: 2,
+        }),
+    },
+    accounts,
+  );
+  expect(await crossAuth.revokeAll(`Bearer ${crossUser.workspaceToken}`)).toBe(false);
+  expect(crossUser.revoked).toEqual([]);
+
+  // Reports false when any revoke fails, while still revoking the remaining sessions.
+  const a1 = clerkFixture(origin, "active", "p1", "user_partial");
+  const a2 = clerkFixture(origin, "unavailable", "p2", "user_partial");
+  const a3 = clerkFixture(origin, "active", "p3", "user_partial");
+  const partialAuth = createClerkWorkspaceAuth(
+    { ...a1.options, ...session, now: a1.now },
+    {
+      ...clerkFixtureProvider(a1, a2, a3),
+      sessionsForUser: () =>
+        Promise.resolve({
+          data: [
+            { id: a1.sessionId, status: "active", user_id: "user_partial" },
+            { id: a2.sessionId, status: "active", user_id: "user_partial" },
+            { id: a3.sessionId, status: "active", user_id: "user_partial" },
+          ],
+          total_count: 3,
+        }),
+    },
+    accounts,
+  );
+  expect(await partialAuth.revokeAll(`Bearer ${a1.workspaceToken}`)).toBe(false);
+  expect([a1.revoked, a2.revoked, a3.revoked]).toEqual([["sess_p1"], [], ["sess_p3"]]);
+});

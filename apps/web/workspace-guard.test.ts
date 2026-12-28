@@ -301,3 +301,45 @@ test("renews proactively when less than half lifetime remains, reactively after 
   expect(transient.headers.getSetCookie()).toEqual([]);
   expect(calls).toEqual(["/private/session/renew"]);
 });
+
+test("serves /app/settings/security to signed-in visitors, redirects signed-out visitors, and forwards POST /sign-out/everywhere", async () => {
+  fetchHarness.install();
+  const signedOut = await decide("/app/settings/security", { headers: { accept: "text/html" } });
+  expect(signedOut.decision.kind).toBe("response");
+  if (signedOut.decision.kind === "response") {
+    expect([signedOut.decision.response.status, signedOut.decision.response.headers.get("location")]).toEqual([
+      302,
+      "/sign-in",
+    ]);
+  }
+
+  const calls: string[] = [];
+  fetchHarness.respondWith((input, init) => {
+    const request = new Request(input, init);
+    calls.push(`${request.method} ${new URL(request.url).pathname} ${request.headers.get("authorization")}`);
+    return new Response(null, { status: 204 });
+  });
+
+  const signedIn = await decide("/app/settings/security", {
+    headers: { cookie: `${workspaceSessionCookie}=s1`, accept: "text/html" },
+  });
+  expect(signedIn.decision).toEqual({ kind: "document", path: "/index.html" });
+
+  const revoked = await decide("/sign-out/everywhere", {
+    method: "POST",
+    headers: {
+      origin: "https://app.example.test",
+      "sec-fetch-site": "same-origin",
+      cookie: `${workspaceSessionCookie}=s1; __session=a`,
+    },
+  });
+  expect(revoked.decision.kind).toBe("response");
+  if (revoked.decision.kind === "response") {
+    expect(revoked.decision.response.status).toBe(204);
+    expect(revoked.decision.response.headers.getSetCookie()).toEqual([
+      "lectern_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure",
+      "__session=; Path=/; Max-Age=0; Secure",
+    ]);
+  }
+  expect(calls).toEqual(["GET /private/session Bearer s1", "POST /private/session/revoke-all Bearer s1"]);
+});

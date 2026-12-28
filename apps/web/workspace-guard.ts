@@ -7,6 +7,7 @@ import {
   CONFIG_HISTORY_PATH,
   GOOGLE_SIGN_IN_CALLBACK_PATH,
   SIGN_IN_SESSION_PATH,
+  SIGN_OUT_EVERYWHERE_PATH,
   SIGN_OUT_PATH,
   defaultLocalization,
   defaultProductSettings,
@@ -25,6 +26,7 @@ import { safeFetch, type HttpError } from "@acme/http";
 import { forwardPrivateRpc, isPrivateRpcPath } from "./private-rpc.ts";
 import {
   clearWorkspaceSessionCookie,
+  endAllSignInSessions,
   endSignInSession,
   renewWorkspaceSession,
   startSignInSession,
@@ -60,7 +62,12 @@ export type GuardResult = { decision: GuardDecision; headers: Headers };
 
 const developmentAssets = /^\/(?:@(?:vite|id|fs)\/|@react-refresh$|src\/|node_modules\/)/u;
 const builtAssets = /^\/assets\/[^/]+\.(?:css|js|woff2?|svg|png|webp)$/u;
-const workspacePaths = new Set<string>([APP_ROUTES.workspace, `${APP_ROUTES.workspace}/`, APP_ROUTES.preferences]);
+const workspacePaths = new Set<string>([
+  APP_ROUTES.workspace,
+  `${APP_ROUTES.workspace}/`,
+  APP_ROUTES.preferences,
+  APP_ROUTES.security,
+]);
 const adminPaths = new Set<string>([ADMIN_PATH, `${ADMIN_PATH}/`, ADMIN_CONFIG_PATH, `${ADMIN_CONFIG_PATH}/`]);
 /** The public pages the sign-in document serves, each by its path alone. */
 const signInPaths = new Set<string>([APP_ROUTES.signIn, APP_ROUTES.signUp, GOOGLE_SIGN_IN_CALLBACK_PATH]);
@@ -221,6 +228,14 @@ export async function guardRequest(guard: WorkspaceGuard, request: Request): Pro
       warn: (message: string) => guard.logger.warn(message),
     };
     return { decision: answer(await endSignInSession(target, request)), headers };
+  }
+  if (path === SIGN_OUT_EVERYWHERE_PATH) {
+    const target = {
+      apiOrigin: guard.apiOrigin,
+      revokeDeadlineMs: guard.limits.exchangeDeadlineMs,
+      warn: (message: string) => guard.logger.warn(message),
+    };
+    return { decision: answer(await endAllSignInSessions(target, request)), headers };
   }
   return { decision: await navigate(guard, request, path, headers), headers };
 }
