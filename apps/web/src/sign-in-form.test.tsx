@@ -78,9 +78,12 @@ test("rejects an unapproved email with an accessible error and keeps focus on th
   expect(email.getAttribute("aria-invalid")).toBe("true");
   expect(email.getAttribute("aria-describedby")).toBe("sign-in-problem");
   expect(document.activeElement).toBe(email);
+  const offer = () => screen.queryByRole("link", { name: "New here? Create an account" });
+  expect(offer()?.getAttribute("href")).toBe("/sign-up");
 
   await submit("Email address", "tester@lectern.test");
   expect(problem()).toBe("Sign-in is unavailableTry again in a moment.");
+  expect(offer()).toBeNull();
   expect(calls).toEqual(["start:someone@lectern.test", "start:tester@lectern.test"]);
 });
 

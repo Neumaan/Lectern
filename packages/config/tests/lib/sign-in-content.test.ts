@@ -67,6 +67,10 @@ test("maps each sign-in problem to its title and body", () => {
   });
   expect(signInProblemCopy(copy, "google-not-approved").title).toBe("This Google account can't sign in");
   expect(signInProblemCopy(copy, "cancelled").body).toBe("Try again or use an email code.");
+  expect(signInProblemCopy(copy, "refused")).toEqual({
+    title: "We can't create an account with this email",
+    body: "Check the address, or sign in if you already have an account.",
+  });
 });
 
 test("names the sign-in routes once", () => {

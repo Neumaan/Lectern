@@ -109,6 +109,13 @@ export const signInCopySchema = z
     googleNotApprovedBody: message,
     cancelledTitle: label,
     cancelledBody: message,
+    signUpHeading: label,
+    signUpIntro: message,
+    termsNotice: message,
+    signUpLinkLabel: label,
+    signInLinkLabel: label,
+    refusedTitle: label,
+    refusedBody: message,
   })
   .strict();
 
@@ -208,6 +215,8 @@ const signInProblemKeys = {
   unavailable: ["unavailableTitle", "unavailableBody"],
   "google-not-approved": ["googleNotApprovedTitle", "googleNotApprovedBody"],
   cancelled: ["cancelledTitle", "cancelledBody"],
+  /** One message for every refused sign-up, so it never says whether the address is known. */
+  refused: ["refusedTitle", "refusedBody"],
 } as const satisfies Record<string, readonly [keyof SignInCopy, keyof SignInCopy]>;
 
 export type SignInProblem = keyof typeof signInProblemKeys;

@@ -31,7 +31,7 @@ const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Sign-in root element is missing.");
 const root = createRoot(rootElement);
 const callbackUrl = new URL(GOOGLE_SIGN_IN_CALLBACK_PATH, window.location.origin).href;
-const { email, google } = createClerkSignIn(__CLERK_PUBLISHABLE_KEY__, callbackUrl, {
+const { email, google, signUp } = createClerkSignIn(__CLERK_PUBLISHABLE_KEY__, callbackUrl, {
   deadlineMs: __SIGN_IN_CLERK_DEADLINE_MS__,
 });
 
@@ -53,6 +53,34 @@ function SignInPage({ problem }: { problem: GoogleSignInProblem | undefined }) {
             {...(problem === undefined ? {} : { initialProblem: problem })}
             onSignedIn={startWorkspaceSession}
           />
+        </>
+      )}
+    </WorkspaceScreen>
+  );
+}
+
+/** Email sign-up with the sign-in controls. It reads no query parameter, and success always opens `/app`. */
+function SignUpPage() {
+  const { pending, content, screen } = useRuntimeShell();
+  const copy = content.signIn;
+  return (
+    <WorkspaceScreen heading={copy.signUpHeading} {...screen}>
+      {pending && <output>{copy.loadingMethods}</output>}
+      {!pending && (
+        <>
+          <p>{copy.signUpIntro}</p>
+          <SignInForm
+            challenge={signUp}
+            copy={copy}
+            methods={{ emailCodeSignIn: screen.features.emailCodeSignIn, googleSignIn: false }}
+            notice={copy.termsNotice}
+            onSignedIn={startWorkspaceSession}
+          />
+          <p className="mt-6">
+            <a className="rounded-sm text-link hover:text-link-hover hover:underline" href={APP_ROUTES.signIn}>
+              {copy.signInLinkLabel}
+            </a>
+          </p>
         </>
       )}
     </WorkspaceScreen>
@@ -85,4 +113,10 @@ async function finishGoogleSignIn() {
 }
 
 if (window.location.pathname === GOOGLE_SIGN_IN_CALLBACK_PATH) void finishGoogleSignIn();
+else if (window.location.pathname === APP_ROUTES.signUp)
+  root.render(
+    <StrictMode>
+      <SignUpPage />
+    </StrictMode>,
+  );
 else renderSignIn();

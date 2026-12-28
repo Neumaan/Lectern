@@ -1,6 +1,6 @@
 import { emailCodeLength as codeLength } from "@acme/auth-browser";
 import type { EmailChallenge, GoogleSignIn, GoogleSignInProblem } from "@acme/auth-browser";
-import { formatCopy, signInProblemCopy } from "@acme/config";
+import { APP_ROUTES, formatCopy, signInProblemCopy } from "@acme/config";
 import type { PublicFeatures, SignInCopy, SignInProblem } from "@acme/config";
 import { Alert, Button, Input, Label } from "@acme/ui";
 import { useEffect, useRef, useState } from "react";
@@ -78,12 +78,19 @@ type StepProps = {
   fieldError: FieldError;
   field: RefObject<HTMLInputElement | null>;
   onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
+  /** Published copy the visitor reads before the email step continues, such as the terms notice. */
+  notice?: string | undefined;
 };
 
 function EmailStep(props: StepProps & { sending: boolean }) {
   return (
     <form aria-busy={props.busy} className="mt-6 grid max-w-sm gap-3" onSubmit={props.onSubmit}>
       <ProblemAlert copy={props.copy} problem={props.problem} />
+      {props.problem === "not-approved" && (
+        <a className="rounded-sm text-link hover:text-link-hover hover:underline" href={APP_ROUTES.signUp}>
+          {props.copy.signUpLinkLabel}
+        </a>
+      )}
       <Label htmlFor="sign-in-email">{props.copy.emailLabel}</Label>
       <Input
         autoComplete="email"
@@ -95,6 +102,7 @@ function EmailStep(props: StepProps & { sending: boolean }) {
         type="email"
         {...props.fieldError}
       />
+      {props.notice !== undefined && <p>{props.notice}</p>}
       <Button disabled={props.busy} type="submit">
         {props.sending ? props.copy.sendingCodeLabel : props.copy.sendCodeLabel}
       </Button>
@@ -211,6 +219,7 @@ type SignInFormProps = {
   challenge: EmailChallenge;
   startGoogle?: GoogleSignIn["start"];
   initialProblem?: GoogleSignInProblem;
+  notice?: string;
   onSignedIn: (sessionToken: string) => Promise<boolean>;
 };
 
@@ -225,7 +234,7 @@ export function SignInForm(props: SignInFormProps) {
     requests.problem === undefined || requests.googleProblem
       ? {}
       : { "aria-describedby": "sign-in-problem", "aria-invalid": true };
-  const shared = { copy, busy, problem: requests.problem, fieldError };
+  const shared = { copy, busy, problem: requests.problem, fieldError, notice: props.notice };
 
   if (step.name === "email") {
     const sending = requests.pending === "send";

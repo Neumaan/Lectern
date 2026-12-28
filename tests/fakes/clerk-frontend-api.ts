@@ -1,5 +1,8 @@
 import { parseWebEnv } from "@acme/config";
 import { frontendClerkToken } from "./clerk.ts";
+import { signUpRoutes } from "./clerk-sign-up.ts";
+
+export { newCustomer } from "./clerk-sign-up.ts";
 
 const key = parseWebEnv({ APP_PROFILE: "local" }).clerkPublishableKey;
 /** The Frontend API host encoded in the offline publishable key that local and CI browser builds use. */
@@ -244,6 +247,17 @@ function fixtureRoutes(state: FixtureState): Record<string, (request: FixtureReq
     "GET /v1/client/sign_ins/sia_fixture": () => googleResult(state),
     [`${signIns}/sia_fixture/prepare_first_factor`]: () => signInStep(state, "needs_first_factor"),
     [`${signIns}/sia_fixture/attempt_first_factor`]: ({ form }) => attemptCode(state, form),
+    ...signUpRoutes({
+      codes: fixtureCodes,
+      existing: [approvedTester],
+      unreachable: unreachableTester,
+      refuse: providerError,
+      verification,
+      client: () => clientJson(state, null),
+      signIn() {
+        state.signedIn = true;
+      },
+    }),
     "POST /v1/client/sessions/sess_fixture/touch": () => envelope(state, sessionJson(state)),
     "POST /v1/client/sessions/sess_fixture/tokens": () => ({ status: 200, json: tokenJson(state) }),
   };
@@ -254,7 +268,7 @@ function restoredClient(state: FixtureState) {
   return state.signedIn ? clientJson(state, null) : null;
 }
 
-/** A deterministic Clerk Frontend API for one approved tester. It never creates a sign-up. */
+/** A deterministic Clerk Frontend API for one approved tester, on an instance with restricted sign-up. */
 export function createClerkFrontendApi(workspaceOrigin: string) {
   const calls: string[] = [];
   const state: FixtureState = { workspaceOrigin, signedIn: false, google: "approved" };

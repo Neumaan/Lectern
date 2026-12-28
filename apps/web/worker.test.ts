@@ -56,6 +56,8 @@ test("serves the shell documents from the asset binding only after the access ch
   expect(calls).toEqual([`${apiOrigin}/private/session`]);
   const signIn = await visit("/sign-in", { headers: signedIn });
   expect([signIn.status, signIn.headers.get("location")]).toEqual([302, "/app"]);
+  const signUp = await visit("/sign-up", { headers: signedIn });
+  expect([signUp.status, signUp.headers.get("location")]).toEqual([302, "/app"]);
   expect(assets.requested).toEqual(["/index.html"]);
 });
 
