@@ -32,12 +32,12 @@ function limiterAt(apiBaseUrl: string, options: Overrides = {}) {
 const unavailable = (failure: string) => ({ code: RATE_LIMIT_UNAVAILABLE, limitKey: "sessionExchange", failure });
 
 test.each([
-  ["misses its deadline", "stalled", token, "TIMEOUT", 100],
-  ["fails", "failing", token, "UPSTREAM_ERROR", 2_000],
-  ["refuses the token", "available", "rejected-fixture-token", "UPSTREAM_ERROR", 2_000],
+  { mode: "stalled", secret: token, failure: "TIMEOUT", deadlineMs: 100 },
+  { mode: "failing", secret: token, failure: "UPSTREAM_ERROR", deadlineMs: 2_000 },
+  { mode: "available", secret: "wrong-token", failure: "UPSTREAM_ERROR", deadlineMs: 2_000 },
 ] as const)(
-  "allows the request and logs RATE_LIMIT_UNAVAILABLE when Upstash %s",
-  async (_label, mode, secret, failure, deadlineMs) => {
+  "allows the request and logs RATE_LIMIT_UNAVAILABLE for $failure while Upstash is $mode",
+  async ({ mode, secret, failure, deadlineMs }) => {
     fake.setAvailability(mode);
     const { limiter, lines, events } = limiterAt(await fake.start(), { token: secret, deadlineMs });
     expect(await limiter.check(exchange, client)).toEqual({ allowed: true });
