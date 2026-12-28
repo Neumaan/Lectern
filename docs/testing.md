@@ -278,6 +278,155 @@ Recovery reverts only when every smoke finding blames the release: `isolation`, 
 
 A result of `restore-failed`, `versions-unavailable`, `version-regressed`, `unmatched-smoke`, `invalid-candidate` or `invalid-versions` stops the rehearsal. Keep the evidence file, leave promotion stopped and review the failure before retrying.
 
+## Security incident response
+
+These steps contain a security incident with the controls Phase 6 adds. They apply to staging now and to production once Phase 15 provisions it. The [compromised staff account rehearsal](#compromised-staff-account-rehearsal) runs them locally with the fakes. [Phase 6 incident response](../.scratch/phase-6-accounts-and-access/spec.md#incident-response) · [Round 1](../.scratch/phase-6-accounts-and-access/decisions.md#round-1-decisions) Q13
+
+The project owner is the only incident owner and the only escalation point. Anyone who suspects an incident reports it to the project owner and takes no containment step alone. The owner decides each step, runs it or approves it, and closes the incident. Phase 15 sets response targets, routing and on-call, and replaces this rule. [Phase 5 Q38–Q39](../.scratch/phase-5-environments-ci-and-staging/decisions.md#round-2-decisions) · [Spec 28](../.scratch/phase-15-launch-readiness/spec.md#spec-28-capacity-monitoring-and-recovery)
+
+| Incident                                | Procedure                                                                        |
+| --------------------------------------- | -------------------------------------------------------------------------------- |
+| Compromised customer session or account | [Contain a customer account](#contain-a-compromised-customer-session-or-account) |
+| Compromised staff account               | [Contain a staff account](#contain-a-compromised-staff-account)                  |
+| Leaked secret                           | [Rotate a leaked secret](#rotate-a-leaked-secret)                                |
+| Suspected cross-tenant exposure         | [Investigate cross-tenant exposure](#investigate-suspected-cross-tenant-exposure) |
+| Abuse or rate exhaustion                | [Lower a rate limit](#contain-abuse-or-rate-exhaustion)                          |
+| Harmful shared artifact                 | [Disable a shared artifact](#disable-a-harmful-shared-artifact)                  |
+
+### Open and record an incident
+
+1. Note the UTC start time, the environment and the incident type from the table.
+2. Keep a private incident log in the password manager or another private store outside the repository. The log may hold request IDs, internal user and tenant IDs, release identities and settings versions.
+3. Copy the request IDs, the release identity, the sanitized Render log lines and the Sentry event IDs for the affected window into the log as soon as you can. Render and Sentry keep them for a limited time. Never delay containment to do it.
+4. Pause staging releases, migrations and rehearsals until the incident closes, unless a step below asks for a redeploy.
+5. Contain first. Investigate after the containment check passes.
+
+Never put secrets, tokens, cookie values, provider identifiers, email addresses, customer content or personal names in the tracker, a commit, a log line or a chat message.
+
+### Contain a compromised customer session or account
+
+Use this when someone else holds a customer's session or controls their sign-in method. Revoking sessions ends access. Banning also blocks sign-in and disables the **Account**.
+
+1. In the Clerk instance for the environment, open **Users** and find the user.
+2. If only a session was taken, end every active session of the user from the user's page. If the email address or Google account itself is compromised, choose **Ban** instead, as [tester removal](#remove-or-reapprove-a-tester) describes. A ban ends every session and blocks both sign-in methods.
+3. A ban sends `user.updated` to `POST /webhooks/clerk`. Confirm that `app.webhook_events` in the **Operations tenant** holds the event and that the account is `disabled`. Once Phase 13 wires the guest viewer, the account's share links show the unavailable state.
+4. Confirm that the old session fails. If the leaked cookie value is available, read it into the shell without echoing it (`read -rs OLD_SESSION`). Run `curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' -H "Cookie: lectern_session=$OLD_SESSION" https://<workspace-origin>/app`. Expect a redirect to exactly `/sign-in`. Then run `unset OLD_SESSION`.
+5. Check the user's email addresses and linked methods in Clerk. Remove any address or method the customer did not add.
+6. When the customer has control of their address again, choose **Unban**. The webhook sets the account back to `active`. Confirm that a fresh sign-in opens `/app` and the old cookie still fails.
+
+A customer can end their own sessions with **Sign out of all devices** in `/app/settings/security`. It revokes every Clerk session of the user and clears the current cookie. There is no session list. [Round 2](../.scratch/phase-6-accounts-and-access/decisions.md#round-2-decisions) Q30
+
+### Contain a compromised staff account
+
+Use this when someone else may hold a **Staff member**'s session, sign-in method or **Second factor**. Revoke the **Staff permissions** first. A removed grant takes effect on the next request, and the grant CLI works without Clerk. [Round 2](../.scratch/phase-6-accounts-and-access/decisions.md#round-2-decisions) Q27
+
+1. Export the environment's synced env file as in [Migrate staging and initialize settings](#migrate-staging-and-initialize-settings) step 2. The grant CLI uses the direct migration credentials from that file.
+2. List the current grants with `node --env-file=<synced file> tooling/staff/cli.ts list`. Find the staff member's internal user ID in the list or in the owner's private staff record.
+3. Revoke each permission the user holds, one at a time: `node --env-file=<synced file> tooling/staff/cli.ts revoke --user <internal user ID> --permission <permission> --reason "<reason>"`. The reason names the incident date and type only. Run `list` again and confirm the user holds no permission.
+4. In Clerk, end every session of the user. If the sign-in method or the authenticator app is compromised, ban the user instead. Staff sessions never renew and last at most `staffWorkspaceSessionLifetimeSeconds`, but do not wait for expiry.
+5. Confirm that the old session fails. After step 3, a staff command sent with it gets the same 404 as a missing route, and `/admin/config` shows the generic 404. After step 4, the API answers the generic 401 and navigation redirects to `/sign-in`.
+6. Read every `app.staff_grant_audit` row since the suspected start, in the read-only psql session of step 7. Every grant and revoke row must match a change the owner made. Treat any other row as a second compromised account and repeat steps 3 to 5 for it.
+7. Review `app.config_audit` in the **Operations tenant** from the suspected start. Load the synced file into the shell (`set -a; . <synced file>; set +a`) and run `psql "$MIGRATION_DATABASE_URL"`. In psql, run `BEGIN READ ONLY;`, then `SET LOCAL app.tenant_id = '<operations tenant ID>';` with the value of `OPERATIONS_TENANT_ID`, then `SELECT action, actor_id, previous_version, resulting_version, source_version, reason, created_at FROM app.config_audit WHERE created_at >= '<UTC start>' ORDER BY created_at;`, then `ROLLBACK;`. Note every publish or rollback by the user's internal ID.
+8. If the user changed settings, roll back to the last version before the suspected start. A Staff member with `config:history` reads the history and reviews the diff. A Staff member with `config:rollback` and a **Second factor** verified within `staffSecondFactorMaxAgeSeconds` rolls back from `/admin/config`, or with `POST /internal/config/rollback`. Give `sourceVersion`, the current `expectedVersion`, a new idempotency key and the reason. Check the rate limits and the sign-in copy in the diff, because a changed limit or message is easy to miss.
+9. If the outcome is `pending_delivery`, a Staff member with `config:repair` runs `POST /internal/config/repair-delivery`. Confirm that bootstrap serves the restored version.
+10. Before you grant anything back, secure the account. In Clerk, remove the compromised authenticator, have the staff member enroll a new one, and replace the Clerk backup codes in the offline store. Then grant only the permissions the staff member needs, one at a time, with `tooling/staff/cli.ts grant` and a reason.
+
+If the compromised account is the owner's, there is no emergency bypass. The owner recovers with the offline Clerk backup codes, or grants permissions to a new account with the grant CLI and the direct database credentials. [Round 2](../.scratch/phase-6-accounts-and-access/decisions.md#round-2-decisions) Q29 · [Phase 5 operator access](#phase-5-operator-access)
+
+### Rotate a leaked secret
+
+Use this when a server secret may have left Infisical, Render or the password manager. Rotate it at the provider and in Infisical, run the secret sync, redeploy and confirm that the provider or the API refuses the old value. Routine rotation from the [secret sync's stale report](#staging-services) uses the same steps.
+
+1. Create the new value at the provider. Paste it from the provider's dashboard straight into the Infisical environment. Keep the old value in the shell only for the final check.
+2. Run the dry run of `node tooling/staging/secret-sync.ts` and confirm that no secret is missing. Then run `node tooling/staging/secret-sync.ts --apply`.
+3. Redeploy the API at the commit it already serves, by exact commit ID. The API reads only its own environment at startup, so it keeps the old value until it restarts.
+4. Retire the old value at the provider, as the secret's entry below says.
+5. Run the old-value check for the secret. Read the old value into the shell without echoing it (`read -rs OLD_VALUE`) and run `unset OLD_VALUE` afterwards.
+6. Run the dry run again and confirm that the secret no longer appears in `rotation.stale`. Record the date, the secret name and the result.
+
+The Clerk publishable key and the public origins are not secrets. Rotating them is not incident containment.
+
+#### Clerk secret key and JWT key
+
+- **`CLERK_SECRET_KEY`.** Create a new secret key on the instance's **API keys** page and set it as `CLERK_SECRET_KEY` in Infisical. After the redeploy, delete the leaked key. Check: `curl -sS -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $OLD_VALUE" 'https://api.clerk.com/v1/users?limit=1'` prints `401`. The key controls users and sessions, so also end every session of each **Staff member**. Review the `user.updated` and `user.deleted` events in `app.webhook_events` for the window, and undo any ban, unban or added address that the owner did not make.
+- **`CLERK_JWT_KEY`.** This is the instance's public verification key, so a copy of it cannot sign a session. No rotation is needed. Confirm that the value in Infisical matches the key on the instance's **API keys** page. A different value means someone changed it, which is a compromised staff account or a leaked Infisical credential.
+
+#### Clerk webhook signing secret
+
+Rotate the endpoint's signing secret on the instance's **Webhooks** page and set it as `CLERK_WEBHOOK_SIGNING_SECRET` in Infisical. Clerk's webhook provider, Svix, may sign deliveries with both secrets for a short overlap after a rotation. The API verifies only the secret it holds, so deliveries keep verifying across the redeploy.
+
+Check: send a synthetic `user.updated` event signed with the old secret to `POST /webhooks/clerk` on the API. Expect the signature refusal, no new row in `app.webhook_events` and no account status change. Then retry any failed deliveries from the **Webhooks** page. The API ignores a replayed event.
+
+#### Upstash token
+
+Reset the REST token of the rate-limit database in the Upstash console and set it as `UPSTASH_REDIS_REST_TOKEN` in Infisical. The reset invalidates the old token at once. Until the redeploy finishes, each rate-limit call fails, and requests proceed with a `RATE_LIMIT_UNAVAILABLE` warning. Keep that gap short, and watch for abuse while it lasts.
+
+Check: `curl -sS -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $OLD_VALUE" https://<upstash-rest-endpoint>/ping` prints `401`. After the redeploy, confirm that the API logs no new `RATE_LIMIT_UNAVAILABLE` warning.
+
+#### Database URLs
+
+Each URL carries one role's password. Reset the password of that role in the Neon console: the runtime role (`slides_app`) for `APP_DATABASE_URL`, or the migration role for `MIGRATION_DATABASE_URL`. Update the URL in Infisical. The API cannot open new connections until the redeploy finishes, so sync and redeploy straight after the reset.
+
+- Check: `psql "$OLD_VALUE" -c 'SELECT 1'` fails with a password authentication error. Do not copy its output, which names the host, into the tracker.
+- After the redeploy, run `node --env-file=<synced file> tooling/db/cli.ts runtime-role` and expect `"restricted":true`. A **Staff member** with `ops:readiness` runs the readiness check from the staff console and expects ready.
+- A leaked migration URL gives direct write access to every table, including the staff grants. Compare `tooling/staff/cli.ts list` with the owner's own grant record, and compare the active settings version with the last audited publish or rollback. Then follow [cross-tenant exposure](#investigate-suspected-cross-tenant-exposure), because the role can read every tenant's rows.
+
+### Investigate suspected cross-tenant exposure
+
+Use this when an **Account** may have seen or changed another tenant's records. Phase 14 owns customer notice. [Spec 23](../.scratch/phase-14-privacy-support-and-analytics/spec.md#spec-23-data-privacy-retention-and-account-requests)
+
+1. Preserve the request IDs, the release identity, the time window, the sanitized log lines and the Sentry event IDs in the private incident log. Copy no response body and no customer content.
+2. If the exposure continues and a recent release introduced it, restore the compatible predecessor with the [rollback procedure](#rollback-rehearsal) and leave promotion stopped.
+3. Reproduce under the application role (`slides_app`) with synthetic tenants. Never use a customer's session, records or content. Locally, start Postgres with `pnpm db:up`, run `pnpm db:migrate`, and write a Vitest test that makes the suspect request as one synthetic tenant and reads another's row. On staging, run `APP_ENVIRONMENT=staging pnpm staging:tenant-proof` and expect `ownRows: [1, 1]`, `foreignWrites: "refused"` and `committedRows: [0, 0]`.
+4. If the reproduction shows the exposure, fix it with a regression test that fails on the old code. Record the affected internal tenant IDs in the private log only, for the Phase 14 notice.
+5. If the reproduction fails, record the request IDs, the steps tried and the result, and keep the incident open until the owner closes it.
+
+### Contain abuse or rate exhaustion
+
+Use this when one subject floods a limited workflow or exhausts a shared budget. Lower the affected limit through configuration. The publish writes a `config_audit` row, which is the audit record of the change. [Rate limiting](../.scratch/phase-6-accounts-and-access/spec.md#rate-limiting)
+
+1. Find the workflow from the 429 lines in the API log: session exchange and renewal, signed-in API requests, account writes or staff commands.
+2. A **Staff member** with `config:publish` and a recent **Second factor** opens `/admin/config`, lowers that limit in the rate-limit settings, reviews the diff and publishes with a reason. The reason names the incident date and the workflow.
+3. Confirm that requests past the new limit get 429 with `Retry-After`, and that `app.config_audit` holds the publish row with the reason.
+4. If the API logs `RATE_LIMIT_UNAVAILABLE`, the limits are not enforced. Ban the abusing accounts in Clerk, as in [customer account containment](#contain-a-compromised-customer-session-or-account), and follow up on Upstash availability.
+5. If the abuse is sign-up or code requests, Clerk applies its own limits. Restrict registration in the Clerk instance's access setting. Staging is already Invite-only.
+6. When the abuse ends, publish the previous limit again, or roll back to the version before the change, with a reason.
+
+### Disable a harmful shared artifact
+
+Use this when a guest report or the owner finds harmful content behind a share link. [Shared artifact reports](../.scratch/phase-6-accounts-and-access/spec.md#shared-artifact-reports)
+
+1. Record the report's receipt time and the share link in the private incident log. Look only at the content the guest could see. Do not open the owner's private decks.
+2. Ban the artifact owner in Clerk. The `user.updated` webhook sets the **Account** to `disabled`, and `@acme/authz` then refuses every share grant of the account with the unavailable result. The ban also ends the owner's sessions.
+3. Confirm that `app.webhook_events` holds the event. Once Phase 13 wires the guest viewer, confirm that the share link shows the unavailable state.
+4. Once Phase 14 delivers the audited staff action that disables guest access to one artifact, use that action instead, and unban the owner if the rest of the account is not at fault. [Spec 24](../.scratch/phase-14-privacy-support-and-analytics/spec.md#spec-24-support-moderation-and-billing-corrections)
+5. Only the project owner restores access after a review. Unban the owner, and confirm that the account is `active` and the link serves again. The account's data is kept throughout. [Round 1](../.scratch/phase-6-accounts-and-access/decisions.md#round-1-decisions) Q16
+
+### Close an incident
+
+1. Rerun the containment check of each step and confirm that it still passes.
+2. Restore only what the incident disabled, and only after the owner approves.
+3. Record in the tracker the date, the environment, the incident type, the steps taken and the result. Leave out everything the [record rules](#open-and-record-an-incident) exclude.
+4. Open a ticket for every fix. If a step in this runbook was wrong or missing, correct it in the same change as the fix.
+5. Resume the paused releases and rehearsals.
+
+### Compromised staff account rehearsal
+
+A local tabletop rehearsal works through the [staff account procedure](#contain-a-compromised-staff-account) end to end with the fakes. It needs [ticket 08](../.scratch/phase-6-accounts-and-access/issues/08-expire-and-sign-out.md) for session revocation in the Clerk fixture, [ticket 16](../.scratch/phase-6-accounts-and-access/issues/16-sync-account-status.md) for the webhook and [ticket 20](../.scratch/phase-6-accounts-and-access/issues/20-staff-config-commands.md) for staff configuration commands. Use only synthetic accounts, a disposable database and the fixtures in `tests/fakes/clerk.ts` and `tests/fakes/clerk-frontend-api.ts`. No Clerk credential is needed.
+
+1. Start the offline stack that the staff end-to-end tests use. Sign in two fake staff accounts through the Clerk fixtures, one for the suspect and one for the responder.
+2. Grant the suspect `config:history` and `config:publish`, and the responder `config:history` and `config:rollback`, with `tooling/staff/cli.ts grant` and a reason for each. Record the active settings version.
+3. As the suspect, with a fresh **Second factor**, publish a synthetic change that raises one rate limit.
+4. Run steps 2 and 3 of the staff procedure for the suspect. Confirm that the suspect's next staff command gets the 404, and that `list` shows no permission for the suspect.
+5. Revoke the suspect's sessions in the Clerk fixture. Replay the suspect's old session and confirm the generic 401 and the redirect to `/sign-in`.
+6. Review the audit rows as in steps 6 and 7. `app.staff_grant_audit` must show each grant and revoke with its reason and no provider identifier. `app.config_audit` must show the suspect's publish under the suspect's internal user ID.
+7. As the responder, roll back to the version recorded in step 2 with a reason. Confirm the rollback row in `app.config_audit` and that bootstrap serves the restored version.
+8. Stop the stack and discard the database.
+
+Record only the date and the result in the [ticket 29](../.scratch/phase-6-accounts-and-access/issues/29-incident-runbook.md) comments. Record `Passed` only if every check above held. Otherwise record `Blocked`, fix the runbook or the code, and rehearse again.
+
+Last rehearsal: not yet run. It runs once tickets 08, 16 and 20 are complete.
+
 ## Phase 5 acceptance
 
 Run the [Phase 5 gate](../.scratch/phase-5-environments-ci-and-staging/issues/18-phase-gate.md) on an approved, isolated staging deployment with synthetic data. Reserve a window outside the Neon idle observation and any rollback or deploy. Set `STAGING_BASE_DOMAIN` from the staging inventory and set `RELEASE_CANDIDATE` to the deployed full SHA. Run `pnpm staging:rehearsals`. It takes one anonymous GET per surface, checks the status and release identity, and prints the path to its temporary output directory. The guest request uses the synthetic unavailable link.
