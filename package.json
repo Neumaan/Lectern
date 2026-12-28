@@ -33,7 +33,7 @@
     "quality": "node tooling/policy/complexity.ts && node tooling/policy/test-policy.ts && ast-grep scan apps packages tooling tests config playwright.config.ts && node config/ui-routes.ts",
     "quality:complexity": "node tooling/policy/complexity.ts",
     "test:quality": "vitest run --maxWorkers=4 --exclude=**/.stryker-tmp/** && ast-grep test --skip-snapshot-tests",
-    "test:coverage": "vitest run --maxWorkers=4 --exclude=**/.stryker-tmp/** --coverage --coverage.reporter=json --coverage.include={tooling,apps,packages,config}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs} --coverage.include=playwright.config.ts --coverage.include=tests/playwright/setup.ts --coverage.exclude=**/*.{test,spec,e2e}.* --coverage.exclude=**/{node_modules,dist,coverage,vendor,.astro,.turbo}/** --coverage.exclude=**/*.d.{ts,mts,cts}",
+    "test:coverage": "vitest run --maxWorkers=4 --exclude=**/.stryker-tmp/** --exclude=apps/site/astro.config.test.mjs --exclude=apps/site/src/components/RuntimeHead.test.mjs --exclude=apps/site/src/content-loaders.test.mjs --exclude=apps/site/src/guest-worker.test.mjs --coverage --coverage.reporter=json --coverage.include={tooling,apps,packages,config}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs} --coverage.include=playwright.config.ts --coverage.include=tests/playwright/setup.ts --coverage.exclude=**/*.{test,spec,e2e}.* --coverage.exclude=**/{node_modules,dist,coverage,vendor,.astro,.turbo}/** --coverage.exclude=**/*.d.{ts,mts,cts}",
     "test:mutation": "stryker run",
     "pr:size": "node tooling/ci/pr-checks.ts size",
     "verify:local": "node tooling/evidence/local-evidence.ts --verify",
