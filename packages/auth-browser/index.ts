@@ -6,6 +6,7 @@ import {
   type EmailChallenge,
   type EmailChallengeClient,
 } from "./lib/email-challenge.ts";
+import { createEmailSignUp, type EmailSignUpClient } from "./lib/email-sign-up.ts";
 import { createGoogleSignIn, type GoogleClient } from "./lib/google-sign-in.ts";
 import { boundRequestBy } from "./lib/request-deadline.ts";
 
@@ -36,17 +37,21 @@ async function loadClerk(publishableKey: string, requests: ProviderRequests) {
   return clerk;
 }
 
-/** `requests` bounds every request to the provider by the deployment's `signInClerkDeadlineMs` limit. */
+/**
+ * Sign-in and sign-up share one provider client. `requests` bounds every request to the provider by the
+ * deployment's `signInClerkDeadlineMs` limit.
+ */
 export function createClerkSignIn(
   publishableKey: string,
   callbackUrl: string,
   requests: ProviderRequests,
-  load: () => Promise<GoogleClient> = () => loadClerk(publishableKey, requests),
+  load: () => Promise<GoogleClient & EmailSignUpClient> = () => loadClerk(publishableKey, requests),
 ) {
   const client = cachedClient(load);
   return {
     email: createClerkEmailChallenge(publishableKey, requests, client),
     google: createGoogleSignIn(client, callbackUrl),
+    signUp: createEmailSignUp(client),
   };
 }
 

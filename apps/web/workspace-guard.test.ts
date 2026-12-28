@@ -58,6 +58,7 @@ test("never counts an encoded or HTML path under /assets as an asset", async () 
 test("names the shell document a signed-out visitor may load, and redirects the rest", async () => {
   fetchHarness.install();
   expect((await decide("/sign-in")).decision).toEqual({ kind: "document", path: "/sign-in.html" });
+  expect((await decide("/sign-up?returnTo=%2Fx")).decision).toEqual({ kind: "document", path: "/sign-in.html" });
   const workspace = await decide("/app");
   expect(workspace.decision.kind).toBe("response");
   if (workspace.decision.kind !== "response") return;

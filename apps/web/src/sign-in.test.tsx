@@ -3,6 +3,8 @@ import { defaultFeatures, defaultLocalization, defaultPublicContent } from "@acm
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { frontendClerkToken } from "../../../tests/fakes/clerk.ts";
+import * as frontendApi from "../../../tests/fakes/clerk-frontend-api.ts";
 import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
 
 const fetchHarness = createFetchHarness();
@@ -36,6 +38,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.resetModules();
+  window.history.replaceState(null, "", "/");
 });
 
 function json(payload: unknown) {
@@ -237,6 +240,37 @@ test("bounds every sign-in provider request by the deployment's Clerk deadline",
   } finally {
     timeouts.mockRestore();
   }
+}, 30_000);
+
+test("signs up on /sign-up after the terms notice, whatever destination the link names", async () => {
+  window.history.replaceState(null, "", "/sign-up?redirect_url=https%3A%2F%2Fevil.example&returnTo=%2Fapp%2Fx");
+  const api = frontendApi.createClerkFrontendApi(window.location.origin);
+  const handoffs: string[] = [];
+  fetchHarness.respondWith((input, init) => {
+    const request = new Request(input, init);
+    if (new URL(request.url).origin === frontendApi.clerkFrontendApiOrigin) return api.respond(request);
+    if (requestPath(input) !== "/sign-in/session") return publishedShell(input);
+    handoffs.push(request.headers.get("authorization") ?? "none");
+    return new Response(null, { status: 204 });
+  });
+  const copy = published.signIn;
+  await import("./sign-in.tsx");
+  const field = await screen.findByLabelText("Studio email", undefined, { timeout: firstRenderMs });
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Create an account");
+  const send = screen.getByRole("button", { name: copy.sendCodeLabel });
+  expect(screen.getByText(copy.termsNotice).compareDocumentPosition(send)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  fireEvent.change(field, { target: { value: frontendApi.approvedTester } });
+  fireEvent.click(send);
+  const refusal = await screen.findByRole("alert", undefined, { timeout: firstRenderMs });
+  expect(refusal.textContent).toBe(`${copy.refusedTitle}${copy.refusedBody}`);
+  fireEvent.change(field, { target: { value: frontendApi.newCustomer } });
+  fireEvent.click(send);
+  const code = await screen.findByLabelText(copy.codeLabel, undefined, { timeout: firstRenderMs });
+  fireEvent.change(code, { target: { value: frontendApi.fixtureCodes.valid } });
+  fireEvent.click(screen.getByRole("button", { name: copy.verifyLabel }));
+  const session = `Bearer ${frontendClerkToken(window.location.origin)}`;
+  await waitFor(() => expect(handoffs).toEqual([session]), { timeout: firstRenderMs });
+  expect(api.calls.filter((call) => call.includes("sign_ups"))).toHaveLength(4);
 }, 30_000);
 
 test("refuses to start without the sign-in root element", async () => {

@@ -19,7 +19,7 @@ test("the fixture serves the Frontend API named by the offline publishable key",
   expect(clerkFrontendApiOrigin).toBe("https://clerk.lectern.test");
 });
 
-test("only the approved tester receives a code and no sign-up is ever created", () => {
+test("only the approved tester receives a sign-in code", () => {
   const api = createClerkFrontendApi(workspace);
   const start = (identifier: string) =>
     api.handle(post("/v1/client/sign_ins", { identifier, strategy: "email_code" }));
@@ -32,7 +32,6 @@ test("only the approved tester receives a code and no sign-up is ever created", 
     status: 200,
     json: { response: { id: "sia_fixture", status: "needs_first_factor", identifier: approvedTester } },
   });
-  expect(api.handle(post("/v1/client/sign_ups"))).toMatchObject({ status: 404 });
 });
 
 test("codes are rejected, expire or complete the sign-in with the workspace session", () => {

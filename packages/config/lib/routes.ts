@@ -5,6 +5,7 @@ export const APP_ROUTES = {
   help: "/help",
   workspace: "/app",
   signIn: "/sign-in",
+  signUp: "/sign-up",
 } as const;
 
 export const GOOGLE_SIGN_IN_CALLBACK_PATH = "/sign-in/google";

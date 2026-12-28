@@ -47,6 +47,8 @@ export type GuardResult = { decision: GuardDecision; headers: Headers };
 const developmentAssets = /^\/(?:@(?:vite|id|fs)\/|@react-refresh$|src\/|node_modules\/)/u;
 const builtAssets = /^\/assets\/[^/]+\.(?:css|js|woff2?|svg|png|webp)$/u;
 const workspacePaths = new Set([APP_ROUTES.workspace, `${APP_ROUTES.workspace}/`]);
+/** The public pages the sign-in document serves, each by its path alone. */
+const signInPaths = new Set<string>([APP_ROUTES.signIn, APP_ROUTES.signUp, GOOGLE_SIGN_IN_CALLBACK_PATH]);
 
 function assetRequest(path: string, request: Request, development: boolean) {
   if (request.headers.get("accept")?.includes("text/html")) return false;
@@ -76,7 +78,7 @@ async function navigate(guard: WorkspaceGuard, request: Request, path: string): 
     return answer(new Response(null, { status: 405, headers: { allow: "GET, HEAD" } }));
   }
   const signedIn = await hasWorkspaceSession(guard, request.headers.get("cookie"));
-  if (path === APP_ROUTES.signIn || path === GOOGLE_SIGN_IN_CALLBACK_PATH) {
+  if (signInPaths.has(path)) {
     return signedIn ? redirect(APP_ROUTES.workspace) : serveDocument(shellDocuments.signIn);
   }
   if (!signedIn) return redirect(APP_ROUTES.signIn);

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-export type EmailCodeDelivery = "code-sent" | "not-approved" | "unavailable";
+/** `refused` is the sign-up answer for every address the provider will not register, known or not. */
+export type EmailCodeDelivery = "code-sent" | "not-approved" | "refused" | "unavailable";
 export type EmailCodeVerification =
   | { kind: "signed-in"; sessionToken: string }
   | { kind: "incorrect" | "expired" | "unavailable" };
@@ -12,14 +13,12 @@ export type EmailChallenge = {
   verify(code: string): Promise<EmailCodeVerification>;
 };
 
+export type CodeAttempt = Promise<{ status: string | null; createdSessionId: string | null }>;
 type SignInAttempt = {
   status: string | null;
   supportedFirstFactors?: readonly { strategy: string; emailAddressId?: string }[] | null;
   prepareFirstFactor(params: { strategy: "email_code"; emailAddressId: string }): Promise<unknown>;
-  attemptFirstFactor(params: { strategy: "email_code"; code: string }): Promise<{
-    status: string | null;
-    createdSessionId: string | null;
-  }>;
+  attemptFirstFactor(params: { strategy: "email_code"; code: string }): CodeAttempt;
 };
 
 export type EmailChallengeClient = {
@@ -29,6 +28,7 @@ export type EmailChallengeClient = {
   setActive(params: { session: string }): Promise<void>;
   session?: { getToken(): Promise<string | null> } | null | undefined;
 };
+export type SessionClient = Pick<EmailChallengeClient, "setActive" | "session">;
 
 const providerErrorSchema = z.object({ errors: z.array(z.object({ code: z.string() })).min(1) });
 const notApproved = new Set([
@@ -59,17 +59,21 @@ export function cachedClient<T>(load: () => Promise<T>) {
 }
 
 /** Maps provider failures to the typed delivery outcome the sign-in page shows. */
-async function deliver(send: () => Promise<unknown>): Promise<EmailCodeDelivery> {
+export async function deliver(
+  send: () => Promise<unknown>,
+  refusals: ReadonlySet<string> = notApproved,
+  refusal: EmailCodeDelivery = "not-approved",
+): Promise<EmailCodeDelivery> {
   try {
     await send();
     return "code-sent";
   } catch (error) {
-    return notApproved.has(providerError(error) ?? "") ? "not-approved" : "unavailable";
+    return refusals.has(providerError(error) ?? "") ? refusal : "unavailable";
   }
 }
 
 export async function activate(
-  clerk: EmailChallengeClient,
+  clerk: SessionClient,
   session: string,
 ): Promise<{ kind: "signed-in"; sessionToken: string } | { kind: "unavailable" }> {
   await clerk.setActive({ session });
@@ -78,13 +82,12 @@ export async function activate(
 }
 
 /** Maps provider failures to the typed verification outcome the sign-in page shows. */
-async function verifyCode(
-  attempt: SignInAttempt,
-  code: string,
-  client: () => Promise<EmailChallengeClient>,
+export async function verifyCode(
+  attempt: () => CodeAttempt,
+  client: () => Promise<SessionClient>,
 ): Promise<EmailCodeVerification> {
   try {
-    const result = await attempt.attemptFirstFactor({ strategy: "email_code", code });
+    const result = await attempt();
     if (result.status !== "complete" || result.createdSessionId === null) return { kind: "unavailable" };
     return await activate(await client(), result.createdSessionId);
   } catch (error) {
@@ -114,7 +117,9 @@ export function createEmailChallenge(load: () => Promise<EmailChallengeClient>):
       return deliver(() => current.prepareFirstFactor({ strategy: "email_code", emailAddressId }));
     },
     verify(code) {
-      return attempt === undefined ? Promise.resolve({ kind: "unavailable" }) : verifyCode(attempt, code, client);
+      const current = attempt;
+      if (current === undefined) return Promise.resolve({ kind: "unavailable" });
+      return verifyCode(() => current.attemptFirstFactor({ strategy: "email_code", code }), client);
     },
   };
 }

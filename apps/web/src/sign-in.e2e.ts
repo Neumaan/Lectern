@@ -8,6 +8,7 @@ import {
   clerkFrontendApiOrigin,
   createClerkFrontendApi,
   fixtureCodes,
+  newCustomer,
   unreachableTester,
 } from "../../../tests/fakes/clerk-frontend-api.ts";
 import { setClerkSessionStatus, workspaceOrigin } from "../../../tests/playwright/workspace.ts";
@@ -154,6 +155,8 @@ test("an unapproved email is refused without registration and the provider can f
   );
   await expect(page.getByLabel("Email address")).toBeFocused();
   await expect(page.getByLabel("Email address")).toHaveAttribute("aria-invalid", "true");
+  const signUp = page.getByRole("link", { name: "New here? Create an account" });
+  await expect(signUp).toHaveAttribute("href", "/sign-up");
 
   await requestCode(page, unreachableTester);
   await expect(page.getByRole("alert")).toHaveText("Sign-in is unavailableTry again in a moment.");
@@ -174,6 +177,30 @@ test("repeated submissions while a code is being sent start one challenge", asyn
   release();
   await expect(page.getByLabel("Verification code")).toBeFocused();
   expect(frontendApi.calls.filter((call) => call === "POST /v1/client/sign_ins")).toHaveLength(1);
+});
+
+test("a new customer signs up with an email code once and always lands on /app", async ({ page, frontendApi }) => {
+  await page.goto("/sign-up?redirect_url=https%3A%2F%2Fevil.example%2Fapp&returnTo=%2Fapp%2Flibrary");
+  await expect(page.getByRole("heading", { name: "Create an account", level: 1 })).toBeVisible();
+  await expect(page.getByText("you accept the terms of service and the privacy notice")).toBeVisible();
+  await requestCode(page, approvedTester);
+  await expect(page.getByRole("alert")).toHaveText(
+    "We can't create an account with this emailCheck the address, or sign in if you already have an account.",
+  );
+  await expect(page.getByLabel("Email address")).toBeFocused();
+
+  const release = frontendApi.hold("POST /v1/client/sign_ups");
+  await page.getByLabel("Email address").fill(newCustomer);
+  await page.getByLabel("Email address").press("Enter");
+  await expect(page.getByRole("button", { name: "Sending code…" })).toBeDisabled();
+  await page.keyboard.press("Enter");
+  release();
+  await expect(page.getByLabel("Verification code")).toBeFocused();
+  await enterCode(page, fixtureCodes.valid);
+  await expect(page).toHaveURL(`${workspaceOrigin}/app`);
+  expect(frontendApi.calls.filter((call) => call === "POST /v1/client/sign_ups")).toHaveLength(2);
+  await page.goto("/sign-up");
+  await expect(page).toHaveURL(`${workspaceOrigin}/app`);
 });
 
 test("an approved tester signs in with Google and lands on /app", async ({ page, context, frontendApi }) => {

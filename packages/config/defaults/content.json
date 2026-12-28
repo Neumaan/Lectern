@@ -71,7 +71,14 @@
     "googleNotApprovedTitle": "This Google account can't sign in",
     "googleNotApprovedBody": "Choose an approved Google account or ask the owner for access.",
     "cancelledTitle": "Google sign-in was cancelled",
-    "cancelledBody": "Try again or use an email code."
+    "cancelledBody": "Try again or use an email code.",
+    "signUpHeading": "Create an account",
+    "signUpIntro": "Create an account with an email code.",
+    "termsNotice": "By continuing, you accept the terms of service and the privacy notice.",
+    "signUpLinkLabel": "New here? Create an account",
+    "signInLinkLabel": "Already have an account? Sign in",
+    "refusedTitle": "We can't create an account with this email",
+    "refusedBody": "Check the address, or sign in if you already have an account."
   },
   "uiLabels": {
     "close": "Close",
