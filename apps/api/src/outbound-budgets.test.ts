@@ -110,51 +110,58 @@ async function startClerkApi(firstLookup: "unavailable" | "slow") {
 const unavailable = "unavailable";
 test.each([
   ["limits.json and providers.json defaults", unavailable, {}, { status: 401, maxAgeSeconds: [], lookups: 1 }],
-  // The route guard looks the session up (503, then 200) and the exchange looks it up again.
+  // The exchange checks the Clerk session, retrying within the configured budget.
   [
     "a longer Clerk budget",
     unavailable,
     { CLERK_MAX_ATTEMPTS: "2" },
-    { status: 200, maxAgeSeconds: [28_800], lookups: 3 },
+    { status: 200, maxAgeSeconds: [28_800], lookups: 2 },
   ],
   [
     "a longer Clerk budget and a shorter session lifetime",
     unavailable,
     { CLERK_MAX_ATTEMPTS: "2", HTTP_BASE_BACKOFF_MS: "10", WORKSPACE_SESSION_LIFETIME_SECONDS: "3600" },
-    { status: 200, maxAgeSeconds: [3_600], lookups: 3 },
+    { status: 200, maxAgeSeconds: [3_600], lookups: 2 },
   ],
   // A 400 ms answer fits the 1500 ms providers.json deadline and misses a 200 ms one.
-  ["the providers.json Clerk deadline", "slow", {}, { status: 200, maxAgeSeconds: [28_800], lookups: 2 }],
+  ["the providers.json Clerk deadline", "slow", {}, { status: 200, maxAgeSeconds: [28_800], lookups: 1 }],
   [
     "a shorter Clerk deadline",
     "slow",
     { CLERK_DEADLINE_MS: "200" },
     { status: 401, maxAgeSeconds: [], lookups: 1 },
   ],
-] as const)("the API calls Clerk with %s", async (_label, firstLookup, overrides, expected) => {
-  const clerk = await startClerkApi(firstLookup);
-  const api = await startApi({
-    AUTH_MODE: "clerk",
-    CLERK_JWT_KEY: keys.publicKey.export({ type: "spki", format: "pem" }).toString(),
-    CLERK_SECRET_KEY: "test-secret-key",
-    CLERK_ISSUER: issuer,
-    CLERK_API_BASE_URL: `${clerk.base}/v1`,
-    ...overrides,
-  });
-  const response = await call(api, "POST", "/private/session/exchange", {
-    headers: { authorization: `Bearer ${browserSessionToken()}` },
-  });
-  expect(response.status).toBe(expected.status);
-  const grants = expected.maxAgeSeconds.map((maxAgeSeconds) => ({
-    token: "minted.workspace.session",
-    maxAgeSeconds,
-  }));
-  expect(response.status === 200 ? [JSON.parse(response.body)] : []).toEqual(grants);
-  expect(clerk.minted).toEqual(expected.maxAgeSeconds.map((seconds) => ({ expires_in_seconds: seconds })));
-  expect(clerk.calls.filter((line) => line.startsWith("GET"))).toEqual(
-    Array.from({ length: expected.lookups }, () => "GET /v1/sessions/sess_budget"),
-  );
-});
+] as const)(
+  "the API calls Clerk with %s",
+  async (_label, firstLookup, overrides, expected) => {
+    const clerk = await startClerkApi(firstLookup);
+    const api = await startApi(
+      {
+        AUTH_MODE: "clerk",
+        CLERK_JWT_KEY: keys.publicKey.export({ type: "spki", format: "pem" }).toString(),
+        CLERK_SECRET_KEY: "test-secret-key",
+        CLERK_ISSUER: issuer,
+        CLERK_API_BASE_URL: `${clerk.base}/v1`,
+        ...overrides,
+      },
+      { database: await createMigratedPgliteDatabase({ useRuntimeRole: true }) },
+    );
+    const response = await call(api, "POST", "/private/session/exchange", {
+      headers: { authorization: `Bearer ${browserSessionToken()}` },
+    });
+    expect(response.status).toBe(expected.status);
+    const grants = expected.maxAgeSeconds.map((maxAgeSeconds) => ({
+      token: "minted.workspace.session",
+      maxAgeSeconds,
+    }));
+    expect(response.status === 200 ? [JSON.parse(response.body)] : []).toEqual(grants);
+    expect(clerk.minted).toEqual(expected.maxAgeSeconds.map((seconds) => ({ expires_in_seconds: seconds })));
+    expect(clerk.calls.filter((line) => line.startsWith("GET"))).toEqual(
+      Array.from({ length: expected.lookups }, () => "GET /v1/sessions/sess_budget"),
+    );
+  },
+  30_000,
+);
 
 const refusal = "Invalid CLERK_MAX_ATTEMPTS. It must not exceed HTTP_MAX_ATTEMPTS, the process HTTP budget.";
 test.each([

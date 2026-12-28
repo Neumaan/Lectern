@@ -2,22 +2,18 @@ import { ConnectionFailure, ValidationFailure } from "@acme/errors";
 import { tenantIdSchema, type TenantId } from "@acme/ids";
 import { createLogger } from "@acme/logger";
 import { Pool } from "pg";
+import {
+  provisionAccount,
+  resolveAccount,
+  type Account,
+  type ProviderIdentity,
+  type ProvisionAccountInput,
+} from "./accounts.ts";
 import { UnknownCommitOutcomeFailure } from "./errors.ts";
+import type { DatabaseClient, DatabasePool } from "./pool.d.ts";
 import type { AppDatabaseSettings } from "./settings.ts";
 
-export type DatabaseClient = {
-  query<T extends Record<string, unknown>>(
-    sql: string,
-    values?: readonly unknown[],
-  ): Promise<{ rows: readonly T[] }>;
-  release(destroy?: boolean | Error): void;
-};
-
-export type DatabasePool = {
-  connect(): Promise<DatabaseClient>;
-  query<T extends Record<string, unknown>>(sql: string): Promise<{ rows: readonly T[] }>;
-  end(): Promise<void>;
-};
+export type { DatabaseClient, DatabasePool } from "./pool.d.ts";
 
 export type TenantTransaction = {
   execute<T extends Record<string, unknown>>(sql: string, values?: readonly unknown[]): Promise<readonly T[]>;
@@ -29,6 +25,8 @@ export type DatabaseReadiness =
   | { readonly status: "unavailable"; readonly reason: "CONNECTION_FAILED" };
 
 export type Database = {
+  resolveAccount(identity: ProviderIdentity): Promise<Account | undefined>;
+  provisionAccount(input: ProvisionAccountInput): Promise<Account>;
   withTenant<T>(tenantId: TenantId, work: (tx: TenantTransaction) => Promise<T>): Promise<T>;
   checkReadiness(): Promise<DatabaseReadiness>;
   close(): Promise<void>;
@@ -170,6 +168,8 @@ export function createDatabase(
 ): Database {
   const activePool = pool ?? createPgPool(settings, logger);
   return {
+    resolveAccount: (identity) => resolveAccount(activePool, identity),
+    provisionAccount: (input) => provisionAccount(activePool, input),
     withTenant: (tenantId, work) => runInTenantTransaction(activePool, logger, tenantId, work),
     async checkReadiness() {
       try {

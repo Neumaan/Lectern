@@ -52,12 +52,10 @@ async function createBrowserApi(path: string, token: string) {
   const database = await createMigratedPgliteDatabase();
   const workspaceOrigin = `http://${localStack.workspaceHost}:${ports.web}`;
   const clerk = clerkFixture(workspaceOrigin);
+  const session = { ...clerk.options, ...limitsFor("workspaceSession", defaultLimits) };
   const api = createApi(undefined, {
     workspaceOrigin,
-    workspaceAuth: createClerkWorkspaceAuth(
-      { ...clerk.options, ...limitsFor("workspaceSession", defaultLimits) },
-      clerk.provider,
-    ),
+    workspaceAuth: (accounts) => createClerkWorkspaceAuth(session, clerk.provider, accounts),
     siteOrigin: `http://${host}:${ports.site}`,
     publicSettingsCopyFile: path,
     settingsDelivery: limitsFor("settingsDelivery", defaultLimits),

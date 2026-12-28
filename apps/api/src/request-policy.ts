@@ -5,7 +5,7 @@ import {
   privateSessionPath,
   publicErrorPayloadSchema,
 } from "@acme/api-contract";
-import type { WorkspaceAuth } from "@acme/auth";
+import type { Principal, WorkspaceAuth } from "@acme/auth";
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest, RawServerDefault } from "fastify";
 
 export function applyCors(
@@ -36,6 +36,12 @@ export function applyCors(
   return false;
 }
 
+declare module "fastify" {
+  interface FastifyRequest {
+    principal: Principal | null;
+  }
+}
+
 const privatePrefix = "/private/";
 
 export function isPrivateRequest(path: string): boolean {
@@ -46,23 +52,34 @@ export function registerPrivateRoutes<TLogger extends FastifyBaseLogger>(
   api: FastifyInstance<RawServerDefault, FastifyRequest["raw"], FastifyReply["raw"], TLogger>,
   auth?: WorkspaceAuth,
 ) {
-  async function guard(request: FastifyRequest, reply: FastifyReply) {
-    reply.header("cache-control", "no-store");
-    if (auth === undefined || !(await auth.verify(request.headers.authorization))) {
-      return reply.code(401).send(privateAccessErrors.unauthorized);
-    }
-    return undefined;
-  }
+  api.decorateRequest("principal", null);
+  api.addHook("onRequest", async (request, reply) => {
+    const path = request.routeOptions.url ?? "";
+    if (!isPrivateRequest(path) || path === privateSessionPath || path === privateSessionExchangePath) return;
 
-  api.get(privateSessionPath, { onRequest: guard }, async (_request, reply) => reply.code(204).send());
+    const principal = await auth?.verify(request.headers.authorization);
+    if (principal === undefined) return reply.code(401).send(privateAccessErrors.unauthorized);
+    request.principal = principal;
+  });
+
+  api.get(privateSessionPath, async (request, reply) =>
+    (await auth?.check(request.headers.authorization))
+      ? reply.code(204).send()
+      : reply.code(401).send(privateAccessErrors.unauthorized),
+  );
   const missing = async (_request: FastifyRequest, reply: FastifyReply) =>
     reply.code(404).send(privateAccessErrors.unavailable);
-  api.post(privateSessionExchangePath, { onRequest: guard }, async (request, reply) => {
-    // Only the workspace server may hold the long-lived session, so browser calls look like any missing route.
-    if (request.headers.origin !== undefined) return missing(request, reply);
-    const grant = await auth?.exchange(request.headers.authorization);
+  api.post(privateSessionExchangePath, async (request, reply) => {
+    const authorization = request.headers.authorization;
+    // The workspace server alone receives the workspace session grant.
+    if (request.headers.origin !== undefined) {
+      return (await auth?.check(authorization))
+        ? missing(request, reply)
+        : reply.code(401).send(privateAccessErrors.unauthorized);
+    }
+    const grant = await auth?.exchange(authorization);
     return grant ? reply.send(grant) : reply.code(401).send(privateAccessErrors.unauthorized);
   });
-  api.all("/private", { onRequest: guard }, missing);
-  api.all(`${privatePrefix}*`, { onRequest: guard }, missing);
+  api.all("/private", missing);
+  api.all(`${privatePrefix}*`, missing);
 }
