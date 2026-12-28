@@ -1,6 +1,6 @@
 # 26. Limit the guest share route
 
-Status: needs-info
+Status: wontfix
 
 **What to build** — The guest share route is limited to the configured requests per client address. This waits for the owner's answer to Q38 on where the limit runs.
 
@@ -12,3 +12,5 @@ Status: needs-info
 - [ ] A refused guest gets the generic refusal and learns nothing about the artifact.
 
 ## Comments
+
+Closed for Phase 6 by [Round 4](../decisions.md#round-4-decisions) Q38. The limit moves to the Phase 13 guest procedures, which add its runtime setting. [Phase 13 link controls](../../phase-13-exports-publishing-and-comments/spec.md#link-controls)

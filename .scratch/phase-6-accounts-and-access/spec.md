@@ -159,7 +159,7 @@ Upstash Redis holds the sliding-window rate limits. [D-026](../phase-11-slide-fo
 | Signed-in API requests | 120 per minute | internal user | [25](issues/25-limit-api-requests.md) |
 | Account writes | 30 per minute | internal user | [25](issues/25-limit-api-requests.md) |
 | Staff commands | 20 per minute | internal user | [25](issues/25-limit-api-requests.md) |
-| Guest share route | 120 per minute | client address | [26](issues/26-limit-guest-share-route.md), which waits for [Q38](decisions.md#open-questions) |
+| Guest share route | 120 per minute | client address | Phase 13 guest procedures, [Round 4](decisions.md#round-4-decisions) Q38 |
 - **Refusal.** A refused request gets 429 with `Retry-After` and the generic error shape, and the workspace shows a retry state. The refusal names no limit and no other subject.
 - **Settings.** The limits are **Runtime settings** in a new `policies.ts` in `@acme/config`, as ADR 0011 assigns to Phase 6, and the public settings projection never includes them. A staff member with `config:publish` can change them, which needs a recent second factor and is audited. The Upstash endpoint and deadline go in `providers.json` and `parseProvidersEnv`. The token is a secret. The API's provider budget must not exceed its HTTP budget. [Round 3](decisions.md#round-3-decisions) Q36 · [ADR 0011](../../docs/adr/0011-config-contract-ownership.md) · [D-036](../phase-5-environments-ci-and-staging/decisions.md#d-036--provider-budgets-never-exceed-the-process-http-budget)
 
@@ -279,7 +279,7 @@ The [glossary](../../GLOSSARY.md) now defines **Account**, **Internal user**, **
 
 ## Implementation tickets
 
-Start with 01, 24 and 27. A ticket becomes actionable when all its blockers are complete and, for `needs-info`, when the owner answers its question. The status describes the ticket's scope. It does not grant provider access, dependency approval or permission to edit protected files.
+Start with 01, 24 and 27. A ticket becomes actionable when all its blockers are complete. The status describes the ticket's scope. It does not grant provider access, dependency approval or permission to edit protected files.
 
 | Ticket | Status | Blocked by |
 | --- | --- | --- |
@@ -308,7 +308,7 @@ Start with 01, 24 and 27. A ticket becomes actionable when all its blockers are 
 | [23 Check readiness as verified staff](issues/23-staff-readiness.md) | ready-for-agent | 19 |
 | [24 Add the rate-limit adapter](issues/24-add-rate-limit-adapter.md) | ready-for-agent | None |
 | [25 Limit session exchanges, API requests, account writes and staff commands](issues/25-limit-api-requests.md) | ready-for-agent | 03, 09, 20, 24 |
-| [26 Limit the guest share route](issues/26-limit-guest-share-route.md) | needs-info | 24 |
+| [26 Limit the guest share route](issues/26-limit-guest-share-route.md) | wontfix | Moved to Phase 13 by Q38 |
 | [27 Keep secrets out of logs, responses and bundles](issues/27-secret-handling.md) | ready-for-agent | None |
 | [28 Record the access review](issues/28-access-review.md) | ready-for-agent | 08, 15, 16, 22, 23, 25 |
 | [29 Write and rehearse the security incident runbook](issues/29-incident-runbook.md) | ready-for-agent | 08, 16, 20 |
@@ -344,7 +344,7 @@ Start with 01, 24 and 27. A ticket becomes actionable when all its blockers are 
 
 **Done when.** Account, guest and staff access checks enforce their boundaries. Representative malformed or disallowed uploads and URLs fail safely. Production roles and incident response steps are reviewable.
 
-**Open or to verify.** Prove moderation and defensive AI regressions with launch fixtures in Phase 11. The upload and URL fixtures run with their first consumers in Phase 10. Where the guest share route limit runs is open as [Q38](decisions.md#open-questions).
+**Open or to verify.** Prove moderation and defensive AI regressions with launch fixtures in Phase 11. The upload and URL fixtures run with their first consumers in Phase 10.
 
 ## Security rules
 

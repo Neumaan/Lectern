@@ -58,6 +58,12 @@ Q11 was asked on a wrong premise and is replaced by Q17.
 - **Q37.** The customer session maximum age is a **Deployment setting** of 7 days, bounded from 1 hour to 7 days. Silent renewal stops once that long has passed since sign-in, whatever the Clerk session lifetime.
 - **Fact, 2026-12-28.** The owner holds the Clerk Pro plan. Clerk MFA ([Q10](#round-1-decisions)) needs no further cost approval, and Clerk's own session lifetime can be set in the dashboard. Keep the Clerk lifetime at or above the customer session maximum age, so Lectern's setting is the one that applies.
 
+### Round 4 decisions
+
+- **Grade:** C — confirmed by the owner in Phase 6 grilling round 4 on 2026-12-28
+
+- **Q38.** Enforce the guest share route limit from Q33, 120 requests per minute per client address, in the API's guest procedures when Phase 13 adds them, and add its **Runtime setting** with that consumer. In Phase 6 the route renders only the unavailable state, calls no API and has nothing to protect. Ticket 26 closes as `wontfix` for Phase 6. [Phase 13 link controls](../phase-13-exports-publishing-and-comments/spec.md#link-controls)
+
 ## D-024 — Authentication adapter
 
 - **Grade:** C — confirmed in the techstack grilling round
@@ -76,6 +82,4 @@ Provider-specific webhooks, session tokens and OAuth configuration stay inside t
 
 ## Open questions
 
-Rounds 1 to 3 settled every drafted open question (OQ-1 to OQ-18). Writing the specification found one more.
-
-- **Q38.** Open, and it blocks only [ticket 26](issues/26-limit-guest-share-route.md). Q33 limits the guest share route to 120 requests per minute per client address. In Phase 6 that route is the Astro Worker's unavailable page, which calls no API and reads only the public settings projection, so it cannot read a **Runtime setting** limit. The recommendation is to enforce the limit in the API's guest procedures when Phase 13 adds them, and to ship the setting with that consumer. The alternatives are to give the site Worker its own Upstash call and a **Deployment setting** for the limit now, or to use a Cloudflare rate-limiting rule, which sits outside `@acme/config`.
+None. Rounds 1 to 4 settled every question, including drafted OQ-1 to OQ-18.
