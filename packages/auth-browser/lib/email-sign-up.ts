@@ -14,7 +14,7 @@ export type EmailSignUpClient = SessionClient & {
  * The provider's answers for an address it will not register: a closed or restricted instance, a blocked address,
  * or an address that already has an account. They share one refusal, so the page never says which applied.
  */
-const refusals = new Set([
+export const refusals = new Set([
   "sign_up_mode_restricted",
   "sign_up_restricted_waitlist",
   "not_allowed_to_sign_up",

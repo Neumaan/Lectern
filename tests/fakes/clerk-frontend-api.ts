@@ -1,16 +1,14 @@
 import { parseWebEnv } from "@acme/config";
 import { frontendClerkToken } from "./clerk.ts";
-import { signUpRoutes } from "./clerk-sign-up.ts";
+import * as registration from "./clerk-sign-up.ts";
 
-export { newCustomer } from "./clerk-sign-up.ts";
+export { approvedTester, newCustomer, newCustomerSession, unreachableTester } from "./clerk-sign-up.ts";
+const { approvedTester, newCustomer, newCustomerSession, unreachableTester } = registration;
 
 const key = parseWebEnv({ APP_PROFILE: "local" }).clerkPublishableKey;
 /** The Frontend API host encoded in the offline publishable key that local and CI browser builds use. */
 export const clerkFrontendApiOrigin = `https://${atob(key.slice("pk_test_".length)).slice(0, -1)}`;
-export const approvedTester = "tester@lectern.test";
 export const fixtureCodes = { valid: "424242", expired: "111111" } as const;
-/** An approved address whose code delivery fails at the provider. */
-export const unreachableTester = "unreachable@lectern.test";
 
 type FixtureRequest = { method: string; pathname: string; form: URLSearchParams };
 type FixtureResponse = { status: number; json: unknown; location?: string };
@@ -25,50 +23,21 @@ function providerError(status: number, code: string): FixtureResponse {
   };
 }
 
-function environment() {
-  return {
-    object: "environment",
-    id: "env_fixture",
-    auth_config: { object: "auth_config", id: "aac_fixture", single_session_mode: true, claimed_at: null },
-    display_config: {
-      object: "display_config",
-      id: "display_config_fixture",
-      instance_environment_type: "development",
-      application_name: "Lectern",
-      preferred_sign_in_strategy: "otp",
-      branded: false,
-      show_devmode_warning: false,
-      captcha_oauth_bypass: [],
-    },
-    user_settings: {
-      attributes: {
-        email_address: {
-          enabled: true,
-          required: true,
-          used_for_first_factor: true,
-          first_factors: ["email_code"],
-          used_for_second_factor: false,
-          second_factors: [],
-          verifications: ["email_code"],
-          verify_at_sign_up: true,
-        },
-      },
-      social: {},
-      sign_in: { second_factor: { required: false } },
-      sign_up: { captcha_enabled: false, mode: "restricted", progressive: true, legal_consent_enabled: false },
-      restrictions: { allowlist: { enabled: true }, blocklist: { enabled: false } },
-      actions: { delete_self: false, create_organization: false },
-    },
-    organization_settings: { enabled: false, max_allowed_memberships: 0, domains: { enabled: false } },
-    maintenance_mode: false,
-  };
-}
-
-type GoogleOutcome = "approved" | "unapproved" | "cancelled" | "failed" | "unavailable";
+type GoogleOutcome =
+  | "approved"
+  | "new"
+  | "unapproved"
+  | "sign-up-unavailable"
+  | "cancelled"
+  | "failed"
+  | "unavailable";
 type FixtureState = {
   workspaceOrigin: string;
   signedIn: boolean;
+  email: string;
+  users: ReturnType<typeof registration.clerkUsers>;
   googleCallback?: string;
+  transferableEmail?: string | undefined;
   google: GoogleOutcome;
   removed?: boolean;
 };
@@ -81,6 +50,10 @@ const verification = (status: string) => ({
   expire_at: never,
   error: null,
 });
+
+const sessionName = (state: FixtureState) => (state.email === newCustomer ? newCustomerSession.name : "fixture");
+const sessionId = (state: FixtureState) => `sess_${sessionName(state)}`;
+const subject = (state: FixtureState) => state.users.find(state.email);
 
 const signInJson = (status: string) => ({
   object: "sign_in_attempt",
@@ -108,9 +81,7 @@ const emailAddress = {
 
 const userJson = {
   object: "user",
-  id: "user_fixture",
   primary_email_address_id: "idn_fixture",
-  email_addresses: [emailAddress],
   phone_numbers: [],
   web3_wallets: [],
   external_accounts: [],
@@ -125,11 +96,14 @@ const userJson = {
   updated_at: created,
 };
 
-const tokenJson = (state: FixtureState) => ({ object: "token", jwt: frontendClerkToken(state.workspaceOrigin) });
+const tokenJson = (state: FixtureState) => ({
+  object: "token",
+  jwt: frontendClerkToken(state.workspaceOrigin, sessionName(state), subject(state)),
+});
 
 const sessionJson = (state: FixtureState) => ({
   object: "session",
-  id: "sess_fixture",
+  id: sessionId(state),
   status: "active",
   expire_at: never,
   abandon_at: never,
@@ -143,9 +117,9 @@ const sessionJson = (state: FixtureState) => ({
     last_name: null,
     image_url: "",
     has_image: false,
-    identifier: approvedTester,
+    identifier: state.email,
   },
-  user: userJson,
+  user: { ...userJson, id: subject(state), email_addresses: [{ ...emailAddress, email_address: state.email }] },
   created_at: created,
   updated_at: created,
 });
@@ -156,7 +130,7 @@ const clientJson = (state: FixtureState, current: unknown) => ({
   sessions: state.signedIn ? [sessionJson(state)] : [],
   sign_in: current,
   sign_up: null,
-  last_active_session_id: state.signedIn ? "sess_fixture" : null,
+  last_active_session_id: state.signedIn ? sessionId(state) : null,
   cookie_expires_at: null,
   created_at: created,
   updated_at: created,
@@ -174,6 +148,8 @@ function signInStep(state: FixtureState, status: string) {
 function googleStep(state: FixtureState, status: string, verificationStatus: string, code?: string) {
   const attempt = {
     ...signInJson(status),
+    identifier: state.email,
+    created_session_id: status === "complete" ? sessionId(state) : null,
     first_factor_verification: {
       ...verification(verificationStatus),
       strategy: "oauth_google",
@@ -187,22 +163,28 @@ function googleStep(state: FixtureState, status: string, verificationStatus: str
 function googleResult(state: FixtureState): FixtureResponse {
   if (state.removed) return googleStep(state, "needs_first_factor", "failed", "user_banned");
   switch (state.google) {
-    case "approved":
-      return googleStep(state, "complete", "verified");
-    case "unapproved":
-      return googleStep(state, "needs_first_factor", "transferable", "external_account_not_found");
     case "cancelled":
       return googleStep(state, "needs_first_factor", "failed", "oauth_access_denied");
     case "failed":
       return googleStep(state, "needs_first_factor", "failed", "oauth_callback_failed");
     case "unavailable":
       return providerError(503, "internal_clerk_error");
+    case "approved":
+    case "new":
+    case "unapproved":
+    case "sign-up-unavailable":
+      if (state.signedIn) return googleStep(state, "complete", "verified");
+      return googleStep(state, "needs_first_factor", "transferable", "external_account_not_found");
   }
 }
 
 function returnFromGoogle(state: FixtureState): FixtureResponse {
   if (!state.googleCallback) return providerError(404, "resource_not_found");
-  state.signedIn = !state.removed && state.google === "approved";
+  const email = state.removed ? undefined : registration.googleAccounts.get(state.google);
+  const user = email === undefined ? undefined : state.users.find(email);
+  state.transferableEmail = user === undefined ? email : undefined;
+  state.signedIn = user !== undefined;
+  state.email = email ?? state.email;
   const callback = new URL(state.googleCallback);
   callback.searchParams.set("redirect_url", "https://evil.example/app");
   callback.searchParams.set("returnTo", "/app/library");
@@ -214,6 +196,7 @@ function startSignIn(state: FixtureState, form: URLSearchParams) {
     const callback = form.get("redirect_url");
     if (callback !== `${state.workspaceOrigin}/sign-in/google`) return providerError(422, "invalid_redirect_url");
     state.googleCallback = callback;
+    state.transferableEmail = undefined;
     return googleStep(state, "needs_first_factor", "unverified");
   }
   const email = form.get("identifier") ?? "";
@@ -230,6 +213,7 @@ function attemptCode(state: FixtureState, form: URLSearchParams) {
   if (code === fixtureCodes.expired) return providerError(422, "verification_expired");
   if (code !== fixtureCodes.valid) return providerError(422, "form_code_incorrect");
   state.signedIn = true;
+  state.email = approvedTester;
   return signInStep(state, "complete");
 }
 
@@ -237,7 +221,7 @@ function fixtureRoutes(state: FixtureState): Record<string, (request: FixtureReq
   const signIns = "POST /v1/client/sign_ins";
   return {
     "POST /v1/dev_browser": () => ({ status: 200, json: { id: "dvb_fixture" } }),
-    "GET /v1/environment": () => ({ status: 200, json: environment() }),
+    "GET /v1/environment": () => ({ status: 200, json: registration.clerkEnvironment() }),
     "GET /v1/client": () => ({
       status: 200,
       json: { response: restoredClient(state), client: null },
@@ -247,19 +231,20 @@ function fixtureRoutes(state: FixtureState): Record<string, (request: FixtureReq
     "GET /v1/client/sign_ins/sia_fixture": () => googleResult(state),
     [`${signIns}/sia_fixture/prepare_first_factor`]: () => signInStep(state, "needs_first_factor"),
     [`${signIns}/sia_fixture/attempt_first_factor`]: ({ form }) => attemptCode(state, form),
-    ...signUpRoutes({
+    ...registration.signUpRoutes({
       codes: fixtureCodes,
-      existing: [approvedTester],
+      users: state.users,
       unreachable: unreachableTester,
       refuse: providerError,
       verification,
       client: () => clientJson(state, null),
+      transferable: () => state.transferableEmail,
       signIn() {
         state.signedIn = true;
+        state.email = newCustomer;
+        state.transferableEmail = undefined;
       },
     }),
-    "POST /v1/client/sessions/sess_fixture/touch": () => envelope(state, sessionJson(state)),
-    "POST /v1/client/sessions/sess_fixture/tokens": () => ({ status: 200, json: tokenJson(state) }),
   };
 }
 
@@ -271,10 +256,18 @@ function restoredClient(state: FixtureState) {
 /** A deterministic Clerk Frontend API for one approved tester, on an instance with restricted sign-up. */
 export function createClerkFrontendApi(workspaceOrigin: string) {
   const calls: string[] = [];
-  const state: FixtureState = { workspaceOrigin, signedIn: false, google: "approved" };
+  const users = registration.clerkUsers(approvedTester);
+  const state: FixtureState = {
+    workspaceOrigin,
+    signedIn: false,
+    email: approvedTester,
+    users,
+    google: "approved",
+  };
   const routes = fixtureRoutes(state);
   return {
     calls,
+    users,
     useGoogleOutcome(outcome: GoogleOutcome) {
       state.google = outcome;
     },
@@ -284,6 +277,9 @@ export function createClerkFrontendApi(workspaceOrigin: string) {
     handle(request: FixtureRequest): FixtureResponse {
       const route = `${request.method} ${request.pathname}`;
       calls.push(route);
+      const session = `POST /v1/client/sessions/${sessionId(state)}`;
+      if (state.signedIn && route === `${session}/touch`) return envelope(state, sessionJson(state));
+      if (state.signedIn && route === `${session}/tokens`) return { status: 200, json: tokenJson(state) };
       return routes[route]?.(request) ?? providerError(404, "resource_not_found");
     },
     /** Answers a browser client's `fetch`, for tests that run the provider's SDK without a browser to route. */

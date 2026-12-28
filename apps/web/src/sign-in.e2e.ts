@@ -213,8 +213,16 @@ test("an approved tester signs in with Google and lands on /app", async ({ page,
   await expectIsolatedSession(context, frontendApi);
 });
 
+test("a new customer continues with Google from /sign-up and lands on /app", async ({ page, frontendApi }) => {
+  frontendApi.useGoogleOutcome("new");
+  await page.goto("/sign-up");
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect(page).toHaveURL(`${workspaceOrigin}/app`);
+  expect(frontendApi.calls.filter((call) => call === "POST /v1/client/sign_ups")).toHaveLength(1);
+});
+
 for (const [outcome, message] of [
-  ["unapproved", "This Google account can't sign in"],
+  ["unapproved", "We can't create an account with this email"],
   ["cancelled", "Google sign-in was cancelled"],
   ["failed", "Sign-in is unavailable"],
   ["unavailable", "Sign-in is unavailable"],
@@ -233,7 +241,7 @@ for (const [outcome, message] of [
     await expect(retry).toBeFocused();
     await expect(retry).toHaveAttribute("aria-describedby", "sign-in-problem");
     expect((await context.cookies(workspaceOrigin)).map(({ name }) => name)).not.toContain(workspaceSessionCookie);
-    expectNoRegistration(frontendApi);
+    expect(frontendApi.users.list()).toEqual([[approvedTester, "user_fixture"]]);
     expect((await page.goto("/app"))?.url()).toBe(`${workspaceOrigin}/sign-in`);
   });
 }

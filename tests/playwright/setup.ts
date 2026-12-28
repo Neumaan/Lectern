@@ -8,6 +8,7 @@ import { tenantIdSchema, userIdSchema } from "@acme/ids";
 import { localStack } from "@acme/local-stack";
 import { createClerkWorkspaceAuth } from "@acme/auth";
 import { clerkFixture } from "../fakes/clerk.ts";
+import { newCustomerSession } from "../fakes/clerk-sign-up.ts";
 import { createApi } from "../../apps/api/src/index.ts";
 import { initializePublicCopy } from "../../apps/api/src/public-settings-store.ts";
 import { createMigratedPgliteDatabase } from "../fakes/runtime-config-harness.ts";
@@ -46,12 +47,29 @@ export function createBrowserStack(start: StackStarter = runStack) {
   };
 }
 
+function browserClerk(workspaceOrigin: string) {
+  const tester = clerkFixture(workspaceOrigin);
+  const { name, subject } = newCustomerSession;
+  const customer = clerkFixture(workspaceOrigin, "active", name, subject);
+  const providerFor = (id: string) => (id === `sess_${name}` ? customer.provider : tester.provider);
+  return {
+    ...tester,
+    provider: {
+      async verify(value: string) {
+        return (await tester.provider.verify(value)) ?? customer.provider.verify(value);
+      },
+      session: (id: string) => providerFor(id).session(id),
+      mint: (id: string, lifetime: number) => providerFor(id).mint(id, lifetime),
+    },
+  };
+}
+
 async function createBrowserApi(path: string, token: string) {
   await initializePublicCopy(path, defaultProductSettings, "2026-12-23T10:00:00.000Z");
   const { host, ports } = localStack;
   const database = await createMigratedPgliteDatabase();
   const workspaceOrigin = `http://${localStack.workspaceHost}:${ports.web}`;
-  const clerk = clerkFixture(workspaceOrigin);
+  const clerk = browserClerk(workspaceOrigin);
   const session = { ...clerk.options, ...limitsFor("workspaceSession", defaultLimits) };
   const api = createApi(undefined, {
     workspaceOrigin,

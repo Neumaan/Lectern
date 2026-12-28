@@ -116,7 +116,8 @@ test("maps each unfinished Google attempt to the problem the sign-in page shows"
     expect(calls).toEqual([]);
     return result.kind;
   };
-  expect(await outcome(googleAttempt({ verification: { status: "transferable" } }))).toBe("google-not-approved");
+  // A transferable attempt needs the sign-up resource, which this client lacks.
+  expect(await outcome(googleAttempt({ verification: { status: "transferable" } }))).toBe("unavailable");
   expect(await outcome(googleAttempt({ verification: { error: { code: "oauth_access_denied" } } }))).toBe(
     "cancelled",
   );
