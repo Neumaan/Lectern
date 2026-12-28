@@ -35,6 +35,11 @@ const profileRoute = createRoute({
   path: APP_ROUTES.profile,
   errorComponent: workspaceErrorComponent,
 }).lazy(async () => (await import("./profile-page.tsx")).profilePage);
+const securityRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: APP_ROUTES.security,
+  errorComponent: workspaceErrorComponent,
+}).lazy(async () => (await import("./security-page.tsx")).securityPage);
 const staffAdminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: ADMIN_PATH,
@@ -51,6 +56,7 @@ export const router = createRouter({
     workspaceRoute,
     preferencesRoute,
     profileRoute,
+    securityRoute,
     staffAdminRoute,
     staffConfigRoute,
   ]),

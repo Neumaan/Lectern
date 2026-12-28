@@ -344,3 +344,74 @@ test("renews customer sessions up to max age, refuses browser origins, max age, 
     await api.close();
   }
 }, 30_000);
+
+test("revokes all three sessions of a customer, blocks replays of the other two, and leaves another user active", async () => {
+  const workspaceOrigin = "https://app.example.test";
+  const s1 = clerkFixture(workspaceOrigin, "active", "phone", "user_devices");
+  const s2 = clerkFixture(workspaceOrigin, "active", "laptop", "user_devices");
+  const s3 = clerkFixture(workspaceOrigin, "active", "tablet", "user_devices");
+  const other = clerkFixture(workspaceOrigin, "active", "other", "user_other");
+  const provider = clerkFixtureProvider(s1, s2, s3, other);
+  const api = createApi(undefined, {
+    workspaceOrigin,
+    database: await createMigratedPgliteDatabase({ useRuntimeRole: true }),
+    workspaceAuth: (accounts) => createClerkWorkspaceAuth({ ...s1.options, ...sessionLimits }, provider, accounts),
+  });
+  try {
+    for (const fixture of [s1, s2, s3, other]) {
+      const granted = await api.inject({
+        method: "POST",
+        url: "/private/session/exchange",
+        headers: { authorization: `Bearer ${fixture.browserToken}` },
+      });
+      expect(granted.statusCode).toBe(200);
+    }
+
+    const fromBrowser = await api.inject({
+      method: "POST",
+      url: "/private/session/revoke-all",
+      headers: { authorization: `Bearer ${s1.workspaceToken}`, origin: workspaceOrigin },
+    });
+    expect(fromBrowser.statusCode).toBe(404);
+    expect([s1.revoked, s2.revoked, s3.revoked]).toEqual([[], [], []]);
+
+    const revokedAll = await api.inject({
+      method: "POST",
+      url: "/private/session/revoke-all",
+      headers: { authorization: `Bearer ${s1.workspaceToken}` },
+    });
+    expect(revokedAll.statusCode).toBe(204);
+    expect([s1.revoked, s2.revoked, s3.revoked, other.revoked]).toEqual([
+      [s1.sessionId],
+      [s2.sessionId],
+      [s3.sessionId],
+      [],
+    ]);
+
+    for (const fixture of [s1, s2, s3]) {
+      const check = await api.inject({
+        method: "GET",
+        url: "/private/session",
+        headers: { authorization: `Bearer ${fixture.workspaceToken}` },
+      });
+      const rpc = await api.inject({
+        method: "POST",
+        url: "/private/rpc/account/preferences/get",
+        headers: { authorization: `Bearer ${fixture.workspaceToken}` },
+        payload: {},
+      });
+      expect(check.statusCode).toBe(401);
+      expect(rpc.statusCode).toBe(401);
+      expect(rpc.json()).toEqual({ code: "UNAUTHORIZED", message: "Authentication required." });
+    }
+
+    const otherCheck = await api.inject({
+      method: "GET",
+      url: "/private/session",
+      headers: { authorization: `Bearer ${other.workspaceToken}` },
+    });
+    expect(otherCheck.statusCode).toBe(204);
+  } finally {
+    await api.close();
+  }
+}, 30_000);

@@ -147,7 +147,13 @@
     "linkedMethodsLabel": "Linked sign-in methods",
     "linkedMethodEmailLabel": "Email code",
     "linkedMethodGoogleLabel": "Google",
-    "linkedMethodsUnavailableMessage": "No linked sign-in methods are available."
+    "linkedMethodsUnavailableMessage": "No linked sign-in methods are available.",
+    "securityHeading": "Security",
+    "securityIntro": "Manage access to your account across devices.",
+    "signOutEverywhereLabel": "Sign out of all devices",
+    "signingOutEverywhereLabel": "Signing out…",
+    "signOutEverywhereSuccessMessage": "You have been signed out of all devices.",
+    "signOutEverywhereErrorMessage": "We couldn’t sign you out of all devices. Try again."
   },
   "signIn": {
     "heading": "Sign in",

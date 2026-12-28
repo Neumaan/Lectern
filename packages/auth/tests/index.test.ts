@@ -9,10 +9,12 @@ test("does not call the provider for a request without authorization", async () 
     exchange: unexpected,
     renew: unexpected,
     revoke: unexpected,
+    revokeAll: unexpected,
   });
   expect(await auth.check(undefined)).toBe(false);
   expect(await auth.verify(undefined)).toBeUndefined();
   expect(await auth.exchange(undefined)).toBeUndefined();
   expect(await auth.renew(undefined)).toBeUndefined();
   expect(await auth.revoke(undefined)).toBe(false);
+  expect(await auth.revokeAll(undefined)).toBe(false);
 });

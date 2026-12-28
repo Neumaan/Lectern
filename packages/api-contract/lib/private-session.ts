@@ -4,6 +4,7 @@ export const privateSessionPath = "/private/session";
 export const privateSessionExchangePath = "/private/session/exchange";
 export const privateSessionRenewPath = "/private/session/renew";
 export const privateSessionRevokePath = "/private/session/revoke";
+export const privateSessionRevokeAllPath = "/private/session/revoke-all";
 export const privateAccessErrors = {
   unauthorized: { code: "UNAUTHORIZED", message: "Authentication required." },
   unavailable: { code: "NOT_FOUND", message: "Page not found." },
@@ -96,6 +97,19 @@ export function privateSessionOpenApiPaths(): Record<string, unknown> {
         security: [{ WorkspaceSession: [] }],
         responses: {
           "204": { description: "Session revoked" },
+          "401": privateUnauthorizedResponse,
+          "404": { description: "Page not found" },
+        },
+      },
+    },
+    [privateSessionRevokeAllPath]: {
+      post: {
+        summary: "Revoke every active workspace session of the current user",
+        description:
+          "Called by the workspace server only. Requests that carry a browser origin get the generic 404.",
+        security: [{ WorkspaceSession: [] }],
+        responses: {
+          "204": { description: "All sessions revoked" },
           "401": privateUnauthorizedResponse,
           "404": { description: "Page not found" },
         },

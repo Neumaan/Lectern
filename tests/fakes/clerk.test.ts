@@ -29,10 +29,47 @@ test("supports configurable exp, iat, fixed clock, and session revocation", asyn
   expect(await first.provider.verify(first.workspaceToken)).toMatchObject({ iat, exp, sid: "sess_one" });
 
   const combined = clerkFixtureProvider(first, second);
-  expect(await combined.session("sess_one")).toEqual({ status: "active", user_id: "user_one" });
+  expect(await combined.session("sess_one")).toEqual({
+    status: "active",
+    user_id: "user_one",
+    created_at: iat * 1_000,
+  });
   expect(await combined.revoke("sess_two")).toBeUndefined();
   expect(await combined.revoke("sess_one")).toEqual({ status: "revoked", user_id: "user_one" });
   expect(first.revoked).toEqual(["sess_one"]);
-  expect(await combined.session("sess_one")).toEqual({ status: "revoked", user_id: "user_one" });
+  expect(await combined.session("sess_one")).toEqual({
+    status: "revoked",
+    user_id: "user_one",
+    created_at: iat * 1_000,
+  });
   expect(await combined.mint("sess_one", 60)).toBeUndefined();
+});
+
+test("lists active sessions per user across a combined fixture provider", async () => {
+  const s1 = clerkFixture("https://app.example.test", "active", "dev1", "user_same");
+  const s2 = clerkFixture("https://app.example.test", "active", "dev2", "user_same");
+  const s3 = clerkFixture("https://app.example.test", "active", "dev3", "user_same");
+  const other = clerkFixture("https://app.example.test", "active", "other", "user_other");
+  const combined = clerkFixtureProvider(s1, s2, s3, other);
+
+  expect(await combined.sessionsForUser("user_same")).toEqual({
+    data: [
+      { id: "sess_dev1", status: "active", user_id: "user_same" },
+      { id: "sess_dev2", status: "active", user_id: "user_same" },
+      { id: "sess_dev3", status: "active", user_id: "user_same" },
+    ],
+    total_count: 3,
+  });
+  await combined.revoke("sess_dev2");
+  expect(await combined.sessionsForUser("user_same")).toEqual({
+    data: [
+      { id: "sess_dev1", status: "active", user_id: "user_same" },
+      { id: "sess_dev3", status: "active", user_id: "user_same" },
+    ],
+    total_count: 2,
+  });
+  expect(await combined.sessionsForUser("user_other")).toEqual({
+    data: [{ id: "sess_other", status: "active", user_id: "user_other" }],
+    total_count: 1,
+  });
 });

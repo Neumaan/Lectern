@@ -7,6 +7,7 @@ import {
   CONFIG_HISTORY_PATH,
   GOOGLE_SIGN_IN_CALLBACK_PATH,
   SIGN_IN_SESSION_PATH,
+  SIGN_OUT_EVERYWHERE_PATH,
   SIGN_OUT_PATH,
   defaultLocalization,
   defaultProductSettings,
@@ -26,6 +27,7 @@ import { safeFetch, type HttpError } from "@acme/http";
 import { forwardPrivateRpc, isPrivateRpcPath } from "./private-rpc.ts";
 import {
   clearWorkspaceSessionCookie,
+  endAllSignInSessions,
   endSignInSession,
   renewWorkspaceSession,
   startSignInSession,
@@ -66,6 +68,7 @@ const workspacePaths = new Set<string>([
   `${APP_ROUTES.workspace}/`,
   APP_ROUTES.preferences,
   APP_ROUTES.profile,
+  APP_ROUTES.security,
 ]);
 const adminPaths = new Set<string>([ADMIN_PATH, `${ADMIN_PATH}/`, ADMIN_CONFIG_PATH, `${ADMIN_CONFIG_PATH}/`]);
 /** The Content-Security-Policy applied to workspace HTML documents, allowing only Google's avatar host for images. */
@@ -229,6 +232,14 @@ export async function guardRequest(guard: WorkspaceGuard, request: Request): Pro
       warn: (message: string) => guard.logger.warn(message),
     };
     return { decision: answer(await endSignInSession(target, request)), headers };
+  }
+  if (path === SIGN_OUT_EVERYWHERE_PATH) {
+    const target = {
+      apiOrigin: guard.apiOrigin,
+      revokeDeadlineMs: guard.limits.exchangeDeadlineMs,
+      warn: (message: string) => guard.logger.warn(message),
+    };
+    return { decision: answer(await endAllSignInSessions(target, request)), headers };
   }
   const decision = await navigate(guard, request, path, headers);
   if (decision.kind === "document" && decision.path === `/${shellDocuments.workspace}`) {

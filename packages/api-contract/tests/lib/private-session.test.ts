@@ -6,6 +6,7 @@ import {
   privateSessionGrantSchema,
   privateSessionRenewGrantSchema,
   privateSessionRenewPath,
+  privateSessionRevokeAllPath,
   privateSessionRevokePath,
 } from "../../index.ts";
 
@@ -31,6 +32,7 @@ test("a workspace session grant carries only the cookie token and its lifetime",
   expect(privateSessionExchangePath).toBe("/private/session/exchange");
   expect(privateSessionRenewPath).toBe("/private/session/renew");
   expect(privateSessionRevokePath).toBe("/private/session/revoke");
+  expect(privateSessionRevokeAllPath).toBe("/private/session/revoke-all");
   expect(
     privateSessionRenewGrantSchema.parse({
       token: "renewed",

@@ -156,6 +156,11 @@ export function clerkFixture(
             : undefined,
         );
       },
+      sessionsForUser(userId: string) {
+        if (userId === subject && status === "unavailable") return Promise.resolve(undefined);
+        const data = userId === subject && status === "active" ? [{ id: session, status, user_id: subject }] : [];
+        return Promise.resolve({ data, total_count: data.length });
+      },
       mint(id: string, expiresInSeconds: number) {
         minted.push(expiresInSeconds);
         return Promise.resolve(id === session && status === "active" ? { jwt: workspaceToken } : undefined);
@@ -186,6 +191,16 @@ export function clerkFixtureProvider(...sessions: ReturnType<typeof clerkFixture
     },
     async session(id: string) {
       return findSession(id)?.provider.session(id);
+    },
+    async sessionsForUser(userId: string) {
+      const data: { id: string; status: string; user_id: string }[] = [];
+      for (const entry of sessions) {
+        if (entry.subject !== userId) continue;
+        const result = await entry.provider.sessionsForUser(userId);
+        if (result === undefined) return undefined;
+        data.push(...result.data);
+      }
+      return { data, total_count: data.length };
     },
     async mint(id: string, expiresInSeconds: number) {
       return findSession(id)?.provider.mint(id, expiresInSeconds);

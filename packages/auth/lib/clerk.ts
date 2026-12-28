@@ -52,6 +52,7 @@ type VerifyTokenOptions = { allowExpired?: boolean };
 type ClerkSessionProvider = {
   verify(token: string, options?: VerifyTokenOptions): Promise<unknown>;
   session(id: string): Promise<unknown>;
+  sessionsForUser(userId: string): Promise<unknown>;
   mint(id: string, expiresInSeconds: number): Promise<unknown>;
   revoke(id: string): Promise<unknown>;
   user?(id: string): Promise<unknown>;
@@ -73,6 +74,17 @@ const sessionSchema = z.object({
   status: z.string(),
   user_id: z.string(),
   created_at: z.number().int().positive().optional(),
+});
+const sessionListLimit = 100;
+const maxSessionListPages = 10;
+const sessionListItemSchema = z.object({
+  id: z.string().regex(/^sess_[a-zA-Z0-9]+$/u),
+  status: z.string(),
+  user_id: z.string(),
+});
+const sessionListSchema = z.object({
+  data: z.array(sessionListItemSchema),
+  total_count: z.number().int().nonnegative(),
 });
 const mintedTokenSchema = z.object({ jwt: z.string() });
 const googleAvatarOrigin = "https://lh3.googleusercontent.com";
@@ -142,6 +154,38 @@ function readSecondFactorAge(claims: unknown, now: Date): number | undefined {
   return elapsedSeconds >= 0 ? parsed.data.fva[1] * 60 + elapsedSeconds : undefined;
 }
 
+function isRevokedForUser(response: unknown, subject: string): boolean {
+  const revoked = sessionSchema.safeParse(response);
+  return revoked.success && revoked.data.status === "revoked" && revoked.data.user_id === subject;
+}
+
+async function revokeAllForUser(provider: ClerkSessionProvider, currentSid: string, subject: string) {
+  const seen = new Set<string>();
+  const revokeIfUnseen = async (id: string) => {
+    seen.add(id);
+    return isRevokedForUser(await provider.revoke(id), subject);
+  };
+  let allRevoked = true;
+  let drained = false;
+  for (let page = 0; page < maxSessionListPages; page += 1) {
+    const list = sessionListSchema.safeParse(await provider.sessionsForUser(subject));
+    if (!list.success || list.data.data.some((item) => item.user_id !== subject)) return false;
+    const pending = list.data.data.filter((item) => item.status === "active" && !seen.has(item.id));
+    for (const item of pending) {
+      if (!(await revokeIfUnseen(item.id))) allRevoked = false;
+    }
+    const { data, total_count: totalCount } = list.data;
+    if (data.length < sessionListLimit || totalCount <= data.length) {
+      drained = true;
+      break;
+    }
+    if (!allRevoked || pending.length === 0) return false;
+  }
+  if (!drained) return false;
+  if (!seen.has(currentSid) && !(await revokeIfUnseen(currentSid))) allRevoked = false;
+  return allRevoked;
+}
+
 async function clerkApi<T>(
   options: ClerkCredentials,
   path: string,
@@ -194,6 +238,12 @@ export function createClerkSessionProvider(options: ClerkCredentials): ClerkSess
       }
     },
     session: (id) => clerkApi(options, `sessions/${id}`, sessionSchema),
+    sessionsForUser: (userId) =>
+      clerkApi(
+        options,
+        `sessions?user_id=${encodeURIComponent(userId)}&status=active&paginated=true&limit=${sessionListLimit}`,
+        sessionListSchema,
+      ),
     mint: (id, expiresInSeconds) =>
       clerkApi(options, `sessions/${id}/tokens`, mintedTokenSchema, { expires_in_seconds: expiresInSeconds }),
     revoke: (id) => clerkApi(options, `sessions/${id}/revoke`, sessionSchema, {}),
@@ -319,10 +369,12 @@ export function createClerkWorkspaceAuth(
     async revoke(token) {
       const session = await activeSession(token, false, now());
       if (session === undefined) return false;
-      const revoked = sessionSchema.safeParse(await provider.revoke(session.sid));
-      return (
-        revoked.success && revoked.data.status === "revoked" && revoked.data.user_id === session.identity.subject
-      );
+      return isRevokedForUser(await provider.revoke(session.sid), session.identity.subject);
+    },
+    async revokeAll(token) {
+      const session = await activeSession(token, false, now());
+      if (session === undefined) return false;
+      return revokeAllForUser(provider, session.sid, session.identity.subject);
     },
     async profile(token) {
       const session = await activeSession(token, false, now());

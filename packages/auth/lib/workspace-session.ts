@@ -52,6 +52,8 @@ export type WorkspaceAuth = {
   revoke(authorization: string | undefined): Promise<boolean>;
   /** Reads the verified email, Google avatar, linked methods and Google name for a live session. */
   profile(authorization: string | undefined): Promise<AccountProfile | undefined>;
+  /** Ends every active session of the current user at the identity provider. Returns true when all are revoked. */
+  revokeAll(authorization: string | undefined): Promise<boolean>;
 };
 type TokenChecks = {
   check(token: string): Promise<boolean>;
@@ -60,6 +62,7 @@ type TokenChecks = {
   renew(token: string): Promise<WorkspaceSessionRenewGrant | undefined>;
   revoke(token: string): Promise<boolean>;
   profile?(token: string): Promise<AccountProfile | undefined>;
+  revokeAll(token: string): Promise<boolean>;
 };
 
 function bearerToken(authorization: string | undefined) {
@@ -94,6 +97,10 @@ export function createWorkspaceAuth(checks: TokenChecks): WorkspaceAuth {
     async profile(authorization) {
       const token = bearerToken(authorization);
       return token && checks.profile ? checks.profile(token) : undefined;
+    },
+    async revokeAll(authorization) {
+      const token = bearerToken(authorization);
+      return token ? checks.revokeAll(token) : false;
     },
   };
 }
