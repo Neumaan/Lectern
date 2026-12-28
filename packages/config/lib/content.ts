@@ -90,6 +90,10 @@ export const publicCopySchema = z
     formattingPreviewDateLabel: safeTextSchema(80),
     formattingPreviewNumberLabel: safeTextSchema(80),
     regionalFormatErrorMessage: safeTextSchema(240),
+    personalInstructionsLabel: safeTextSchema(80),
+    personalInstructionsDescription: safeTextSchema(240),
+    personalInstructionsCounter: templateTextSchema(40, ["count", "max"]),
+    personalInstructionsTooLongMessage: templateTextSchema(240, ["max"]),
   })
   .strict();
 

@@ -1,5 +1,7 @@
+import { publicErrorPayloadSchema } from "@acme/api-contract";
 import {
   APP_ROUTES,
+  formatCopy,
   formatDateTime,
   formatNumber,
   localeTagSchema,
@@ -24,6 +26,7 @@ import {
   RadioGroup,
   RadioGroupItem,
   Spinner,
+  Textarea,
 } from "@acme/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createLazyRoute } from "@tanstack/react-router";
@@ -43,9 +46,11 @@ type AccountPreferences = {
   deckLanguage: string;
   regionalLocale: string;
   timeZone: string;
+  personalInstructions: string;
+  personalInstructionsMaxLength: number;
 };
 
-type AccountPreferencesUpdate = Partial<AccountPreferences>;
+type AccountPreferencesUpdate = Partial<Omit<AccountPreferences, "personalInstructionsMaxLength">>;
 
 const themeOptions = [
   { value: "system", labelKey: "themeSystemLabel" },
@@ -53,7 +58,7 @@ const themeOptions = [
   { value: "dark", labelKey: "themeDarkLabel" },
 ] as const satisfies readonly { value: ThemeMode; labelKey: keyof PublicCopy }[];
 
-type SaveState = "idle" | "saved" | "failed" | "invalid-format";
+type SaveState = "idle" | "saved" | "failed" | "invalid-format" | "instructions-too-long";
 
 function readBrowserDefaults(locale: string) {
   const rawLanguage = typeof navigator === "undefined" ? undefined : navigator.language;
@@ -73,7 +78,18 @@ function buildUpdatePatch(current: AccountPreferences, draft: AccountPreferences
   if (draft.deckLanguage !== current.deckLanguage) patch.deckLanguage = draft.deckLanguage;
   if (draft.regionalLocale !== current.regionalLocale) patch.regionalLocale = draft.regionalLocale;
   if (draft.timeZone !== current.timeZone) patch.timeZone = draft.timeZone;
+  if (draft.personalInstructions !== current.personalInstructions) {
+    patch.personalInstructions = draft.personalInstructions;
+  }
   return patch;
+}
+
+function readSaveErrorMessage(error: unknown, fallback: string): string {
+  const candidate: unknown = typeof error === "object" && error !== null ? Reflect.get(error, "data") : undefined;
+  const parsed = publicErrorPayloadSchema.safeParse(candidate, { jitless: true });
+  if (!parsed.success) return fallback;
+  const issue = parsed.data.issues?.find((item) => item.path === "personalInstructions");
+  return issue ? issue.message : fallback;
 }
 
 function FormattingPreview({
@@ -143,6 +159,7 @@ function PreferencesForm({
   const [saved, setSaved] = useState<AccountPreferences>(initialPreferences);
   const [draft, setDraft] = useState<AccountPreferences>(initialPreferences);
   const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [saveErrorMessage, setSaveErrorMessage] = useState<string | null>(null);
   const languageOptions = useMemo(() => {
     const offered: string[] = [...verifiedDeckLanguages];
     if (!offered.includes(draft.deckLanguage)) offered.push(draft.deckLanguage);
@@ -150,6 +167,12 @@ function PreferencesForm({
   }, [draft.deckLanguage]);
   const localeValid = localeTagSchema.safeParse(draft.regionalLocale, { jitless: true }).success;
   const timeZoneValid = timeZoneSchema.safeParse(draft.timeZone, { jitless: true }).success;
+  const instructionsMaxLength = saved.personalInstructionsMaxLength;
+  const instructionsLength = draft.personalInstructions.length;
+  const instructionsTooLong = instructionsLength > instructionsMaxLength;
+  const instructionsTooLongMessage = formatCopy(copy.personalInstructionsTooLongMessage, {
+    max: instructionsMaxLength,
+  });
 
   const save = useMutation(
     {
@@ -157,11 +180,13 @@ function PreferencesForm({
       onSuccess: (stored) => {
         setSaved(stored);
         setDraft(stored);
+        setSaveErrorMessage(null);
         workspaceClient.queryClient.setQueryData(preferencesQueryKey, stored);
         applyThemePreference(stored.theme);
         setSaveState("saved");
       },
-      onError: () => {
+      onError: (error) => {
+        setSaveErrorMessage(readSaveErrorMessage(error, copy.preferencesSaveErrorMessage));
         setSaveState("failed");
       },
     },
@@ -175,7 +200,12 @@ function PreferencesForm({
       setSaveState("invalid-format");
       return;
     }
+    if (instructionsTooLong) {
+      setSaveState("instructions-too-long");
+      return;
+    }
     setSaveState("idle");
+    setSaveErrorMessage(null);
     save.mutate(
       buildUpdatePatch(saved, {
         ...draft,
@@ -188,8 +218,11 @@ function PreferencesForm({
   return (
     <form aria-busy={save.isPending} className="mt-6 grid max-w-md gap-6" onSubmit={handleSubmit}>
       {saveState === "saved" && <Alert title={copy.preferencesSavedMessage} variant="success" />}
-      {saveState === "failed" && <Alert title={copy.preferencesSaveErrorMessage} variant="destructive" />}
+      {saveState === "failed" && (
+        <Alert title={saveErrorMessage ?? copy.preferencesSaveErrorMessage} variant="destructive" />
+      )}
       {saveState === "invalid-format" && <Alert title={copy.regionalFormatErrorMessage} variant="destructive" />}
+      {saveState === "instructions-too-long" && <Alert title={instructionsTooLongMessage} variant="destructive" />}
       <FieldSet>
         <FieldLegend>{copy.themeLabel}</FieldLegend>
         <p className="text-sm font-normal leading-normal text-muted-foreground" id="theme-mode-description">
@@ -277,6 +310,50 @@ function PreferencesForm({
         regionalLocale={draft.regionalLocale}
         timeZone={draft.timeZone}
       />
+      <Field invalid={instructionsTooLong}>
+        <FieldLabel htmlFor="personal-instructions-input">{copy.personalInstructionsLabel}</FieldLabel>
+        <FieldDescription id="personal-instructions-description">
+          {copy.personalInstructionsDescription}
+        </FieldDescription>
+        <Textarea
+          aria-describedby={
+            instructionsTooLong
+              ? "personal-instructions-description personal-instructions-count personal-instructions-error"
+              : "personal-instructions-description personal-instructions-count"
+          }
+          aria-errormessage={instructionsTooLong ? "personal-instructions-error" : undefined}
+          aria-invalid={instructionsTooLong}
+          disabled={save.isPending}
+          id="personal-instructions-input"
+          onChange={(event) => {
+            const { value } = event.target;
+            setDraft((prev) => ({ ...prev, personalInstructions: value }));
+            setSaveState("idle");
+            setSaveErrorMessage(null);
+          }}
+          rows={5}
+          value={draft.personalInstructions}
+        />
+        <div className="flex items-start justify-between gap-4 text-sm">
+          {instructionsTooLong ? (
+            <p className="text-destructive" id="personal-instructions-error">
+              {instructionsTooLongMessage}
+            </p>
+          ) : (
+            <span />
+          )}
+          <span
+            aria-live="polite"
+            className={instructionsTooLong ? "shrink-0 text-destructive" : "shrink-0 text-muted-foreground"}
+            id="personal-instructions-count"
+          >
+            {formatCopy(copy.personalInstructionsCounter, {
+              count: instructionsLength,
+              max: instructionsMaxLength,
+            })}
+          </span>
+        </div>
+      </Field>
       <div>
         <Button disabled={save.isPending} type="submit">
           {save.isPending ? copy.savingPreferencesLabel : copy.savePreferencesLabel}

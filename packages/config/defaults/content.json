@@ -58,7 +58,11 @@
     "formattingPreviewLabel": "Preview",
     "formattingPreviewDateLabel": "Sample date",
     "formattingPreviewNumberLabel": "Sample number",
-    "regionalFormatErrorMessage": "Enter a valid locale tag and IANA time zone."
+    "regionalFormatErrorMessage": "Enter a valid locale tag and IANA time zone.",
+    "personalInstructionsLabel": "Personal instructions",
+    "personalInstructionsDescription": "Plain-text guidance applied to new chats only.",
+    "personalInstructionsCounter": "{count} / {max}",
+    "personalInstructionsTooLongMessage": "Personal instructions must be {max} characters or fewer."
   },
   "signIn": {
     "heading": "Sign in",

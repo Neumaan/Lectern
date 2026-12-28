@@ -44,3 +44,17 @@ export function rateLimitsFor(settings: { rateLimits?: RateLimitOverrides | unde
       settings.rateLimits?.staffCommandsPerMinute ?? defaultRateLimits.staffCommandsPerMinute,
   };
 }
+
+export const personalInstructionsMaxLengthBounds = { min: 200, max: 10_000 } as const;
+export const defaultPersonalInstructionsMaxLength = 2_000;
+export const personalInstructionsMaxLengthSchema = z
+  .number()
+  .int()
+  .min(personalInstructionsMaxLengthBounds.min)
+  .max(personalInstructionsMaxLengthBounds.max);
+
+export function personalInstructionsMaxLengthFor(settings: {
+  personalInstructionsMaxLength?: number | undefined;
+}): number {
+  return settings.personalInstructionsMaxLength ?? defaultPersonalInstructionsMaxLength;
+}

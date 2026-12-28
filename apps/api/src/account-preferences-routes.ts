@@ -4,6 +4,7 @@ import {
   deckLanguagesFor,
   isOfferedDeckLanguage,
   localeTagSchema,
+  personalInstructionsMaxLengthFor,
   projectPublicLocalization,
   resolveDeckLanguage,
   type ProductSettings,
@@ -48,6 +49,7 @@ function resolveDefaults(
     deckLanguage: resolveDeckLanguage(browserLanguage, deckLanguages),
     regionalLocale: hints.browserLocale ?? hints.browserLanguage ?? acceptLanguage ?? localization.locale,
     timeZone: hints.browserTimeZone ?? localization.timeZone,
+    personalInstructions: "",
   };
 }
 
@@ -63,9 +65,13 @@ export function registerAccountPreferencesRoutes<TLogger extends FastifyBaseLogg
         get: os.account.preferences.get.handler(async ({ input, context: { principal, acceptLanguage } }) => {
           const { settings } = await settingsStore.read();
           const defaults = resolveDefaults(settings, input, acceptLanguage);
-          return database.withTenant(principal.tenantId, (tx) =>
+          const stored = await database.withTenant(principal.tenantId, (tx) =>
             getAccountPreferences(tx, principal.userId, defaults),
           );
+          return {
+            ...stored,
+            personalInstructionsMaxLength: personalInstructionsMaxLengthFor(settings),
+          };
         }),
         update: os.account.preferences.update.handler(
           async ({ input, context: { principal, acceptLanguage } }) => {
@@ -74,10 +80,27 @@ export function registerAccountPreferencesRoutes<TLogger extends FastifyBaseLogg
             if (input.deckLanguage !== undefined && !isOfferedDeckLanguage(input.deckLanguage, deckLanguages)) {
               throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["deckLanguage"] });
             }
+            const maxLength = personalInstructionsMaxLengthFor(settings);
+            if (input.personalInstructions !== undefined && input.personalInstructions.length > maxLength) {
+              throw new ValidationFailure({
+                code: "VALIDATION_ERROR",
+                fields: ["personalInstructions"],
+                issues: [
+                  {
+                    path: "personalInstructions",
+                    message: `Personal instructions must be ${maxLength} characters or fewer.`,
+                  },
+                ],
+              });
+            }
             const defaults = resolveDefaults(settings, {}, acceptLanguage);
-            return database.withTenant(principal.tenantId, (tx) =>
+            const stored = await database.withTenant(principal.tenantId, (tx) =>
               saveAccountPreferences(tx, principal.userId, input, defaults),
             );
+            return {
+              ...stored,
+              personalInstructionsMaxLength: maxLength,
+            };
           },
         ),
       },

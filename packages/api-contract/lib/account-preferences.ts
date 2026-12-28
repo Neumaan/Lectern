@@ -1,4 +1,9 @@
-import { localeTagSchema, themeModeSchema, timeZoneSchema } from "@acme/config";
+import {
+  localeTagSchema,
+  personalInstructionsMaxLengthSchema,
+  themeModeSchema,
+  timeZoneSchema,
+} from "@acme/config";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink, type RPCLinkOptions } from "@orpc/client/fetch";
 import { oc, type ContractRouterClient } from "@orpc/contract";
@@ -12,6 +17,10 @@ const accountPreferencesSchema = z.strictObject({
   deckLanguage: localeTagSchema,
   regionalLocale: localeTagSchema,
   timeZone: timeZoneSchema,
+  personalInstructions: z.string(),
+});
+const accountPreferencesOutputSchema = accountPreferencesSchema.extend({
+  personalInstructionsMaxLength: personalInstructionsMaxLengthSchema,
 });
 const accountPreferencesGetInputSchema = z
   .strictObject({
@@ -28,12 +37,12 @@ export const privateAccountContract = {
         .route({ method: "POST", path: `${preferencesPath}/get`, summary: "Read saved preferences" })
         .errors(contractErrors)
         .input(accountPreferencesGetInputSchema)
-        .output(accountPreferencesSchema),
+        .output(accountPreferencesOutputSchema),
       update: oc
         .route({ method: "POST", path: `${preferencesPath}/update`, summary: "Update saved preferences" })
         .errors(contractErrors)
         .input(accountPreferencesSchema.partial())
-        .output(accountPreferencesSchema),
+        .output(accountPreferencesOutputSchema),
     },
   },
 };

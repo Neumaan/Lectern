@@ -1,6 +1,9 @@
 import { expect, test } from "vitest";
 import {
+  defaultPersonalInstructionsMaxLength,
   defaultProductSettings,
+  personalInstructionsMaxLengthBounds,
+  personalInstructionsMaxLengthFor,
   productSettingsSchema,
   projectPublicSettings,
   rateLimitsFor,
@@ -39,4 +42,28 @@ test.each([
   { guestSharesPerMinute: 120 },
 ])("rejects invalid rate-limit overrides %j", (rateLimits) => {
   expect(productSettingsSchema.safeParse({ ...defaultProductSettings, rateLimits }).success).toBe(false);
+});
+
+test("validates personal instructions max length within bounds and keeps it out of public settings", () => {
+  expect(defaultPersonalInstructionsMaxLength).toBe(2_000);
+  expect(personalInstructionsMaxLengthBounds).toEqual({ min: 200, max: 10_000 });
+  expect(personalInstructionsMaxLengthFor(defaultProductSettings)).toBe(2_000);
+
+  for (const valid of [200, 2_000, 10_000]) {
+    const parsed = productSettingsSchema.parse({
+      ...defaultProductSettings,
+      personalInstructionsMaxLength: valid,
+    });
+    expect(personalInstructionsMaxLengthFor(parsed)).toBe(valid);
+    expect(projectPublicSettings(parsed)).toEqual(projectPublicSettings(defaultProductSettings));
+  }
+
+  for (const invalid of [199, 10_001, 200.5, "2000", 0, -1]) {
+    expect(
+      productSettingsSchema.safeParse({
+        ...defaultProductSettings,
+        personalInstructionsMaxLength: invalid,
+      }).success,
+    ).toBe(false);
+  }
 });

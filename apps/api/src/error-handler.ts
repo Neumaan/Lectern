@@ -178,6 +178,18 @@ const domainErrorMap = new Map<
 function mapDomainError(error: unknown, requestId: string): MappedError | undefined {
   for (const [ErrorType, spec] of domainErrorMap) {
     if (error instanceof ErrorType) {
+      if (error instanceof ValidationFailure && error.issues && error.issues.length > 0) {
+        return {
+          status: spec.status,
+          orpcCode: spec.orpcCode,
+          payload: publicErrorPayloadSchema.parse({
+            code: "VALIDATION_ERROR",
+            message: spec.message,
+            requestId,
+            issues: error.issues,
+          }),
+        };
+      }
       return spec.code === "FORBIDDEN" || spec.code === "VALIDATION_ERROR"
         ? mappedPublic({
             status: spec.status,
