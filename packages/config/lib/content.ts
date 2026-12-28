@@ -128,6 +128,7 @@ export const signInCopySchema = z
     acceptInvitationLabel: label,
     invitationRefusedTitle: label,
     invitationRefusedBody: message,
+    recoveryNotice: message,
   })
   .strict();
 

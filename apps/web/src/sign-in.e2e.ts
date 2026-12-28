@@ -221,6 +221,33 @@ test("a new customer continues with Google from /sign-up and lands on /app", asy
   expect(frontendApi.calls.filter((call) => call === "POST /v1/client/sign_ups")).toHaveLength(1);
 });
 
+test("a Google customer recovers access with an email code on the same verified address", async ({
+  page,
+  context,
+  frontendApi,
+}) => {
+  frontendApi.useGoogleOutcome("new");
+  await page.goto("/sign-up");
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect(page).toHaveURL(`${workspaceOrigin}/app`);
+  const usersAfterSignUp = frontendApi.users.list();
+  expect(usersAfterSignUp).toHaveLength(2);
+  expect(usersAfterSignUp.map(([address]) => address)).toContain(newCustomer);
+
+  await context.clearCookies();
+  await page.goto("/sign-in");
+  await expect(
+    page.getByText(
+      "If one sign-in method stops working, use the other method with the same verified email address. Lost email addresses cannot be recovered in V1.",
+    ),
+  ).toBeVisible();
+  await requestCode(page, newCustomer);
+  await enterCode(page, fixtureCodes.valid);
+  await expect(page).toHaveURL(`${workspaceOrigin}/app`);
+  expect(frontendApi.users.list()).toEqual(usersAfterSignUp);
+  expect(frontendApi.calls.filter((call) => call === "POST /v1/client/sign_ups")).toHaveLength(1);
+});
+
 for (const [outcome, message] of [
   ["unapproved", "We can't create an account with this email"],
   ["cancelled", "Google sign-in was cancelled"],

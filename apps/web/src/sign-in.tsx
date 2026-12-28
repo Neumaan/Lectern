@@ -58,6 +58,7 @@ function SignInPage({ problem, secondFactor }: Returned) {
             {...(secondFactor === undefined ? {} : { secondFactor })}
             onSignedIn={startWorkspaceSession}
           />
+          <p className="mt-6">{copy.recoveryNotice}</p>
         </>
       )}
     </WorkspaceScreen>

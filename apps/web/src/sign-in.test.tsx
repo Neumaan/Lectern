@@ -79,6 +79,7 @@ test("shows the published sign-in copy and offers only the sign-in methods the f
   });
   expect(await screen.findByLabelText("Studio email")).not.toBeNull();
   expect(screen.getByText("Studio members sign in with an email code.").tagName).toBe("P");
+  expect(screen.getByText(defaultPublicContent.signIn.recoveryNotice).tagName).toBe("P");
   expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
   await waitFor(() => expect(document.title).toBe("Studio: Welcome back"));
   expect(document.documentElement.lang).toBe("fr");

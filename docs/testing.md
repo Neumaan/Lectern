@@ -46,6 +46,10 @@ A staff member completes an authenticator-app code, or one of their Clerk backup
 3. Clerk shows the backup codes once. Store them offline with the [Phase 5 recovery codes](#phase-5-operator-access), in the private inventory and its offline copy, never in the repository, a ticket or a chat.
 4. Sign in at `/sign-in` with each method. Confirm that a wrong authenticator code and a used backup code are refused, and that a correct code opens `/app`. Offline checks use `staffTester` and `secondFactorCodes` from `tests/fakes/clerk-second-factor.ts`.
 
+### Account recovery in V1
+
+Lectern has no passwords. If one sign-in method stops working (for example Google sign-in), the customer signs in with the other method on the same verified email address. Support does not move an account to a new email address in V1; a customer who loses access to their verified address cannot recover that account in V1. [Phase 6 decisions](../.scratch/phase-6-accounts-and-access/decisions.md#round-1-decisions) Q3
+
 ### Remove or reapprove a tester
 
 1. In the dedicated Clerk development instance, open **Users**, find the tester by their approved email address, and choose **Ban**. Revoke any outstanding signup invitation for that tester. The ban ends active sessions and blocks both sign-in methods. Use Invite-only access to restrict new registration. [Clerk access restrictions](https://clerk.com/docs/guides/secure/restricting-access) · [Clerk user management](https://clerk.com/docs/guides/dashboard/user-profile)
