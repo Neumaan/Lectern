@@ -12,6 +12,7 @@ import {
   type StagingInventory,
 } from "@acme/config";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 type WorkerApp = "site" | "workspace" | "keepAwake";
 const appDirectories: Record<WorkerApp, string> = {
@@ -163,19 +164,29 @@ export function deployArguments(
   ];
 }
 
-function main(command: string | undefined, app: string | undefined) {
+/** Runs one command against the definition files under `root`, which the CLI leaves as the working directory. */
+export function runDefinitionsCommand(
+  command: string | undefined,
+  app: string | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+  root = ".",
+) {
   const files = Object.entries(definitionFiles(stagingDeclaration));
+  const at = (path: string) => join(root, path);
   if (command === "write") {
-    for (const [path, contents] of files) writeFileSync(path, contents);
+    for (const [path, contents] of files) writeFileSync(at(path), contents);
     return 0;
   }
   if (command === "check") {
-    const stale = files.filter(([path, contents]) => !existsSync(path) || readFileSync(path, "utf8") !== contents);
+    const stale = files.filter(
+      ([path, contents]) => !existsSync(at(path)) || readFileSync(at(path), "utf8") !== contents,
+    );
     for (const [path] of stale) process.stderr.write(`${path} differs from the staging declaration.\n`);
     return stale.length === 0 ? 0 : 1;
   }
   if (command === "deploy-args" && isWorkerApp(app)) {
-    process.stdout.write(`${deployArguments(parseStagingInventory(process.env), app, process.env).join(" ")}\n`);
+    const args = deployArguments(parseStagingInventory(env), app, env, (path) => existsSync(at(path)));
+    process.stdout.write(`${args.join(" ")}\n`);
     return 0;
   }
   process.stderr.write(
@@ -184,4 +195,4 @@ function main(command: string | undefined, app: string | undefined) {
   return 1;
 }
 
-if (import.meta.main) process.exitCode = main(process.argv[2], process.argv[3]);
+if (import.meta.main) process.exitCode = runDefinitionsCommand(process.argv[2], process.argv[3]);

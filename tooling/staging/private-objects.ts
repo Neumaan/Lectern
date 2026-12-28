@@ -166,15 +166,18 @@ export function syntheticTenantId(nowMs: number, random: Uint8Array = randomByte
   );
 }
 
-if (import.meta.main) {
-  const tenantId = syntheticTenantId(Date.now());
+/** One exercise against the buckets the environment names. Prints the report and returns the exit code. */
+export async function runExerciseCommand(env: NodeJS.ProcessEnv, clock: () => number = Date.now): Promise<number> {
+  const tenantId = syntheticTenantId(clock());
   const report = await runPrivateObjectExercise({
-    ...readExerciseBindings(process.env),
-    budget: readExerciseBudget(process.env),
+    ...readExerciseBindings(env),
+    budget: readExerciseBudget(env),
     tenantId,
-    clock: Date.now,
+    clock,
     idGenerator: () => `exercise-${randomBytes(12).toString("base64url")}`,
   });
   process.stdout.write(`${JSON.stringify({ ...report, tenantId })}\n`);
-  if (!report.passed || !report.cleanedUp) process.exitCode = 1;
+  return report.passed && report.cleanedUp ? 0 : 1;
 }
+
+if (import.meta.main) process.exitCode = await runExerciseCommand(process.env);

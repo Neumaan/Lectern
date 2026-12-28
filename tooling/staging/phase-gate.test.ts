@@ -1,5 +1,9 @@
-import { expect, test } from "vitest";
-import { evaluatePhaseGate } from "./phase-gate.ts";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, onTestFinished, test } from "vitest";
+import { evaluatePhaseGate, runPhaseGateCommand } from "./phase-gate.ts";
+import { captureOutput } from "./staging-fixture.ts";
 
 const candidate = "ab".repeat(32);
 const base = "cd".repeat(32);
@@ -141,6 +145,8 @@ test.each([
   { ...rollback, activations: activations(candidate) },
   { ...rollback, activations: [...activations(predecessor), ...activations(predecessor)] },
   { ...rollback, stepFailures: [{ step: "smoke", failure: "timeout" }] },
+  { ...rollback, predecessor: { status: "none" } },
+  { ...rollback, candidateSmoke: { result: "passed" } },
 ])("refuses unqualified rollback evidence even if a redeploy is recorded", (unqualified) => {
   expect(evaluatePhaseGate({ ...complete, rollback: unqualified }).blockers).toEqual(["rollback", "redeploy"]);
 });
@@ -192,4 +198,34 @@ test("requires a reviewed evidence reference for each check", () => {
       checks: { ...evidence.checks, k6: { ...pass, evidence: "https://example.test/raw" } },
     }),
   ).toThrow("Invalid Phase 5 evidence.");
+});
+
+test("the gate command prints the result and exits 0 only for complete evidence", () => {
+  const folder = mkdtempSync(join(tmpdir(), "slides-phase-gate-"));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  const write = (name: string, record: unknown) => {
+    writeFileSync(join(folder, name), JSON.stringify(record));
+    return join(folder, name);
+  };
+  const { out, err } = captureOutput();
+  expect(runPhaseGateCommand([write("complete.json", complete)])).toBe(0);
+  expect(runPhaseGateCommand([write("partial.json", evidence)])).toBe(1);
+  expect(out.map((text): unknown => JSON.parse(text))).toEqual([
+    { candidate, base, result: "passed", blockers: [] },
+    { candidate, base, result: "incomplete", blockers: ["rollback", "redeploy", "final-review"] },
+  ]);
+  expect(err).toEqual([]);
+});
+
+test("the gate command exits 2 for missing usage, an unreadable file or invalid evidence", () => {
+  const folder = mkdtempSync(join(tmpdir(), "slides-phase-gate-"));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  writeFileSync(join(folder, "invalid.json"), JSON.stringify({ ...evidence, base: candidate }));
+  const { out, err } = captureOutput();
+  const runs = [[], [join(folder, "absent.json")], [join(folder, "invalid.json")], ["a.json", "b.json"]];
+  expect(runs.map((args) => runPhaseGateCommand(args))).toEqual([2, 2, 2, 2]);
+  expect(out).toEqual([]);
+  expect(err).toEqual(
+    Array.from({ length: 4 }, () => "Invalid Phase 5 evidence or usage. Supply one evidence JSON file.\n"),
+  );
 });
