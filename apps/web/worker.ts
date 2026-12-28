@@ -47,7 +47,10 @@ export function createWorkspaceWorker(report: (error: Error) => void) {
               decision.kind === "asset" ? request : new Request(new URL(decision.path, request.url), request),
             );
       const response = new Response(served.body, served);
-      for (const [name, value] of headers) response.headers.set(name, value);
+      for (const [name, value] of headers) {
+        if (name !== "set-cookie") response.headers.set(name, value);
+      }
+      for (const cookie of headers.getSetCookie()) response.headers.append("set-cookie", cookie);
       return response;
     },
   };

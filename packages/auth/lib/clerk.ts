@@ -42,6 +42,7 @@ type ClerkSessionProvider = {
   verify(token: string): Promise<unknown>;
   session(id: string): Promise<unknown>;
   mint(id: string, expiresInSeconds: number): Promise<unknown>;
+  revoke(id: string): Promise<unknown>;
 };
 
 const claimsSchema = z.object({
@@ -108,6 +109,7 @@ export function createClerkSessionProvider(options: ClerkCredentials): ClerkSess
     session: (id) => clerkSessionApi(options, id, sessionSchema),
     mint: (id, expiresInSeconds) =>
       clerkSessionApi(options, `${id}/tokens`, mintedTokenSchema, { expires_in_seconds: expiresInSeconds }),
+    revoke: (id) => clerkSessionApi(options, `${id}/revoke`, sessionSchema, {}),
   };
 }
 
@@ -118,12 +120,14 @@ export function createClerkWorkspaceAuth(
 ): WorkspaceAuth {
   const now = options.now ?? (() => new Date());
 
-  async function activeSession(token: string, browserSession: boolean) {
+  async function activeSession(token: string, browserSession: boolean, current: Date) {
     const verifiedClaims = await provider.verify(token);
     const claims = claimsSchema.safeParse(verifiedClaims);
     if (!claims.success || claims.data.iss !== options.issuer) return undefined;
     const { azp, sid, sub, exp } = claims.data;
     if (azp === undefined ? browserSession : azp !== options.workspaceOrigin) return undefined;
+    // Check expiry against our clock in addition to the provider SDK before contacting Clerk or the database.
+    if (exp <= current.getTime() / 1_000) return undefined;
     const session = sessionSchema.safeParse(await provider.session(sid));
     if (!session.success || session.data.status !== "active" || session.data.user_id !== sub) return undefined;
     return {
@@ -135,13 +139,14 @@ export function createClerkWorkspaceAuth(
   }
 
   return createWorkspaceAuth({
-    check: async (token) => (await activeSession(token, false)) !== undefined,
+    check: async (token) => (await activeSession(token, false, now())) !== undefined,
     async verify(token) {
-      const session = await activeSession(token, false);
+      const current = now();
+      const session = await activeSession(token, false, current);
       if (session === undefined) return undefined;
       const account = await accounts.resolve(session.identity);
       if (account === undefined) return undefined;
-      const secondFactorAgeSeconds = readSecondFactorAge(session.verifiedClaims, now());
+      const secondFactorAgeSeconds = readSecondFactorAge(session.verifiedClaims, current);
       return {
         userId: account.userId,
         tenantId: account.tenantId,
@@ -150,12 +155,20 @@ export function createClerkWorkspaceAuth(
       };
     },
     async exchange(token) {
-      const session = await activeSession(token, true);
+      const session = await activeSession(token, true, now());
       if (session === undefined) return undefined;
       // The first verified sign-in creates the account, so sign-up and sign-in share this path.
       await accounts.provision(session.identity);
       const minted = mintedTokenSchema.safeParse(await provider.mint(session.sid, options.lifetimeSeconds));
       return minted.success ? { token: minted.data.jwt, maxAgeSeconds: options.lifetimeSeconds } : undefined;
+    },
+    async revoke(token) {
+      const session = await activeSession(token, false, now());
+      if (session === undefined) return false;
+      const revoked = sessionSchema.safeParse(await provider.revoke(session.sid));
+      return (
+        revoked.success && revoked.data.status === "revoked" && revoked.data.user_id === session.identity.subject
+      );
     },
   });
 }

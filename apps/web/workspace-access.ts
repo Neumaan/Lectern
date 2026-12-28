@@ -44,7 +44,9 @@ async function handle(
   if (url === null) return refuse(guard, response, 400);
   if (unsupportedMethods.test(request.method ?? "")) return refuse(guard, response, 405, { allow: "GET, HEAD" });
   const { decision, headers } = await guardRequest(guard, fetchRequest(request, url));
-  for (const [name, value] of headers) response.setHeader(name, value);
+  for (const [name, value] of headers) if (name !== "set-cookie") response.setHeader(name, value);
+  const cookies = headers.getSetCookie();
+  if (cookies.length > 0) response.setHeader("set-cookie", cookies);
   if (decision.kind === "asset") return next();
   if (decision.kind === "document") {
     request.url = decision.path;

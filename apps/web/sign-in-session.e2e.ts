@@ -1,7 +1,7 @@
 import { localStack as local } from "@acme/local-stack";
 import { expect, test } from "@playwright/test";
 import { approvedClerkToken, frontendClerkToken } from "../../tests/fakes/clerk.ts";
-import { workspaceOrigin } from "../../tests/playwright/workspace.ts";
+import { setClerkSessionStatus, workspaceOrigin } from "../../tests/playwright/workspace.ts";
 
 const listener = `http://${local.host}:${local.ports.web}`;
 const browserSession = `Bearer ${frontendClerkToken(workspaceOrigin)}`;
@@ -43,4 +43,43 @@ test("the workspace server stores a verified browser session only for its own or
   const read = await request.get(`${listener}/sign-in/session`, { maxRedirects: 0 });
   expect(read.status()).toBe(405);
   expect(read.headers()["allow"]).toBe("POST");
+});
+
+test("same-origin sign-out revokes the session, clears cookies, redirects to sign-in and blocks replay", async ({
+  request,
+}) => {
+  const api = `http://${local.host}:${local.ports.api}`;
+  try {
+    const signOut = await request.post(`${listener}/sign-out`, {
+      headers: {
+        origin: listener,
+        "sec-fetch-site": "same-origin",
+        cookie: `lectern_session=${approvedClerkToken}; __session=short`,
+      },
+      maxRedirects: 0,
+    });
+    expect(signOut.status()).toBe(303);
+    expect(signOut.headers()["location"]).toBe("/sign-in");
+    expect(signOut.headers()["cache-control"]).toBe("no-store");
+    const cookies = signOut.headersArray().filter(({ name }) => name.toLowerCase() === "set-cookie");
+    expect(cookies.map(({ value }) => value)).toEqual([
+      "lectern_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+      "__session=; Path=/; Max-Age=0",
+    ]);
+
+    const replayApi = await request.get(`${api}/private/session`, {
+      headers: { authorization: `Bearer ${approvedClerkToken}` },
+    });
+    expect(replayApi.status()).toBe(401);
+
+    const replayNav = await request.get(`${listener}/app`, {
+      headers: { accept: "text/html", cookie: `lectern_session=${approvedClerkToken}` },
+      maxRedirects: 0,
+    });
+    expect(replayNav.status()).toBe(302);
+    expect(replayNav.headers()["location"]).toBe("/sign-in");
+    expect(replayNav.headers()["set-cookie"]).toBe("lectern_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
+  } finally {
+    await setClerkSessionStatus(request, "active");
+  }
 });

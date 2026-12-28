@@ -4,6 +4,7 @@ import {
   privateAuthorizationErrorSchema,
   privateSessionExchangePath,
   privateSessionGrantSchema,
+  privateSessionRevokePath,
 } from "../../index.ts";
 
 test("the private session error omits private destination details", () => {
@@ -26,4 +27,5 @@ test("a workspace session grant carries only the cookie token and its lifetime",
     false,
   );
   expect(privateSessionExchangePath).toBe("/private/session/exchange");
+  expect(privateSessionRevokePath).toBe("/private/session/revoke");
 });

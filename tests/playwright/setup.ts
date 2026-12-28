@@ -60,6 +60,7 @@ function browserClerk(workspaceOrigin: string) {
       },
       session: (id: string) => providerFor(id).session(id),
       mint: (id: string, lifetime: number) => providerFor(id).mint(id, lifetime),
+      revoke: (id: string) => providerFor(id).revoke(id),
     },
   };
 }

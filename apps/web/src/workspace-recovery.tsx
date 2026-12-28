@@ -1,10 +1,27 @@
-import { resolveWorkspaceSettingsError } from "@acme/api-contract";
-import type { PublicCopy } from "@acme/config";
-import { Alert, Button } from "@acme/ui";
+import { privateAuthorizationErrorSchema, resolveWorkspaceSettingsError } from "@acme/api-contract";
+import { APP_ROUTES, type PublicCopy } from "@acme/config";
+import { Alert, Button, buttonVariants, cn } from "@acme/ui";
 import { useRuntimeShell, WorkspaceScreen } from "./workspace-screen.tsx";
 
 export function reloadPage() {
   window.location.reload();
+}
+
+export function isSessionExpiredError(error: unknown): boolean {
+  if (privateAuthorizationErrorSchema.safeParse(error).success) return true;
+  if (typeof error !== "object" || error === null) return false;
+  return Reflect.get(error, "status") === 401 || Reflect.get(error, "code") === "UNAUTHORIZED";
+}
+
+export function SessionExpired({ copy }: { copy: PublicCopy }) {
+  return (
+    <Alert className="mt-6" title={copy.sessionExpiredHeading} variant="destructive">
+      <p>{copy.sessionExpiredBody}</p>
+      <a className={cn(buttonVariants(), "mt-4")} href={APP_ROUTES.signIn}>
+        {copy.signInAgainLabel}
+      </a>
+    </Alert>
+  );
 }
 
 export function WorkspaceUnavailable({ reload = reloadPage }: { reload?: () => void } = {}) {

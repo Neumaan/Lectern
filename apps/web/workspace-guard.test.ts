@@ -73,3 +73,34 @@ test("names the shell document a signed-out visitor may load, and redirects the 
     "GET, HEAD",
   ]);
 });
+
+test("clears a lectern_session cookie that the API rejected with 401, and keeps it on transient failure", async () => {
+  const cookieHeader = { cookie: "lectern_session=stale-token", accept: "text/html" };
+  fetchHarness.respondWith(() => new Response(null, { status: 401 }));
+  fetchHarness.install();
+
+  const workspace = await decide("/app", { headers: cookieHeader });
+  expect(workspace.decision.kind).toBe("response");
+  if (workspace.decision.kind === "response") {
+    expect([workspace.decision.response.status, workspace.decision.response.headers.get("location")]).toEqual([
+      302,
+      "/sign-in",
+    ]);
+  }
+  expect(workspace.headers.getSetCookie()).toEqual([
+    "lectern_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure",
+  ]);
+
+  const signIn = await decide("/sign-in", { headers: cookieHeader });
+  expect(signIn.decision).toEqual({ kind: "document", path: "/sign-in.html" });
+  expect(signIn.headers.getSetCookie()).toEqual([
+    "lectern_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure",
+  ]);
+
+  fetchHarness.respondWith(() => new Response(null, { status: 503 }));
+  const unavailable = await decide("/app", { headers: cookieHeader });
+  expect(unavailable.headers.getSetCookie()).toEqual([]);
+
+  const missingCookie = await decide("/app", { headers: { accept: "text/html" } });
+  expect(missingCookie.headers.getSetCookie()).toEqual([]);
+});

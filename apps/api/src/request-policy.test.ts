@@ -1,6 +1,11 @@
 import { expect, test } from "vitest";
 import { createClerkWorkspaceAuth } from "@acme/auth";
-import { approvedClerkToken, clerkFixture, frontendClerkToken } from "../../../tests/fakes/clerk.ts";
+import {
+  approvedClerkToken,
+  clerkFixture,
+  fixedClerkClock,
+  frontendClerkToken,
+} from "../../../tests/fakes/clerk.ts";
 import { createMigratedPgliteDatabase } from "../../../tests/fakes/runtime-config-harness.ts";
 import { createApi } from "./index.ts";
 import { loadOutboundBudgets } from "./outbound-budgets.ts";
@@ -64,6 +69,122 @@ test("the workspace server exchanges a fresh browser session for a workspace ses
     expect(signedOut.statusCode).toBe(401);
     expect(reused.json()).toEqual({ code: "UNAUTHORIZED", message: "Authentication required." });
     expect(clerk.minted).toEqual([28_800]);
+  } finally {
+    await api.close();
+  }
+}, 30_000);
+
+test("revokes a live session server-to-server and rejects replay on session check and private RPC", async () => {
+  const workspaceOrigin = "https://app.example.test";
+  const clerk = clerkFixture(workspaceOrigin);
+  const api = createApi(undefined, {
+    workspaceOrigin,
+    database: await createMigratedPgliteDatabase({ useRuntimeRole: true }),
+    workspaceAuth: (accounts) =>
+      createClerkWorkspaceAuth({ ...clerk.options, ...sessionLimits }, clerk.provider, accounts),
+  });
+  try {
+    const granted = await api.inject({
+      method: "POST",
+      url: "/private/session/exchange",
+      headers: { authorization: `Bearer ${clerk.browserToken}` },
+    });
+    expect(granted.statusCode).toBe(200);
+    const authorization = `Bearer ${clerk.workspaceToken}`;
+
+    const fromBrowser = await api.inject({
+      method: "POST",
+      url: "/private/session/revoke",
+      headers: { authorization, origin: workspaceOrigin },
+    });
+    expect(fromBrowser.statusCode).toBe(404);
+    expect(clerk.revoked).toEqual([]);
+
+    const revoked = await api.inject({
+      method: "POST",
+      url: "/private/session/revoke",
+      headers: { authorization },
+    });
+    expect(revoked.statusCode).toBe(204);
+    expect(clerk.revoked).toEqual([clerk.sessionId]);
+
+    const checkAfter = await api.inject({
+      method: "GET",
+      url: "/private/session",
+      headers: { authorization },
+    });
+    const rpcAfter = await api.inject({
+      method: "POST",
+      url: "/private/rpc/account/preferences/get",
+      headers: { authorization },
+      payload: {},
+    });
+    expect(checkAfter.statusCode).toBe(401);
+    expect(rpcAfter.statusCode).toBe(401);
+    expect(rpcAfter.json()).toEqual({ code: "UNAUTHORIZED", message: "Authentication required." });
+
+    const anonymousBrowser = await api.inject({
+      method: "POST",
+      url: "/private/session/revoke",
+      headers: { authorization, origin: workspaceOrigin },
+    });
+    expect(anonymousBrowser.statusCode).toBe(401);
+  } finally {
+    await api.close();
+  }
+}, 30_000);
+
+test("with a fixed clock past expiry, session check and private procedures answer 401 before any database query", async () => {
+  const workspaceOrigin = "https://app.example.test";
+  const iat = Date.parse("2026-12-28T10:00:00.000Z") / 1_000;
+  const exp = iat + 60;
+  const clerk = clerkFixture(workspaceOrigin, "active", "expired", "user_expired", undefined, {
+    iat,
+    exp,
+    now: fixedClerkClock((exp + 1) * 1_000),
+  });
+  const database = await createMigratedPgliteDatabase({ useRuntimeRole: true });
+  let accountQueries = 0;
+  let tenantQueries = 0;
+  const originalWithTenant: typeof database.withTenant = database.withTenant.bind(database);
+  database.withTenant = (tenantId, work) => {
+    tenantQueries += 1;
+    return originalWithTenant(tenantId, work);
+  };
+
+  const api = createApi(undefined, {
+    workspaceOrigin,
+    database,
+    workspaceAuth: (accounts) =>
+      createClerkWorkspaceAuth({ ...clerk.options, ...sessionLimits, now: clerk.now }, clerk.provider, {
+        resolve: (identity) => {
+          accountQueries += 1;
+          return accounts.resolve(identity);
+        },
+        provision: (identity) => {
+          accountQueries += 1;
+          return accounts.provision(identity);
+        },
+      }),
+  });
+  try {
+    const authorization = `Bearer ${clerk.workspaceToken}`;
+    const check = await api.inject({
+      method: "GET",
+      url: "/private/session",
+      headers: { authorization },
+    });
+    const rpc = await api.inject({
+      method: "POST",
+      url: "/private/rpc/account/preferences/get",
+      headers: { authorization },
+      payload: {},
+    });
+    expect(check.statusCode).toBe(401);
+    expect(rpc.statusCode).toBe(401);
+    expect(rpc.json()).toEqual({ code: "UNAUTHORIZED", message: "Authentication required." });
+    expect(accountQueries).toBe(0);
+    expect(tenantQueries).toBe(0);
   } finally {
     await api.close();
   }

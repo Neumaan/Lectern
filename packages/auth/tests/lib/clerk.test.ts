@@ -4,6 +4,7 @@ import {
   approvedClerkToken,
   clerkFixture,
   clerkFixtureProvider,
+  fixedClerkClock,
   fixtureSessionExpiry,
   frontendClerkToken,
 } from "../../../../tests/fakes/clerk.ts";
@@ -371,4 +372,115 @@ test("gives up on a Clerk lookup at the Clerk deadline", async () => {
   }
   expect(Date.now() - started).toBeLessThan(250);
   expect(failures).toEqual(["clerk"]);
+});
+
+test("rejects a token at or past exp using the injected clock before contacting Clerk or accounts", async () => {
+  const iat = Date.parse("2026-12-28T10:00:00.000Z") / 1_000;
+  const exp = iat + 60;
+  const fixture = clerkFixture(origin, "active", "expiring", "user_expiring", undefined, {
+    iat,
+    exp,
+    now: fixedClerkClock((exp - 1) * 1_000),
+  });
+  let sessionLookups = 0;
+  let accountReads = 0;
+  const provider = {
+    ...fixture.provider,
+    session(id: string) {
+      sessionLookups += 1;
+      return fixture.provider.session(id);
+    },
+  };
+  const countingAccounts: AccountDirectory = {
+    resolve(identity) {
+      accountReads += 1;
+      return accounts.resolve(identity);
+    },
+    provision(identity) {
+      accountReads += 1;
+      return accounts.provision(identity);
+    },
+  };
+  const beforeExpiry = createClerkWorkspaceAuth(
+    { ...fixture.options, ...session, now: fixture.now },
+    provider,
+    countingAccounts,
+  );
+  expect(await beforeExpiry.exchange(`Bearer ${fixture.browserToken}`)).toEqual({
+    token: fixture.workspaceToken,
+    maxAgeSeconds: 28_800,
+  });
+  expect(await beforeExpiry.verify(`Bearer ${fixture.workspaceToken}`)).toMatchObject({
+    sessionExpiresAt: new Date(exp * 1_000),
+  });
+  const lookupsBeforeExpiry = sessionLookups;
+  const accountReadsBeforeExpiry = accountReads;
+
+  for (const offsetMs of [0, 1_000]) {
+    const expired = createClerkWorkspaceAuth(
+      { ...fixture.options, ...session, now: fixedClerkClock(exp * 1_000 + offsetMs) },
+      provider,
+      countingAccounts,
+    );
+    expect(await expired.check(`Bearer ${fixture.workspaceToken}`)).toBe(false);
+    expect(await expired.verify(`Bearer ${fixture.workspaceToken}`)).toBeUndefined();
+    expect(await expired.exchange(`Bearer ${fixture.browserToken}`)).toBeUndefined();
+    expect(await expired.revoke(`Bearer ${fixture.workspaceToken}`)).toBe(false);
+  }
+  expect(sessionLookups).toBe(lookupsBeforeExpiry);
+  expect(accountReads).toBe(accountReadsBeforeExpiry);
+});
+
+test("revokes a live session via the Clerk Backend API without retrying and rejects replay", async () => {
+  const { workspaceToken, provider } = clerkFixture(origin);
+  const active = { status: "active", user_id: "user_fixture" };
+  const revoked = { status: "revoked", user_id: "user_fixture" };
+  const { harness, requests } = recordClerkRequests([
+    Response.json(active),
+    Response.json(revoked),
+    Response.json(revoked),
+  ]);
+  const auth = createAuthWithClerkBackend((token) => provider.verify(token));
+  harness.install();
+  try {
+    expect(await auth.revoke(`Bearer ${workspaceToken}`)).toBe(true);
+    expect(await auth.check(`Bearer ${workspaceToken}`)).toBe(false);
+  } finally {
+    harness.restore();
+  }
+  expect(requests).toEqual([
+    {
+      url: "https://clerk-api.example.test/v1/sessions/sess_fixture",
+      method: "GET",
+      body: undefined,
+      authorization: "Bearer test-secret-key",
+      cacheControl: "no-cache, no-store",
+    },
+    {
+      url: "https://clerk-api.example.test/v1/sessions/sess_fixture/revoke",
+      method: "POST",
+      body: {},
+      authorization: "Bearer test-secret-key",
+      cacheControl: null,
+    },
+    {
+      url: "https://clerk-api.example.test/v1/sessions/sess_fixture",
+      method: "GET",
+      body: undefined,
+      authorization: "Bearer test-secret-key",
+      cacheControl: "no-cache, no-store",
+    },
+  ]);
+
+  const failures: string[] = [];
+  const unavailable = recordClerkRequests([new Response("", { status: 503 })]);
+  const failingProvider = providerWithBudget({ deadlineMs: 1_500, maxAttempts: 3 }, () => failures.push("revoke"));
+  unavailable.harness.install();
+  try {
+    expect(await failingProvider.revoke("sess_fixture")).toBeUndefined();
+  } finally {
+    unavailable.harness.restore();
+  }
+  expect(unavailable.requests.map((request) => request.method)).toEqual(["POST"]);
+  expect(failures).toEqual(["revoke"]);
 });
