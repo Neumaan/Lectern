@@ -55,7 +55,6 @@ test.each(["staging", "production"])(
       PRODUCT_SETTINGS_JSON: JSON.stringify(defaultProductSettings),
     };
     expect(() => loadApiEnv({ ...env, AUTH_MODE: "fake" })).toThrow("AUTH_MODE");
-    expect(() => loadApiEnv({ ...env, OPERATOR_HARNESS: "true" })).toThrow("OPERATOR_HARNESS");
     expect(() => loadPublicSettingsEnv({ ...env, PUBLIC_SITE_ORIGIN: "http://site.example.test" })).toThrow(
       "PUBLIC_SITE_ORIGIN",
     );

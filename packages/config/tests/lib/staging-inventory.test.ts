@@ -86,7 +86,6 @@ test("gives every target the staging environment and the matching public origins
   for (const target of Object.values(targets)) expect(target.env["APP_ENVIRONMENT"]).toBe("staging");
   expect(targets.api.env).toMatchObject({
     AUTH_MODE: "clerk",
-    OPERATOR_HARNESS: "false",
     WORKSPACE_ORIGIN: "https://app-staging.owner-domain.example",
     PUBLIC_SITE_ORIGIN: "https://staging.owner-domain.example",
     CLERK_ISSUER: `https://${issuerHost}`,

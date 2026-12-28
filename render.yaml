@@ -24,8 +24,6 @@ services:
         value: "4"
       - key: AUTH_MODE
         value: clerk
-      - key: OPERATOR_HARNESS
-        value: "false"
       - key: PUBLIC_SETTINGS_R2_BUCKET
         value: lectern-staging-settings
       - key: APP_DATABASE_TARGET
@@ -47,6 +45,8 @@ services:
       - key: CLERK_SECRET_KEY
         sync: false
       - key: CLERK_JWT_KEY
+        sync: false
+      - key: CLERK_WEBHOOK_SIGNING_SECRET
         sync: false
       - key: SENTRY_DSN
         sync: false

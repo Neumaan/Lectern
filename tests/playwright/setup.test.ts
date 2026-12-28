@@ -76,5 +76,6 @@ test.each(["staging", "production"])(
     onTestFinished(() => void vi.unstubAllEnvs());
     await expect(setup()).rejects.toThrow("The offline Clerk fixture cannot run in a hosted environment.");
     expect("SLIDES_E2E_OPERATOR_TOKEN" in process.env).toBe(false);
+    expect("SLIDES_E2E_STAFF_TOKEN" in process.env).toBe(false);
   },
 );

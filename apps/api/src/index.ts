@@ -1,7 +1,9 @@
 import { contract, privateRpcPrefix, workspaceRpcMethods } from "@acme/api-contract";
 import type { AccountDirectory, WorkspaceAuth } from "@acme/auth";
 import {
+  defaultLimits,
   defaultProductSettings,
+  limitsFor,
   localOrigins,
   portSchema,
   projectPublicBranding,
@@ -36,7 +38,7 @@ import Fastify, {
 import { createAccountDirectory } from "./account-directory.ts";
 import { registerAccountPreferencesRoutes } from "./account-preferences-routes.ts";
 import { registerClerkWebhookRoutes, type ClerkWebhookOptions } from "./clerk-webhook-routes.ts";
-import { registerConfigRoutes, type LocalOperatorHarness } from "./config-routes.ts";
+import { registerConfigRoutes } from "./config-routes.ts";
 import type { EventStateSource } from "./event-stream.ts";
 import { registerEventStreamRoutes } from "./event-stream-routes.ts";
 import { resolveRequestId, sendSanitizedFastifyError, type ApiRequestContext } from "./error-handler.ts";
@@ -52,6 +54,7 @@ import {
 } from "./public-settings-store.ts";
 import { handleRpcRequest, sanitizeRpcError } from "./rpc-routes.ts";
 import { createRuntimeSettingsService } from "./runtime-settings-service.ts";
+import { createStaffAuthorizer, type StaffAuthorizationOptions } from "./staff-authorization.ts";
 import { registerWebhookRoutes, type LocalWebhookHarness } from "./webhook-routes.ts";
 import type { SentryReporter } from "./sentry.ts";
 
@@ -78,9 +81,9 @@ export type ApiOptions = PublicSettingsCopyOptions & {
   extraRouter?: Record<string, AnyRouter>;
   database?: Database;
   readinessToken?: string | undefined;
+  staffAuthorization?: StaffAuthorizationOptions | undefined;
   /** The commit this process was built from, sent on every response. */
   release?: string | undefined;
-  operatorHarness?: LocalOperatorHarness;
   webhookHarness?: LocalWebhookHarness;
   clerkWebhook?: ClerkWebhookOptions | undefined;
   eventStreamSource?: EventStateSource<unknown>;
@@ -181,10 +184,15 @@ function registerOptionalRoutes<TLogger extends FastifyBaseLogger>(
   api: FastifyInstance<RawServerDefault, IncomingMessage, ServerResponse, TLogger>,
   store: PublicSettingsStore,
   options: ApiOptions,
+  auth: WorkspaceAuth | undefined,
 ) {
-  if (options.operatorHarness?.enabled && options.database) {
+  if (options.database) {
     const service = createRuntimeSettingsService({ database: options.database, publicCopy: store });
-    registerConfigRoutes(api, service, options.operatorHarness);
+    const staffAuthorization = options.staffAuthorization ?? {
+      operationsTenantId: undefined,
+      ...limitsFor("staffAuthorization", defaultLimits),
+    };
+    registerConfigRoutes(api, service, createStaffAuthorizer(options.database, auth, staffAuthorization));
   }
   if (options.webhookHarness?.enabled && options.database) {
     registerWebhookRoutes(api, options.database, options.webhookHarness);
@@ -215,9 +223,11 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
   }
   api.addHook("onRequest", publicRequestHook(options, createRpcHandler(store, options.extraRouter)));
   registerPublicRoutes(api, store);
-  const auth = options.database && options.workspaceAuth?.(createAccountDirectory(options.database, store));
+  const auth = options.database
+    ? options.workspaceAuth?.(createAccountDirectory(options.database, store))
+    : undefined;
   registerPrivateRoutes(api, auth);
-  registerOptionalRoutes(api, store, options);
+  registerOptionalRoutes(api, store, options, auth);
   api.get(livenessPath, () => ({ status: "ok" }));
   api.get(readinessPath, readinessHandler(options.database, options.readinessToken));
   let draining = false;
@@ -240,14 +250,13 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
 }
 
 /** What only the running process holds. Every setting still comes from the environment. */
-type ProcessResources = { database?: Database; operatorHarness?: LocalOperatorHarness };
+type ProcessResources = { database?: Database };
 
 /** The API that `start` serves, composed from the environment and `resources` alone. */
 function createApiFromEnv(env: NodeJS.ProcessEnv, logger = createLogger(), resources: ProcessResources = {}) {
   const startup = loadApiStartup(env, logger);
   const database = resources.database ?? createDatabase(startup.database, undefined, logger);
-  const harness = resources.operatorHarness && { operatorHarness: resources.operatorHarness };
-  return { api: createApi(logger, { ...startup.options, database, ...harness }), listen: startup.listen };
+  return { api: createApi(logger, { ...startup.options, database }), listen: startup.listen };
 }
 
 /** Serves the API from the environment. `resources` are what only the process holds, as `createApiFromEnv` takes. */

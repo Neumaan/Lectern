@@ -91,13 +91,8 @@ export function loadApiEnv(env: NodeJS.ProcessEnv = process.env): {
   clerk: { jwtKey: string; secretKey: string; issuer: string } | undefined;
 } {
   const api = parseApiEnv(env);
-  const hosted = isHosted(env);
   const { READINESS_TOKEN } = readEnv(
     z.object({
-      OPERATOR_HARNESS: z
-        .enum(["false", "true"])
-        .refine((value) => !hosted || value === "false")
-        .optional(),
       READINESS_TOKEN: z
         .string()
         .regex(/^[A-Za-z0-9_-]{32,256}$/u)
