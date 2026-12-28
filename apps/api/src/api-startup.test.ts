@@ -20,6 +20,27 @@ test("loads the operations tenant and second-factor window for staff authorizati
   });
 });
 
+test("refuses an Upstash deadline above the process HTTP budget and composes a rate limiter when configured", () => {
+  expect(() =>
+    loadApiStartup({
+      APP_PROFILE: "local",
+      HTTP_DEADLINE_MS: "500",
+      CLERK_DEADLINE_MS: "500",
+      R2_DEADLINE_MS: "500",
+      SENTRY_DEADLINE_MS: "500",
+      UPSTASH_DEADLINE_MS: "600",
+    }),
+  ).toThrow("Invalid UPSTASH_DEADLINE_MS. It must not exceed HTTP_DEADLINE_MS, the process HTTP budget.");
+
+  expect(loadApiStartup({ APP_PROFILE: "local" }).options.rateLimiter).toBeUndefined();
+  const configured = loadApiStartup({
+    APP_PROFILE: "local",
+    UPSTASH_API_BASE_URL: "http://127.0.0.1:4012",
+    UPSTASH_REDIS_REST_TOKEN: "local-token",
+  });
+  expect(typeof configured.options.rateLimiter?.check).toBe("function");
+});
+
 test("closes the API once for repeated signals and reports a failed close", async () => {
   const listeners = new Map<string, () => void>();
   const errors: string[] = [];

@@ -1,11 +1,13 @@
 import { createLogger } from "@acme/logger";
 import { resolveEnvironment } from "@acme/config";
+import { createRateLimiter } from "@acme/security";
 import {
   loadApiEnv,
   loadClerkWebhookEnv,
   loadPublicSettingsEnv,
   loadSentryEnv,
   loadSettingsBucketEnv,
+  loadUpstashEnv,
 } from "./env.ts";
 import { configureWorkspaceAuth, loadOutboundBudgets } from "./outbound-budgets.ts";
 import { createSentryReporter } from "./sentry.ts";
@@ -19,7 +21,29 @@ export function loadApiStartup(env: NodeJS.ProcessEnv, logger: ReturnType<typeof
   const publicSettings = loadPublicSettingsEnv(env);
   const budgets = loadOutboundBudgets(env);
   const settingsBucket = loadSettingsBucketEnv(env);
-  const sentry = loadSentryEnv(env);
+  const sentryConfig = loadSentryEnv(env);
+  const upstash = loadUpstashEnv(env);
+  const sentry =
+    sentryConfig === undefined || settings.release === undefined
+      ? undefined
+      : createSentryReporter({
+          ...sentryConfig,
+          ...budgets.sentry,
+          release: settings.release,
+          environment: resolveEnvironment(env),
+          warn: (message) => logger.warn(message),
+        });
+  const rateLimiter =
+    upstash === undefined
+      ? undefined
+      : createRateLimiter({
+          apiBaseUrl: upstash.apiBaseUrl,
+          deadlineMs: budgets.upstash.deadlineMs,
+          token: upstash.token,
+          clock: () => Date.now(),
+          logger,
+          ...(sentry === undefined ? {} : { onUnavailable: () => sentry.captureRateLimitUnavailable() }),
+        });
   return {
     listen: { host: settings.api.host, port: settings.api.port },
     database: settings.database,
@@ -35,16 +59,8 @@ export function loadApiStartup(env: NodeJS.ProcessEnv, logger: ReturnType<typeof
       release: settings.release,
       clerkWebhook: loadClerkWebhookEnv(env),
       workspaceAuth: configureWorkspaceAuth(settings, budgets, logger),
-      sentry:
-        sentry === undefined || settings.release === undefined
-          ? undefined
-          : createSentryReporter({
-              ...sentry,
-              ...budgets.sentry,
-              release: settings.release,
-              environment: resolveEnvironment(env),
-              warn: (message) => logger.warn(message),
-            }),
+      rateLimiter,
+      sentry,
     },
   };
 }

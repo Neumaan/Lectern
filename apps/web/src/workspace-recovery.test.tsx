@@ -43,3 +43,27 @@ test("session-expired state renders published copy with a single sign-in-again l
   expect(links[0]?.getAttribute("href")).toBe("/sign-in");
   expect(screen.queryAllByRole("button")).toEqual([]);
 }, 30_000);
+
+test("rate-limit notice renders published retry copy and detects 429 errors", async () => {
+  vi.stubGlobal("__API_ORIGIN__", "http://127.0.0.1:3000");
+  vi.stubGlobal("__PUBLIC_SITE_ORIGIN__", "http://127.0.0.1:4321");
+  const { RateLimitNotice, isRateLimitedError } = await import("./workspace-recovery.tsx");
+  const copy = defaultPublicContent.copy;
+  const retry = vi.fn();
+
+  expect(isRateLimitedError({ status: 429 })).toBe(true);
+  expect(isRateLimitedError({ code: "RATE_LIMITED", message: "Too many requests." })).toBe(true);
+  expect(
+    isRateLimitedError({ data: { code: "RATE_LIMITED", message: "Too many requests.", requestId: "req-429" } }),
+  ).toBe(true);
+  expect(isRateLimitedError({ code: "UNAUTHORIZED", status: 401 })).toBe(false);
+  expect(isRateLimitedError(new Error("network down"))).toBe(false);
+  expect(isRateLimitedError(null)).toBe(false);
+
+  render(<RateLimitNotice copy={copy} onRetry={retry} />);
+  const alert = screen.getByRole("alert");
+  expect(alert.textContent).toContain(copy.rateLimitedHeading);
+  expect(alert.textContent).toContain(copy.rateLimitedBody);
+  fireEvent.click(screen.getByRole("button", { name: copy.retryLabel }));
+  expect(retry).toHaveBeenCalledTimes(1);
+}, 30_000);

@@ -91,3 +91,14 @@ test("publishes session-expired recovery copy", () => {
   expect(projected.copy.signInAgainLabel).toBe("Reconnect");
   expect(projected.copy.sessionExpiredHeading).toBe("Your session has expired");
 });
+
+test("publishes rate-limit retry copy", () => {
+  expect(defaultPublicContent.copy.rateLimitedHeading).toBe("Too many requests");
+  expect(defaultPublicContent.copy.rateLimitedBody).toBe("Wait a moment, then try again.");
+  const projected = projectPublicContent({
+    ...settings,
+    copy: { rateLimitedHeading: "Slow down" },
+  });
+  expect(projected.copy.rateLimitedHeading).toBe("Slow down");
+  expect(projected.copy.rateLimitedBody).toBe("Wait a moment, then try again.");
+});

@@ -1,7 +1,7 @@
 import { defaultProductSettings } from "@acme/config";
 import { resolve } from "node:path";
 import { expect, test } from "vitest";
-import { loadApiEnv, loadPublicSettingsEnv, loadSettingsBucketEnv } from "./env.ts";
+import { loadApiEnv, loadPublicSettingsEnv, loadSettingsBucketEnv, loadUpstashEnv } from "./env.ts";
 
 test("loads local API and database settings using the resolved profile", () => {
   const loaded = loadApiEnv({ APP_PROFILE: "local" });
@@ -129,4 +129,25 @@ test("reads the private settings bucket binding from its own variables, all or n
   expect(() => loadSettingsBucketEnv(partial)).not.toThrow("leaked");
   const plainHttp = { ...settingsBucket, PUBLIC_SETTINGS_R2_ENDPOINT: "http://acct.r2.cloudflarestorage.com" };
   expect(() => loadSettingsBucketEnv(plainHttp)).toThrow("Fields: PUBLIC_SETTINGS_R2_ENDPOINT");
+});
+
+test("reads Upstash endpoint and secret token all or none without leaking the token", () => {
+  expect(loadUpstashEnv({})).toBeUndefined();
+  expect(
+    loadUpstashEnv({
+      APP_ENVIRONMENT: "staging",
+      UPSTASH_API_BASE_URL: "https://example.upstash.io/",
+      UPSTASH_REDIS_REST_TOKEN: "secret-upstash-token",
+    }),
+  ).toEqual({
+    apiBaseUrl: "https://example.upstash.io",
+    token: "secret-upstash-token",
+  });
+  expect(() => loadUpstashEnv({ UPSTASH_REDIS_REST_TOKEN: "leaked-token" })).toThrow(
+    "Invalid configuration. Fields: UPSTASH_API_BASE_URL",
+  );
+  expect(() => loadUpstashEnv({ UPSTASH_REDIS_REST_TOKEN: "leaked-token" })).not.toThrow("leaked-token");
+  expect(() => loadUpstashEnv({ UPSTASH_API_BASE_URL: "http://127.0.0.1:4012" })).toThrow(
+    "Invalid configuration. Fields: UPSTASH_REDIS_REST_TOKEN",
+  );
 });

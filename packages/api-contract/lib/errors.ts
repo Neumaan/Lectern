@@ -8,6 +8,7 @@ export const INTERNAL_ERROR_MESSAGE = "Something went wrong. Try again.";
 export const FORBIDDEN_ORIGIN_MESSAGE = "Origin is not allowed.";
 export const FORBIDDEN_ACTION_MESSAGE = "You do not have permission for this action.";
 export const RECORD_NOT_FOUND_MESSAGE = "The requested record was not found.";
+export const RATE_LIMITED_MESSAGE = "Too many requests. Try again shortly.";
 
 export const WORKSPACE_SETTINGS_UNAVAILABLE_MESSAGE = "Public settings are unavailable. Try again.";
 export const publicErrorCodeSchema = z.enum(["VALIDATION_ERROR", "FORBIDDEN", "INTERNAL_ERROR"]);
@@ -17,6 +18,7 @@ export const serviceErrorCodeSchema = z.enum([
   "REVERIFICATION_REQUIRED",
   "NOT_FOUND",
   "CONFLICT",
+  "RATE_LIMITED",
   "SERVICE_UNAVAILABLE",
   "INTERNAL_ERROR",
 ]);
