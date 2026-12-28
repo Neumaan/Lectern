@@ -3,14 +3,16 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { privateSessionExchangePath } from "@acme/api-contract";
 import { defaultLimits, defaultProductSettings, limitsFor } from "@acme/config";
-import { tenantIdSchema, userIdSchema } from "@acme/ids";
+import { tenantIdSchema } from "@acme/ids";
 import { localStack } from "@acme/local-stack";
 import { createClerkWorkspaceAuth } from "@acme/auth";
-import { clerkFixture } from "../fakes/clerk.ts";
+import { clerkFixture, clerkFixtureProvider } from "../fakes/clerk.ts";
 import { newCustomerSession } from "../fakes/clerk-sign-up.ts";
 import { createApi } from "../../apps/api/src/index.ts";
 import { initializePublicCopy } from "../../apps/api/src/public-settings-store.ts";
+import { runStaffCli } from "../../tooling/db/staff-cli.ts";
 import { createMigratedPgliteDatabase } from "../fakes/runtime-config-harness.ts";
 import { z } from "zod";
 
@@ -47,20 +49,21 @@ export function createBrowserStack(start: StackStarter = runStack) {
   };
 }
 
+const operationsTenantId = tenantIdSchema.parse("0199f0c0-0000-7000-8000-000000000005");
+const staffPermissions = ["config:history", "config:publish", "config:rollback", "config:repair"] as const;
+
 function browserClerk(workspaceOrigin: string) {
   const tester = clerkFixture(workspaceOrigin);
   const { name, subject } = newCustomerSession;
   const customer = clerkFixture(workspaceOrigin, "active", name, subject);
-  const providerFor = (id: string) => (id === `sess_${name}` ? customer.provider : tester.provider);
+  const staff = clerkFixture(workspaceOrigin, "active", "staff", "user_staff", {
+    fva: [0, 0],
+    iat: Math.floor(Date.now() / 1_000),
+  });
   return {
     ...tester,
-    provider: {
-      async verify(value: string) {
-        return (await tester.provider.verify(value)) ?? customer.provider.verify(value);
-      },
-      session: (id: string) => providerFor(id).session(id),
-      mint: (id: string, lifetime: number) => providerFor(id).mint(id, lifetime),
-    },
+    staff,
+    provider: clerkFixtureProvider(tester, customer, staff),
   };
 }
 
@@ -77,19 +80,8 @@ async function createBrowserApi(path: string, token: string) {
     siteOrigin: `http://${host}:${ports.site}`,
     publicSettingsCopyFile: path,
     settingsDelivery: limitsFor("settingsDelivery", defaultLimits),
+    staffAuthorization: { operationsTenantId, ...limitsFor("staffAuthorization", defaultLimits) },
     database,
-    operatorHarness: {
-      enabled: true,
-      resolveActor: (request) =>
-        request.headers.authorization === `Bearer ${token}`
-          ? {
-              kind: "staff",
-              tenantId: tenantIdSchema.parse("0199f0c0-0000-7000-8000-0000000000a1"),
-              userId: userIdSchema.parse("0199f0c0-0000-7000-8000-000000000001"),
-              permissions: ["config:history", "config:publish", "config:rollback", "config:repair"],
-            }
-          : undefined,
-    },
   });
   const sessionStatus = z.enum(["active", "revoked", "unavailable"]);
   api.post("/__fixture/clerk/session", async (request, reply) => {
@@ -99,7 +91,22 @@ async function createBrowserApi(path: string, token: string) {
     clerk.setSessionStatus(status.data);
     return reply.code(204).send();
   });
-  return api;
+  const exchange = await api.inject({
+    method: "POST",
+    url: privateSessionExchangePath,
+    headers: { authorization: `Bearer ${clerk.staff.browserToken}` },
+  });
+  if (exchange.statusCode !== 200) throw new Error("Could not sign in the browser staff fixture.");
+  const account = await database.resolveAccount({ provider: "clerk", subject: clerk.staff.subject });
+  if (account === undefined) throw new Error("The browser staff fixture account was not provisioned.");
+  for (const permission of staffPermissions) {
+    await runStaffCli(["grant", account.userId, permission, "Playwright browser setup"], {
+      env: { APP_PROFILE: "local", OPERATIONS_TENANT_ID: operationsTenantId },
+      openDatabase: () => ({ ...database, close: () => Promise.resolve() }),
+      write: () => {},
+    });
+  }
+  return { api, staffToken: clerk.staff.workspaceToken };
 }
 
 async function startOfflineStack(environment: string | undefined) {
@@ -119,9 +126,10 @@ export default async function setup() {
   }
   const folder = await mkdtemp(join(tmpdir(), "slides-browser-settings-"));
   const token = randomUUID();
-  let api: Awaited<ReturnType<typeof createBrowserApi>> | undefined;
+  let api: Awaited<ReturnType<typeof createBrowserApi>>["api"] | undefined;
   async function cleanup() {
     delete process.env["SLIDES_E2E_OPERATOR_TOKEN"];
+    delete process.env["SLIDES_E2E_STAFF_TOKEN"];
     try {
       await api?.close();
     } finally {
@@ -129,9 +137,11 @@ export default async function setup() {
     }
   }
   try {
-    api = await createBrowserApi(join(folder, "public-settings-copy.json"), token);
+    const browserApi = await createBrowserApi(join(folder, "public-settings-copy.json"), token);
+    api = browserApi.api;
     await api.listen({ host: localStack.host, port: localStack.ports.api });
     process.env["SLIDES_E2E_OPERATOR_TOKEN"] = token;
+    process.env["SLIDES_E2E_STAFF_TOKEN"] = browserApi.staffToken;
     const stop = await startOfflineStack(environment);
     return async () => {
       try {

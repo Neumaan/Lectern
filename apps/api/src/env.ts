@@ -90,16 +90,6 @@ export function loadApiEnv(env: NodeJS.ProcessEnv = process.env): {
   clerk: { jwtKey: string; secretKey: string; issuer: string } | undefined;
 } {
   const api = parseApiEnv(env);
-  const hosted = isHosted(env);
-  readEnv(
-    z.object({
-      OPERATOR_HARNESS: z
-        .enum(["false", "true"])
-        .refine((value) => !hosted || value === "false")
-        .optional(),
-    }),
-    env,
-  );
   const clerk = loadClerkEnv(env);
   const release = parseReleaseIdentity(env);
   const database = parseAppDatabaseEnv(env, api.profile);

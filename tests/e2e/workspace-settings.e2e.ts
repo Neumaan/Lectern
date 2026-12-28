@@ -88,8 +88,8 @@ async function expectOriginalSettings(publicPage: Page, workspace: Page) {
 }
 
 test("publishes and rolls back settings in both built apps without rebuilding", async ({ page, request }) => {
-  const token = process.env["SLIDES_E2E_OPERATOR_TOKEN"];
-  if (token === undefined) throw new Error("The browser stack did not initialize the operator harness.");
+  const token = process.env["SLIDES_E2E_STAFF_TOKEN"];
+  if (token === undefined) throw new Error("The browser stack did not initialize the staff session.");
   const headers = { authorization: `Bearer ${token}` };
   const { expectedBeforeEmpty: startVersion } = await ensureOperatorVersion(request, headers);
   const publicPage = await page.context().newPage();
@@ -126,8 +126,8 @@ test("shows published sign-in copy and title template on the sign-in page withou
   browser,
   request,
 }) => {
-  const token = process.env["SLIDES_E2E_OPERATOR_TOKEN"];
-  if (token === undefined) throw new Error("The browser stack did not initialize the operator harness.");
+  const token = process.env["SLIDES_E2E_STAFF_TOKEN"];
+  if (token === undefined) throw new Error("The browser stack did not initialize the staff session.");
   const headers = { authorization: `Bearer ${token}` };
   const { expectedBeforeEmpty: version } = await ensureOperatorVersion(request, headers);
   const signIn = {
@@ -264,8 +264,8 @@ test("shows an intentional empty catalog state when all artifact types are unava
   page,
   request,
 }) => {
-  const token = process.env["SLIDES_E2E_OPERATOR_TOKEN"];
-  if (token === undefined) throw new Error("The browser stack did not initialize the operator harness.");
+  const token = process.env["SLIDES_E2E_STAFF_TOKEN"];
+  if (token === undefined) throw new Error("The browser stack did not initialize the staff session.");
   const headers = { authorization: `Bearer ${token}` };
   const { expectedBeforeEmpty, sourceVersion } = await ensureOperatorVersion(request, headers);
   await publish(request, headers, expectedBeforeEmpty, {

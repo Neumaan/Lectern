@@ -70,7 +70,6 @@ test("declares a free Virginia Render service with a health check, manual deploy
     DB_STATEMENT_TIMEOUT_MS: `"${defaultLimits.dbStatementTimeoutMs}"`,
     DB_MAX_CONNECTIONS: `"${defaultLimits.dbMaxConnections}"`,
     AUTH_MODE: "clerk",
-    OPERATOR_HARNESS: '"false"',
     PUBLIC_SETTINGS_R2_BUCKET: "lectern-staging-settings",
   };
   expect(declared.filter(([, kind]) => kind === "value")).toEqual(

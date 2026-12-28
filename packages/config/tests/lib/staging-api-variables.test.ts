@@ -9,7 +9,6 @@ test("declares which API variables are constants and which derive from the owner
     DB_STATEMENT_TIMEOUT_MS: "5000",
     DB_MAX_CONNECTIONS: "4",
     AUTH_MODE: "clerk",
-    OPERATOR_HARNESS: "false",
     PUBLIC_SETTINGS_R2_BUCKET: "lectern-staging-settings",
   });
   expect(stagingApiDerivedVariables).toEqual([

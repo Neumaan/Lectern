@@ -23,7 +23,6 @@ export function stagingApiConstants(declaration: ApiConstantSource): Readonly<Re
     APP_ENVIRONMENT: declaration.environment,
     ...databaseLimits(),
     AUTH_MODE: "clerk",
-    OPERATOR_HARNESS: "false",
     PUBLIC_SETTINGS_R2_BUCKET: declaration.r2.buckets.settings,
   };
 }

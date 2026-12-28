@@ -1,11 +1,16 @@
 import { createSign, generateKeyPairSync } from "node:crypto";
 import { request } from "node:http";
 import { createServer } from "node:net";
-import { tenantIdSchema, userIdSchema } from "@acme/ids";
+import { createDatabase, parseAppDatabaseEnv } from "@acme/db";
+import { tenantIdSchema } from "@acme/ids";
 import { afterEach, expect, test } from "vitest";
 import { createLocalHttpServerHarness, readRequestBody } from "../../../tests/fakes/local-http-server.ts";
 import { createFakeR2Server, settingsCredentials } from "../../../tests/fakes/r2-bucket-server.ts";
-import { createMigratedPgliteDatabase } from "../../../tests/fakes/runtime-config-harness.ts";
+import {
+  createMigratedPgliteDatabase,
+  createMigratedPglitePool,
+} from "../../../tests/fakes/runtime-config-harness.ts";
+import { runStaffCli } from "../../../tooling/db/staff-cli.ts";
 import { start } from "./index.ts";
 import { runPublicSettingsInit } from "./initialize-public-settings.ts";
 
@@ -67,7 +72,7 @@ function call(
   });
 }
 
-function browserSessionToken(): string {
+function signedToken(extra: Record<string, unknown> = {}): string {
   const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const nowSeconds = Math.floor(Date.now() / 1_000);
   const claims = {
@@ -76,6 +81,7 @@ function browserSessionToken(): string {
     sid: "sess_budget",
     sub: "user_budget",
     iat: nowSeconds - 5,
+    ...extra,
   };
   // Clerk marks session tokens with this header category; @clerk/backend 3.41 rejects a token without it.
   const header = { alg: "RS256", typ: "JWT", cat: "cl_B7d4PD111AAA" };
@@ -83,8 +89,12 @@ function browserSessionToken(): string {
   return `${unsigned}.${createSign("RSA-SHA256").update(unsigned).sign(keys.privateKey).toString("base64url")}`;
 }
 
+function browserSessionToken(): string {
+  return signedToken();
+}
+
 /** A Clerk Backend API whose first session lookup fails with 503 or answers late, and that records what is minted. */
-async function startClerkApi(firstLookup: "unavailable" | "slow") {
+async function startClerkApi(firstLookup: "unavailable" | "slow", mintedJwt = "minted.workspace.session") {
   const calls: string[] = [];
   const minted: unknown[] = [];
   const base = await clerkApi.start((req, res) => {
@@ -95,11 +105,7 @@ async function startClerkApi(firstLookup: "unavailable" | "slow") {
       if (first && firstLookup === "slow") await new Promise((resolve) => setTimeout(resolve, 400));
       res.writeHead(first && firstLookup === "unavailable" ? 503 : 200, { "content-type": "application/json" });
       res.end(
-        JSON.stringify(
-          req.method === "POST"
-            ? { jwt: "minted.workspace.session" }
-            : { status: "active", user_id: "user_budget" },
-        ),
+        JSON.stringify(req.method === "POST" ? { jwt: mintedJwt } : { status: "active", user_id: "user_budget" }),
       );
       return undefined;
     });
@@ -227,12 +233,7 @@ test.each([
   expect((await call(api, "GET", "/public/content")).status).toBe(status);
 });
 
-const publisher = {
-  kind: "staff" as const,
-  tenantId: tenantIdSchema.parse("0199f0c0-0000-7000-8000-0000000000a1"),
-  userId: userIdSchema.parse("0199f0c0-0000-7000-8000-000000000001"),
-  permissions: ["config:history" as const, "config:publish" as const],
-};
+const operationsTenantId = tenantIdSchema.parse("0199f0c0-0000-7000-8000-000000000005");
 const attempts = (count: string) => ({ SETTINGS_DELIVERY_MAX_ATTEMPTS: count });
 // R2 refuses a conditional PUT's precondition with 412, 409 or 404. Each means nothing was written, so a retry is safe.
 const refusals = [412, 409, 404] as const;
@@ -245,10 +246,43 @@ test.each([
 ] as const)(
   "the API delivers published settings within %s from the environment",
   async (_label, overrides, refused, expected) => {
-    const api = await startApiWithSettingsCopy(overrides, {
-      database: await createMigratedPgliteDatabase(),
-      operatorHarness: { enabled: true, resolveActor: () => publisher },
+    const staffToken = signedToken({ sts: "active", fva: [0, 0] });
+    const clerk = await startClerkApi("unavailable", staffToken);
+    const pool = await createMigratedPglitePool({ useRuntimeRole: true });
+    const database = createDatabase(parseAppDatabaseEnv({ APP_PROFILE: "local" }), pool);
+    const api = await startApiWithSettingsCopy(
+      {
+        AUTH_MODE: "clerk",
+        CLERK_JWT_KEY: keys.publicKey.export({ type: "spki", format: "pem" }).toString(),
+        CLERK_SECRET_KEY: "test-secret-key",
+        CLERK_ISSUER: issuer,
+        CLERK_API_BASE_URL: `${clerk.base}/v1`,
+        CLERK_MAX_ATTEMPTS: "2",
+        HTTP_BASE_BACKOFF_MS: "10",
+        OPERATIONS_TENANT_ID: operationsTenantId,
+        ...overrides,
+      },
+      { database },
+    );
+    const exchange = await call(api, "POST", "/private/session/exchange", {
+      headers: { authorization: `Bearer ${browserSessionToken()}` },
     });
+    expect(exchange.status).toBe(200);
+    const account = await database.resolveAccount({ provider: "clerk", subject: "user_budget" });
+    if (account === undefined) throw new Error("Fixture staff account was not provisioned");
+    await pool.query("RESET ROLE");
+    try {
+      for (const permission of ["config:history", "config:publish"] as const) {
+        await runStaffCli(["grant", account.userId, permission, "Delivery budget test"], {
+          env: { APP_PROFILE: "local", OPERATIONS_TENANT_ID: operationsTenantId },
+          openDatabase: () => ({ ...database, close: () => Promise.resolve() }),
+          write: () => {},
+        });
+      }
+    } finally {
+      await pool.query("SET ROLE slides_app");
+    }
+
     const putsBefore = r2.requests.filter((entry) => entry.method === "PUT").length;
     for (const status of refusals.slice(0, refused)) r2.failNext("PUT", status);
 
@@ -257,7 +291,7 @@ test.each([
       artifactTypes: [{ key: "slides", label: "Slides", available: true }],
     };
     const body = JSON.stringify({ expectedVersion: 0, idempotencyKey: "delivery-budget", settings });
-    const headers = { "content-type": "application/json" };
+    const headers = { "content-type": "application/json", authorization: `Bearer ${staffToken}` };
     const publish = await call(api, "POST", "/internal/config/publish", { headers, body });
 
     expect(publish.status).toBe(expected.status);

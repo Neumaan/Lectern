@@ -5,7 +5,6 @@ import { createApi } from "../../apps/api/src/index.ts";
 import { withSiteHeaders } from "../../apps/site/src/site-headers.ts";
 import { guardWorkspace } from "../../apps/web/workspace-access.ts";
 import { createLocalHttpServerHarness } from "../../tests/fakes/local-http-server.ts";
-import { createMigratedPgliteDatabase } from "../../tests/fakes/runtime-config-harness.ts";
 import {
   createHttpTransport,
   describeSmokeFinding,
@@ -61,13 +60,10 @@ function siteHost(kind: "public" | "guest", release: string, { crossServe = fals
 type StackOptions = { workspace?: string; adminRoutesPresent?: boolean; crossServe?: boolean };
 
 async function startStack(options: StackOptions = {}) {
-  const api = createApi(undefined, {
-    release: candidate,
-    ...(options.adminRoutesPresent === true && {
-      database: await createMigratedPgliteDatabase(),
-      operatorHarness: { enabled: true, resolveActor: () => undefined },
-    }),
-  });
+  const api = createApi(undefined, { release: candidate });
+  if (options.adminRoutesPresent === true) {
+    api.get("/internal/config/history", async (_request, reply) => reply.code(403).send());
+  }
   cleanup.push(() => api.close());
   const guard = guardWorkspace({
     apiOrigin: "http://127.0.0.1:9",
