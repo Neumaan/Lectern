@@ -112,7 +112,7 @@ test("apply sets every synced Render variable from the inventory and Infisical",
   expect(server.renderEnv.get("APP_DATABASE_TARGET")).toBe(
     "ep-quiet-field-a1b2c3-pooler.us-east-1.aws.neon.tech/lectern_staging",
   );
-  expect(server.renderEnv.get("READINESS_TOKEN")).toBe(secretValue("READINESS_TOKEN"));
+  expect(server.renderEnv.get("SENTRY_DSN")).toBe(secretValue("SENTRY_DSN"));
   expect(server.renderEnv.get("CLERK_WEBHOOK_SIGNING_SECRET")).toBe(secretValue("CLERK_WEBHOOK_SIGNING_SECRET"));
   expect(server.renderEnv.has("MIGRATION_DATABASE_URL")).toBe(false);
   expect(server.renderEnv.has("TENANT_OBJECTS_R2_SECRET_ACCESS_KEY")).toBe(false);
@@ -127,8 +127,8 @@ test("apply writes nothing while an API secret is missing from Infisical", async
 });
 
 test("reports secrets older than the rotation window by name", async () => {
-  const { report } = await run({ apply: false, old: ["READINESS_TOKEN", "MIGRATION_DATABASE_URL"] });
-  expect(report.rotation.stale).toEqual(["MIGRATION_DATABASE_URL", "READINESS_TOKEN"]);
+  const { report } = await run({ apply: false, old: ["SENTRY_DSN", "MIGRATION_DATABASE_URL"] });
+  expect(report.rotation.stale).toEqual(["MIGRATION_DATABASE_URL", "SENTRY_DSN"]);
   expect(syncSucceeded(report)).toBe(false);
 });
 

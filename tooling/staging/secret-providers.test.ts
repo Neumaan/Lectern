@@ -9,7 +9,7 @@ const fake = createFakeSecretProviders({
   identity,
   project: { id: "project-1", environment: "staging", secretPath: "/" },
   secrets: {
-    READINESS_TOKEN: { value: "synthetic-readiness", updatedAt: "2026-12-01T00:00:00.000Z" },
+    SENTRY_DSN: { value: "synthetic-dsn", updatedAt: "2026-12-01T00:00:00.000Z" },
     CLERK_SECRET_KEY: { value: "synthetic-clerk", updatedAt: "2026-09-01T00:00:00.000Z" },
   },
   imports: [
@@ -61,14 +61,12 @@ test("lists Infisical names and update times without values, and reads only requ
   const source = infisical(await fake.start());
   const listed = await source.list();
   expect(listed).toEqual([
-    { name: "READINESS_TOKEN", updatedAt: "2026-12-01T00:00:00.000Z" },
+    { name: "SENTRY_DSN", updatedAt: "2026-12-01T00:00:00.000Z" },
     { name: "CLERK_SECRET_KEY", updatedAt: "2026-09-01T00:00:00.000Z" },
     { name: "CLERK_JWT_KEY" },
   ]);
   expect(JSON.stringify(listed)).not.toContain("synthetic");
-  expect([...(await source.values(["READINESS_TOKEN"])).entries()]).toEqual([
-    ["READINESS_TOKEN", "synthetic-readiness"],
-  ]);
+  expect([...(await source.values(["SENTRY_DSN"])).entries()]).toEqual([["SENTRY_DSN", "synthetic-dsn"]]);
   expect(fake.requests.filter(({ path }) => path.endsWith("/login"))).toHaveLength(1);
 });
 
@@ -115,8 +113,8 @@ test("reports a failed login by step and type without the credential", async () 
 test("pages through every Render variable name and sets one by key", async () => {
   const env = render(await fake.start());
   expect(await env.names()).toEqual(["A", "B", "C"]);
-  await env.write("READINESS_TOKEN", "synthetic-readiness");
-  expect(fake.renderEnv.get("READINESS_TOKEN")).toBe("synthetic-readiness");
+  await env.write("SENTRY_DSN", "synthetic-dsn");
+  expect(fake.renderEnv.get("SENTRY_DSN")).toBe("synthetic-dsn");
   expect(fake.requests.slice(-3).map(({ method, status }) => `${method} ${status}`)).toEqual([
     "GET 200",
     "GET 200",
@@ -141,8 +139,8 @@ test("gives up on the Infisical sign-in at the Infisical deadline", async () => 
 });
 
 test("gives up on a Render write at the Render deadline", async () => {
-  const failure = await render(await startSlow({ key: "READINESS_TOKEN" }), "render-api-key", 50)
-    .write("READINESS_TOKEN", "synthetic-readiness")
+  const failure = await render(await startSlow({ key: "SENTRY_DSN" }), "render-api-key", 50)
+    .write("SENTRY_DSN", "synthetic-dsn")
     .catch((error: unknown) => error);
   expect(failure instanceof ProviderFailure && failure.message).toBe("render-write failed: TimeoutFailure");
 });

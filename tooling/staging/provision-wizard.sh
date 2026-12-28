@@ -152,7 +152,6 @@ write_env RENDER_SERVICE_ID "$RENDER_SERVICE_ID"
 
 stage "Infisical: remaining staging values"
 open_url "https://app.infisical.com"
-infisical_add READINESS_TOKEN "a new random value of 32 to 256 letters, digits, - or _ (Infisical can generate one)"
 infisical_add PRODUCT_SETTINGS_JSON "the staging product settings JSON (start from packages/config/defaults/product.json)"
 note "The secret sync reports any name that is still missing."
 pause

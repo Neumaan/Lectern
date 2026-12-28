@@ -42,11 +42,11 @@ services:
         sync: false
       - key: APP_DATABASE_URL
         sync: false
-      - key: READINESS_TOKEN
-        sync: false
       - key: CLERK_SECRET_KEY
         sync: false
       - key: CLERK_JWT_KEY
+        sync: false
+      - key: CLERK_WEBHOOK_SIGNING_SECRET
         sync: false
       - key: SENTRY_DSN
         sync: false
