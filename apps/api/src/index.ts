@@ -35,6 +35,7 @@ import Fastify, {
 } from "fastify";
 import { createAccountDirectory } from "./account-directory.ts";
 import { registerAccountPreferencesRoutes } from "./account-preferences-routes.ts";
+import { registerClerkWebhookRoutes, type ClerkWebhookOptions } from "./clerk-webhook-routes.ts";
 import { registerConfigRoutes, type LocalOperatorHarness } from "./config-routes.ts";
 import type { EventStateSource } from "./event-stream.ts";
 import { registerEventStreamRoutes } from "./event-stream-routes.ts";
@@ -81,6 +82,7 @@ export type ApiOptions = PublicSettingsCopyOptions & {
   release?: string | undefined;
   operatorHarness?: LocalOperatorHarness;
   webhookHarness?: LocalWebhookHarness;
+  clerkWebhook?: ClerkWebhookOptions | undefined;
   eventStreamSource?: EventStateSource<unknown>;
   workspaceAuth?: ((accounts: AccountDirectory) => WorkspaceAuth) | undefined;
   sentry?: SentryReporter | undefined;
@@ -186,6 +188,9 @@ function registerOptionalRoutes<TLogger extends FastifyBaseLogger>(
   }
   if (options.webhookHarness?.enabled && options.database) {
     registerWebhookRoutes(api, options.database, options.webhookHarness);
+  }
+  if (options.clerkWebhook && options.database) {
+    registerClerkWebhookRoutes(api, options.database, options.clerkWebhook);
   }
   if (options.eventStreamSource) {
     registerEventStreamRoutes(api, options.eventStreamSource);

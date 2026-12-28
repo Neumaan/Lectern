@@ -1,5 +1,6 @@
 export { getAccountPreferences, saveAccountTheme } from "./lib/account-preferences.ts";
 export {
+  applyClerkAccountStatus,
   provisionAccount,
   resolveAccount,
   type Account,

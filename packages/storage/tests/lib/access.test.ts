@@ -28,7 +28,14 @@ function grant(overrides: Partial<ShareGrant> = {}): ShareGrant {
 }
 
 function target(overrides: Partial<ArtifactTarget> = {}): ArtifactTarget {
-  return { id: artifactId, tenantId: tenantA, ownerId: ownerA, hasPublishedRevision: true, ...overrides };
+  return {
+    id: artifactId,
+    tenantId: tenantA,
+    ownerId: ownerA,
+    ownerAccountStatus: "active",
+    hasPublishedRevision: true,
+    ...overrides,
+  };
 }
 
 function serviceWith(keyIds = ["alpha-key", "beta-key"]) {

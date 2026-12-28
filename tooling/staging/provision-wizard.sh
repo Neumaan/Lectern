@@ -134,6 +134,8 @@ write_env CLERK_STAGING_ISSUER "$CLERK_STAGING_ISSUER"
 write_env CLERK_STAGING_PUBLISHABLE_KEY "$CLERK_STAGING_PUBLISHABLE_KEY"
 infisical_add CLERK_SECRET_KEY "the Secret key (sk_test_…)"
 infisical_add CLERK_JWT_KEY "the JWT public key in PEM form (API keys → Show JWT public key)"
+step "In Clerk Webhooks, add https://$(host api)/webhooks/clerk and subscribe to user.updated and user.deleted."
+infisical_add CLERK_WEBHOOK_SIGNING_SECRET "the signing secret from that webhook endpoint"
 
 stage "Render: staging API from render.yaml"
 paid_gate "Render web service on the Free instance type, region Virginia."

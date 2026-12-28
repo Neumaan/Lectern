@@ -1,5 +1,12 @@
+import { clerkWebhookSigningSecretSchema } from "@acme/auth";
 import { parseAppDatabaseEnv, type AppDatabaseSettings } from "@acme/db";
-import { httpOriginSchema, parseApiEnv, parseReleaseIdentity, type ApiEnv } from "@acme/config";
+import {
+  httpOriginSchema,
+  parseApiEnv,
+  parseOperationsTenantEnv,
+  parseReleaseIdentity,
+  type ApiEnv,
+} from "@acme/config";
 import { objectBucketBindingSchema, type ObjectBucketBinding } from "@acme/storage";
 import { z } from "zod";
 import { isAbsolute } from "node:path";
@@ -120,4 +127,15 @@ function loadClerkEnv(env: NodeJS.ProcessEnv) {
     env,
   );
   return { jwtKey: config.CLERK_JWT_KEY, secretKey: config.CLERK_SECRET_KEY, issuer: config.CLERK_ISSUER };
+}
+
+export function loadClerkWebhookEnv(env: NodeJS.ProcessEnv) {
+  const { CLERK_WEBHOOK_SIGNING_SECRET: signingSecret } = readEnv(
+    z.object({ CLERK_WEBHOOK_SIGNING_SECRET: clerkWebhookSigningSecretSchema.optional() }),
+    env,
+  );
+  if (signingSecret === undefined) return undefined;
+  const tenantId = parseOperationsTenantEnv(env);
+  if (tenantId === undefined) throw new Error("Invalid configuration. Fields: OPERATIONS_TENANT_ID");
+  return { signingSecret, tenantId };
 }

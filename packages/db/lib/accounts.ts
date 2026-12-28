@@ -2,6 +2,7 @@ import { productSettingsSchema, type ProductSettings } from "@acme/config";
 import { ValidationFailure } from "@acme/errors";
 import { tenantIdSchema, userIdSchema, type TenantId, type UserId } from "@acme/ids";
 import { z } from "zod";
+import type { TenantTransaction } from "./database.ts";
 import type { DatabasePool } from "./pool.d.ts";
 
 /** A verified identity at a provider that has an adapter. The subject never leaves the directory. */
@@ -20,6 +21,13 @@ const identitySchema = z.object({ provider: z.enum(["clerk"]), subject: z.string
 const provisionSchema = identitySchema.extend({
   settings: z.object({ termsVersion: productSettingsSchema.shape.termsVersion }),
   now: z.date(),
+});
+const accountStatusEvent = z.object({
+  subject: identitySchema.shape.subject,
+  eventType: z.enum(["user.updated", "user.deleted"]),
+  status: z.enum(["active", "disabled"]),
+  timestamp: z.number().int().nonnegative(),
+  updatedAt: z.number().int().nonnegative(),
 });
 const accountRowSchema = z
   .object({ user_id: userIdSchema, tenant_id: tenantIdSchema })
@@ -60,4 +68,16 @@ export async function provisionAccount(pool: DatabasePool, input: ProvisionAccou
   return accountRowSchema.parse(
     await callDirectory(pool, sql, [provider, subject, settings.termsVersion ?? null, now]),
   );
+}
+
+/** Apply the verified account change in the same transaction that records the webhook. */
+export async function applyClerkAccountStatus(tx: TenantTransaction, input: z.infer<typeof accountStatusEvent>) {
+  const { subject, eventType, status, timestamp, updatedAt } = parseInput(accountStatusEvent, input);
+  await tx.execute("SELECT app.apply_clerk_account_status($1, $2, $3, $4, $5)", [
+    subject,
+    status,
+    timestamp,
+    updatedAt,
+    eventType === "user.deleted",
+  ]);
 }

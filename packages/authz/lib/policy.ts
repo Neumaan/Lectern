@@ -11,6 +11,7 @@ export type DenialReason =
   | "GRANT_REVOKED"
   | "GRANT_EXPIRED"
   | "GRANT_PERMISSION_DENIED"
+  | "OWNER_ACCOUNT_DISABLED"
   | "NO_PUBLISHED_REVISION";
 
 export type ShareGrant = {
@@ -42,6 +43,7 @@ export type ArtifactTarget = {
   id: ArtifactId;
   tenantId: TenantId;
   ownerId: UserId;
+  ownerAccountStatus: "active" | "disabled";
   hasPublishedRevision: boolean;
 };
 
@@ -86,6 +88,7 @@ function evaluateGuest(
   action: ArtifactAction,
   nowMs: number,
 ): AccessDecision {
+  if (target.ownerAccountStatus !== "active") return deny("OWNER_ACCOUNT_DISABLED");
   const grant = actor.grant;
   if (!grant || grant.artifactId !== target.id) return deny("GRANT_REQUIRED");
   if (grant.revoked) return deny("GRANT_REVOKED");

@@ -96,7 +96,7 @@ void test("two concurrent CLI runs share the work and each reports its role and 
     });
     const [applying, skipping] = reports.sort((left, right) => right.applied.length - left.applied.length);
     assert.equal(applying?.role, migratorRole);
-    assert.deepEqual([applying?.applied.length, skipping?.applied, skipping?.skipped], [7, [], 7]);
+    assert.deepEqual([applying?.applied.length, skipping?.applied, skipping?.skipped], [8, [], 8]);
   });
 });
 
@@ -177,6 +177,7 @@ void test("a failed migration exits non-zero, stops the dependent release step a
           "0004_accounts.sql",
           "0005_staff_grants.sql",
           "0006_account_preferences.sql",
+          "0007_clerk_account_status.sql",
         ],
         skipped: 4,
       });

@@ -227,6 +227,7 @@ test("applies the workspace migrations of the profile when no runner is supplied
       "0004_accounts.sql",
       "0005_staff_grants.sql",
       "0006_account_preferences.sql",
+      "0007_clerk_account_status.sql",
     ],
     skipped: 0,
   });
