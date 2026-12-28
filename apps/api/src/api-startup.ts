@@ -32,6 +32,7 @@ export function loadApiStartup(env: NodeJS.ProcessEnv, logger: ReturnType<typeof
       settingsDelivery: budgets.settingsDelivery,
       siteOrigin: publicSettings.PUBLIC_SITE_ORIGIN,
       readinessToken: settings.readinessToken,
+      staffAuthorization: { operationsTenantId: settings.operationsTenantId, ...budgets.staffAuthorization },
       release: settings.release,
       clerkWebhook: loadClerkWebhookEnv(env),
       workspaceAuth: configureWorkspaceAuth(settings, budgets, logger),

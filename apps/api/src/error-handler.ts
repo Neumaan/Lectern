@@ -13,7 +13,7 @@ import {
   type ServiceErrorPayload,
 } from "@acme/api-contract";
 import { ConfigConflictFailure, StaleWriteFailure, WebhookConflictFailure } from "@acme/db";
-import { ForbiddenFailure, NotFoundFailure, ValidationFailure } from "@acme/errors";
+import { ForbiddenFailure, NotFoundFailure, ReverificationRequiredFailure, ValidationFailure } from "@acme/errors";
 import { ORPCError, ValidationError } from "@orpc/server";
 import type { FastifyReply } from "fastify";
 import { z } from "zod";
@@ -121,6 +121,15 @@ const domainErrorMap = new Map<
       orpcCode: "FORBIDDEN",
       code: "FORBIDDEN",
       message: FORBIDDEN_ACTION_MESSAGE,
+    },
+  ],
+  [
+    ReverificationRequiredFailure,
+    {
+      status: 403,
+      orpcCode: "FORBIDDEN",
+      code: "REVERIFICATION_REQUIRED",
+      message: "Verify your second factor again to continue.",
     },
   ],
   [

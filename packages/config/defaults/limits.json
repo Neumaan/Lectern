@@ -18,6 +18,7 @@
   "signInShellDeadlineMs": 3000,
   "signInClerkDeadlineMs": 5000,
   "workspaceSessionLifetimeSeconds": 28800,
+  "staffSecondFactorMaxAgeSeconds": 900,
   "settingsDeliveryMaxAttempts": 3,
   "eventReplayHistory": 10,
   "renderMonthlyInstanceHours": 750,

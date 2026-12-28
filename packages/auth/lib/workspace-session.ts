@@ -12,7 +12,10 @@ export type AccountDirectory = {
   provision(identity: ProviderIdentity): Promise<Account>;
 };
 
-export type Principal = Account & { readonly sessionExpiresAt: Date };
+export type Principal = Account & {
+  readonly sessionExpiresAt: Date;
+  readonly secondFactorAgeSeconds?: number;
+};
 
 export const workspaceSessionCookie = "lectern_session";
 const sessionTokenPattern = /^[A-Za-z0-9._~-]{1,4096}$/u;

@@ -42,13 +42,14 @@ export function clerkFixture(
   initialStatus: FixtureSessionStatus = "active",
   sessionName = "fixture",
   subject = defaultSubject,
+  factorClaims?: { iat: number | undefined; fva: unknown },
 ) {
   const minted: number[] = [];
   const browserToken = frontendClerkToken(workspaceOrigin, sessionName, subject);
   const workspaceToken =
     sessionName === "fixture" ? approvedClerkToken : `offline-approved-session-${sessionName}`;
   const session = `sess_${sessionName}`;
-  const claims = { iss: issuer, sid: session, sub: subject, sts: "active", exp };
+  const claims = { iss: issuer, sid: session, sub: subject, sts: "active", exp, ...factorClaims };
   let status = initialStatus;
   return {
     minted,

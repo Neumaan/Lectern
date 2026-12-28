@@ -7,6 +7,7 @@ import {
   parseReleaseIdentity,
   type ApiEnv,
 } from "@acme/config";
+import type { TenantId } from "@acme/ids";
 import { objectBucketBindingSchema, type ObjectBucketBinding } from "@acme/storage";
 import { z } from "zod";
 import { isAbsolute } from "node:path";
@@ -84,6 +85,7 @@ export function loadSettingsBucketEnv(env: NodeJS.ProcessEnv, required = false):
 export function loadApiEnv(env: NodeJS.ProcessEnv = process.env): {
   api: ApiEnv;
   database: AppDatabaseSettings;
+  operationsTenantId: TenantId | undefined;
   readinessToken: string | undefined;
   release: string | undefined;
   clerk: { jwtKey: string; secretKey: string; issuer: string } | undefined;
@@ -109,6 +111,7 @@ export function loadApiEnv(env: NodeJS.ProcessEnv = process.env): {
   return {
     api,
     database,
+    operationsTenantId: parseOperationsTenantEnv(env),
     readinessToken: READINESS_TOKEN,
     release,
     clerk,

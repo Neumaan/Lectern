@@ -28,6 +28,7 @@ test("hands each consumer its budget in the option names it takes", () => {
     clerkRequestDeadlineMs: 5000,
   });
   expect(limitsFor("workspaceSession", defaultLimits)).toEqual({ lifetimeSeconds: 28_800 });
+  expect(limitsFor("staffAuthorization", defaultLimits)).toEqual({ staffSecondFactorMaxAgeSeconds: 900 });
   expect(limitsFor("settingsDelivery", defaultLimits)).toEqual({ maxAttempts: 3 });
   expect(limitsFor("eventStream", defaultLimits)).toEqual({ maxHistory: 10 });
   expect(limitsFor("renderBudget", defaultLimits)).toEqual({ monthlyInstanceHours: 750, idleSuspendMinutes: 15 });
@@ -54,10 +55,23 @@ test("names the limits.json keys behind each consumer's options", () => {
     "signInClerkDeadlineMs",
   ]);
   expect(limitKeysFor("workspaceSession")).toEqual(["workspaceSessionLifetimeSeconds"]);
+  expect(limitKeysFor("staffAuthorization")).toEqual(["staffSecondFactorMaxAgeSeconds"]);
   for (const consumer of limitConsumers) {
     const changed = Object.fromEntries(limitKeysFor(consumer).map((key) => [key, -1]));
     const options = Object.values(limitsFor(consumer, { ...defaultLimits, ...changed }));
     expect(options.every((value) => value === -1)).toBe(true);
+  }
+});
+
+test("bounds the second-factor recency deployment setting", () => {
+  for (const seconds of [300, 3600]) {
+    const limits = parseLimitsEnv({ STAFF_SECOND_FACTOR_MAX_AGE_SECONDS: String(seconds) });
+    expect(limits.staffSecondFactorMaxAgeSeconds).toBe(seconds);
+  }
+  for (const value of ["299", "3601", "900.5"]) {
+    expect(() => parseLimitsEnv({ STAFF_SECOND_FACTOR_MAX_AGE_SECONDS: value })).toThrow(
+      "Invalid STAFF_SECOND_FACTOR_MAX_AGE_SECONDS.",
+    );
   }
 });
 

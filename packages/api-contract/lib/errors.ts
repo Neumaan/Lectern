@@ -14,6 +14,7 @@ export const publicErrorCodeSchema = z.enum(["VALIDATION_ERROR", "FORBIDDEN", "I
 export const serviceErrorCodeSchema = z.enum([
   "VALIDATION_ERROR",
   "FORBIDDEN",
+  "REVERIFICATION_REQUIRED",
   "NOT_FOUND",
   "CONFLICT",
   "SERVICE_UNAVAILABLE",

@@ -23,6 +23,14 @@ test("loads the release identity the build was deployed from", () => {
   expect(() => loadApiEnv({ APP_PROFILE: "local", RELEASE_IDENTITY: "stage" })).toThrow("RELEASE_IDENTITY");
 });
 
+test("validates the operations tenant deployment setting", () => {
+  const local = { APP_PROFILE: "local" };
+  const tenant = "0199f0c0-0000-7000-8000-000000000005";
+  expect(loadApiEnv(local).operationsTenantId).toBeUndefined();
+  expect(loadApiEnv({ ...local, OPERATIONS_TENANT_ID: tenant }).operationsTenantId).toBe(tenant);
+  expect(() => loadApiEnv({ ...local, OPERATIONS_TENANT_ID: "invalid" })).toThrow("Invalid OPERATIONS_TENANT_ID.");
+});
+
 test("validates the operator readiness credential without echoing invalid values", () => {
   const env = { APP_PROFILE: "local", READINESS_TOKEN: "fixture-readiness-token-for-tests" };
   expect(loadApiEnv(env).readinessToken).toBe(env.READINESS_TOKEN);

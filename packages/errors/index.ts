@@ -9,6 +9,7 @@ export {
   Ok,
   RateLimitedFailure,
   Result,
+  ReverificationRequiredFailure,
   TaggedError,
   TimeoutFailure,
   UnauthorizedFailure,

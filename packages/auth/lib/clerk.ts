@@ -35,6 +35,7 @@ type ClerkCredentials = ClerkWorkspaceOptions &
 type WorkspaceSessionOptions = ClerkWorkspaceOptions & {
   /** How long a minted workspace session and its host cookie last. */
   lifetimeSeconds: number;
+  now?: () => Date;
 };
 
 type ClerkSessionProvider = {
@@ -55,6 +56,18 @@ const claimsSchema = z.object({
 });
 const sessionSchema = z.object({ status: z.string(), user_id: z.string() });
 const mintedTokenSchema = z.object({ jwt: z.string() });
+const factorClaimsSchema = z.object({
+  iat: z.int().positive(),
+  fva: z.tuple([z.int().min(-1), z.int().nonnegative()]),
+});
+
+function readSecondFactorAge(claims: unknown, now: Date): number | undefined {
+  const parsed = factorClaimsSchema.safeParse(claims);
+  if (!parsed.success) return undefined;
+  // Clerk reports factor ages in minutes at issuance. A replayed token must still age.
+  const elapsedSeconds = now.getTime() / 1_000 - parsed.data.iat;
+  return elapsedSeconds >= 0 ? parsed.data.fva[1] * 60 + elapsedSeconds : undefined;
+}
 
 async function clerkSessionApi<T>(
   options: ClerkCredentials,
@@ -103,14 +116,22 @@ export function createClerkWorkspaceAuth(
   provider: ClerkSessionProvider,
   accounts: AccountDirectory,
 ): WorkspaceAuth {
+  const now = options.now ?? (() => new Date());
+
   async function activeSession(token: string, browserSession: boolean) {
-    const claims = claimsSchema.safeParse(await provider.verify(token));
+    const verifiedClaims = await provider.verify(token);
+    const claims = claimsSchema.safeParse(verifiedClaims);
     if (!claims.success || claims.data.iss !== options.issuer) return undefined;
     const { azp, sid, sub, exp } = claims.data;
     if (azp === undefined ? browserSession : azp !== options.workspaceOrigin) return undefined;
     const session = sessionSchema.safeParse(await provider.session(sid));
     if (!session.success || session.data.status !== "active" || session.data.user_id !== sub) return undefined;
-    return { sid, identity: { provider: "clerk" as const, subject: sub }, expiresAt: new Date(exp * 1_000) };
+    return {
+      sid,
+      identity: { provider: "clerk" as const, subject: sub },
+      expiresAt: new Date(exp * 1_000),
+      verifiedClaims,
+    };
   }
 
   return createWorkspaceAuth({
@@ -120,7 +141,13 @@ export function createClerkWorkspaceAuth(
       if (session === undefined) return undefined;
       const account = await accounts.resolve(session.identity);
       if (account === undefined) return undefined;
-      return { userId: account.userId, tenantId: account.tenantId, sessionExpiresAt: session.expiresAt };
+      const secondFactorAgeSeconds = readSecondFactorAge(session.verifiedClaims, now());
+      return {
+        userId: account.userId,
+        tenantId: account.tenantId,
+        sessionExpiresAt: session.expiresAt,
+        ...(secondFactorAgeSeconds === undefined ? {} : { secondFactorAgeSeconds }),
+      };
     },
     async exchange(token) {
       const session = await activeSession(token, true);

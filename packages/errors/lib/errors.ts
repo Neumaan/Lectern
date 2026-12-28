@@ -15,6 +15,10 @@ export class ForbiddenFailure extends TaggedError("ForbiddenFailure")<{
   readonly reason: string;
 }> {}
 
+export class ReverificationRequiredFailure extends TaggedError("ReverificationRequiredFailure")<{
+  readonly code: "REVERIFICATION_REQUIRED";
+}> {}
+
 export class NotFoundFailure extends TaggedError("NotFoundFailure")<{
   readonly code: "NOT_FOUND";
 }> {}
@@ -56,6 +60,7 @@ export type AppError =
   | ValidationFailure
   | UnauthorizedFailure
   | ForbiddenFailure
+  | ReverificationRequiredFailure
   | NotFoundFailure
   | RateLimitedFailure
   | UpstreamFailure

@@ -1,6 +1,7 @@
 export {
   canRepairConfigDelivery,
   evaluateConfigAccess,
+  evaluateStaffAccess,
   staffPermissions,
   type ConfigAccessDecision,
   type ConfigAccessDenialReason,
