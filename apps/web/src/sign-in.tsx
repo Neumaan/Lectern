@@ -1,4 +1,5 @@
-import { createClerkSignIn, type GoogleSignInProblem } from "@acme/auth-browser";
+import { createClerkSignIn } from "@acme/auth-browser";
+import type { GoogleSignInProblem, SecondFactorChallenge } from "@acme/auth-browser";
 import { APP_ROUTES, GOOGLE_SIGN_IN_CALLBACK_PATH, SIGN_IN_SESSION_PATH, signInIntro } from "@acme/config";
 import { safeFetch } from "@acme/http";
 import { StrictMode } from "react";
@@ -35,7 +36,9 @@ const { email, google } = createClerkSignIn(__CLERK_PUBLISHABLE_KEY__, callbackU
   deadlineMs: __SIGN_IN_CLERK_DEADLINE_MS__,
 });
 
-function SignInPage({ problem }: { problem: GoogleSignInProblem | undefined }) {
+type Returned = { problem?: GoogleSignInProblem; secondFactor?: SecondFactorChallenge };
+
+function SignInPage({ problem, secondFactor }: Returned) {
   const { pending, content, screen } = useRuntimeShell();
   const copy = content.signIn;
   return (
@@ -51,6 +54,7 @@ function SignInPage({ problem }: { problem: GoogleSignInProblem | undefined }) {
             methods={screen.features}
             startGoogle={() => google.start()}
             {...(problem === undefined ? {} : { initialProblem: problem })}
+            {...(secondFactor === undefined ? {} : { secondFactor })}
             onSignedIn={startWorkspaceSession}
           />
         </>
@@ -68,10 +72,10 @@ function CompletingGoogleSignIn() {
   );
 }
 
-function renderSignIn(problem?: GoogleSignInProblem) {
+function renderSignIn(returned: Returned = {}) {
   root.render(
     <StrictMode>
-      <SignInPage problem={problem} />
+      <SignInPage {...returned} />
     </StrictMode>,
   );
 }
@@ -81,7 +85,8 @@ async function finishGoogleSignIn() {
   const result = await google.complete();
   if (result.kind === "signed-in" && (await startWorkspaceSession(result.sessionToken))) return;
   window.history.replaceState(null, "", APP_ROUTES.signIn);
-  renderSignIn(result.kind === "signed-in" ? "unavailable" : result.kind);
+  if (result.kind === "second-factor") renderSignIn({ secondFactor: result.secondFactor });
+  else renderSignIn({ problem: result.kind === "signed-in" ? "unavailable" : result.kind });
 }
 
 if (window.location.pathname === GOOGLE_SIGN_IN_CALLBACK_PATH) void finishGoogleSignIn();

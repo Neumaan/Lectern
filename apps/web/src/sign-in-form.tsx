@@ -1,31 +1,18 @@
 import { emailCodeLength as codeLength } from "@acme/auth-browser";
-import type { EmailChallenge, GoogleSignIn, GoogleSignInProblem } from "@acme/auth-browser";
-import { formatCopy, signInProblemCopy } from "@acme/config";
+import type { EmailChallenge, GoogleSignIn, GoogleSignInProblem, SecondFactorChallenge } from "@acme/auth-browser";
+import { formatCopy } from "@acme/config";
 import type { PublicFeatures, SignInCopy, SignInProblem } from "@acme/config";
 import { Alert, Button, Input, Label } from "@acme/ui";
 import { useEffect, useRef, useState } from "react";
 import type { RefObject, SubmitEvent } from "react";
+import { ProblemAlert, SecondFactorStep, textField } from "./sign-in-steps.tsx";
 
 type SignInMethods = Pick<PublicFeatures, "emailCodeSignIn" | "googleSignIn">;
 type Pending = "send" | "verify" | "resend" | "google";
-type Step = { name: "email" } | { name: "code"; email: string };
-
-function textField(form: HTMLFormElement, name: string) {
-  const value = new FormData(form).get(name);
-  return typeof value === "string" ? value.trim() : "";
-}
-
-function ProblemAlert({ copy, problem }: { copy: SignInCopy; problem: SignInProblem | undefined }) {
-  if (problem === undefined) return null;
-  const { title, body } = signInProblemCopy(copy, problem);
-  return (
-    <div id="sign-in-problem">
-      <Alert className="mb-4" title={title} variant="destructive">
-        {body}
-      </Alert>
-    </div>
-  );
-}
+type Step =
+  | { name: "email" }
+  | { name: "code"; email: string }
+  | { name: "second-factor"; secondFactor: SecondFactorChallenge };
 
 type Outcome = SignInProblem | "navigating" | undefined;
 type FieldError = { "aria-describedby"?: string; "aria-invalid"?: boolean };
@@ -171,7 +158,7 @@ function useSignInFocus(step: Step, { problem, pending, googleProblem }: Request
     if (pending !== undefined) return;
     if (googleProblem) google.current?.focus();
     else if (problem === "expired") resend.current?.focus();
-    else ((step.name === "code" ? code : email).current ?? google.current)?.focus();
+    else ((step.name === "email" ? email : code).current ?? google.current)?.focus();
   }, [step, problem, pending, googleProblem]);
   return { email, code, resend, google };
 }
@@ -211,12 +198,16 @@ type SignInFormProps = {
   challenge: EmailChallenge;
   startGoogle?: GoogleSignIn["start"];
   initialProblem?: GoogleSignInProblem;
+  /** The second-factor step of a staff Google sign-in, shown in place of the email step. */
+  secondFactor?: SecondFactorChallenge;
   onSignedIn: (sessionToken: string) => Promise<boolean>;
 };
 
 export function SignInForm(props: SignInFormProps) {
-  const { copy, methods, challenge, startGoogle, initialProblem, onSignedIn } = props;
-  const [step, setStep] = useState<Step>({ name: "email" });
+  const { copy, methods, challenge, startGoogle, initialProblem, onSignedIn, secondFactor } = props;
+  const [step, setStep] = useState<Step>(
+    secondFactor ? { name: "second-factor", secondFactor } : { name: "email" },
+  );
   const requests = useSignInRequests(initialProblem);
   const focus = useSignInFocus(step, requests);
   const handlers = signInHandlers({ challenge, onSignedIn, requests, setStep });
@@ -227,6 +218,10 @@ export function SignInForm(props: SignInFormProps) {
       : { "aria-describedby": "sign-in-problem", "aria-invalid": true };
   const shared = { copy, busy, problem: requests.problem, fieldError };
 
+  if (step.name === "second-factor") {
+    const parts = { copy, fieldError, requests, onSignedIn, field: focus.code };
+    return <SecondFactorStep {...parts} secondFactor={step.secondFactor} />;
+  }
   if (step.name === "email") {
     const sending = requests.pending === "send";
     return (
@@ -271,7 +266,8 @@ function signInHandlers({ challenge, onSignedIn, requests, setStep }: SignInCont
       const code = textField(event.currentTarget, "code");
       void requests.run("verify", async () => {
         const result = await challenge.verify(code);
-        if (result.kind !== "signed-in") return result.kind;
+        if (result.kind === "second-factor") setStep({ name: "second-factor", secondFactor: result.secondFactor });
+        if (result.kind !== "signed-in") return result.kind === "second-factor" ? undefined : result.kind;
         return (await onSignedIn(result.sessionToken)) ? "navigating" : "unavailable";
       });
     },

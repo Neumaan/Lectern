@@ -7,10 +7,11 @@ import {
   GOOGLE_SIGN_IN_CALLBACK_PATH,
   SIGN_IN_SESSION_PATH,
 } from "@acme/config";
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { frontendClerkToken } from "../../../tests/fakes/clerk.ts";
 import { clerkFrontendApiOrigin, createClerkFrontendApi } from "../../../tests/fakes/clerk-frontend-api.ts";
+import { secondFactorCodes } from "../../../tests/fakes/clerk-second-factor.ts";
 import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
 
 const fetchHarness = createFetchHarness();
@@ -58,7 +59,7 @@ function shell(path: string) {
 }
 
 /** Serves the Clerk fake after a Google sign-in with `outcome`, and records each workspace session hand-off. */
-function returnFromGoogle(outcome: "approved" | "cancelled", handoffStatus = 204) {
+function returnFromGoogle(outcome: "approved" | "cancelled" | "staff", handoffStatus = 204) {
   const api = createClerkFrontendApi(window.location.origin);
   api.useGoogleOutcome(outcome);
   const start = { strategy: "oauth_google", redirect_url: window.location.href };
@@ -110,4 +111,15 @@ test("returns to sign-in with the reason a Google sign-in did not finish", async
   await import("./sign-in.tsx");
   await expectGoogleProblem(copy.cancelledTitle, copy.cancelledBody);
   expect(handoffs).toEqual([]);
+}, 30_000);
+
+test("asks a staff member for the authenticator code before handing over the Google sign-in", async () => {
+  const handoffs = returnFromGoogle("staff");
+  await import("./sign-in.tsx");
+  const field = await screen.findByLabelText(copy.authenticatorCodeLabel, undefined, { timeout: settleMs });
+  expect([window.location.pathname, handoffs]).toEqual([APP_ROUTES.signIn, []]);
+  fireEvent.change(field, { target: { value: secondFactorCodes.authenticator } });
+  fireEvent.click(screen.getByRole("button", { name: copy.verifyLabel }));
+  const sessionToken = frontendClerkToken(window.location.origin);
+  await waitFor(() => expect(handoffs).toEqual([`Bearer ${sessionToken}`]), { timeout: settleMs });
 }, 30_000);

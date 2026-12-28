@@ -1,7 +1,11 @@
-import { activate, providerError, type EmailChallengeClient } from "./email-challenge.ts";
+import { activate, providerError, secondFactorFor } from "./email-challenge.ts";
+import type { EmailChallengeClient, SecondFactorAttempt, SecondFactorChallenge } from "./email-challenge.ts";
 
 export type GoogleSignInProblem = "google-not-approved" | "cancelled" | "unavailable";
-type GoogleSignInResult = { kind: "signed-in"; sessionToken: string } | { kind: GoogleSignInProblem };
+type GoogleSignInResult =
+  | { kind: "signed-in"; sessionToken: string }
+  | { kind: "second-factor"; secondFactor: SecondFactorChallenge }
+  | { kind: GoogleSignInProblem };
 export type GoogleSignIn = {
   start(): Promise<"redirecting" | GoogleSignInProblem>;
   complete(): Promise<GoogleSignInResult>;
@@ -19,6 +23,8 @@ export type GoogleClient = EmailChallengeClient & {
           reload(): Promise<{
             status: string | null;
             createdSessionId: string | null;
+            supportedSecondFactors?: SecondFactorAttempt["supportedSecondFactors"];
+            attemptSecondFactor?: SecondFactorAttempt["attemptSecondFactor"];
             firstFactorVerification: {
               strategy: string | null;
               status: string | null;
@@ -67,6 +73,8 @@ export function createGoogleSignIn(load: () => Promise<GoogleClient>, callbackUr
         }
         const verification = attempt.firstFactorVerification;
         if (verification.status === "transferable") return { kind: "google-not-approved" };
+        const secondFactor = secondFactorFor(attempt, load);
+        if (secondFactor) return { kind: "second-factor", secondFactor };
         if (attempt.status !== "complete" || !attempt.createdSessionId) {
           return { kind: googleProblem(verification.error?.code) };
         }

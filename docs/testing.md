@@ -30,6 +30,15 @@ To try sign-in by hand, use a Clerk development instance kept only for local wor
 
 Record only the date and result. Keep the keys out of the repository and logs.
 
+### Staff second factor
+
+A staff member completes an authenticator-app code, or one of their Clerk backup codes, after the email code or Google. Customers are never asked to enroll, so the second factor stays optional at Clerk. [Phase 6 decisions](../.scratch/phase-6-accounts-and-access/decisions.md#round-1-decisions) Q4, Q10 · [Round 2](../.scratch/phase-6-accounts-and-access/decisions.md#round-2-decisions) Q25
+
+1. In the Clerk Dashboard of the development instance, open the multi-factor settings and enable the authenticator application and backup codes. Never require multi-factor authentication for every user.
+2. The staff member signs in to the instance's hosted account pages, opens **Security**, adds an authenticator application under two-step verification and scans its QR code. Lectern has no enrollment page.
+3. Clerk shows the backup codes once. Store them offline with the [Phase 5 recovery codes](#phase-5-operator-access), in the private inventory and its offline copy, never in the repository, a ticket or a chat.
+4. Sign in at `/sign-in` with each method. Confirm that a wrong authenticator code and a used backup code are refused, and that a correct code opens `/app`. Offline checks use `staffTester` and `secondFactorCodes` from `tests/fakes/clerk-second-factor.ts`.
+
 ### Remove or reapprove a tester
 
 1. In the dedicated Clerk development instance, open **Users**, find the tester by their approved email address, and choose **Ban**. Revoke any outstanding signup invitation for that tester. The ban ends active sessions and blocks both sign-in methods. Use Invite-only access to restrict new registration. [Clerk access restrictions](https://clerk.com/docs/guides/secure/restricting-access) · [Clerk user management](https://clerk.com/docs/guides/dashboard/user-profile)
@@ -323,7 +332,7 @@ Verify the full editing workflow, including publishing and downloads, on iPhone 
 
 The project owner rehearses loss of the primary MFA device before staging provisioning. Use the provider accounts intended for staging and verify access through their normal sign-in flows. [Phase 5 decisions](../.scratch/phase-5-environments-ci-and-staging/decisions.md#round-1-decisions)
 
-1. In the password manager, confirm the private inventory covers GitHub, Cloudflare, Render, Neon and Infisical. Confirm the stored backup methods and offline copies of recovery codes are accessible without the primary MFA device.
+1. In the password manager, confirm the private inventory covers GitHub, Cloudflare, Render, Neon and Infisical. Confirm the stored backup methods and offline copies of recovery codes, including the Clerk staff backup codes, are accessible without the primary MFA device.
 2. Set the primary MFA device aside and open a fresh browser profile without existing sessions or saved sign-ins. In that profile, open the recovery mailbox and confirm it can receive a test message. Its address and access path must work independently of the Lectern domain and the unavailable device.
 3. Sign in to each provider in the fresh profile and complete the backup MFA step. For a federated login, complete backup MFA at the identity provider and verify that the provider grants access. Confirm access to the intended GitHub repository, Cloudflare account, Render workspace, Neon organization and Infisical organization or project with the role needed for staging. Opening a dashboard with an existing session or using an automation token does not count.
 4. Sign out of the rehearsal sessions. If you used a one-time code, update the private inventory and confirm usable codes remain in both the password manager and offline copy. Keep the primary sign-in method available for normal use.

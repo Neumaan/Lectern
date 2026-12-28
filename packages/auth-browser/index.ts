@@ -10,9 +10,12 @@ import { createGoogleSignIn, type GoogleClient } from "./lib/google-sign-in.ts";
 import { boundRequestBy } from "./lib/request-deadline.ts";
 
 export type { EmailChallenge, EmailCodeDelivery, EmailCodeVerification } from "./lib/email-challenge.ts";
+export type { SecondFactorChallenge, SecondFactorMethod } from "./lib/email-challenge.ts";
 
 /** Digits in the one-time code the provider emails. Sign-in copy names it through `{codeLength}`. */
 export const emailCodeLength = 6;
+/** Digits in the code a staff member's authenticator app shows. */
+export const authenticatorCodeLength = 6;
 
 // The pinned SDK exposes this hook at runtime but omits it from its headless interface.
 function hasRequestHook(clerk: object): clerk is {
