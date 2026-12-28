@@ -49,7 +49,7 @@
     "db:migrate": "node tooling/db/cli.ts migrate",
     "db:reset": "node tooling/db/cli.ts reset",
     "db:squawk": "squawk check packages/db/migrations packages/db/tests/fixtures/migrations",
-    "db:verify:pg": "node --test --test-concurrency=1 tooling/db/tenant-boundary.evidence.e2e.ts tooling/db/migration-lock.evidence.e2e.ts tooling/db/runtime-role.evidence.e2e.ts",
+    "db:verify:pg": "node --test --test-concurrency=1 tooling/db/tenant-boundary.evidence.e2e.ts tooling/db/migration-lock.evidence.e2e.ts tooling/db/runtime-role.evidence.e2e.ts tooling/db/accounts.evidence.e2e.ts",
     "db:verify:runtime": "node tooling/db/cli.ts runtime-role"
   },
   "lint-staged": {

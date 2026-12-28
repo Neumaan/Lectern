@@ -96,7 +96,7 @@ void test("two concurrent CLI runs share the work and each reports its role and 
     });
     const [applying, skipping] = reports.sort((left, right) => right.applied.length - left.applied.length);
     assert.equal(applying?.role, migratorRole);
-    assert.deepEqual([applying?.applied.length, skipping?.applied, skipping?.skipped], [5, [], 5]);
+    assert.deepEqual([applying?.applied.length, skipping?.applied, skipping?.skipped], [6, [], 6]);
   });
 });
 
@@ -172,7 +172,7 @@ void test("a failed migration exits non-zero, stops the dependent release step a
         command: "migrate",
         role: migratorRole,
         outcome: "migrated",
-        applied: ["0003_webhook_events.sql"],
+        applied: ["0003_webhook_events.sql", "0004_accounts.sql"],
         skipped: 4,
       });
     });

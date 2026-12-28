@@ -22,6 +22,8 @@ const appNameSchema = z
   .min(1)
   .max(120)
   .regex(/^[^<>]+$/u);
+/** The current terms and privacy version that a new account accepts. Phase 14 publishes the first one. */
+const termsVersionSchema = z.string().trim().min(1).max(64);
 const themeOverridesSchema = z
   .object({
     defaultMode: themeModeSchema.optional(),
@@ -59,6 +61,7 @@ export const productSettingsSchema = z
     localization: localizationOverridesSchema.optional(),
     limits: runtimeLimitsOverridesSchema.optional(),
     branding: brandingOverridesSchema.optional(),
+    termsVersion: termsVersionSchema.optional(),
   })
   .strict()
   .refine(
