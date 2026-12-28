@@ -207,3 +207,5 @@ Measured on an idle Windows machine:
 - Tests: 33 UI tests and 38 built-stack e2e tests passed.
 
 Stryker was skipped at the owner's request, because a full run was estimated at about 44 hours.
+
+On 2026-12-28, nightly run 52267135615 passed on `slides@e9abcf0`, including Lighthouse on hosted runners. Its jobs were browser regression, Lighthouse and accessibility, Postgres 18 and the API contract.
