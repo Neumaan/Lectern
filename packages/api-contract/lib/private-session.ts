@@ -17,7 +17,7 @@ export const privateSessionGrantSchema = z.strictObject({
   maxAgeSeconds: z.number().int().positive(),
 });
 
-const unauthorizedResponse = {
+export const privateUnauthorizedResponse = {
   description: "Authentication required",
   content: {
     "application/json": {
@@ -34,7 +34,7 @@ export function privateSessionOpenApiPaths(): Record<string, unknown> {
         security: [{ WorkspaceSession: [] }],
         responses: {
           "204": { description: "Active session" },
-          "401": unauthorizedResponse,
+          "401": privateUnauthorizedResponse,
           "403": {
             description: "Origin is not allowed",
             content: { "application/json": { schema: { $ref: "#/components/schemas/PublicErrorPayload" } } },
@@ -55,7 +55,7 @@ export function privateSessionOpenApiPaths(): Record<string, unknown> {
               "application/json": { schema: z.toJSONSchema(privateSessionGrantSchema, { target: "openapi-3.0" }) },
             },
           },
-          "401": unauthorizedResponse,
+          "401": privateUnauthorizedResponse,
           "404": { description: "Page not found" },
         },
       },

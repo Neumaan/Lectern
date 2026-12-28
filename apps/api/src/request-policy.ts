@@ -11,7 +11,7 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest, 
 export function applyCors(
   request: FastifyRequest,
   reply: FastifyReply,
-  allowedOrigin: string,
+  allowedOrigin: string | undefined,
   privateRequest: boolean,
 ) {
   const origin = request.headers.origin;

@@ -1,3 +1,4 @@
+export { getAccountPreferences, saveAccountTheme } from "./lib/account-preferences.ts";
 export {
   provisionAccount,
   resolveAccount,

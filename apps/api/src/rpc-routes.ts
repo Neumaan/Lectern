@@ -1,7 +1,15 @@
 import { workspaceRpcMethods } from "@acme/api-contract";
 import type { RPCHandler } from "@orpc/server/fastify";
 import type { FastifyReply, FastifyRequest } from "fastify";
-import type { ApiRequestContext } from "./error-handler.ts";
+import { toSanitizedOrpcError, type ApiRequestContext } from "./error-handler.ts";
+
+export async function sanitizeRpcError<T>(interceptor: { next(): Promise<T>; context: ApiRequestContext }) {
+  try {
+    return await interceptor.next();
+  } catch (error) {
+    throw toSanitizedOrpcError(error, interceptor.context);
+  }
+}
 
 /**
  * Sends an `/rpc/*` request to the oRPC handler and reports whether it answered.

@@ -1,4 +1,4 @@
-import { contract, workspaceRpcMethods } from "@acme/api-contract";
+import { contract, privateRpcPrefix, workspaceRpcMethods } from "@acme/api-contract";
 import type { AccountDirectory, WorkspaceAuth } from "@acme/auth";
 import {
   defaultProductSettings,
@@ -34,15 +34,11 @@ import Fastify, {
   type RawServerDefault,
 } from "fastify";
 import { createAccountDirectory } from "./account-directory.ts";
+import { registerAccountPreferencesRoutes } from "./account-preferences-routes.ts";
 import { registerConfigRoutes, type LocalOperatorHarness } from "./config-routes.ts";
 import type { EventStateSource } from "./event-stream.ts";
 import { registerEventStreamRoutes } from "./event-stream-routes.ts";
-import {
-  resolveRequestId,
-  sendSanitizedFastifyError,
-  toSanitizedOrpcError,
-  type ApiRequestContext,
-} from "./error-handler.ts";
+import { resolveRequestId, sendSanitizedFastifyError, type ApiRequestContext } from "./error-handler.ts";
 import { bindShutdown, loadApiStartup, type SignalHost } from "./api-startup.ts";
 import { livenessPath, readinessHandler, readinessPath } from "./probes.ts";
 import { applyCors, isPrivateRequest, registerPrivateRoutes } from "./request-policy.ts";
@@ -53,7 +49,7 @@ import {
   type DurableCopyTarget,
   type PublicSettingsStore,
 } from "./public-settings-store.ts";
-import { handleRpcRequest } from "./rpc-routes.ts";
+import { handleRpcRequest, sanitizeRpcError } from "./rpc-routes.ts";
 import { createRuntimeSettingsService } from "./runtime-settings-service.ts";
 import { registerWebhookRoutes, type LocalWebhookHarness } from "./webhook-routes.ts";
 import type { SentryReporter } from "./sentry.ts";
@@ -123,15 +119,7 @@ function createRouter(store: PublicSettingsStore, extraRouter?: Record<string, A
 
 function createRpcHandler(store: PublicSettingsStore, extraRouter?: Record<string, AnyRouter>) {
   return new RPCHandler<ApiRequestContext>(createRouter(store, extraRouter), {
-    interceptors: [
-      async (interceptor) => {
-        try {
-          return await interceptor.next();
-        } catch (error) {
-          throw toSanitizedOrpcError(error, interceptor.context);
-        }
-      },
-    ],
+    interceptors: [sanitizeRpcError],
   });
 }
 
@@ -146,7 +134,8 @@ function publicRequestHook(options: ApiOptions, handler: ReturnType<typeof creat
     if (privateRequest || requiresNoStore(path, route)) reply.header("cache-control", "no-store");
     if (route === readinessPath) return undefined;
     const isPublicSitePath = publicSitePaths.has(path);
-    const allowedOrigin = isPublicSitePath ? siteOrigin : workspaceOrigin;
+    const privateRpc = path === privateRpcPrefix || path.startsWith(`${privateRpcPrefix}/`);
+    const allowedOrigin = privateRpc ? undefined : isPublicSitePath ? siteOrigin : workspaceOrigin;
     if (applyCors(request, reply, allowedOrigin, privateRequest)) return reply;
     if (request.url.startsWith("/rpc/") && (await handleRpcRequest(handler, path, request, reply))) return reply;
     return undefined;
@@ -237,6 +226,7 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
   });
   if (options.database) {
     const database = options.database;
+    registerAccountPreferencesRoutes(api, database);
     api.addHook("onClose", async () => {
       await database.close();
     });
