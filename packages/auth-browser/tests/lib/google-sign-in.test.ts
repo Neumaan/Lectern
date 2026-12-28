@@ -28,6 +28,8 @@ const callbackUrl = "https://workspace.lectern.test/sign-in/google";
 type Attempt = {
   status: string | null;
   createdSessionId: string | null;
+  supportedSecondFactors?: { strategy: string }[];
+  attemptSecondFactor?: (params: { strategy: string; code: string }) => Promise<Attempt>;
   firstFactorVerification: { strategy: string | null; status: string | null; error: { code: string } | null };
 };
 
@@ -132,4 +134,25 @@ test("maps each unfinished Google attempt to the problem the sign-in page shows"
   ).toBe("unavailable");
   expect(await outcome(providerFailure("external_account_not_found"))).toBe("google-not-approved");
   expect(await outcome(() => Promise.reject(new TypeError("Failed to fetch")))).toBe("unavailable");
+});
+
+test("a staff Google sign-in completes its second factor before activating the session", async () => {
+  const submitted: unknown[] = [];
+  const complete = googleAttempt({ status: "complete", createdSessionId: "sess_staff" });
+  const reload = googleAttempt({
+    status: "needs_second_factor",
+    supportedSecondFactors: [{ strategy: "totp" }],
+    verification: { status: "verified" },
+    attemptSecondFactor(params) {
+      submitted.push(params);
+      return complete();
+    },
+  });
+  const { google, calls } = googleClient({ reload });
+  const result = await google.complete();
+  if (result.kind !== "second-factor") throw new Error(`Expected the second-factor step, got ${result.kind}.`);
+  expect([result.secondFactor.backupCodes, calls]).toEqual([false, []]);
+  const signedIn = await result.secondFactor.verify("authenticator", "135790");
+  expect(signedIn).toEqual({ kind: "signed-in", sessionToken: "browser-session" });
+  expect([submitted, calls]).toEqual([[{ strategy: "totp", code: "135790" }], ["activate:sess_staff"]]);
 });

@@ -7,10 +7,11 @@ import {
   GOOGLE_SIGN_IN_CALLBACK_PATH,
   SIGN_IN_SESSION_PATH,
 } from "@acme/config";
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { frontendClerkToken } from "../../../tests/fakes/clerk.ts";
 import * as fake from "../../../tests/fakes/clerk-frontend-api.ts";
+import { secondFactorCodes } from "../../../tests/fakes/clerk-second-factor.ts";
 import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
 import "./sign-in-form.tsx";
 
@@ -136,3 +137,14 @@ test.for([
     expect(api.users.list()).toEqual(existingUsers);
   },
 );
+
+test("asks a staff member for the authenticator code before handing over the Google sign-in", async () => {
+  const { handoffs } = returnFromGoogle("staff");
+  await import("./sign-in.tsx");
+  const field = await screen.findByLabelText(copy.authenticatorCodeLabel, undefined, { timeout: settleMs });
+  expect([window.location.pathname, handoffs]).toEqual([APP_ROUTES.signIn, []]);
+  fireEvent.change(field, { target: { value: secondFactorCodes.authenticator } });
+  fireEvent.click(screen.getByRole("button", { name: copy.verifyLabel }));
+  const sessionToken = frontendClerkToken(window.location.origin);
+  await waitFor(() => expect(handoffs).toEqual([`Bearer ${sessionToken}`]), { timeout: settleMs });
+}, 30_000);

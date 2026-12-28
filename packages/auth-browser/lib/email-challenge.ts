@@ -4,7 +4,18 @@ import { z } from "zod";
 export type EmailCodeDelivery = "code-sent" | "not-approved" | "refused" | "unavailable";
 export type EmailCodeVerification =
   | { kind: "signed-in"; sessionToken: string }
+  | { kind: "second-factor"; secondFactor: SecondFactorChallenge }
   | { kind: "incorrect" | "expired" | "unavailable" };
+/** A staff member's second factor: a code from their authenticator app or one of their backup codes. */
+export type SecondFactorMethod = "authenticator" | "backup-code";
+type SecondFactorVerification =
+  | { kind: "signed-in"; sessionToken: string }
+  | { kind: "incorrect" | "unavailable" };
+/** The second-factor step of a staff sign-in. Customers never reach it. */
+export type SecondFactorChallenge = {
+  backupCodes: boolean;
+  verify(method: SecondFactorMethod, code: string): Promise<SecondFactorVerification>;
+};
 
 /** The email-code sign-in challenge. Provider identifiers never leave this module. */
 export type EmailChallenge = {
@@ -13,7 +24,17 @@ export type EmailChallenge = {
   verify(code: string): Promise<EmailCodeVerification>;
 };
 
-export type CodeAttempt = Promise<{ status: string | null; createdSessionId: string | null }>;
+/** A sign-in attempt after its first factor, which may wait for a second factor. */
+export type SecondFactorAttempt = {
+  status: string | null;
+  createdSessionId: string | null;
+  supportedSecondFactors?: readonly { strategy: string }[] | null | undefined;
+  attemptSecondFactor?:
+    | ((params: { strategy: "totp" | "backup_code"; code: string }) => Promise<SecondFactorAttempt>)
+    | undefined;
+};
+
+export type CodeAttempt = Promise<SecondFactorAttempt>;
 type SignInAttempt = {
   status: string | null;
   supportedFirstFactors?: readonly { strategy: string; emailAddressId?: string }[] | null;
@@ -81,6 +102,25 @@ export async function activate(
   return sessionToken ? { kind: "signed-in", sessionToken } : { kind: "unavailable" };
 }
 
+/** Offers the second-factor step when the attempt waits for an authenticator-app code. */
+export function secondFactorFor(attempt: SecondFactorAttempt, client: () => Promise<SessionClient>) {
+  const offered = new Set(attempt.supportedSecondFactors?.map(({ strategy }) => strategy));
+  const submit = attempt.attemptSecondFactor?.bind(attempt);
+  if (attempt.status !== "needs_second_factor" || !offered.has("totp") || !submit) return undefined;
+  return {
+    backupCodes: offered.has("backup_code"),
+    async verify(method, code) {
+      try {
+        const result = await submit({ strategy: method === "authenticator" ? "totp" : "backup_code", code });
+        if (result.status !== "complete" || result.createdSessionId === null) return { kind: "unavailable" };
+        return await activate(await client(), result.createdSessionId);
+      } catch (error) {
+        return { kind: providerError(error) === "form_code_incorrect" ? "incorrect" : "unavailable" };
+      }
+    },
+  } satisfies SecondFactorChallenge;
+}
+
 /** Maps provider failures to the typed verification outcome the sign-in page shows. */
 export async function verifyCode(
   attempt: () => CodeAttempt,
@@ -88,6 +128,8 @@ export async function verifyCode(
 ): Promise<EmailCodeVerification> {
   try {
     const result = await attempt();
+    const secondFactor = secondFactorFor(result, client);
+    if (secondFactor) return { kind: "second-factor", secondFactor };
     if (result.status !== "complete" || result.createdSessionId === null) return { kind: "unavailable" };
     return await activate(await client(), result.createdSessionId);
   } catch (error) {

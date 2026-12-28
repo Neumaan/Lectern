@@ -63,3 +63,26 @@ test("a failed client load reports the provider as unavailable and retries on th
   expect(await email.start("tester@lectern.test")).toBe("code-sent");
   expect(loads).toBe(2);
 });
+
+test("a staff code moves to the second factor, which accepts an authenticator or unspent backup code", async () => {
+  const { challenge: email, fixture } = challenge();
+  await email.start("tester@lectern.test");
+  const result = await email.verify("303030");
+  if (result.kind !== "second-factor") throw new Error(`Expected the second-factor step, got ${result.kind}.`);
+  const staff = result.secondFactor;
+  expect(staff.backupCodes).toBe(true);
+  expect(await staff.verify("authenticator", "000000")).toEqual({ kind: "incorrect" });
+  expect(await staff.verify("authenticator", "999999")).toEqual({ kind: "unavailable" });
+  expect(await staff.verify("backup-code", "k7m2p9qa")).toEqual({
+    kind: "signed-in",
+    sessionToken: "browser-session",
+  });
+  expect(await staff.verify("backup-code", "k7m2p9qa")).toEqual({ kind: "incorrect" });
+  expect(fixture.calls.slice(-5)).toEqual([
+    "second:totp:000000",
+    "second:totp:999999",
+    "second:backup_code:k7m2p9qa",
+    "activate:sess_staff",
+    "second:backup_code:k7m2p9qa",
+  ]);
+});

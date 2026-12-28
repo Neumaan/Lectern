@@ -1769,6 +1769,42 @@
                               "maxLength": 80,
                               "pattern": "^[^<>]+$"
                             },
+                            "authenticatorPrompt": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "authenticatorCodeLabel": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "backupCodePrompt": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "backupCodeLabel": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "useBackupCodeLabel": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "useAuthenticatorLabel": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "pattern": "^[^<>]+$"
+                            },
                             "notApprovedTitle": {
                               "type": "string",
                               "minLength": 1,
@@ -1788,6 +1824,24 @@
                               "pattern": "^[^<>]+$"
                             },
                             "incorrectBody": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "authenticatorIncorrectBody": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "backupCodeIncorrectTitle": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "backupCodeIncorrectBody": {
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 240,
@@ -1882,6 +1936,24 @@
                               "minLength": 1,
                               "maxLength": 240,
                               "pattern": "^[^<>]+$"
+                            },
+                            "acceptInvitationLabel": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "invitationRefusedTitle": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "invitationRefusedBody": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^<>]+$"
                             }
                           },
                           "required": [
@@ -1906,10 +1978,19 @@
                             "verifyingLabel",
                             "googleLabel",
                             "googleOpeningLabel",
+                            "authenticatorPrompt",
+                            "authenticatorCodeLabel",
+                            "backupCodePrompt",
+                            "backupCodeLabel",
+                            "useBackupCodeLabel",
+                            "useAuthenticatorLabel",
                             "notApprovedTitle",
                             "notApprovedBody",
                             "incorrectTitle",
                             "incorrectBody",
+                            "authenticatorIncorrectBody",
+                            "backupCodeIncorrectTitle",
+                            "backupCodeIncorrectBody",
                             "expiredTitle",
                             "expiredBody",
                             "unavailableTitle",
@@ -1924,7 +2005,10 @@
                             "signUpLinkLabel",
                             "signInLinkLabel",
                             "refusedTitle",
-                            "refusedBody"
+                            "refusedBody",
+                            "acceptInvitationLabel",
+                            "invitationRefusedTitle",
+                            "invitationRefusedBody"
                           ],
                           "additionalProperties": false
                         },
@@ -3998,6 +4082,42 @@
                                     "maxLength": 80,
                                     "pattern": "^[^<>]+$"
                                   },
+                                  "authenticatorPrompt": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 240,
+                                    "pattern": "^[^<>]+$"
+                                  },
+                                  "authenticatorCodeLabel": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 80,
+                                    "pattern": "^[^<>]+$"
+                                  },
+                                  "backupCodePrompt": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 240,
+                                    "pattern": "^[^<>]+$"
+                                  },
+                                  "backupCodeLabel": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 80,
+                                    "pattern": "^[^<>]+$"
+                                  },
+                                  "useBackupCodeLabel": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 80,
+                                    "pattern": "^[^<>]+$"
+                                  },
+                                  "useAuthenticatorLabel": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 80,
+                                    "pattern": "^[^<>]+$"
+                                  },
                                   "notApprovedTitle": {
                                     "type": "string",
                                     "minLength": 1,
@@ -4017,6 +4137,24 @@
                                     "pattern": "^[^<>]+$"
                                   },
                                   "incorrectBody": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 240,
+                                    "pattern": "^[^<>]+$"
+                                  },
+                                  "authenticatorIncorrectBody": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 240,
+                                    "pattern": "^[^<>]+$"
+                                  },
+                                  "backupCodeIncorrectTitle": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 80,
+                                    "pattern": "^[^<>]+$"
+                                  },
+                                  "backupCodeIncorrectBody": {
                                     "type": "string",
                                     "minLength": 1,
                                     "maxLength": 240,
@@ -4107,6 +4245,24 @@
                                     "pattern": "^[^<>]+$"
                                   },
                                   "refusedBody": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 240,
+                                    "pattern": "^[^<>]+$"
+                                  },
+                                  "acceptInvitationLabel": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 80,
+                                    "pattern": "^[^<>]+$"
+                                  },
+                                  "invitationRefusedTitle": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 80,
+                                    "pattern": "^[^<>]+$"
+                                  },
+                                  "invitationRefusedBody": {
                                     "type": "string",
                                     "minLength": 1,
                                     "maxLength": 240,
@@ -5677,6 +5833,42 @@
                             "maxLength": 80,
                             "pattern": "^[^<>]+$"
                           },
+                          "authenticatorPrompt": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 240,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "authenticatorCodeLabel": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "backupCodePrompt": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 240,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "backupCodeLabel": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "useBackupCodeLabel": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "useAuthenticatorLabel": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80,
+                            "pattern": "^[^<>]+$"
+                          },
                           "notApprovedTitle": {
                             "type": "string",
                             "minLength": 1,
@@ -5696,6 +5888,24 @@
                             "pattern": "^[^<>]+$"
                           },
                           "incorrectBody": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 240,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "authenticatorIncorrectBody": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 240,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "backupCodeIncorrectTitle": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "backupCodeIncorrectBody": {
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 240,
@@ -5786,6 +5996,24 @@
                             "pattern": "^[^<>]+$"
                           },
                           "refusedBody": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 240,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "acceptInvitationLabel": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "invitationRefusedTitle": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "invitationRefusedBody": {
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 240,
@@ -7171,6 +7399,42 @@
                                   "maxLength": 80,
                                   "pattern": "^[^<>]+$"
                                 },
+                                "authenticatorPrompt": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "authenticatorCodeLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodePrompt": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodeLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "useBackupCodeLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "useAuthenticatorLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
                                 "notApprovedTitle": {
                                   "type": "string",
                                   "minLength": 1,
@@ -7190,6 +7454,24 @@
                                   "pattern": "^[^<>]+$"
                                 },
                                 "incorrectBody": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "authenticatorIncorrectBody": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodeIncorrectTitle": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodeIncorrectBody": {
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 240,
@@ -7280,6 +7562,24 @@
                                   "pattern": "^[^<>]+$"
                                 },
                                 "refusedBody": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "acceptInvitationLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "invitationRefusedTitle": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "invitationRefusedBody": {
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 240,
@@ -8646,6 +8946,42 @@
                               "maxLength": 80,
                               "pattern": "^[^<>]+$"
                             },
+                            "authenticatorPrompt": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "authenticatorCodeLabel": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "backupCodePrompt": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "backupCodeLabel": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "useBackupCodeLabel": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "useAuthenticatorLabel": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "pattern": "^[^<>]+$"
+                            },
                             "notApprovedTitle": {
                               "type": "string",
                               "minLength": 1,
@@ -8665,6 +9001,24 @@
                               "pattern": "^[^<>]+$"
                             },
                             "incorrectBody": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "authenticatorIncorrectBody": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "backupCodeIncorrectTitle": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "backupCodeIncorrectBody": {
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 240,
@@ -8755,6 +9109,24 @@
                               "pattern": "^[^<>]+$"
                             },
                             "refusedBody": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "acceptInvitationLabel": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "invitationRefusedTitle": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "pattern": "^[^<>]+$"
+                            },
+                            "invitationRefusedBody": {
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 240,
@@ -10220,6 +10592,42 @@
                             "maxLength": 80,
                             "pattern": "^[^<>]+$"
                           },
+                          "authenticatorPrompt": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 240,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "authenticatorCodeLabel": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "backupCodePrompt": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 240,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "backupCodeLabel": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "useBackupCodeLabel": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "useAuthenticatorLabel": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80,
+                            "pattern": "^[^<>]+$"
+                          },
                           "notApprovedTitle": {
                             "type": "string",
                             "minLength": 1,
@@ -10239,6 +10647,24 @@
                             "pattern": "^[^<>]+$"
                           },
                           "incorrectBody": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 240,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "authenticatorIncorrectBody": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 240,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "backupCodeIncorrectTitle": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "backupCodeIncorrectBody": {
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 240,
@@ -10329,6 +10755,24 @@
                             "pattern": "^[^<>]+$"
                           },
                           "refusedBody": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 240,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "acceptInvitationLabel": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "invitationRefusedTitle": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80,
+                            "pattern": "^[^<>]+$"
+                          },
+                          "invitationRefusedBody": {
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 240,
@@ -11775,6 +12219,42 @@
                                   "maxLength": 80,
                                   "pattern": "^[^<>]+$"
                                 },
+                                "authenticatorPrompt": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "authenticatorCodeLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodePrompt": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodeLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "useBackupCodeLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "useAuthenticatorLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
                                 "notApprovedTitle": {
                                   "type": "string",
                                   "minLength": 1,
@@ -11794,6 +12274,24 @@
                                   "pattern": "^[^<>]+$"
                                 },
                                 "incorrectBody": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "authenticatorIncorrectBody": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodeIncorrectTitle": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodeIncorrectBody": {
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 240,
@@ -11884,6 +12382,24 @@
                                   "pattern": "^[^<>]+$"
                                 },
                                 "refusedBody": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "acceptInvitationLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "invitationRefusedTitle": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "invitationRefusedBody": {
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 240,
@@ -13342,6 +13858,42 @@
                                   "maxLength": 80,
                                   "pattern": "^[^<>]+$"
                                 },
+                                "authenticatorPrompt": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "authenticatorCodeLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodePrompt": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodeLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "useBackupCodeLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "useAuthenticatorLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
                                 "notApprovedTitle": {
                                   "type": "string",
                                   "minLength": 1,
@@ -13361,6 +13913,24 @@
                                   "pattern": "^[^<>]+$"
                                 },
                                 "incorrectBody": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "authenticatorIncorrectBody": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodeIncorrectTitle": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodeIncorrectBody": {
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 240,
@@ -13451,6 +14021,24 @@
                                   "pattern": "^[^<>]+$"
                                 },
                                 "refusedBody": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "acceptInvitationLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "invitationRefusedTitle": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "invitationRefusedBody": {
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 240,
@@ -15017,6 +15605,42 @@
                                   "maxLength": 80,
                                   "pattern": "^[^<>]+$"
                                 },
+                                "authenticatorPrompt": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "authenticatorCodeLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodePrompt": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodeLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "useBackupCodeLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "useAuthenticatorLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
                                 "notApprovedTitle": {
                                   "type": "string",
                                   "minLength": 1,
@@ -15036,6 +15660,24 @@
                                   "pattern": "^[^<>]+$"
                                 },
                                 "incorrectBody": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "authenticatorIncorrectBody": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodeIncorrectTitle": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodeIncorrectBody": {
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 240,
@@ -15126,6 +15768,24 @@
                                   "pattern": "^[^<>]+$"
                                 },
                                 "refusedBody": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "acceptInvitationLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "invitationRefusedTitle": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "invitationRefusedBody": {
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 240,
@@ -16584,6 +17244,42 @@
                                   "maxLength": 80,
                                   "pattern": "^[^<>]+$"
                                 },
+                                "authenticatorPrompt": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "authenticatorCodeLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodePrompt": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodeLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "useBackupCodeLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "useAuthenticatorLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
                                 "notApprovedTitle": {
                                   "type": "string",
                                   "minLength": 1,
@@ -16603,6 +17299,24 @@
                                   "pattern": "^[^<>]+$"
                                 },
                                 "incorrectBody": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "authenticatorIncorrectBody": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodeIncorrectTitle": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "backupCodeIncorrectBody": {
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 240,
@@ -16693,6 +17407,24 @@
                                   "pattern": "^[^<>]+$"
                                 },
                                 "refusedBody": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "acceptInvitationLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "invitationRefusedTitle": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^<>]+$"
+                                },
+                                "invitationRefusedBody": {
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 240,

@@ -10,7 +10,11 @@ import {
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { frontendClerkToken } from "../../../tests/fakes/clerk.ts";
-import { clerkFrontendApiOrigin, createClerkFrontendApi } from "../../../tests/fakes/clerk-frontend-api.ts";
+import {
+  clerkFrontendApiOrigin,
+  createClerkFrontendApi,
+  newCustomerSession,
+} from "../../../tests/fakes/clerk-frontend-api.ts";
 import { invitationTickets } from "../../../tests/fakes/clerk-sign-up.ts";
 import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
 
@@ -91,7 +95,7 @@ test("accepts the invitation after the terms notice and hands off one verified s
       expect(handoffs).toEqual([
         {
           url: window.location.origin + "/sign-in/session",
-          authorization: "Bearer " + frontendClerkToken(window.location.origin),
+          authorization: `Bearer ${frontendClerkToken(window.location.origin, newCustomerSession.name, newCustomerSession.subject)}`,
         },
       ]),
     renderTimeout,

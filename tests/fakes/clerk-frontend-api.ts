@@ -1,5 +1,6 @@
 import { parseWebEnv } from "@acme/config";
 import { frontendClerkToken } from "./clerk.ts";
+import { acceptSecondFactor, staffSecondFactors, staffTester } from "./clerk-second-factor.ts";
 import * as registration from "./clerk-sign-up.ts";
 
 export { approvedTester, newCustomer, newCustomerSession, unreachableTester } from "./clerk-sign-up.ts";
@@ -25,6 +26,7 @@ function providerError(status: number, code: string): FixtureResponse {
 
 type GoogleOutcome =
   | "approved"
+  | "staff"
   | "new"
   | "unapproved"
   | "sign-up-unavailable"
@@ -40,6 +42,7 @@ type FixtureState = {
   transferableEmail?: string | undefined;
   google: GoogleOutcome;
   removed?: boolean;
+  staff?: boolean;
 };
 
 const verification = (status: string, strategy: "email_code" | "ticket" = "email_code") => ({
@@ -55,17 +58,17 @@ const sessionName = (state: FixtureState) => (state.email === newCustomer ? newC
 const sessionId = (state: FixtureState) => `sess_${sessionName(state)}`;
 const subject = (state: FixtureState) => state.users.find(state.email);
 
-const signInJson = (status: string) => ({
+const signInJson = (status: string, identifier = approvedTester) => ({
   object: "sign_in_attempt",
   id: "sia_fixture",
   status,
-  identifier: approvedTester,
+  identifier,
   supported_identifiers: ["email_address"],
   supported_first_factors: [
-    { strategy: "email_code", safe_identifier: approvedTester, email_address_id: "idn_fixture" },
+    { strategy: "email_code", safe_identifier: identifier, email_address_id: "idn_fixture" },
   ],
-  supported_second_factors: null,
-  first_factor_verification: verification(status === "complete" ? "verified" : "unverified"),
+  supported_second_factors: status === "needs_second_factor" ? staffSecondFactors : null,
+  first_factor_verification: verification(status === "needs_first_factor" ? "unverified" : "verified"),
   second_factor_verification: null,
   created_session_id: status === "complete" ? "sess_fixture" : null,
   user_data: { first_name: null, last_name: null, image_url: "", has_image: false },
@@ -110,7 +113,7 @@ const sessionJson = (state: FixtureState) => ({
   last_active_at: created,
   last_active_organization_id: null,
   actor: null,
-  factor_verification_age: [0, -1],
+  factor_verification_age: [0, state.staff ? 0 : -1],
   last_active_token: tokenJson(state),
   public_user_data: {
     first_name: null,
@@ -141,14 +144,16 @@ function envelope(state: FixtureState, response: unknown, current: unknown = nul
 }
 
 function signInStep(state: FixtureState, status: string) {
-  const attempt = signInJson(status);
+  const attempt = {
+    ...signInJson(status, state.staff ? staffTester : state.email),
+    created_session_id: status === "complete" ? sessionId(state) : null,
+  };
   return envelope(state, attempt, attempt);
 }
 
 function googleStep(state: FixtureState, status: string, verificationStatus: string, code?: string) {
   const attempt = {
-    ...signInJson(status),
-    identifier: state.email,
+    ...signInJson(status, state.staff ? staffTester : state.email),
     created_session_id: status === "complete" ? sessionId(state) : null,
     first_factor_verification: {
       ...verification(verificationStatus),
@@ -163,6 +168,8 @@ function googleStep(state: FixtureState, status: string, verificationStatus: str
 function googleResult(state: FixtureState): FixtureResponse {
   if (state.removed) return googleStep(state, "needs_first_factor", "failed", "user_banned");
   switch (state.google) {
+    case "staff":
+      return googleStep(state, "needs_second_factor", "verified");
     case "cancelled":
       return googleStep(state, "needs_first_factor", "failed", "oauth_access_denied");
     case "failed":
@@ -180,7 +187,7 @@ function googleResult(state: FixtureState): FixtureResponse {
 
 function returnFromGoogle(state: FixtureState): FixtureResponse {
   if (!state.googleCallback) return providerError(404, "resource_not_found");
-  const email = state.removed ? undefined : registration.googleAccounts.get(state.google);
+  const email = state.removed || state.staff ? undefined : registration.googleAccounts.get(state.google);
   const user = email === undefined ? undefined : state.users.find(email);
   state.transferableEmail = user === undefined ? email : undefined;
   state.signedIn = user !== undefined;
@@ -197,14 +204,19 @@ function startSignIn(state: FixtureState, form: URLSearchParams) {
     if (callback !== `${state.workspaceOrigin}/sign-in/google`) return providerError(422, "invalid_redirect_url");
     state.googleCallback = callback;
     state.transferableEmail = undefined;
+    state.staff = state.google === "staff";
     return googleStep(state, "needs_first_factor", "unverified");
   }
   const email = form.get("identifier") ?? "";
   if (email === unreachableTester) return providerError(503, "internal_clerk_error");
   if (state.removed) return providerError(403, "user_banned");
-  if (email !== approvedTester || form.get("strategy") !== "email_code") {
+  state.staff = email === staffTester;
+  if ((state.users.find(email) === undefined && !state.staff) || form.get("strategy") !== "email_code") {
     return providerError(422, "form_identifier_not_found");
   }
+  state.signedIn = false;
+  delete state.googleCallback;
+  state.email = state.staff ? approvedTester : email;
   return signInStep(state, "needs_first_factor");
 }
 
@@ -212,6 +224,14 @@ function attemptCode(state: FixtureState, form: URLSearchParams) {
   const code = form.get("code");
   if (code === fixtureCodes.expired) return providerError(422, "verification_expired");
   if (code !== fixtureCodes.valid) return providerError(422, "form_code_incorrect");
+  if (state.staff) return signInStep(state, "needs_second_factor");
+  state.signedIn = true;
+  return signInStep(state, "complete");
+}
+
+function attemptSecondFactor(state: FixtureState, form: URLSearchParams) {
+  if (!state.staff) return providerError(422, "strategy_for_user_invalid");
+  if (!acceptSecondFactor(form, state)) return providerError(422, "form_code_incorrect");
   state.signedIn = true;
   state.email = approvedTester;
   return signInStep(state, "complete");
@@ -231,6 +251,7 @@ function fixtureRoutes(state: FixtureState): Record<string, (request: FixtureReq
     "GET /v1/client/sign_ins/sia_fixture": () => googleResult(state),
     [`${signIns}/sia_fixture/prepare_first_factor`]: () => signInStep(state, "needs_first_factor"),
     [`${signIns}/sia_fixture/attempt_first_factor`]: ({ form }) => attemptCode(state, form),
+    [`${signIns}/sia_fixture/attempt_second_factor`]: ({ form }) => attemptSecondFactor(state, form),
     ...registration.signUpRoutes({
       codes: fixtureCodes,
       users: state.users,

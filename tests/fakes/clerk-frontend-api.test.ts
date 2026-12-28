@@ -7,6 +7,7 @@ import {
   fixtureCodes,
   unreachableTester,
 } from "./clerk-frontend-api.ts";
+import { secondFactorCodes, staffTester } from "./clerk-second-factor.ts";
 
 const workspace = "http://workspace.localhost:5173";
 const post = (pathname: string, form: Record<string, string> = {}) => ({
@@ -84,4 +85,35 @@ test("answers the return from Google with the redirect to the workspace callback
   expect(returned.status).toBe(302);
   expect(new URL(returned.headers.get("location") ?? "").pathname).toBe("/sign-in/google");
   expect(await returned.text()).toBe("");
+});
+
+test("a staff sign-in waits for one authenticator or unspent backup code before it completes", () => {
+  const api = createClerkFrontendApi(workspace);
+  const signIn = (step: string, form: Record<string, string>) =>
+    api.handle(post(`/v1/client/sign_ins${step}`, form));
+  const second = (strategy: string, code: string) =>
+    signIn("/sia_fixture/attempt_second_factor", { strategy, code });
+  const incorrect = { status: 422, json: { errors: [{ code: "form_code_incorrect" }] } };
+  expect(second("totp", secondFactorCodes.authenticator)).toMatchObject({
+    json: { errors: [{ code: "strategy_for_user_invalid" }] },
+  });
+  signIn("", { identifier: staffTester, strategy: "email_code" });
+  expect(signIn("/sia_fixture/attempt_first_factor", { code: fixtureCodes.valid })).toMatchObject({
+    json: {
+      response: {
+        status: "needs_second_factor",
+        identifier: staffTester,
+        supported_second_factors: [{ strategy: "totp" }, { strategy: "backup_code" }],
+      },
+      client: { sessions: [] },
+    },
+  });
+  expect(second("totp", "000000")).toMatchObject(incorrect);
+  expect(second("backup_code", secondFactorCodes.backup)).toMatchObject({
+    json: { response: { status: "complete" } },
+  });
+  expect(second("backup_code", secondFactorCodes.backup)).toMatchObject(incorrect);
+  expect(second("totp", secondFactorCodes.authenticator)).toMatchObject({
+    json: { response: { status: "complete" }, client: { last_active_session_id: "sess_fixture" } },
+  });
 });

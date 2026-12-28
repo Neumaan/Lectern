@@ -1,8 +1,30 @@
-type Attempt = { status: string; createdSessionId: string | null };
+type Attempt = {
+  status: string;
+  createdSessionId: string | null;
+  supportedSecondFactors?: { strategy: string }[];
+  attemptSecondFactor?: (params: { strategy: string; code: string }) => Promise<Attempt>;
+};
 type ApiError = { errors: { code: string }[] };
 
 function apiError(code: string): ApiError {
   return { errors: [{ code }] };
+}
+
+/** A staff attempt that accepts authenticator code 135790, or backup code k7m2p9qa once. */
+function staffAttempt(calls: string[]): Attempt {
+  const unspent = new Set(["totp:135790", "backup_code:k7m2p9qa"]);
+  return {
+    status: "needs_second_factor",
+    createdSessionId: null,
+    supportedSecondFactors: [{ strategy: "totp" }, { strategy: "backup_code" }],
+    attemptSecondFactor({ strategy, code }) {
+      calls.push(`second:${strategy}:${code}`);
+      if (code === "999999") return Promise.reject(apiError("internal_clerk_error"));
+      if (!unspent.has(`${strategy}:${code}`)) return Promise.reject(apiError("form_code_incorrect"));
+      if (strategy === "backup_code") unspent.delete(`${strategy}:${code}`);
+      return Promise.resolve({ status: "complete", createdSessionId: "sess_staff" });
+    },
+  };
 }
 
 function fixtureSignIn(calls: string[]) {
@@ -17,6 +39,7 @@ function fixtureSignIn(calls: string[]) {
       calls.push(`attempt:${params.code}`);
       if (params.code === "424242")
         return Promise.resolve({ status: "complete", createdSessionId: "sess_fixture" });
+      if (params.code === "303030") return Promise.resolve(staffAttempt(calls));
       if (params.code === "202020")
         return Promise.resolve({ status: "needs_second_factor", createdSessionId: null });
       const code = { "111111": "verification_expired", "999999": "internal_clerk_error" }[params.code];
