@@ -72,6 +72,21 @@ The stable identifier for an **Artifact type**, stored with the **Artifact** at 
 
 The route segment that identifies the content to open within an **Artifact**'s accessible revision, such as a `deckPageId` for Slides.
 
+**Account**
+
+The customer relationship identified by one verified email address, whichever sign-in method is used. It has one **Account owner** and one personal **Tenant**.
+_Avoid_: profile, login
+
+**Internal user**
+
+Lectern's own identity for a person, stable across sign-in methods and email changes. Domain records refer to it, never to the identity provider's user.
+_Avoid_: Clerk user
+
+**Saved preferences**
+
+An **Internal user**'s deck language, regional formatting and personal instructions, applied to new **Chats**.
+_Avoid_: settings, user settings
+
 **Account owner**
 
 The individual who holds a launch account's subscription and owns its **Decks**.
@@ -127,3 +142,22 @@ The full commit SHA a deployed surface was built from, reported on its responses
 **Compatible predecessor**
 
 The release every surface served when a candidate was admitted, recorded so rollback can restore it. It must be an earlier commit on the release branch whose required checks passed. Without one, a failed release stops for review instead of rolling back.
+
+**Staff member**
+
+A person who holds at least one **Staff permission**.
+_Avoid_: operator, admin
+
+**Staff permission**
+
+One named staff capability, such as publishing settings, that the owner grants to or revokes from a **Staff member**.
+_Avoid_: staff role
+
+**Second factor**
+
+The extra sign-in step a **Staff member** completes after an email code or Google sign-in.
+_Avoid_: MFA, 2FA
+
+**Operations tenant**
+
+The **Tenant** that holds an environment's **Published settings versions** and their audit history, used for every **Staff member**'s settings actions.

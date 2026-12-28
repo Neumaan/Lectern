@@ -58,6 +58,8 @@ An owner with active paid access can re-enable a link they disabled. Its existin
 
 Existing links remain active after the owner's paid access expires until link expiry, revocation or artifact deletion. The owner can revoke access after expiry. Publishing an update requires active paid access.
 
+The guest procedures enforce the guest share route rate limit, 120 requests per minute per client address by default, as a **Runtime setting** in `@acme/config` `policies.ts` through the `@acme/security` rate-limit control. A refused guest gets the generic refusal and learns nothing about the artifact. [Phase 6 Q33 and Q38](../phase-6-accounts-and-access/decisions.md#round-4-decisions)
+
 ### Comments
 
 Guests with comment access provide a display name when submitting a first comment. They can comment through the share grant without creating an account.

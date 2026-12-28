@@ -76,9 +76,9 @@ Check the session before resolving private workspace paths. Redirect signed-out 
 
 | Page | Proposed path | Scope and status |
 |---|---|---|
-| Profile | `/app/settings/profile` | View or update available profile and account identity details. **Proposed** |
+| Profile | `/app/settings/profile` | Edit the display name, see the avatar, sign-in address and linked methods, and change the sign-in email after a recent sign-in. [Phase 6 Q7, Q19](../phase-6-accounts-and-access/decisions.md#round-1-decisions) **V1** |
 | Preferences | `/app/settings/preferences` | Manage deck language, regional formatting and saved personal instructions. **V1** |
-| Security settings | `/app/settings/security` | Entry point for applicable sign-in methods, session management and account recovery. **Proposed** |
+| Security settings | `/app/settings/security` | Sign out of all devices. V1 has no session list. [Phase 6 Q30](../phase-6-accounts-and-access/decisions.md#round-2-decisions) **V1** |
 | Account data | `/app/settings/data` | Explain and start support-handled account export and deletion requests. **Proposed** |
 | Billing overview | `/app/billing` | View the active plan, billing term and access cutoff, return to checkout, or manage and cancel the subscription. **V1** |
 | Credits and usage | `/app/billing/credits` | See available and expiring credits, estimate and final charges per action, and buy a credit pack. **V1** |
