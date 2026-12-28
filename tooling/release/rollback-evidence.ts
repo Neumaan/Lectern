@@ -41,6 +41,12 @@ const evidenceSchema = z.strictObject({
 });
 export type EvidenceDraft = Omit<z.input<typeof evidenceSchema>, "recordVersion" | "recordedAt" | "runId">;
 
+export function parseRollbackEvidence(raw: unknown) {
+  const parsed = evidenceSchema.safeParse(raw);
+  if (!parsed.success) throw new Error("Invalid rollback evidence.");
+  return parsed.data;
+}
+
 /**
  * Writes one new file per run, named by its time and run ID, and returns its path. An existing file is never
  * overwritten, even if a run ID repeats.

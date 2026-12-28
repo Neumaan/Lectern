@@ -37,6 +37,8 @@
     "test:mutation": "stryker run",
     "pr:size": "node tooling/ci/pr-checks.ts size",
     "verify:local": "node tooling/evidence/local-evidence.ts --verify",
+    "staging:rehearsals": "node tooling/staging/phase-probes.ts",
+    "staging:phase-gate": "node tooling/staging/phase-gate.ts",
     "knip": "node --input-type=module -e \"import { spawnSync } from 'node:child_process'; const r = spawnSync(process.execPath, ['node_modules/knip/bin/knip.js', '--no-progress'], { stdio: 'inherit', env: { ...process.env, APP_PROFILE: process.env.APP_PROFILE ?? 'local', KNIP_DISABLE_RAW_TRANSFER: '1' } }); process.exit(r.status ?? 1);\"",
     "db:up": "docker compose -f tooling/db/compose.yaml up -d",
     "db:down": "docker compose -f tooling/db/compose.yaml down",

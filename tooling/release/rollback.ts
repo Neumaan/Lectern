@@ -110,7 +110,7 @@ export type RollbackDecision =
 const stop = (reason: StopReason): RollbackDecision => ({ action: "stop", reason });
 
 // Migrations are additive and published settings stay current, so a later state must keep every earlier version.
-function regresses(from: VersionState, to: VersionState): boolean {
+export function regresses(from: VersionState, to: VersionState): boolean {
   const applied = new Set(to.appliedMigrations);
   return to.settingsVersion < from.settingsVersion || from.appliedMigrations.some((name) => !applied.has(name));
 }

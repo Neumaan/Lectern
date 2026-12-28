@@ -268,6 +268,23 @@ Recovery reverts only when every smoke finding blames the release: `isolation`, 
 
 A result of `restore-failed`, `versions-unavailable`, `version-regressed`, `unmatched-smoke`, `invalid-candidate` or `invalid-versions` stops the rehearsal. Keep the evidence file, leave promotion stopped and review the failure before retrying.
 
+## Phase 5 acceptance
+
+Run the [Phase 5 gate](../.scratch/phase-5-environments-ci-and-staging/issues/18-phase-gate.md) on an approved, isolated staging deployment with synthetic data. Reserve a window outside the Neon idle observation and any rollback or deploy. Set `STAGING_BASE_DOMAIN` from the staging inventory and set `RELEASE_CANDIDATE` to the deployed full SHA. Run `pnpm staging:rehearsals`. It takes one anonymous GET per surface, checks the status and release identity, and prints the path to its temporary output directory. The guest request uses the synthetic unavailable link.
+
+From that directory, run `k6 run --address= --no-usage-report load.js` with default k6 settings. The rehearsal uses two virtual users, 32 GETs total, a 45-second scenario limit, a three-second request deadline and no redirects. Every response must have the expected status and candidate identity. Record the counts, latency and outcome for the candidate. [k6 executor documentation](https://grafana.com/docs/k6/latest/using-k6/scenarios/executors/shared-iterations/)
+
+With an up-to-date ZAP and its Automation Framework, Import/Export, Passive Scanner and Report Generation add-ons, run `zap.sh -cmd -silent -dir <fresh-zap-home> -autorun zap-passive.yaml` (`zap.bat` on Windows). Run from the scratch directory and stop the process if it exceeds three minutes. The plan imports four responses without sending them again, waits up to one minute for passive processing and writes `zap-passive.json`. Confirm all four responses were imported and passive processing completed. Check the scanner version before running because the plan disables its network version check. Review the alerts and record their dispositions. Record the scope, limits and cleanup. Remove the scratch directory and temporary ZAP home after recording sanitized outcomes. Keep raw captures, reports, tokens and provider account details out of the tracker. [ZAP HAR import](https://www.zaproxy.org/docs/desktop/addons/import-export/automation/)
+
+Run `pnpm verify:local <promotion-base-ref>` on a clean checkout of the candidate and attach the full Stryker and diff branch coverage evidence to the promotion PR. Record the resolved comparison base from that run. Give `pnpm staging:phase-gate <evidence.json>` a manifest with `environment` set to `staging`, the full `candidate` and `base`, and the following evidence. Omit pending entries and rerun affected checks after a revision change.
+
+- `checks` maps `clean-setup`, `hosted-checks`, `staging-deployment`, `live-access`, `live-storage`, `idle-and-monitoring`, `rollback-safety`, `k6` and `zap-passive` to records with `candidate`, `result` (`passed` or `failed`) and `evidence` (a lowercase label pointing to the reviewed artifact or sanitized entry in ticket 18). Add `local-quality` with the same fields plus `base` from the local evidence log and reference the bundle containing both mutation and coverage results.
+- `recovery` holds `date` (YYYY-MM-DD) and `result` (`passed`, `failed` or `waived`). The provisioning waiver does not satisfy the phase gate.
+- `rollback` and `redeploy` hold the rollback executor's evidence objects. `smoke` holds `recordedAt` (UTC timestamp) and `report` (the release smoke result after redeployment).
+- `review` records `deploymentIds` for the final `api` (Render), `site` and `workspace` (Cloudflare), `versions` (`appliedMigrations` and `settingsVersion`), `cleanup` (`passed` or `failed`) and the `unresolvedFindings` count. Include the provider observations in the reviewed evidence, with account details removed.
+
+The gate prints a JSON verdict with exit code 0 for passed, 1 for incomplete and 2 for invalid input. Keep the verdict and link the reviewed evidence in ticket 18. Update the roadmap after a passing verdict.
+
 ## Public launch rehearsal
 
 Use reviewable acceptance tests tied to the requirements. A separate hidden acceptance suite is deferred.
