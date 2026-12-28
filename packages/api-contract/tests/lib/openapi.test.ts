@@ -62,3 +62,21 @@ test("generates combined internal OpenAPI including operator config routes and S
     "503",
   ]);
 });
+
+test("describes the private preferences RPC envelope and session requirement", async () => {
+  const doc = await generateInternalOpenApiDocument();
+  const postSchema = z.object({
+    security: z.array(z.record(z.string(), z.array(z.string()))),
+    requestBody: z.unknown().optional(),
+  });
+  for (const procedure of ["get", "update"]) {
+    const path = doc.paths?.[`/private/rpc/account/preferences/${procedure}`];
+    const post = z.object({ post: postSchema }).parse(path).post;
+    expect(post.security).toEqual([{ WorkspaceSession: [] }]);
+    expect(responseCodes(path, "post")).toEqual(["200", "400", "401", "403", "500"]);
+  }
+  const update = z.object({ post: postSchema }).parse(doc.paths?.["/private/rpc/account/preferences/update"]).post;
+  expect(update.requestBody).toMatchObject({
+    content: { "application/json": { schema: { properties: { json: { additionalProperties: false } } } } },
+  });
+});

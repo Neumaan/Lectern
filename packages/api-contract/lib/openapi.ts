@@ -1,9 +1,10 @@
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4";
 import { z } from "zod";
+import { privateAccountContract, privateRpcPrefix } from "./account-preferences.ts";
 import { operatorConfigContract } from "./config-contract.ts";
 import { publicErrorPayloadSchema, serviceErrorPayloadSchema } from "./errors.ts";
-import { privateSessionOpenApiPaths } from "./private-session.ts";
+import { privateSessionOpenApiPaths, privateUnauthorizedResponse } from "./private-session.ts";
 import { contract } from "./workspace.ts";
 
 function createGenerator() {
@@ -55,6 +56,23 @@ function jsonContent(schema: unknown) {
   return { "application/json": { schema } };
 }
 
+function rpcEnvelope(schema: unknown, required = true) {
+  return {
+    type: "object",
+    ...(required ? { required: ["json"] } : {}),
+    properties: { json: schema },
+    additionalProperties: false,
+  };
+}
+
+const rpcErrorContent = jsonContent({
+  oneOf: [
+    rpcErrorEnvelopeRef,
+    { $ref: "#/components/schemas/ServiceErrorPayload" },
+    { $ref: "#/components/schemas/PublicErrorPayload" },
+  ],
+});
+
 const recordSchema = z.record(z.string(), z.unknown());
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -62,37 +80,47 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
+function wrapRpcBody(body: Record<string, unknown> | undefined, required = true) {
+  const schema = asRecord(asRecord(asRecord(body?.["content"])?.["application/json"])?.["schema"]);
+  return schema
+    ? {
+        ...body,
+        content: jsonContent(rpcEnvelope(schema, required)),
+      }
+    : body;
+}
+
 function alignWorkspaceOperation(operation: Record<string, unknown>) {
   const responses = asRecord(operation["responses"]);
   if (!responses) return operation;
-  const ok = asRecord(responses["200"]);
-  const okSchema = asRecord(asRecord(asRecord(ok?.["content"])?.["application/json"])?.["schema"]);
-  const wrappedOk = okSchema
-    ? {
-        description: ok?.["description"] ?? "OK",
-        content: jsonContent({
-          type: "object",
-          required: ["json"],
-          properties: { json: okSchema },
-          additionalProperties: false,
-        }),
-      }
-    : ok;
-  const errorBody = jsonContent({
-    oneOf: [
-      rpcErrorEnvelopeRef,
-      { $ref: "#/components/schemas/ServiceErrorPayload" },
-      { $ref: "#/components/schemas/PublicErrorPayload" },
-    ],
-  });
   return {
     ...operation,
     responses: {
-      "200": wrappedOk,
-      "400": { description: "Bad request", content: errorBody },
-      "403": { description: "Forbidden", content: errorBody },
-      "500": { description: "Internal error", content: errorBody },
-      "503": { description: "Public settings unavailable", content: errorBody },
+      "200": wrapRpcBody(asRecord(responses["200"])),
+      "400": { description: "Bad request", content: rpcErrorContent },
+      "403": { description: "Forbidden", content: rpcErrorContent },
+      "500": { description: "Internal error", content: rpcErrorContent },
+      "503": { description: "Public settings unavailable", content: rpcErrorContent },
+    },
+  };
+}
+
+function alignPrivateRpcOperation(operation: Record<string, unknown>) {
+  const requestBody = asRecord(operation["requestBody"]);
+  const responses = asRecord(operation["responses"]);
+  return {
+    ...operation,
+    security: [{ WorkspaceSession: [] }],
+    requestBody: wrapRpcBody(requestBody, requestBody?.["required"] === true),
+    responses: {
+      "200": wrapRpcBody(asRecord(responses?.["200"])),
+      "400": { description: "Bad request", content: rpcErrorContent },
+      "401": privateUnauthorizedResponse,
+      "403": {
+        description: "Browser origin is not allowed",
+        content: jsonContent({ $ref: "#/components/schemas/PublicErrorPayload" }),
+      },
+      "500": { description: "Internal error", content: rpcErrorContent },
     },
   };
 }
@@ -132,7 +160,9 @@ function alignRuntimePaths(paths: Record<string, unknown>): Record<string, unkno
     const nextItem: Record<string, unknown> = {};
     for (const [method, rawOp] of Object.entries(item)) {
       const op = asRecord(rawOp);
-      nextItem[method] = op ? alignOperatorOperation(rawPath, op) : rawOp;
+      if (op === undefined) nextItem[method] = rawOp;
+      else if (rawPath.startsWith(`${privateRpcPrefix}/`)) nextItem[method] = alignPrivateRpcOperation(op);
+      else nextItem[method] = alignOperatorOperation(rawPath, op);
     }
     aligned[rawPath] = nextItem;
   }
@@ -141,7 +171,7 @@ function alignRuntimePaths(paths: Record<string, unknown>): Record<string, unkno
 
 export async function generateInternalOpenApiDocument() {
   const doc = await createGenerator().generate(
-    { ...contract, ...operatorConfigContract },
+    { ...contract, ...operatorConfigContract, ...privateAccountContract },
     {
       info: {
         title: "Internal API (Workspace and Operator Config)",
