@@ -120,7 +120,11 @@ type Probe = {
 const { noStore } = cacheControl;
 const fingerprintedAsset = /(?:href|src)="(\/_astro\/[^"/]+\.[\w-]{8}\.(?:css|js))"/u;
 
-export function createHttpTransport(options: { deadlineMs: number; resolve?: (url: URL) => URL }): SmokeTransport {
+export function createHttpTransport(options: {
+  deadlineMs: number;
+  resolve?: (url: URL) => URL;
+  signal?: AbortSignal;
+}): SmokeTransport {
   const resolve = options.resolve ?? ((url: URL) => url);
   return async (method, url) => {
     const result = await safeFetch(resolve(url).href, {
@@ -129,6 +133,7 @@ export function createHttpTransport(options: { deadlineMs: number; resolve?: (ur
       observe: true,
       deadlineMs: options.deadlineMs,
       maxAttempts: 1,
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
     });
     if (result.isErr()) return undefined;
     const { status, headers, bytes } = result.value;

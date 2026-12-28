@@ -1,12 +1,18 @@
 import { generateInternalOpenApiDocument } from "@acme/api-contract";
-import { httpOriginSchema, limitsFor, parseLimitsEnv } from "@acme/config";
+import {
+  httpOriginSchema,
+  limitsFor,
+  parseLimitsEnv,
+  stagingAddresses,
+  stagingBaseDomainSchema,
+} from "@acme/config";
 import type { HttpBudget } from "@acme/http";
 import { appendFile, writeFile } from "node:fs/promises";
 import { z } from "zod";
 import { EVENT_STATE_PATH, EVENT_STREAM_PATH } from "../../apps/api/src/event-stream-routes.ts";
 import { evaluateReleaseGate, migrationResults } from "./gate.ts";
 import { createGitHubClient } from "./github.ts";
-import { writeReleasePredecessor } from "./predecessor.ts";
+import { parseReleasePredecessor, writeReleasePredecessor, type ReleasePredecessor } from "./predecessor.ts";
 import {
   createHttpTransport,
   describeSmokeFinding,
@@ -41,6 +47,8 @@ const gateSettings = z.object({
   GITHUB_REPOSITORY: z.string().regex(/^[\w.-]+\/[\w.-]+$/u),
   GITHUB_API_URL: httpOriginSchema,
   GITHUB_TOKEN: z.string().min(1),
+  STAGING_BASE_DOMAIN: stagingBaseDomainSchema.optional(),
+  RELEASE_PREDECESSOR: z.string().min(1).optional(),
 });
 const smokeSettings = z.object({ ...surfaceSettings, RELEASE_SMOKE_REPORT: z.string().min(1) });
 
@@ -63,7 +71,32 @@ async function publish(settings: Settings, summary: string, outputs: Record<stri
     await appendFile(settings.GITHUB_OUTPUT, lines.join(""));
 }
 
+function checkStagingOrigins(settings: z.infer<typeof gateSettings>) {
+  if (settings.STAGING_BASE_DOMAIN !== undefined) {
+    const stages = stagingAddresses(settings.STAGING_BASE_DOMAIN).origins;
+    if (
+      !Object.entries(origins(settings)).every(([surface, origin]) =>
+        Object.entries(stages).some(([key, value]) => key === surface && value === origin),
+      )
+    ) {
+      throw new Error("Release origins do not match the staging inventory.");
+    }
+  }
+}
+
+function requireUnchangedPredecessor(settings: z.infer<typeof gateSettings>, observed: ReleasePredecessor) {
+  if (settings.RELEASE_PREDECESSOR === undefined) return;
+  const initial = parseReleasePredecessor(JSON.parse(settings.RELEASE_PREDECESSOR));
+  if (initial.candidate !== observed.candidate || initial.status !== observed.status) {
+    throw new Error("The staging predecessor changed during migrations.");
+  }
+  if (initial.status === "available" && observed.status === "available" && initial.release !== observed.release) {
+    throw new Error("The staging predecessor changed during migrations.");
+  }
+}
+
 async function gate(settings: z.infer<typeof gateSettings>, http: HttpBudget, clock: () => Date) {
+  checkStagingOrigins(settings);
   const transport = createHttpTransport({ deadlineMs: settings.RELEASE_REQUEST_TIMEOUT_MS });
   const github = createGitHubClient({
     apiOrigin: settings.GITHUB_API_URL,
@@ -86,6 +119,7 @@ async function gate(settings: z.infer<typeof gateSettings>, http: HttpBudget, cl
     await publish(settings, summary, { verdict: decision.verdict });
     return 1;
   }
+  requireUnchangedPredecessor(settings, decision.predecessor);
   await writeReleasePredecessor(settings.RELEASE_PREDECESSOR_FILE, decision.predecessor);
   const predecessor = JSON.stringify(decision.predecessor);
   await publish(settings, `${summary}\nPredecessor: ${predecessor}`, { verdict: decision.verdict, predecessor });
@@ -98,7 +132,7 @@ const operationPathsSchema = z.record(
 );
 
 /** Operator routes from the internal contract and the local event harness. No hosted deployment serves them. */
-async function adminRoutes(): Promise<SmokePlan["adminRoutes"]> {
+export async function adminRoutes(): Promise<SmokePlan["adminRoutes"]> {
   const paths = operationPathsSchema.parse((await generateInternalOpenApiDocument()).paths);
   const contract = Object.entries(paths)
     .filter(([path]) => path.startsWith("/internal/"))

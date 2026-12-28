@@ -1,11 +1,12 @@
-import { APP_ROUTES } from "@acme/config";
+import { APP_ROUTES, cacheControl, releaseIdentityHeader } from "@acme/config";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createFakeReleaseProviders } from "../../tests/fakes/release-providers.ts";
 import { createLoggedRollbackExecutor } from "./rollback-executor.ts";
-import { parseSmokeReport } from "./smoke.ts";
+import { rehearsalFault } from "./rollback-operator.ts";
+import { parseSmokeReport, type SmokePlan } from "./smoke.ts";
 
 const predecessorRelease = "a".repeat(40);
 const candidate = "c".repeat(40);
@@ -69,4 +70,30 @@ test("logs step failures as warnings through @acme/logger when built for the ope
     { ...warning, attempt: 2 },
   ]);
   expect(lines.join("")).not.toContain("secret-value");
+});
+
+const plan: SmokePlan = {
+  candidate,
+  guestPath: "/example/missing",
+  adminRoutes: [],
+  origins: {
+    api: "https://api-staging.example.test",
+    site: "https://staging.example.test",
+    guest: "https://share-staging.example.test",
+    workspace: "https://app-staging.example.test",
+  },
+};
+
+test("only the candidate site's home observation changes during a rollback rehearsal", async () => {
+  const headers = new Headers({ [releaseIdentityHeader]: candidate, "cache-control": cacheControl.revalidate });
+  const tested = rehearsalFault(plan, () => Promise.resolve({ headers, status: 200, body: "landing" }));
+  const site = await tested("GET", new URL(plan.origins.site));
+  const guest = await tested("GET", new URL(plan.origins.guest));
+  expect(site?.headers.get("cache-control")).toBe(cacheControl.noStore);
+  expect(guest?.headers.get("cache-control")).toBe(cacheControl.revalidate);
+  expect(headers.get("cache-control")).toBe(cacheControl.revalidate);
+  headers.set(releaseIdentityHeader, "cd".repeat(32));
+  expect((await tested("GET", new URL(plan.origins.site)))?.headers.get("cache-control")).toBe(
+    cacheControl.revalidate,
+  );
 });
