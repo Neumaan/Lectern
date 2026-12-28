@@ -645,6 +645,15 @@ importers:
         specifier: 10.4.0
         version: 10.4.0
 
+  packages/security:
+    dependencies:
+      '@acme/http':
+        specifier: workspace:*
+        version: link:../http
+      '@acme/logger':
+        specifier: workspace:*
+        version: link:../logger
+
   packages/storage:
     dependencies:
       '@acme/authz':

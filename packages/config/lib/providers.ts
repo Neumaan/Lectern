@@ -20,6 +20,8 @@ const providerBounds = {
   infisical: { deadlineMs: { min: 500, max: 60_000 }, maxAttempts: { min: 1, max: 3 } },
   /** The keep-awake Worker's liveness ping. A retry would hide a missed run, so it never retries. */
   keepAwake: { deadlineMs: { min: 100, max: 30_000 }, maxAttempts: { min: 1, max: 1 } },
+  /** Each rate-limit check is one script call that records a hit, so it is never repeated. */
+  upstash: { deadlineMs: { min: 50, max: 5_000 }, maxAttempts: { min: 1, max: 1 } },
 } as const;
 
 type BudgetBounds = (typeof providerBounds)[keyof typeof providerBounds];
@@ -56,6 +58,8 @@ const providersSchema = z
     keepAwake: budgetSchema(providerBounds.keepAwake)
       .extend({ maxAttempts: z.literal(providerBounds.keepAwake.maxAttempts.max) })
       .strict(),
+    // Each environment has its own Upstash database, so the endpoint has no default. The token is a secret.
+    upstash: budgetSchema(providerBounds.upstash).extend({ apiBaseUrl: endpointSchema.optional() }).strict(),
   })
   .strict();
 
@@ -104,6 +108,13 @@ function readService<P extends "clerk" | "render" | "infisical" | "cloudflare">(
   };
 }
 
+/** The Upstash budget, with the endpoint only when the environment sets one. */
+function readUpstash(env: EnvRecord): ProvidersConfig["upstash"] {
+  const name = "UPSTASH_API_BASE_URL";
+  const budget = readBudget(env, "upstash");
+  return env[name] === undefined ? budget : { ...budget, apiBaseUrl: readEndpoint(env, name) };
+}
+
 /** Non-secret provider settings for one environment. Credentials stay in each app's env module or operator shell. */
 export function parseProvidersEnv(env: EnvRecord): ProvidersConfig {
   return {
@@ -114,6 +125,7 @@ export function parseProvidersEnv(env: EnvRecord): ProvidersConfig {
     cloudflare: readService(env, "cloudflare"),
     infisical: readService(env, "infisical"),
     keepAwake: providersSchema.shape.keepAwake.parse(readBudget(env, "keepAwake")),
+    upstash: readUpstash(env),
   };
 }
 
