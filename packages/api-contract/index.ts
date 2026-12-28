@@ -36,14 +36,8 @@ export {
   serviceContractErrors,
 } from "./lib/config-contract.ts";
 export { generateInternalOpenApiDocument, generateOpenApiDocument } from "./lib/openapi.ts";
-export {
-  contract,
-  createApiClient,
-  workspaceRpcMethods,
-  type ApiClient,
-  type ApiClientOptions,
-  type ApiContract,
-} from "./lib/workspace.ts";
+export { contract, workspaceRpcMethods, type ApiContract } from "./lib/workspace.ts";
+export { createApiClient, type ApiClient, type ApiClientOptions } from "./lib/workspace-client.ts";
 export {
   privateAccessErrors,
   privateAuthorizationErrorSchema,

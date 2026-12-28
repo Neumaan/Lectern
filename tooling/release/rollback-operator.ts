@@ -150,10 +150,30 @@ async function createOperator(env: NodeJS.ProcessEnv) {
     clock: () => new Date(),
     runId: randomUUID,
   });
-  return { input, predecessor, providers, readVersions, executor, smoke, candidate: plan.candidate };
+  return {
+    rehearsal: input.RELEASE_REHEARSE_ROLLBACK === "true",
+    predecessor,
+    providers,
+    readVersions,
+    executor,
+    smoke,
+    candidate: plan.candidate,
+    write: (line: string) => process.stdout.write(line),
+  };
 }
 
-type Operator = Awaited<ReturnType<typeof createOperator>>;
+type Operator = {
+  candidate: string;
+  predecessor: ReturnType<typeof parseReleasePredecessor>;
+  providers: {
+    cloudflare: Pick<ReturnType<typeof createCloudflareRelease>, "activeId">;
+    render: Pick<ReturnType<typeof createRenderRelease>, "activeId">;
+  };
+  readVersions: ReturnType<typeof createVersionReader>;
+  executor: Pick<ReturnType<typeof createLoggedRollbackExecutor>, "recover" | "redeploy">;
+  smoke: (release: string, signal: AbortSignal, fault?: boolean) => Promise<SmokeReport>;
+  write: (line: string) => void;
+};
 const probeSignal = () => AbortSignal.timeout(smokeTimeoutMs);
 
 async function smokeAfterRelease(operator: Operator, observed?: SmokeReport) {
@@ -167,14 +187,13 @@ async function smokeAfterRelease(operator: Operator, observed?: SmokeReport) {
     providers.cloudflare.activeId("workspace", candidate, signal),
     readVersions(AbortSignal.timeout(versionsTimeoutMs)),
   ]);
-  process.stdout.write(
+  operator.write(
     `${JSON.stringify({ candidate, deploymentIds: { api, site, workspace }, versions, smoke: { recordedAt: new Date().toISOString(), report } })}\n`,
   );
 }
 
-async function recover(operator: Operator, snapshot: string | undefined) {
+export async function recoverStagingRelease(operator: Operator, snapshot: string | undefined, rehearsal: boolean) {
   const { executor, predecessor, candidate } = operator;
-  const rehearsal = operator.input.RELEASE_REHEARSE_ROLLBACK === "true";
   const report = await operator.smoke(candidate, probeSignal());
   if (report.qualified && !rehearsal) return smokeAfterRelease(operator, report);
   const before: unknown = snapshot === undefined ? undefined : JSON.parse(await readFile(snapshot, "utf8"));
@@ -186,7 +205,7 @@ async function recover(operator: Operator, snapshot: string | undefined) {
     before,
     smoke: failed,
   });
-  process.stdout.write(`${JSON.stringify(recovery)}\n`);
+  operator.write(`${JSON.stringify(recovery)}\n`);
   if (
     !report.qualified ||
     recovery.decision.action !== "stop" ||
@@ -199,7 +218,7 @@ async function recover(operator: Operator, snapshot: string | undefined) {
 
 async function redeploy(operator: Operator) {
   const result = await operator.executor.redeploy({ environment: "staging", candidate: operator.candidate });
-  process.stdout.write(`${JSON.stringify(result)}\n`);
+  operator.write(`${JSON.stringify(result)}\n`);
   if (result.result !== "redeployed") throw new Error("Retained candidate redeployment failed.");
   await smokeAfterRelease(operator);
 }
@@ -227,7 +246,12 @@ async function redeployFrom(operator: Operator, file: string) {
   await redeploy(operator);
 }
 
-async function run(command: string | undefined, file: string | undefined, env: NodeJS.ProcessEnv) {
+/** Runs one operator command. Every refusal throws; the CLI turns it into one sanitized line and exit code 1. */
+export async function runStagingOperation(
+  command: string | undefined,
+  file: string | undefined,
+  env: NodeJS.ProcessEnv,
+) {
   z.literal("staging").parse(env["APP_ENVIRONMENT"]);
   if (command === "migrate") return migrate(env);
   if (command === "snapshot" && file !== undefined) {
@@ -242,14 +266,14 @@ async function run(command: string | undefined, file: string | undefined, env: N
     return;
   }
   const operator = await createOperator(env);
-  if (command === "recover") await recover(operator, file);
+  if (command === "recover") await recoverStagingRelease(operator, file, operator.rehearsal);
   else if (command === "redeploy" && file !== undefined) await redeployFrom(operator, file);
   else throw new Error("Use migrate, snapshot, render, recover or redeploy.");
 }
 
 if (import.meta.main) {
   try {
-    await run(process.argv[2], process.argv[3], process.env);
+    await runStagingOperation(process.argv[2], process.argv[3], process.env);
   } catch {
     process.stderr.write(
       "Staging release operation stopped. Check the stage inventory, provider health and sanitized step evidence.\n",

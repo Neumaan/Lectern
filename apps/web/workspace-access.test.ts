@@ -67,6 +67,12 @@ function visit(url: string, init: { method?: string; headers?: Record<string, st
 
 const signedIn = { cookie: `${workspaceSessionCookie}=session-token`, accept: "text/html" };
 
+/** Posts the browser session to the hand-off route from the workspace's own origin. */
+function handOff(origin: string, extra: Record<string, string> = {}) {
+  const headers = { origin, authorization: "Bearer browser-session", "sec-fetch-site": "same-origin", ...extra };
+  return visit(`${origin}/sign-in/session`, { method: "POST", headers });
+}
+
 function apiPath(input: RequestInfo | URL) {
   return new URL(input instanceof Request ? input.url : String(input)).pathname;
 }
@@ -116,12 +122,7 @@ test("the session check on a navigation gives up at the configured deadline and 
 });
 
 test("the session exchange gives up at the configured deadline and refuses the sign-in", async () => {
-  const { reply, calls } = await answeredAtDeadline(limits.exchangeDeadlineMs, (origin) =>
-    visit(`${origin}/sign-in/session`, {
-      method: "POST",
-      headers: { origin, authorization: "Bearer browser-session", "sec-fetch-site": "same-origin" },
-    }),
-  );
+  const { reply, calls } = await answeredAtDeadline(limits.exchangeDeadlineMs, (origin) => handOff(origin));
   expect(reply?.status).toBe(401);
   expect(calls).toEqual(["/private/session/exchange"]);
 });
@@ -211,6 +212,14 @@ test("names the release identity on sign-in, redirects and missing pages", async
   expect(redirected.status).toBe(302);
   expect(redirected.location).toBe("/sign-in");
   expect(redirected.headers["x-release-identity"]).toBe(release);
+  // A built asset passes on to Vite with the release identity alone.
+  const asset = await visit(`${origin}/assets/index-abc123.js`);
+  expect([asset.status, asset.body, asset.headers["cache-control"]]).toEqual([
+    200,
+    "document /assets/index-abc123.js",
+    undefined,
+  ]);
+  expect(asset.headers["x-release-identity"]).toBe(release);
 });
 
 test("omits the release identity from an unidentified local build", async () => {
@@ -252,6 +261,9 @@ test("refuses a request whose Host the guard cannot read, instead of serving a d
     for (const line of guardHeaderLines) expect(lines, host).toContain(line);
     expect(reply, host).not.toContain("document");
   }
+  // HTTP/1.0 allows no Host at all: the guard checks such a request as one to localhost.
+  const noHost = (await rawVisit(origin, "GET /app HTTP/1.0\r\nAccept: text/html")).toLowerCase().split("\r\n");
+  expect([noHost[0], noHost.includes("location: /sign-in")]).toEqual(["http/1.1 302 found", true]);
   expect(fetchHarness.callCount).toBe(0);
 });
 
@@ -264,4 +276,22 @@ test("answers methods the Fetch API refuses with a 405 that carries the guard's 
   const lines = reply.toLowerCase().split("\r\n");
   for (const line of [...guardHeaderLines, "allow: get, head"]) expect(lines).toContain(line);
   expect(reply).not.toContain("document");
+});
+
+test("forwards every cookie the session hand-off sets as its own Set-Cookie header", async () => {
+  const exchanges: string[] = [];
+  fetchHarness.respondWith((input) => {
+    exchanges.push(apiPath(input));
+    return Response.json({ token: "granted-token", maxAgeSeconds: 600 });
+  });
+  fetchHarness.install();
+  const { origin } = await startGuard();
+  const reply = await handOff(origin, { cookie: "__session=b" });
+  expect(reply.status).toBe(204);
+  expect(reply.headers["set-cookie"]).toEqual([
+    `${workspaceSessionCookie}=granted-token; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`,
+    "__session=; Path=/; Max-Age=0",
+  ]);
+  expect(reply.headers["cache-control"]).toBe("no-store");
+  expect(exchanges).toEqual(["/private/session/exchange"]);
 });

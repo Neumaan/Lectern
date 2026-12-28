@@ -204,6 +204,8 @@ When enforcement becomes available, add a ruleset for `main` and `stage` that re
 
 Hosted CI does not run mutation testing or diff coverage. Before opening the `stage` to `main` pull request, run `pnpm verify:local origin/main` on the exact `stage` commit. Attach the tested commit and base, full Stryker results, changed-file mutation results with any surviving mutants explained, and diff branch coverage. The owner checks that the attached commit matches the pull request head before merging.
 
+`pnpm test:coverage` leaves out the four suites that run a real Astro build in-process: `apps/site/astro.config.test.mjs`, `RuntimeHead.test.mjs`, `content-loaders.test.mjs` and `guest-worker.test.mjs`. Astro's Vite runner re-executes the site config modules under their own file paths, and the V8 provider maps those runs with Vitest's source maps. That produced negative branch counts in `apps/site/src/env.ts` and three `@acme/config` modules, which the evidence schema rejects. The four suites still run in `pnpm check`. Their branches are counted through the unit tests that import the same modules.
+
 ## Staging release
 
 An operator releases one `stage` commit to staging by hand. A successful build alone never qualifies a release.

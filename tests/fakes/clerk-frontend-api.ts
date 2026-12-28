@@ -272,5 +272,13 @@ export function createClerkFrontendApi(workspaceOrigin: string) {
       calls.push(route);
       return routes[route]?.(request) ?? providerError(404, "resource_not_found");
     },
+    /** Answers a browser client's `fetch`, for tests that run the provider's SDK without a browser to route. */
+    async respond(request: Request): Promise<Response> {
+      const form = new URLSearchParams(request.method === "GET" ? "" : await request.text());
+      const answer = this.handle({ method: request.method, pathname: new URL(request.url).pathname, form });
+      if (answer.location)
+        return new Response(null, { status: answer.status, headers: { location: answer.location } });
+      return Response.json(answer.json, { status: answer.status });
+    },
   };
 }

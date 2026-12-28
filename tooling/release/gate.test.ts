@@ -26,6 +26,8 @@ const fake = createGitHubApiFake({
     [candidate]: [
       { name: "Required checks", status: "completed", conclusion: "failure" },
       ...requiredChecks.map(green),
+      { name: "Built browser tests", status: "in_progress", conclusion: null },
+      { name: "Docs build", status: "completed", conclusion: null },
     ],
     [offBranch]: requiredChecks.map(green),
     [mergedIn]: requiredChecks.map(green),
@@ -107,6 +109,10 @@ test("refuses a candidate whose latest required check runs are not all green", a
   ]);
   expect((await gate({ candidate: unverified, deployed: deployedAt(null) })).refusals).toEqual([
     { reason: "check-failed", message: "Required check Compatibility checks concluded failure on the candidate." },
+  ]);
+  expect((await gate({ requiredChecks: ["Built browser tests", "Docs build"] })).refusals).toEqual([
+    { reason: "check-incomplete", message: "Required check Built browser tests is in_progress on the candidate." },
+    { reason: "check-failed", message: "Required check Docs build concluded nothing on the candidate." },
   ]);
   expect((await gate({ requiredChecks: [] })).refusals).toEqual([
     { reason: "no-required-checks", message: "No required checks are configured." },

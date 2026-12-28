@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, onTestFinished, test } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { createGitHubApiFake } from "../../tests/fakes/github-api.ts";
 import { runRelease } from "./cli.ts";
 import { parseSmokeReport } from "./smoke.ts";
@@ -115,6 +115,26 @@ test("admits deployment only after a successful migration", async () => {
   expect(await read(files.output)).toContain("verdict=ready-to-deploy\n");
 });
 
+test("stops before migration when release origins do not match staging", async () => {
+  const { env, files, read } = await environment({ STAGING_BASE_DOMAIN: "example.test" });
+  const errors: string[] = [];
+  expect(await runRelease("gate", env, clock, (message) => errors.push(message))).toBe(1);
+  expect(errors).toEqual(["Release gate stopped: Release origins do not match the staging inventory.\n"]);
+  expect(await read(files.output)).toBe("");
+});
+
+test("compares the post-migration predecessor with the admitted candidate", async () => {
+  const { env, files, read } = await environment();
+  expect(await runRelease("gate", env, clock)).toBe(0);
+  const initial = await read(files.predecessor);
+  const afterMigration = { ...env, MIGRATION_RESULT: "success", RELEASE_PREDECESSOR: initial };
+  expect(await runRelease("gate", afterMigration, clock)).toBe(0);
+  const stale = { ...afterMigration, RELEASE_PREDECESSOR: initial.replace(candidate, "a".repeat(40)) };
+  const errors: string[] = [];
+  expect(await runRelease("gate", stale, clock, (message) => errors.push(message))).toBe(1);
+  expect(errors).toEqual(["Release gate stopped: The staging predecessor changed during migrations.\n"]);
+});
+
 test("requires the migration result instead of assuming migrations have not run", async () => {
   const { env } = await environment();
   const { MIGRATION_RESULT: _omitted, ...withoutResult } = env;
@@ -137,4 +157,39 @@ test("refuses a process HTTP budget outside its bounds as an invalid setting", a
   let message = "";
   expect(await runRelease("gate", env, clock, (text) => (message += text))).toBe(2);
   expect(message).toMatch(/^Invalid release settings: Invalid HTTP_MAX_ATTEMPTS\./u);
+});
+
+test("names a missing smoke report path as an invalid setting before probing any surface", async () => {
+  const { env, files, read } = await environment();
+  const { RELEASE_SMOKE_REPORT: _omitted, ...withoutReport } = env;
+  let message = "";
+  expect(await runRelease("smoke", withoutReport, clock, (text) => (message += text))).toBe(2);
+  expect(message).toBe("Invalid release settings: RELEASE_SMOKE_REPORT.\n");
+  expect(existsSync(files.report)).toBe(false);
+  expect(await read(files.summary)).toBe("");
+});
+
+test("writes usage to standard error when called without an error writer", async () => {
+  const errors: string[] = [];
+  vi.spyOn(process.stderr, "write").mockImplementation((text) => errors.push(String(text)) > 0);
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  expect(await runRelease(undefined, {})).toBe(2);
+  expect(errors).toEqual(["Use gate or smoke.\n"]);
+});
+
+test("publishes the gate verdict only to standard output outside GitHub Actions", async () => {
+  const { env, files, read } = await environment();
+  const { GITHUB_STEP_SUMMARY: _summary, GITHUB_OUTPUT: _output, ...local } = env;
+  const printed: string[] = [];
+  vi.spyOn(process.stdout, "write").mockImplementation((text) => printed.push(String(text)) > 0);
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  expect(await runRelease("gate", local, clock)).toBe(0);
+  expect(printed.join("")).toContain(`Release gate: ready-to-migrate for ${candidate}.`);
+  expect(await read(files.summary)).toBe("");
+  expect(await read(files.output)).toBe("");
+  expect(JSON.parse(await read(files.predecessor))).toMatchObject({ candidate, status: "none" });
 });

@@ -1,4 +1,5 @@
 import { applyAuthorshipTheme, type AuthorshipTheme } from "@acme/config";
+import { updateAttribute, updateText } from "./runtime-copy.ts";
 
 type PublishedBranding = { appName: string; faviconUrl: string; theme?: AuthorshipTheme | undefined };
 
@@ -17,7 +18,6 @@ function applyFavicon(document: Document, faviconUrl: string) {
 export function applyBranding(document: Document, branding: PublishedBranding) {
   if (branding.theme) applyAuthorshipTheme(branding.theme, document.documentElement.style);
   applyFavicon(document, branding.faviconUrl);
-  const label = document.querySelector(".site-title span");
-  if (label) label.textContent = branding.appName;
-  document.querySelector('meta[property="og:site_name"]')?.setAttribute("content", branding.appName);
+  updateText(document.querySelector(".site-title span"), branding.appName);
+  updateAttribute(document.querySelector('meta[property="og:site_name"]'), "content", branding.appName);
 }

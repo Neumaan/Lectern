@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import { defaultPublicContent } from "@acme/config";
 import { beforeEach, expect, test } from "vitest";
-import { applyDocumentTitle, applyStarlightLabels } from "./runtime-copy.ts";
+import {
+  applyDocumentTitle,
+  applyStarlightLabels,
+  updateAriaLabel,
+  updateDescription,
+  updateLinkVisibility,
+  updateLocalization,
+} from "./runtime-copy.ts";
 
 beforeEach(() => {
   document.head.innerHTML = "<title>Help | Lectern</title>";
@@ -47,8 +54,39 @@ test("applies the published skip link and page link labels and keeps the linked 
   expect(document.querySelectorAll(".link-title")).toHaveLength(2);
 });
 
+test("refreshing identical published copy leaves the rendered DOM untouched", () => {
+  document.title = "Support | Studio & Co";
+  document.body.innerHTML = starlightLinks;
+  const observer = new MutationObserver(() => undefined);
+  observer.observe(document.documentElement, { childList: true, characterData: true, subtree: true });
+  applyDocumentTitle(document, defaultPublicContent.copy.titleTemplate);
+  applyStarlightLabels(document, { skipToContentLabel: "Skip to content", previous: "Previous", next: "Next" });
+  const changes = observer.takeRecords();
+  observer.disconnect();
+  expect(changes).toEqual([]);
+});
+
 test("leaves a page without page links unchanged", () => {
   document.body.innerHTML = '<a class="sl-skip-link" href="#_top">Skip to content</a><main></main>';
   applyStarlightLabels(document, { skipToContentLabel: "Jump to the page", previous: "Back", next: "Onward" });
   expect(document.body.innerHTML).toBe('<a class="sl-skip-link" href="#_top">Jump to the page</a><main></main>');
+});
+
+test("sets the accessible name, description, language and direction the settings publish", () => {
+  document.head.insertAdjacentHTML("beforeend", '<meta name="description" content="Built">');
+  const nav = document.createElement("nav");
+  updateAriaLabel(nav, "Main");
+  updateDescription(document, "Published");
+  updateLocalization(document, { locale: "ar", direction: "rtl" });
+  expect(nav.getAttribute("aria-label")).toBe("Main");
+  expect(document.querySelector('meta[name="description"]')?.getAttribute("content")).toBe("Published");
+  expect([document.documentElement.lang, document.documentElement.dir]).toEqual(["ar", "rtl"]);
+});
+
+test("hides and shows a link, keeping the display in step with the hidden flag", () => {
+  const link = document.createElement("a");
+  updateLinkVisibility(link, false);
+  expect([link.hidden, link.style.display]).toEqual([true, "none"]);
+  updateLinkVisibility(link, true);
+  expect([link.hidden, link.style.display]).toEqual([false, ""]);
 });

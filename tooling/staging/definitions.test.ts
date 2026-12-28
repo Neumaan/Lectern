@@ -1,13 +1,31 @@
 import { defaultLimits, limitsFor, parseReleaseIdentity, parseWebEnv, stagingDeclaration } from "@acme/config";
 import { parseDatabaseEnv } from "@acme/db";
-import { readFileSync } from "node:fs";
-import { expect, test } from "vitest";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, onTestFinished, test } from "vitest";
 import { loadApiEnv, loadSettingsBucketEnv } from "../../apps/api/src/env.ts";
 import { livenessPath as apiLivenessPath, readinessPath } from "../../apps/api/src/probes.ts";
 import { loadSiteWorkerEnv } from "../../apps/site/src/env.ts";
 import { loadWorkspaceWorkerEnv } from "../../apps/web/worker.ts";
-import { definitionFiles, deployArguments, renderBlueprint, renderWranglerConfig } from "./definitions.ts";
-import { build, inventory, issuerHost, parseJsonc, targetEnv, workerDeploy } from "./staging-fixture.ts";
+import {
+  definitionFiles,
+  deployArguments,
+  renderBlueprint,
+  renderWranglerConfig,
+  runDefinitionsCommand,
+} from "./definitions.ts";
+import {
+  build,
+  captureOutput,
+  inventory,
+  inventoryInputs,
+  issuerHost,
+  parseJsonc,
+  targetEnv,
+  workerDeploy,
+} from "./staging-fixture.ts";
 
 test("keeps the committed definitions identical to the staging declaration", () => {
   for (const [path, contents] of Object.entries(definitionFiles(stagingDeclaration))) {
@@ -177,4 +195,51 @@ test("supplies every variable the API, migration, site and workspace parsers req
       `RELEASE:${build}`,
     ]);
   }
+});
+
+const usage =
+  "Usage: node tooling/staging/definitions.ts write | check | deploy-args <site|workspace|keepAwake>\n";
+
+test("the definitions command writes every file, then checks it and names each stale or missing one", () => {
+  const root = mkdtempSync(join(tmpdir(), "slides-definitions-"));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const paths = Object.keys(definitionFiles(stagingDeclaration));
+  for (const path of paths) mkdirSync(dirname(join(root, path)), { recursive: true });
+  const { err } = captureOutput();
+  expect(runDefinitionsCommand("write", undefined, {}, root)).toBe(0);
+  for (const [path, contents] of Object.entries(definitionFiles(stagingDeclaration))) {
+    expect(readFileSync(join(root, path), "utf8"), path).toBe(contents);
+  }
+  expect(runDefinitionsCommand("check", undefined, {}, root)).toBe(0);
+  expect(err).toEqual([]);
+  writeFileSync(join(root, "render.yaml"), "services: []\n");
+  unlinkSync(join(root, "apps/web/wrangler.jsonc"));
+  expect(runDefinitionsCommand("check", undefined, {}, root)).toBe(1);
+  expect(err).toEqual([
+    "render.yaml differs from the staging declaration.\n",
+    "apps/web/wrangler.jsonc differs from the staging declaration.\n",
+  ]);
+});
+
+test("the definitions command prints the deploy flags of a Worker whose entry exists under the root", () => {
+  const repository = fileURLToPath(new URL("../..", import.meta.url));
+  const { out } = captureOutput();
+  const env = { ...inventoryInputs, ...workerDeploy };
+  expect(runDefinitionsCommand("deploy-args", "workspace", env, repository)).toBe(0);
+  expect(out).toEqual([
+    `--domain app-staging.owner-domain.example --var API_ORIGIN:https://api-staging.owner-domain.example --var RELEASE:${build}\n`,
+  ]);
+  const empty = mkdtempSync(join(tmpdir(), "slides-definitions-"));
+  onTestFinished(() => rmSync(empty, { recursive: true, force: true }));
+  expect(() => runDefinitionsCommand("deploy-args", "site", env, empty)).toThrow(
+    "The site Worker entry apps/site/src/worker.ts does not exist.",
+  );
+});
+
+test("the definitions command prints its usage for an unknown command or Worker", () => {
+  const { out, err } = captureOutput();
+  expect(runDefinitionsCommand(undefined, undefined, {}, ".")).toBe(1);
+  expect(runDefinitionsCommand("deploy-args", "api", {}, ".")).toBe(1);
+  expect(err).toEqual([usage, usage]);
+  expect(out).toEqual([]);
 });

@@ -1,6 +1,10 @@
 import { defaultLimits, defaultProductSettings, limitsFor, localOrigins } from "@acme/config";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { loadPublicSiteEnv, loadSiteWorkerEnv } from "./env.ts";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 test("requires distinct HTTPS hosts in staging", () => {
   const env = {
@@ -69,4 +73,42 @@ test("reads the published settings within the deployment's HTTP deadline", () =>
   expect(loadPublicSiteEnv({ APP_PROFILE: "local", HTTP_DEADLINE_MS: "3000" }).runtimeConfigDeadlineMs).toBe(
     3_000,
   );
+});
+
+test("a hosted build has no default share or API origin to fall back to", () => {
+  const hosted = {
+    APP_ENVIRONMENT: "staging",
+    PUBLIC_SITE_ORIGIN: "https://staging.example.test",
+    PUBLIC_WORKSPACE_URL: "https://app-staging.example.test/app",
+    PRODUCT_SETTINGS_JSON: JSON.stringify(defaultProductSettings),
+    RELEASE_IDENTITY: "5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e",
+  };
+  const missing = "Invalid input: expected string, received undefined";
+  expect(() => loadSiteWorkerEnv(hosted)).toThrow(missing);
+  expect(() =>
+    loadSiteWorkerEnv({ ...hosted, PUBLIC_SHARE_ORIGIN: "https://share-staging.example.test" }),
+  ).toThrow(missing);
+});
+
+test("a local build refuses a share origin on the public site's host", () => {
+  expect(() => loadSiteWorkerEnv({ APP_PROFILE: "local", PUBLIC_SHARE_ORIGIN: "http://127.0.0.1:4999" })).toThrow(
+    "PUBLIC_SHARE_ORIGIN must use a separate host",
+  );
+  expect(loadSiteWorkerEnv({ APP_PROFILE: "local", PUBLIC_SHARE_ORIGIN: "http://localhost:4999" }).shareHost).toBe(
+    "localhost:4999",
+  );
+});
+
+test("reads the process environment when no environment is passed", () => {
+  for (const name of ["APP_ENVIRONMENT", "PUBLIC_SITE_ORIGIN", "PUBLIC_SHARE_ORIGIN", "RELEASE_IDENTITY"]) {
+    vi.stubEnv(name, undefined);
+  }
+  vi.stubEnv("APP_PROFILE", "local");
+  vi.stubEnv("PUBLIC_API_ORIGIN", "http://127.0.0.1:9912");
+  expect(loadSiteWorkerEnv()).toMatchObject({
+    publicHost: "127.0.0.1:4321",
+    shareHost: "localhost:4321",
+    apiOrigin: "http://127.0.0.1:9912",
+    staging: false,
+  });
 });

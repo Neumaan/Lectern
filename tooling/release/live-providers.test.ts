@@ -41,6 +41,37 @@ test("Cloudflare activates only a retained version tagged with the requested SHA
   ]);
 });
 
+test("Cloudflare accepts an active release only when its retained version has all traffic", async () => {
+  const server = createLocalHttpServerHarness();
+  onTestFinished(() => server.close());
+  let percentage = 100;
+  const requests: string[] = [];
+  const origin = await server.start((req, res) => {
+    requests.push(req.method ?? "");
+    res.setHeader("content-type", "application/json");
+    const result = req.url?.includes("/versions")
+      ? [{ id: deployment }, { id: retained, annotations: { "workers/tag": candidate } }]
+      : { deployments: [{ id: deployment, versions: [{ version_id: retained, percentage }] }] };
+    res.end(JSON.stringify({ success: true, result }));
+  });
+  const cloudflare = createCloudflareRelease({
+    origin,
+    token: "synthetic-token",
+    deadlineMs: 500,
+    accountId: "a".repeat(32),
+  });
+  await expect(cloudflare.activeId("site", candidate, signal())).resolves.toBe(deployment);
+  await cloudflare.activate({ target: "site", release: candidate, signal: signal() });
+  percentage = 50;
+  await expect(cloudflare.activeId("site", candidate, signal())).rejects.toThrow(
+    "Expected one active Worker version",
+  );
+  await expect(cloudflare.activate({ target: "api", release: candidate, signal: signal() })).rejects.toThrow(
+    "Cannot activate the API through Cloudflare.",
+  );
+  expect(requests).toEqual(Array<string>(6).fill("GET"));
+});
+
 test("Render rolls back by the retained deploy ID and waits for the exact revision to become live", async () => {
   const server = createLocalHttpServerHarness();
   onTestFinished(() => server.close());
@@ -70,4 +101,39 @@ test("Render rolls back by the retained deploy ID and waits for the exact revisi
   });
   await render.activate({ target: "api", release: candidate, signal: signal() });
   expect(writes.map((body): unknown => JSON.parse(body))).toEqual([{ deployId: "dep-retained" }]);
+});
+
+test("Render refuses an unrelated deploy and leaves an already active release in place", async () => {
+  const server = createLocalHttpServerHarness();
+  onTestFinished(() => server.close());
+  const other = "cd".repeat(32);
+  const writes: string[] = [];
+  const origin = await server.start((req, res) => {
+    res.setHeader("content-type", "application/json");
+    if (req.method === "POST") {
+      writes.push(req.url ?? "");
+      res.end(JSON.stringify({ id: "dep-other", commit: { id: other }, status: "created" }));
+    } else if (req.url === "/services/srv-fixture") {
+      res.end(JSON.stringify({ name: "lectern-api-staging", branch: "stage", autoDeployTrigger: "off" }));
+    } else {
+      res.end(JSON.stringify([{ deploy: { id: "dep-active", commit: { id: candidate }, status: "live" } }]));
+    }
+  });
+  const render = createRenderRelease({
+    origin,
+    token: "synthetic-token",
+    deadlineMs: 500,
+    serviceId: "srv-fixture",
+  });
+  await expect(render.activeId(candidate, signal())).resolves.toBe("dep-active");
+  await expect(render.activeId(other, signal())).rejects.toThrow("Render is serving a different release.");
+  await render.activate({ target: "api", release: candidate, signal: signal() });
+  await expect(render.activate({ target: "api", release: other, signal: signal() })).rejects.toThrow(
+    "No retained Render deploy matches the release.",
+  );
+  await expect(render.activate({ target: "site", release: candidate, signal: signal() })).rejects.toThrow(
+    "Only the API can be activated through Render.",
+  );
+  await expect(render.deploy(candidate, signal())).rejects.toThrow("Render deploy named a different release.");
+  expect(writes).toEqual(["/services/srv-fixture/deploys"]);
 });

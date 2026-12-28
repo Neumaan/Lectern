@@ -8,6 +8,7 @@ import { createLocalHttpServerHarness } from "../../tests/fakes/local-http-serve
 import { createMigratedPgliteDatabase } from "../../tests/fakes/runtime-config-harness.ts";
 import {
   createHttpTransport,
+  describeSmokeFinding,
   observeReleaseIdentities,
   parseSmokeReport,
   releaseSurfaces,
@@ -15,6 +16,7 @@ import {
   type SmokeFinding,
   type SmokePlan,
   type SmokeReport,
+  type SmokeTransport,
 } from "./smoke.ts";
 
 const candidate = "5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e";
@@ -179,5 +181,75 @@ test("rejects a smoke report whose findings are free text", () => {
   };
   expect(() => parseSmokeReport({ ...report, findings: ["workspace GET /sign-in was unreachable."] })).toThrow(
     "Invalid release smoke report.",
+  );
+});
+
+test("reports a workspace that does not redirect to sign-in and a site page without the noindex header", async () => {
+  const stack = await startStack();
+  const transport: SmokeTransport = async (method, url) => {
+    const observed = await stack(method, url);
+    if (observed === undefined) return observed;
+    const headers = new Headers(observed.headers);
+    if (url.pathname === "/app") headers.delete("location");
+    if (url.pathname === "/") headers.delete("x-robots-tag");
+    return { ...observed, headers };
+  };
+  const report = await runReleaseSmoke(plan(), transport);
+  expect(report.qualified).toBe(false);
+  expect(report.findings).toEqual([
+    { category: "indexing", surface: "site", method: "GET", path: "/" },
+    { category: "redirect", surface: "workspace", method: "GET", path: "/app", expected: "/sign-in" },
+  ]);
+});
+
+test("treats every probe as unreachable once the transport's signal is aborted", async () => {
+  const controller = new AbortController();
+  controller.abort();
+  const transport = createHttpTransport({ deadlineMs: 5_000, signal: controller.signal });
+  expect(await observeReleaseIdentities(hosted, guestPath, transport)).toEqual({
+    api: null,
+    site: null,
+    guest: null,
+    workspace: null,
+  });
+});
+
+test("describes each finding in one sentence that names the surface and route, never the host", () => {
+  const at = { surface: "workspace", method: "GET", path: "/app" } as const;
+  const sentences = [
+    [
+      { category: "redirect", ...at, expected: "/sign-in" },
+      "workspace GET /app redirected elsewhere, expected /sign-in.",
+    ],
+    [
+      { category: "cache", ...at, expected: "no-store", observed: null },
+      "workspace GET /app sent cache-control nothing, expected no-store.",
+    ],
+    [
+      { category: "cache", ...at, expected: "no-store", observed: "public" },
+      "workspace GET /app sent cache-control public, expected no-store.",
+    ],
+    [{ category: "indexing", ...at }, "workspace GET /app omitted X-Robots-Tag noindex, nofollow."],
+    [{ category: "asset", ...at }, "workspace GET /app links no fingerprinted asset."],
+    [
+      { category: "status", ...at, expected: 302, observed: 200 },
+      "workspace GET /app answered 200, expected 302.",
+    ],
+    [
+      { category: "isolation", ...at, expected: 404, observed: 200 },
+      "workspace GET /app answered 200, expected 404.",
+    ],
+    [
+      { category: "admin-route", ...at, expected: 404, observed: 403 },
+      "workspace GET /app answered 403, expected 404.",
+    ],
+    [{ category: "https", surface: "api" }, "api origin does not use HTTPS."],
+    [
+      { category: "identity", surface: "api", expected: candidate, observed: null },
+      `api serves no release identity, expected ${candidate}.`,
+    ],
+  ] satisfies [SmokeFinding, string][];
+  expect(sentences.map(([finding]) => describeSmokeFinding(finding))).toEqual(
+    sentences.map(([, sentence]) => sentence),
   );
 });

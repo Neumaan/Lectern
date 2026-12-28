@@ -59,3 +59,30 @@ test("codes are rejected, expire or complete the sign-in with the workspace sess
     "POST /v1/client/sessions/sess_fixture/tokens",
   ]);
 });
+
+test("answers an SDK fetch with the routed reply, reading the form body only from a POST", async () => {
+  const api = createClerkFrontendApi(workspace);
+  const started = await api.respond(
+    new Request(`${clerkFrontendApiOrigin}/v1/client/sign_ins?__clerk_api_version=fixture`, {
+      method: "POST",
+      body: new URLSearchParams({ identifier: approvedTester, strategy: "email_code" }),
+    }),
+  );
+  expect(started.status).toBe(200);
+  expect(await started.json()).toMatchObject({ response: { id: "sia_fixture", identifier: approvedTester } });
+  const google = await api.respond(new Request(`${clerkFrontendApiOrigin}/fixture/google`));
+  expect([google.status, google.headers.get("location")]).toEqual([404, null]);
+  expect(await google.json()).toMatchObject({ errors: [{ code: "resource_not_found" }] });
+  expect(api.calls).toEqual(["POST /v1/client/sign_ins", "GET /fixture/google"]);
+});
+
+test("answers the return from Google with the redirect to the workspace callback", async () => {
+  const api = createClerkFrontendApi(workspace);
+  api.handle(
+    post("/v1/client/sign_ins", { strategy: "oauth_google", redirect_url: `${workspace}/sign-in/google` }),
+  );
+  const returned = await api.respond(new Request(`${clerkFrontendApiOrigin}/fixture/google`));
+  expect(returned.status).toBe(302);
+  expect(new URL(returned.headers.get("location") ?? "").pathname).toBe("/sign-in/google");
+  expect(await returned.text()).toBe("");
+});

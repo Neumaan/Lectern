@@ -180,7 +180,7 @@ export type ContentOverrides = {
   [S in keyof PublicContent]?: { [K in keyof PublicContent[S]]?: PublicContent[S][K] | undefined } | undefined;
 };
 
-export const defaultPublicContent: PublicContent = publicContentSchema.parse(contentDefaults);
+export const defaultPublicContent: PublicContent = publicContentSchema.parse(contentDefaults, { jitless: true });
 
 export function mergePublicContent(overrides?: ContentOverrides): PublicContent {
   if (!overrides) return defaultPublicContent;

@@ -276,3 +276,24 @@ test("refuses a policy that is not valid before any provider call", () => {
   ).toThrow();
   expect(fake.calls).toEqual([]);
 });
+
+test("lets a candidate whose smoke passed proceed without activating any release", async () => {
+  const { fake, executor } = staging([]);
+  const passed = parseSmokeReport({ candidate, qualified: true, identities: everywhere(candidate), findings: [] });
+  const { decision, evidenceFile } = await recover(executor, { smoke: passed });
+  expect(decision).toEqual({ action: "proceed" });
+  expect(fake.calls.filter((call) => call.includes("activate"))).toEqual([]);
+  expect(fake.served()).toEqual(everywhere(candidate));
+  expect(await evidence(evidenceFile)).toMatchObject({ kind: "rollback", activations: [], result: "proceed" });
+});
+
+test("fails a redeploy without serving anything when the versions cannot be read first", async () => {
+  const { fake, executor } = staging([]);
+  fake.fail("versions", "hang");
+  const { result, evidenceFile } = await executor.redeploy({ environment: "staging", candidate });
+  expect(result).toBe("redeploy-failed");
+  expect(fake.calls.filter((call) => call.includes("activate"))).toEqual([]);
+  const failures = [{ step: "versions", failure: "timeout" }];
+  const recorded = { kind: "redeploy", versions: {}, activations: [], stepFailures: failures };
+  expect(await evidence(evidenceFile)).toMatchObject({ ...recorded, result: "redeploy-failed" });
+});

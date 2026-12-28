@@ -32,7 +32,7 @@ export const brandingOverridesSchema = siteBrandingSchema.partial();
 
 export type SiteBranding = z.infer<typeof siteBrandingSchema>;
 
-export const defaultBranding: SiteBranding = siteBrandingSchema.parse(siteDefaults);
+export const defaultBranding: SiteBranding = siteBrandingSchema.parse(siteDefaults, { jitless: true });
 
 export function mergeBranding(overrides?: { faviconUrl?: string | undefined }): SiteBranding {
   if (!overrides) return defaultBranding;

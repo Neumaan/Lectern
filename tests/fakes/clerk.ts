@@ -3,8 +3,10 @@ const issuer = "https://clerk.lectern.test";
 const user = "user_fixture";
 type FixtureSessionStatus = "active" | "revoked" | "unavailable";
 
+/** Base64url without padding, built from web APIs so browser-environment tests can mint the same tokens. */
 function encodeJwtPart(value: object) {
-  return Buffer.from(JSON.stringify(value)).toString("base64url");
+  const binary = String.fromCharCode(...new TextEncoder().encode(JSON.stringify(value)));
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
 }
 
 export function frontendClerkToken(workspaceOrigin: string, sessionName = "fixture") {

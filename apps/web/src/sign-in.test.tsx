@@ -238,3 +238,9 @@ test("bounds every sign-in provider request by the deployment's Clerk deadline",
     timeouts.mockRestore();
   }
 }, 30_000);
+
+test("refuses to start without the sign-in root element", async () => {
+  document.getElementById("root")?.remove();
+  await expect(import("./sign-in.tsx")).rejects.toThrow("Sign-in root element is missing.");
+  expect(fetchHarness.callCount).toBe(0);
+});

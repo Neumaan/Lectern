@@ -40,6 +40,7 @@ export function revisionReport(expected: string, checkedOut: string) {
 }
 
 type Outcome = { passed: boolean; report: string; outputs?: Record<string, string> };
+type CheckContext = { cwd: string; write: (line: string) => void };
 
 function offlineOutcome(env: NodeJS.ProcessEnv): Outcome {
   const violations = offlineEnvironmentViolations(env);
@@ -48,21 +49,21 @@ function offlineOutcome(env: NodeJS.ProcessEnv): Outcome {
   return { passed: false, report: `Offline CI rejects provider settings: ${violations.join(", ")}.` };
 }
 
-function revisionOutcome(env: NodeJS.ProcessEnv): Outcome {
-  const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", timeout: 10_000 });
+function revisionOutcome(env: NodeJS.ProcessEnv, _args: string[], cwd: string): Outcome {
+  const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8", timeout: 10_000 });
   const { matched, report } = revisionReport(env["HEAD_SHA"] ?? "", head);
   return { passed: matched, report };
 }
 
-const git = (args: string[]) =>
-  execFileSync("git", args, { encoding: "utf8", timeout: 30_000, maxBuffer: 64 * 1024 * 1024 });
+const git = (cwd: string, args: string[]) =>
+  execFileSync("git", args, { cwd, encoding: "utf8", timeout: 30_000, maxBuffer: 64 * 1024 * 1024 });
 
-function changedFiles(base: string, head: string): ChangedFile[] {
-  const diff = git(["diff", "--name-status", "--no-renames", "-z", base, head]);
+function changedFiles(cwd: string, base: string, head: string): ChangedFile[] {
+  const diff = git(cwd, ["diff", "--name-status", "--no-renames", "-z", base, head]);
   return [...diff.matchAll(/([A-Z])\0([^\0]+)\0/gu)].map(([, status, path = ""]) => ({
     path,
-    before: status === "A" ? undefined : git(["show", `${base}:${path}`]),
-    after: status === "D" ? undefined : git(["show", `${head}:${path}`]),
+    before: status === "A" ? undefined : git(cwd, ["show", `${base}:${path}`]),
+    after: status === "D" ? undefined : git(cwd, ["show", `${head}:${path}`]),
   }));
 }
 
@@ -73,13 +74,13 @@ function suiteLines(name: string, reasons: string[]) {
   ];
 }
 
-function selectOutcome(env: NodeJS.ProcessEnv): Outcome {
+function selectOutcome(env: NodeJS.ProcessEnv, _args: string[], cwd: string): Outcome {
   const [base = "", head = ""] = [env["BASE_SHA"], env["HEAD_SHA"]];
   if (!commitSha.safeParse(base).success || !commitSha.safeParse(head).success) {
     return { passed: false, report: "Missing pull request base or head SHA." };
   }
-  const mergeBase = git(["merge-base", base, head]).trim();
-  const { postgres, api } = selectCompatibilitySuites(changedFiles(mergeBase, head));
+  const mergeBase = git(cwd, ["merge-base", base, head]).trim();
+  const { postgres, api } = selectCompatibilitySuites(changedFiles(cwd, mergeBase, head));
   const report = [
     `Compatibility selection for ${head} against ${mergeBase}.`,
     ...suiteLines("Postgres 18", postgres),
@@ -94,8 +95,8 @@ function selectOutcome(env: NodeJS.ProcessEnv): Outcome {
 
 const sizeLimit = 400;
 
-function changedLineCounts(mergeBase: string) {
-  const numstat = git(["diff", "--numstat", "--no-renames", "-z", mergeBase, "HEAD"]);
+function changedLineCounts(cwd: string, mergeBase: string) {
+  const numstat = git(cwd, ["diff", "--numstat", "--no-renames", "-z", mergeBase, "HEAD"]);
   return [...numstat.matchAll(/(\d+|-)\t(\d+|-)\t([^\0]+)\0/gu)].map(
     ([, added = "", deleted = "", path = ""]) => ({
       path,
@@ -104,8 +105,9 @@ function changedLineCounts(mergeBase: string) {
   );
 }
 
-function generatedPaths(paths: string[]) {
+function generatedPaths(cwd: string, paths: string[]) {
   const attributes = execFileSync("git", ["check-attr", "-z", "--stdin", "linguist-generated"], {
+    cwd,
     encoding: "utf8",
     input: paths.map((path) => `${path}\0`).join(""),
     timeout: 30_000,
@@ -119,10 +121,13 @@ function generatedPaths(paths: string[]) {
   ]);
 }
 
-function sizeOutcome(_env: NodeJS.ProcessEnv, [ref = "stage"]: string[]): Outcome {
-  const mergeBase = git(["merge-base", ref, "HEAD"]).trim();
-  const changed = changedLineCounts(mergeBase);
-  const generated = generatedPaths(changed.map(({ path }) => path));
+function sizeOutcome(_env: NodeJS.ProcessEnv, [ref = "stage"]: string[], cwd: string): Outcome {
+  const mergeBase = git(cwd, ["merge-base", ref, "HEAD"]).trim();
+  const changed = changedLineCounts(cwd, mergeBase);
+  const generated = generatedPaths(
+    cwd,
+    changed.map(({ path }) => path),
+  );
   const files = changed
     .filter(({ path }) => !generated.has(path))
     .sort((left, right) => right.lines - left.lines || left.path.localeCompare(right.path));
@@ -151,7 +156,7 @@ function nightlyOutcome(env: NodeJS.ProcessEnv): Outcome {
   return { passed: true, report, outputs: { run: String(run) } };
 }
 
-const commands: Record<string, (env: NodeJS.ProcessEnv, args: string[]) => Outcome> = {
+const commands: Record<string, (env: NodeJS.ProcessEnv, args: string[], cwd: string) => Outcome> = {
   offline: offlineOutcome,
   nightly: nightlyOutcome,
   revision: revisionOutcome,
@@ -160,14 +165,19 @@ const commands: Record<string, (env: NodeJS.ProcessEnv, args: string[]) => Outco
   verdict: (env) => requiredChecksVerdict(env["NEEDS_JSON"] ?? "{}", env["HEAD_SHA"] ?? "unknown revision"),
 };
 
-export function runPrCheck(command: string | undefined, env: NodeJS.ProcessEnv, args: string[] = []) {
+export function runPrCheck(
+  command: string | undefined,
+  env: NodeJS.ProcessEnv,
+  args: string[] = [],
+  context: CheckContext = { cwd: process.cwd(), write: (line) => process.stdout.write(line) },
+) {
   const check = command === undefined ? undefined : commands[command];
   if (check === undefined) {
     process.stderr.write("Use offline, revision, verdict, select, size or nightly.\n");
     return 2;
   }
-  const { passed, report, outputs = {} } = check(env, args);
-  process.stdout.write(`${report}\n`);
+  const { passed, report, outputs = {} } = check(env, args, context.cwd);
+  context.write(`${report}\n`);
   const summary = env["GITHUB_STEP_SUMMARY"];
   if (summary !== undefined) appendFileSync(summary, `${report}\n`);
   const output = env["GITHUB_OUTPUT"];

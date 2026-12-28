@@ -1,29 +1,12 @@
-import { resolveWorkspaceSettingsError } from "@acme/api-contract";
-import { APP_ROUTES, type PublicCopy } from "@acme/config";
-import { Alert, Button } from "@acme/ui";
+import { APP_ROUTES } from "@acme/config";
 import { createLazyRoute } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 import { useRuntimeShell, WorkspaceScreen } from "./workspace-screen.tsx";
 
+const SettingsRecovery = lazy(async () => ({
+  default: (await import("./workspace-recovery.tsx")).SettingsRecovery,
+}));
 export const workspacePage = createLazyRoute(APP_ROUTES.workspace)({ component: WorkspacePage });
-
-function SettingsRecovery({ error, copy, onRetry }: { error: unknown; copy: PublicCopy; onRetry: () => void }) {
-  const safe = resolveWorkspaceSettingsError(error, {
-    errorMessage: copy.settingsErrorMessage,
-    fallbackMessage: copy.settingsFallbackMessage,
-  });
-  return (
-    <Alert className="mt-6" title={safe.message} variant="destructive">
-      {safe.requestId !== undefined && (
-        <p className="font-mono text-xs">
-          {copy.referenceLabel}: {safe.requestId}
-        </p>
-      )}
-      <Button className="mt-4" onClick={onRetry} type="button">
-        {copy.retryLabel}
-      </Button>
-    </Alert>
-  );
-}
 
 function ArtifactCatalog({
   heading,
@@ -59,13 +42,15 @@ export function WorkspacePage() {
   return (
     <WorkspaceScreen {...screen} heading={copy.workspaceHeading}>
       {settings.isError && (
-        <SettingsRecovery
-          copy={copy}
-          error={settings.error}
-          onRetry={() => {
-            void settings.refetch();
-          }}
-        />
+        <Suspense fallback={<p>{copy.settingsFallbackMessage}</p>}>
+          <SettingsRecovery
+            copy={copy}
+            error={settings.error}
+            onRetry={() => {
+              void settings.refetch();
+            }}
+          />
+        </Suspense>
       )}
       {settings.isSuccess && screen.features.artifactCatalog && (
         <ArtifactCatalog

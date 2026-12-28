@@ -5,7 +5,9 @@ import {
   createPgPool,
   inspectRuntimeRole,
   parseAppDatabaseEnv,
+  type AppDatabaseSettings,
   type Database,
+  type DatabasePool,
   type TenantTransaction,
 } from "@acme/db";
 import { tenantIdSchema, type TenantId } from "@acme/ids";
@@ -78,11 +80,15 @@ export async function exerciseTenantIsolation(database: Database, scope: Scope) 
   return { ownRows, foreignWrites: "refused", committedRows };
 }
 
-async function run(env: NodeJS.ProcessEnv) {
+/** Proves tenant isolation on the staging database through the restricted runtime role and prints the result. */
+export async function runTenantProof(
+  env: NodeJS.ProcessEnv,
+  createPool: (settings: AppDatabaseSettings) => DatabasePool = createPgPool,
+) {
   z.literal("staging").parse(env["APP_ENVIRONMENT"]);
   const inventory = parseStagingInventory(env);
   const settings = parseAppDatabaseEnv({ ...env, ...inventory.targets.api.env }, "production");
-  const pool = createPgPool({ ...settings, maxConnections: 1 });
+  const pool = createPool({ ...settings, maxConnections: 1 });
   const database = createDatabase(settings, pool);
   try {
     const role = await inspectRuntimeRole(pool);
@@ -100,7 +106,7 @@ async function run(env: NodeJS.ProcessEnv) {
 
 if (import.meta.main) {
   try {
-    await run(process.env);
+    await runTenantProof(process.env);
   } catch {
     process.stderr.write(
       "Staging tenant proof failed. Check the staging inventory, restricted runtime role and transaction outcome.\n",
