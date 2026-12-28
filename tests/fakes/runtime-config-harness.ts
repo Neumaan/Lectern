@@ -2,8 +2,9 @@ import { createDatabase, loadWorkspaceMigrations, parseDatabaseEnv, runMigration
 import { createLogger } from "@acme/logger";
 import { createPglitePoolHarness } from "./pglite-pool.ts";
 
-export async function createMigratedPgliteDatabase(): Promise<Database> {
+export async function createMigratedPgliteDatabase({ useRuntimeRole = false } = {}): Promise<Database> {
   const harness = createPglitePoolHarness();
+  if (useRuntimeRole) await harness.query("CREATE ROLE slides_app LOGIN");
   const migrations = await loadWorkspaceMigrations("production");
   await runMigrations(
     {
@@ -21,6 +22,7 @@ export async function createMigratedPgliteDatabase(): Promise<Database> {
     migrations,
     parseDatabaseEnv({ APP_PROFILE: "local" }).migrationLock,
   );
+  if (useRuntimeRole) await harness.query("GRANT USAGE ON SCHEMA app TO slides_app; SET ROLE slides_app");
   return createDatabase(
     {
       profile: "local",
