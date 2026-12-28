@@ -4,7 +4,7 @@
 
 ## Phase work
 
-1. Set budgets for capacity and provider spend from staging measurements. Verify monitoring and escalation with named on-call and incident owners.
+1. Set budgets for capacity and provider spend from staging measurements. Verify monitoring and escalation with named on-call and incident owners. Route each incident to its containment steps in the [security incident runbook](../../docs/testing.md#security-incident-response), and replace its single-owner rule.
 2. Run restart and outage drills. Complete the security review and defensive moderation regressions.
 3. Repeat the full paid flow on the launch candidate. Verify editing, publishing and downloads on iPhone Safari, Android Chrome and current desktop Chrome, Edge, Firefox and Safari. Review evidence from five guided first-deck sessions. [Launch rehearsal](../../docs/testing.md#public-launch-rehearsal)
 4. Rehearse app rollback and database restore. Reconcile payments, credit holds, revoked links and deletions before resuming affected flows. Confirm required CI and Stryker evidence, and record release blockers for review. [Recovery rehearsal](../../docs/testing.md#recovery-rehearsal)
