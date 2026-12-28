@@ -1,0 +1,13 @@
+{
+  "name": "@acme/security",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "dependencies": {
+    "@acme/http": "workspace:*",
+    "@acme/logger": "workspace:*"
+  }
+}

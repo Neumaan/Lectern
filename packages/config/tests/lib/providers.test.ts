@@ -18,7 +18,21 @@ test("declares each provider's endpoint and call budget", () => {
     cloudflare: { apiBaseUrl: "https://api.cloudflare.com/client/v4", deadlineMs: 5000, maxAttempts: 1 },
     infisical: { apiBaseUrl: "https://app.infisical.com/api", deadlineMs: 5000, maxAttempts: 3 },
     keepAwake: { deadlineMs: 10_000, maxAttempts: 1 },
+    upstash: { deadlineMs: 500, maxAttempts: 1 },
   });
+});
+
+test("reads the per-environment Upstash endpoint and a single-attempt deadline", () => {
+  expect(parseProvidersEnv({}).upstash).toEqual({ deadlineMs: 500, maxAttempts: 1 });
+  expect(
+    parseProvidersEnv({ UPSTASH_API_BASE_URL: "http://127.0.0.1:4012/", UPSTASH_DEADLINE_MS: "250" }).upstash,
+  ).toEqual({ apiBaseUrl: "http://127.0.0.1:4012", deadlineMs: 250, maxAttempts: 1 });
+  expect(() => parseProvidersEnv({ UPSTASH_DEADLINE_MS: "5001" })).toThrow(
+    "Invalid UPSTASH_DEADLINE_MS. Supply an integer from 50 to 5000.",
+  );
+  expect(() => parseProvidersEnv({ UPSTASH_MAX_ATTEMPTS: "2" })).toThrow(
+    "Invalid UPSTASH_MAX_ATTEMPTS. Supply an integer from 1 to 1.",
+  );
 });
 
 test("lets the operator tooling point Render and Infisical at another endpoint within bounds", () => {
@@ -112,6 +126,7 @@ test.each([
   ["CLERK_MAX_ATTEMPTS", api, { CLERK_MAX_ATTEMPTS: "2", HTTP_MAX_ATTEMPTS: "1" }, "HTTP_MAX_ATTEMPTS"],
   ["RENDER_MAX_ATTEMPTS", secretSync, { HTTP_MAX_ATTEMPTS: "2" }, "HTTP_MAX_ATTEMPTS"],
   ["INFISICAL_DEADLINE_MS", secretSync, { INFISICAL_DEADLINE_MS: "20000" }, "HTTP_DEADLINE_MS"],
+  ["UPSTASH_DEADLINE_MS", ["upstash"], { HTTP_DEADLINE_MS: "400" }, "HTTP_DEADLINE_MS"],
 ] as const)(
   "rejects %s above the process HTTP budget instead of clamping it",
   (providerVariable, called, env, httpVariable) => {
