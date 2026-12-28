@@ -23,3 +23,112 @@ test("a Google callback cannot activate a completed email-code attempt", async (
   expect(await google.complete()).toEqual({ kind: "unavailable" });
   expect(calls).toEqual([]);
 });
+
+const callbackUrl = "https://workspace.lectern.test/sign-in/google";
+type Attempt = {
+  status: string | null;
+  createdSessionId: string | null;
+  firstFactorVerification: { strategy: string | null; status: string | null; error: { code: string } | null };
+};
+
+/** A provider client whose Google redirect and callback reload answer as given, recording each redirect. */
+function googleClient(options: { redirect?: () => Promise<void>; reload?: () => Promise<Attempt> }) {
+  const { clerk, calls } = clerkBrowserFixture();
+  const redirects: unknown[] = [];
+  const signIn = {
+    ...clerk.client.signIn,
+    authenticateWithRedirect(params: unknown) {
+      redirects.push(params);
+      return options.redirect?.() ?? Promise.resolve();
+    },
+    reload: options.reload ?? (() => Promise.reject(new Error("no Google attempt"))),
+  };
+  // The session getter reads the session that setActive made current, so it must not be copied by spreading.
+  const client = {
+    client: { signIn },
+    setActive: (params: { session: string }) => clerk.setActive(params),
+    get session() {
+      return clerk.session;
+    },
+  };
+  const { google } = createClerkSignIn("pk_test_invalid", callbackUrl, { deadlineMs: 1500 }, () =>
+    Promise.resolve(client),
+  );
+  return { google, calls, redirects };
+}
+
+function googleAttempt(
+  attempt: Partial<Attempt> & { verification?: Partial<Attempt["firstFactorVerification"]> },
+) {
+  const { verification, ...rest } = attempt;
+  return () =>
+    Promise.resolve({
+      status: "needs_first_factor",
+      createdSessionId: null,
+      ...rest,
+      firstFactorVerification: { strategy: "oauth_google", status: "failed", error: null, ...verification },
+    });
+}
+
+const providerFailure = (code: string) => () => Promise.reject({ errors: [{ code }] });
+
+test("sends the browser to Google with the workspace callback for both redirects", async () => {
+  const { google, redirects } = googleClient({});
+  expect(await google.start()).toBe("redirecting");
+  expect(redirects).toEqual([
+    { strategy: "oauth_google", redirectUrl: callbackUrl, redirectUrlComplete: callbackUrl },
+  ]);
+});
+
+test("maps a refused Google redirect to the problem the sign-in page shows", async () => {
+  const outcome = (redirect: () => Promise<void>) => googleClient({ redirect }).google.start();
+  expect(await outcome(providerFailure("oauth_access_denied"))).toBe("cancelled");
+  expect(await outcome(providerFailure("not_allowed_access"))).toBe("google-not-approved");
+  expect(await outcome(providerFailure("form_param_missing"))).toBe("unavailable");
+  expect(await outcome(() => Promise.reject(new TypeError("Failed to fetch")))).toBe("unavailable");
+});
+
+test("reports Google unavailable when the provider client has no sign-in resource", async () => {
+  const { clerk } = clerkBrowserFixture();
+  const { google } = createClerkSignIn("pk_test_invalid", callbackUrl, { deadlineMs: 1500 }, () =>
+    Promise.resolve({ ...clerk, client: undefined }),
+  );
+  expect(await google.start()).toBe("unavailable");
+  expect(await google.complete()).toEqual({ kind: "unavailable" });
+});
+
+test("activates the session of a completed Google attempt", async () => {
+  const { google, calls } = googleClient({
+    reload: googleAttempt({
+      status: "complete",
+      createdSessionId: "sess_google",
+      verification: { status: "verified" },
+    }),
+  });
+  expect(await google.complete()).toEqual({ kind: "signed-in", sessionToken: "browser-session" });
+  expect(calls).toEqual(["activate:sess_google"]);
+});
+
+test("maps each unfinished Google attempt to the problem the sign-in page shows", async () => {
+  const outcome = async (reload: () => Promise<Attempt>) => {
+    const { google, calls } = googleClient({ reload });
+    const result = await google.complete();
+    expect(calls).toEqual([]);
+    return result.kind;
+  };
+  expect(await outcome(googleAttempt({ verification: { status: "transferable" } }))).toBe("google-not-approved");
+  expect(await outcome(googleAttempt({ verification: { error: { code: "oauth_access_denied" } } }))).toBe(
+    "cancelled",
+  );
+  expect(await outcome(googleAttempt({ verification: { error: { code: "user_banned" } } }))).toBe(
+    "google-not-approved",
+  );
+  expect(await outcome(googleAttempt({ verification: { error: null } }))).toBe("unavailable");
+  expect(
+    await outcome(
+      googleAttempt({ status: "complete", createdSessionId: null, verification: { status: "verified" } }),
+    ),
+  ).toBe("unavailable");
+  expect(await outcome(providerFailure("external_account_not_found"))).toBe("google-not-approved");
+  expect(await outcome(() => Promise.reject(new TypeError("Failed to fetch")))).toBe("unavailable");
+});

@@ -1,0 +1,91 @@
+import { workspaceSessionCookie } from "@acme/auth";
+import { afterEach, expect, test } from "vitest";
+import { createFetchHarness } from "../../tests/fakes/fetch-harness.ts";
+import { startSignInSession } from "./sign-in-session.ts";
+
+const apiOrigin = "http://127.0.0.1:3999";
+const workspace = "http://workspace.localhost:5173";
+const target = { apiOrigin, exchangeDeadlineMs: 400 };
+const fetchHarness = createFetchHarness();
+
+afterEach(() => {
+  fetchHarness.reset();
+  fetchHarness.restore();
+});
+
+/** An API that grants every exchange and records the authorization each one carried. */
+function grantingApi(status = 200) {
+  const exchanges: string[] = [];
+  fetchHarness.respondWith((input, init) => {
+    const request = new Request(input, init);
+    exchanges.push(`${new URL(request.url).pathname} ${request.headers.get("authorization") ?? "none"}`);
+    return status === 200
+      ? Response.json({ token: "granted-token", maxAgeSeconds: 600 })
+      : new Response(null, { status });
+  });
+  fetchHarness.install();
+  return exchanges;
+}
+
+function signIn(headers: Record<string, string>, method = "POST") {
+  return startSignInSession(target, new Request(`${workspace}/sign-in/session`, { method, headers }));
+}
+
+const browserSession = { authorization: "Bearer browser-session" };
+const sameOrigin = { origin: workspace, ...browserSession, "sec-fetch-site": "same-origin" };
+
+test("accepts only a POST to start a session", async () => {
+  const exchanges = grantingApi();
+  const reply = await signIn(sameOrigin, "GET");
+  expect(reply.status).toBe(405);
+  expect(reply.headers.get("allow")).toBe("POST");
+  expect(exchanges).toEqual([]);
+});
+
+test("refuses a hand-off that is not from the workspace's own origin without asking the API", async () => {
+  const exchanges = grantingApi();
+  for (const headers of [
+    { ...browserSession, "sec-fetch-site": "same-origin" },
+    { origin: workspace, "sec-fetch-site": "same-origin" },
+    { ...sameOrigin, "sec-fetch-site": "cross-site" },
+    { ...sameOrigin, origin: "http://elsewhere.localhost:5173" },
+    { ...sameOrigin, origin: "not a url" },
+  ]) {
+    const reply = await signIn(headers);
+    expect(reply.status, JSON.stringify(headers)).toBe(401);
+    expect(reply.headers.getSetCookie()).toEqual([]);
+  }
+  expect(exchanges).toEqual([]);
+});
+
+test("refuses a hand-off the API does not grant", async () => {
+  const exchanges = grantingApi(401);
+  const reply = await signIn(sameOrigin);
+  expect(reply.status).toBe(401);
+  expect(reply.headers.getSetCookie()).toEqual([]);
+  expect(exchanges).toEqual(["/private/session/exchange Bearer browser-session"]);
+});
+
+test("sets an insecure session cookie on a plain HTTP workspace that carries no cookies yet", async () => {
+  const exchanges = grantingApi();
+  const reply = await signIn({ origin: workspace, ...browserSession });
+  expect(reply.status).toBe(204);
+  expect(reply.headers.getSetCookie()).toEqual([
+    `${workspaceSessionCookie}=granted-token; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`,
+  ]);
+  expect(exchanges).toEqual(["/private/session/exchange Bearer browser-session"]);
+});
+
+test("clears each Clerk browser session cookie once and leaves the other cookies alone", async () => {
+  grantingApi();
+  const reply = await signIn({
+    ...sameOrigin,
+    cookie: "__session=a; theme=dark; __session_Ab3-x=b; __session=c; __sessions=d; =e",
+  });
+  expect(reply.status).toBe(204);
+  expect(reply.headers.getSetCookie()).toEqual([
+    `${workspaceSessionCookie}=granted-token; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`,
+    "__session=; Path=/; Max-Age=0",
+    "__session_Ab3-x=; Path=/; Max-Age=0",
+  ]);
+});
