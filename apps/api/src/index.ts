@@ -55,6 +55,7 @@ import {
 import { handleRpcRequest } from "./rpc-routes.ts";
 import { createRuntimeSettingsService } from "./runtime-settings-service.ts";
 import { registerWebhookRoutes, type LocalWebhookHarness } from "./webhook-routes.ts";
+import type { SentryReporter } from "./sentry.ts";
 
 export { portSchema };
 
@@ -85,6 +86,7 @@ export type ApiOptions = PublicSettingsCopyOptions & {
   webhookHarness?: LocalWebhookHarness;
   eventStreamSource?: EventStateSource<unknown>;
   workspaceAuth?: WorkspaceAuth | undefined;
+  sentry?: SentryReporter | undefined;
 };
 
 const publicSitePaths = new Set([
@@ -208,6 +210,14 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
     genReqId: (request) => resolveRequestId(request.headers),
   });
   api.setErrorHandler((error, request, reply) => sendSanitizedFastifyError(error, request.id, request.log, reply));
+  if (options.sentry !== undefined) {
+    const sentry = options.sentry;
+    api.addHook("onResponse", (request, reply, done) => {
+      sentry.capture(request.id, reply.statusCode);
+      done();
+    });
+    api.addHook("onClose", () => sentry.close());
+  }
   api.addHook("onRequest", publicRequestHook(options, createRpcHandler(store, options.extraRouter)));
   registerPublicRoutes(api, store);
   registerPrivateRoutes(api, options.workspaceAuth);

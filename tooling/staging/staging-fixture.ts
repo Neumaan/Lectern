@@ -19,6 +19,7 @@ const synthetic: Record<string, string> = {
   READINESS_TOKEN: "synthetic-readiness-token-0123456789abcdef",
   CLERK_SECRET_KEY: "sk_test_synthetic",
   CLERK_JWT_KEY: "-----BEGIN PUBLIC KEY-----\nsynthetic\n-----END PUBLIC KEY-----",
+  SENTRY_DSN: "https://aabbccddeeff00112233445566778899@o1.ingest.sentry.io/2",
   PRODUCT_SETTINGS_JSON: JSON.stringify(defaultProductSettings),
   PUBLIC_SETTINGS_R2_ACCESS_KEY_ID: "settings-key",
   PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY: "settings-secret",

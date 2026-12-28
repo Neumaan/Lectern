@@ -13,7 +13,9 @@ test("declares each provider's endpoint and call budget", () => {
   expect(defaultProviders).toEqual({
     clerk: { apiBaseUrl: "https://api.clerk.com/v1", deadlineMs: 1500, maxAttempts: 1 },
     r2: { deadlineMs: 5000, maxAttempts: 1 },
+    sentry: { deadlineMs: 1500, maxAttempts: 1 },
     render: { apiBaseUrl: "https://api.render.com/v1", deadlineMs: 5000, maxAttempts: 3 },
+    cloudflare: { apiBaseUrl: "https://api.cloudflare.com/client/v4", deadlineMs: 5000, maxAttempts: 1 },
     infisical: { apiBaseUrl: "https://app.infisical.com/api", deadlineMs: 5000, maxAttempts: 3 },
     keepAwake: { deadlineMs: 10_000, maxAttempts: 1 },
   });

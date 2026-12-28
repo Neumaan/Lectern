@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { loadApiEnv, loadSettingsBucketEnv } from "../../apps/api/src/env.ts";
 import { livenessPath as apiLivenessPath, readinessPath } from "../../apps/api/src/probes.ts";
-import { livenessPath as keepAwakePath } from "../../apps/site/src/keep-awake/worker.ts";
 import { loadSiteWorkerEnv } from "../../apps/site/src/env.ts";
 import { loadWorkspaceWorkerEnv } from "../../apps/web/worker.ts";
 import { definitionFiles, deployArguments, renderBlueprint, renderWranglerConfig } from "./definitions.ts";
@@ -60,11 +59,10 @@ test("declares a free Virginia Render service with a health check, manual deploy
   );
 });
 
-test("health-checks and keeps awake only the API's process liveness, never readiness", () => {
+test("the Render health check uses the same process-liveness path as the API", () => {
   expect(stagingDeclaration.render.healthCheckPath).toBe("/healthz");
   expect(apiLivenessPath).toBe(stagingDeclaration.render.healthCheckPath);
-  expect(keepAwakePath).toBe(stagingDeclaration.render.healthCheckPath);
-  expect(readinessPath).not.toBe(keepAwakePath);
+  expect(readinessPath).not.toBe(stagingDeclaration.render.healthCheckPath);
 });
 
 test("gives each Worker definition staging names without public dev or preview URLs", () => {

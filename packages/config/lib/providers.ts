@@ -14,7 +14,9 @@ import {
 const providerBounds = {
   clerk: { deadlineMs: { min: 100, max: 10_000 }, maxAttempts: { min: 1, max: 3 } },
   r2: { deadlineMs: { min: 500, max: 60_000 }, maxAttempts: { min: 1, max: 3 } },
+  sentry: { deadlineMs: { min: 100, max: 5_000 }, maxAttempts: { min: 1, max: 1 } },
   render: { deadlineMs: { min: 500, max: 60_000 }, maxAttempts: { min: 1, max: 3 } },
+  cloudflare: { deadlineMs: { min: 500, max: 30_000 }, maxAttempts: { min: 1, max: 1 } },
   infisical: { deadlineMs: { min: 500, max: 60_000 }, maxAttempts: { min: 1, max: 3 } },
   /** The keep-awake Worker's liveness ping. A retry would hide a missed run, so it never retries. */
   keepAwake: { deadlineMs: { min: 100, max: 30_000 }, maxAttempts: { min: 1, max: 1 } },
@@ -45,8 +47,10 @@ const providersSchema = z
   .object({
     clerk: budgetSchema(providerBounds.clerk).extend({ apiBaseUrl: endpointSchema }).strict(),
     r2: budgetSchema(providerBounds.r2),
+    sentry: budgetSchema(providerBounds.sentry),
     // The staging operator tooling calls these two; no app does.
     render: budgetSchema(providerBounds.render).extend({ apiBaseUrl: endpointSchema }).strict(),
+    cloudflare: budgetSchema(providerBounds.cloudflare).extend({ apiBaseUrl: endpointSchema }).strict(),
     infisical: budgetSchema(providerBounds.infisical).extend({ apiBaseUrl: endpointSchema }).strict(),
     // Our own Worker's ping, not a third-party provider. One attempt is its type, not only its bound.
     keepAwake: budgetSchema(providerBounds.keepAwake)
@@ -92,7 +96,7 @@ export function readEndpoint(env: EnvRecord, name: string, fallback?: string): s
   return raw.replace(/\/+$/u, "");
 }
 
-function readService<P extends "clerk" | "render" | "infisical">(env: EnvRecord, provider: P) {
+function readService<P extends "clerk" | "render" | "infisical" | "cloudflare">(env: EnvRecord, provider: P) {
   const name = `${limitEnvName(provider)}_API_BASE_URL`;
   return {
     ...readBudget(env, provider),
@@ -105,7 +109,9 @@ export function parseProvidersEnv(env: EnvRecord): ProvidersConfig {
   return {
     clerk: readService(env, "clerk"),
     r2: readBudget(env, "r2"),
+    sentry: readBudget(env, "sentry"),
     render: readService(env, "render"),
+    cloudflare: readService(env, "cloudflare"),
     infisical: readService(env, "infisical"),
     keepAwake: providersSchema.shape.keepAwake.parse(readBudget(env, "keepAwake")),
   };

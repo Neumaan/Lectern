@@ -4,7 +4,7 @@ import type { createLogger } from "@acme/logger";
 import type { loadApiEnv } from "./env.ts";
 
 /** The providers the API calls. Render and Infisical belong to the staging operator tooling. */
-const calledProviders = ["clerk", "r2"] as const;
+const calledProviders = ["clerk", "r2", "sentry"] as const;
 
 /**
  * The budgets the API hands to `@acme/auth`, `@acme/storage` and its settings delivery, read once from the
@@ -17,6 +17,7 @@ export function loadOutboundBudgets(env: NodeJS.ProcessEnv) {
   return {
     clerk: { ...providers.clerk, http },
     r2: { ...providers.r2, http },
+    sentry: providers.sentry,
     workspaceSession: limitsFor("workspaceSession", limits),
     settingsDelivery: limitsFor("settingsDelivery", limits),
   };

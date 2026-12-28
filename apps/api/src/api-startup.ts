@@ -1,6 +1,8 @@
 import { createLogger } from "@acme/logger";
-import { loadApiEnv, loadPublicSettingsEnv, loadSettingsBucketEnv } from "./env.ts";
+import { resolveEnvironment } from "@acme/config";
+import { loadApiEnv, loadPublicSettingsEnv, loadSentryEnv, loadSettingsBucketEnv } from "./env.ts";
 import { configureWorkspaceAuth, loadOutboundBudgets } from "./outbound-budgets.ts";
+import { createSentryReporter } from "./sentry.ts";
 
 /**
  * Everything `start` reads from the environment, read once: where to listen, the database settings and the
@@ -11,6 +13,7 @@ export function loadApiStartup(env: NodeJS.ProcessEnv, logger: ReturnType<typeof
   const publicSettings = loadPublicSettingsEnv(env);
   const budgets = loadOutboundBudgets(env);
   const settingsBucket = loadSettingsBucketEnv(env);
+  const sentry = loadSentryEnv(env);
   return {
     listen: { host: settings.api.host, port: settings.api.port },
     database: settings.database,
@@ -25,6 +28,16 @@ export function loadApiStartup(env: NodeJS.ProcessEnv, logger: ReturnType<typeof
       readinessToken: settings.readinessToken,
       release: settings.release,
       workspaceAuth: configureWorkspaceAuth(settings, budgets, logger),
+      sentry:
+        sentry === undefined || settings.release === undefined
+          ? undefined
+          : createSentryReporter({
+              ...sentry,
+              ...budgets.sentry,
+              release: settings.release,
+              environment: resolveEnvironment(env),
+              warn: (message) => logger.warn(message),
+            }),
     },
   };
 }

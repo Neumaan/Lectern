@@ -32,6 +32,26 @@ export function loadPublicSettingsEnv(env: NodeJS.ProcessEnv) {
   );
 }
 
+const sentryDsn = z
+  .url({ protocol: /^https$/u })
+  .transform((value) => new URL(value))
+  .refine(
+    (url) =>
+      /^(?:[a-z0-9-]+\.)+sentry\.io$/u.test(url.hostname) &&
+      url.port === "" &&
+      url.password === "" &&
+      url.search === "" &&
+      url.hash === "" &&
+      /^[a-f0-9]{32}$/u.test(url.username) &&
+      /^\/\d+$/u.test(url.pathname),
+  );
+
+export function loadSentryEnv(env: NodeJS.ProcessEnv) {
+  const { SENTRY_DSN: dsn } = readEnv(z.object({ SENTRY_DSN: sentryDsn.optional() }), env);
+  if (dsn === undefined) return undefined;
+  return { endpoint: `${dsn.origin}/api${dsn.pathname}/envelope/`, publicKey: dsn.username };
+}
+
 const settingsBucketEnvSchema = z.object({
   PUBLIC_SETTINGS_R2_ENDPOINT: objectBucketBindingSchema.shape.endpoint,
   PUBLIC_SETTINGS_R2_BUCKET: objectBucketBindingSchema.shape.bucket,

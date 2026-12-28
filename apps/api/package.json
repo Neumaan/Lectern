@@ -15,6 +15,7 @@
     "@acme/config": "workspace:*",
     "@acme/db": "workspace:*",
     "@acme/errors": "workspace:*",
+    "@acme/http": "workspace:*",
     "@acme/ids": "workspace:*",
     "@acme/local-stack": "workspace:*",
     "@acme/logger": "workspace:*",
