@@ -231,7 +231,7 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
   });
   if (options.database) {
     const database = options.database;
-    registerAccountPreferencesRoutes(api, database);
+    registerAccountPreferencesRoutes(api, database, store);
     api.addHook("onClose", async () => {
       await database.close();
     });

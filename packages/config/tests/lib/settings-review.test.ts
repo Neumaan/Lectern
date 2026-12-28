@@ -14,6 +14,7 @@ const edits: { [K in keyof Required<ProductSettings>]: ProductSettings[K] } = {
   uiLabels: { close: "Dismiss" },
   features: { helpPage: false },
   localization: { timeZone: "Asia/Kolkata" },
+  deckLanguages: { offered: ["en-US"], fallback: "en-US" },
   limits: { temporaryCopyTtlMs: 3_600_000 },
   rateLimits: { signedInPerMinute: 90 },
   branding: { faviconUrl: "/brand/icon.svg" },

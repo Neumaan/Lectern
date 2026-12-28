@@ -11,7 +11,12 @@ import {
 import { featuresOverridesSchema, mergeFeatures, type PublicFeatures } from "./features.ts";
 import { runtimeLimitsOverridesSchema } from "./limits.ts";
 import { brandingOverridesSchema, faviconUrlSchema, mergeBranding } from "./site.ts";
-import { localizationOverridesSchema, mergeLocalization, type PublicLocalization } from "./locales.ts";
+import {
+  deckLanguageOverridesSchema,
+  localizationOverridesSchema,
+  mergeLocalization,
+  type PublicLocalization,
+} from "./locales.ts";
 import { rateLimitOverridesSchema } from "./policies.ts";
 import { authorshipModeSchema, authorshipThemeSchema, defaultAuthorshipTheme, themeModeSchema } from "./ui.ts";
 
@@ -60,6 +65,7 @@ export const productSettingsSchema = z
     uiLabels: uiLabelsOverridesSchema.optional(),
     features: featuresOverridesSchema.optional(),
     localization: localizationOverridesSchema.optional(),
+    deckLanguages: deckLanguageOverridesSchema.optional(),
     limits: runtimeLimitsOverridesSchema.optional(),
     rateLimits: rateLimitOverridesSchema.optional(),
     branding: brandingOverridesSchema.optional(),

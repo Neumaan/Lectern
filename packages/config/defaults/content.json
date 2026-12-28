@@ -38,7 +38,7 @@
     "artifactUnavailableMessage": "This artifact isn’t available.",
     "sourceUnavailableMessage": "The original source is unavailable. Supply the source again.",
     "preferencesHeading": "Preferences",
-    "preferencesIntro": "Choose how Lectern looks for your account.",
+    "preferencesIntro": "Choose how Lectern looks and formats dates and numbers for your account.",
     "themeLabel": "App theme",
     "themeDescription": "Applies to the app interface only. Slide content keeps its deck theme.",
     "themeSystemLabel": "System",
@@ -48,7 +48,17 @@
     "savingPreferencesLabel": "Saving…",
     "preferencesSavedMessage": "Saved",
     "preferencesLoadErrorMessage": "We couldn’t load your saved preferences. Try again.",
-    "preferencesSaveErrorMessage": "We couldn’t save your preferences. Your selection was kept—try again."
+    "preferencesSaveErrorMessage": "We couldn’t save your preferences. Your selection was kept—try again.",
+    "deckLanguageLabel": "Deck language",
+    "deckLanguageDescription": "Default language for new decks.",
+    "regionalLocaleLabel": "Regional formatting",
+    "regionalLocaleDescription": "BCP 47 locale tag used for dates and numbers, such as en-US or de-DE.",
+    "timeZoneLabel": "Time zone",
+    "timeZoneDescription": "IANA time zone used for displayed dates and times, such as UTC or America/New_York.",
+    "formattingPreviewLabel": "Preview",
+    "formattingPreviewDateLabel": "Sample date",
+    "formattingPreviewNumberLabel": "Sample number",
+    "regionalFormatErrorMessage": "Enter a valid locale tag and IANA time zone."
   },
   "signIn": {
     "heading": "Sign in",
