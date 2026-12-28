@@ -1,4 +1,9 @@
-export { privateAccountContract, privateRpcPrefix } from "./lib/account-preferences.ts";
+export {
+  createPrivateAccountClient,
+  privateAccountContract,
+  privateRpcPrefix,
+  type PrivateAccountClient,
+} from "./lib/account-preferences.ts";
 export {
   FORBIDDEN_ACTION_MESSAGE,
   FORBIDDEN_ORIGIN_MESSAGE,

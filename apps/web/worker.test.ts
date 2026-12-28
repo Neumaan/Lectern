@@ -103,6 +103,57 @@ test("sets the workspace session cookie from a same-origin sign-in on the Worker
   expect((await visit("/sign-in/session", { method: "POST", headers: crossSite })).status).toBe(401);
 });
 
+test("forwards same-origin private RPC calls from the Worker and refuses cross-site requests", async () => {
+  const seen: {
+    url: string;
+    authorization: string | null;
+    origin: string | null;
+    cookie: string | null;
+    body: string;
+  }[] = [];
+  fetchHarness.respondWith(async (input, init) => {
+    const request = new Request(input, init);
+    seen.push({
+      url: request.url,
+      authorization: request.headers.get("authorization"),
+      origin: request.headers.get("origin"),
+      cookie: request.headers.get("cookie"),
+      body: await request.text(),
+    });
+    return Response.json({ json: { theme: "light" } });
+  });
+  fetchHarness.install();
+  const { visit } = startWorker();
+  const headers = {
+    origin,
+    "sec-fetch-site": "same-origin",
+    cookie: `${workspaceSessionCookie}=session-token`,
+    "content-type": "application/json",
+  };
+  const body = JSON.stringify({ json: { theme: "light" } });
+  const reply = await visit("/private/rpc/account/preferences/update", { method: "POST", headers, body });
+  expect(reply.status).toBe(200);
+  expect(await reply.json()).toEqual({ json: { theme: "light" } });
+  expect(reply.headers.get("cache-control")).toBe("no-store");
+  expect(seen).toEqual([
+    {
+      url: `${apiOrigin}/private/rpc/account/preferences/update`,
+      authorization: "Bearer session-token",
+      origin: null,
+      cookie: null,
+      body,
+    },
+  ]);
+
+  const crossSite = await visit("/private/rpc/account/preferences/update", {
+    method: "POST",
+    headers: { ...headers, "sec-fetch-site": "cross-site" },
+    body,
+  });
+  expect(crossSite.status).toBe(401);
+  expect(seen).toHaveLength(1);
+});
+
 test("a refused or failed sign-in and session check carry no token or cookie value back", async () => {
   const credentials = {
     origin,

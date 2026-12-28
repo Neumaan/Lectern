@@ -1,5 +1,7 @@
 import { themeModeSchema } from "@acme/config";
-import { oc } from "@orpc/contract";
+import { createORPCClient } from "@orpc/client";
+import { RPCLink, type RPCLinkOptions } from "@orpc/client/fetch";
+import { oc, type ContractRouterClient } from "@orpc/contract";
 import { z } from "zod";
 import { contractErrors } from "./errors.ts";
 
@@ -23,3 +25,20 @@ export const privateAccountContract = {
     },
   },
 };
+
+export type PrivateAccountClient = ContractRouterClient<typeof privateAccountContract>;
+
+export function createPrivateAccountClient({
+  origin,
+  transport,
+}: {
+  origin: string;
+  transport?: RPCLinkOptions<Record<never, never>>["fetch"];
+}): PrivateAccountClient {
+  return createORPCClient(
+    new RPCLink({
+      url: `${origin.replace(/\/$/u, "")}${privateRpcPrefix}`,
+      ...(transport === undefined ? {} : { fetch: transport }),
+    }),
+  );
+}

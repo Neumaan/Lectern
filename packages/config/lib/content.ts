@@ -68,6 +68,18 @@ export const publicCopySchema = z
     guestUnavailableHeading: safeTextSchema(120),
     artifactUnavailableMessage: safeTextSchema(240),
     sourceUnavailableMessage: safeTextSchema(240),
+    preferencesHeading: safeTextSchema(80),
+    preferencesIntro: safeTextSchema(240),
+    themeLabel: safeTextSchema(80),
+    themeDescription: safeTextSchema(240),
+    themeSystemLabel: safeTextSchema(60),
+    themeLightLabel: safeTextSchema(60),
+    themeDarkLabel: safeTextSchema(60),
+    savePreferencesLabel: safeTextSchema(60),
+    savingPreferencesLabel: safeTextSchema(60),
+    preferencesSavedMessage: safeTextSchema(80),
+    preferencesLoadErrorMessage: safeTextSchema(240),
+    preferencesSaveErrorMessage: safeTextSchema(240),
   })
   .strict();
 

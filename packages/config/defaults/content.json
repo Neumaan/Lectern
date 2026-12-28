@@ -36,7 +36,19 @@
     "titleTemplate": "{heading} | {appName}",
     "guestUnavailableHeading": "This link is unavailable",
     "artifactUnavailableMessage": "This artifact isn’t available.",
-    "sourceUnavailableMessage": "The original source is unavailable. Supply the source again."
+    "sourceUnavailableMessage": "The original source is unavailable. Supply the source again.",
+    "preferencesHeading": "Preferences",
+    "preferencesIntro": "Choose how Lectern looks for your account.",
+    "themeLabel": "App theme",
+    "themeDescription": "Applies to the app interface only. Slide content keeps its deck theme.",
+    "themeSystemLabel": "System",
+    "themeLightLabel": "Light",
+    "themeDarkLabel": "Dark",
+    "savePreferencesLabel": "Save preferences",
+    "savingPreferencesLabel": "Saving…",
+    "preferencesSavedMessage": "Saved",
+    "preferencesLoadErrorMessage": "We couldn’t load your saved preferences. Try again.",
+    "preferencesSaveErrorMessage": "We couldn’t save your preferences. Your selection was kept—try again."
   },
   "signIn": {
     "heading": "Sign in",

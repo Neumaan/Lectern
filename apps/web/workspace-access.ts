@@ -4,13 +4,36 @@ import { guardHeaders, guardRequest, type WorkspaceGuard } from "./workspace-gua
 
 // Methods the Fetch API refuses to build a request for. They get the 405 the guard gives any other non-GET.
 const unsupportedMethods = /^(?:CONNECT|TRACE|TRACK)$/iu;
+const maxForwardedBodyBytes = 1_048_576;
 
-function fetchRequest(request: IncomingMessage, url: URL) {
+async function readBody(request: IncomingMessage): Promise<Uint8Array<ArrayBuffer> | undefined> {
+  if (request.headers["content-length"] === "0" || request.readableEnded) return undefined;
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for await (const chunk of request) {
+    const bytes = chunk instanceof Uint8Array ? chunk : Buffer.from(String(chunk));
+    total += bytes.byteLength;
+    if (total > maxForwardedBodyBytes) throw new RangeError("Request body too large.");
+    chunks.push(bytes);
+  }
+  if (total === 0) return undefined;
+  const body = new Uint8Array(new ArrayBuffer(total));
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return body;
+}
+
+async function fetchRequest(request: IncomingMessage, url: URL) {
   const headers = new Headers();
   for (const [name, value] of Object.entries(request.headers)) {
     if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(", ") : value);
   }
-  return new Request(url, { method: request.method ?? "GET", headers });
+  const method = request.method ?? "GET";
+  const body = method === "GET" || method === "HEAD" ? undefined : await readBody(request);
+  return new Request(url, { method, headers, ...(body === undefined ? {} : { body }) });
 }
 
 async function send(response: ServerResponse, reply: Response) {
@@ -43,7 +66,14 @@ async function handle(
   // A request the guard cannot read is refused, never passed on: Vite would serve it a document unchecked.
   if (url === null) return refuse(guard, response, 400);
   if (unsupportedMethods.test(request.method ?? "")) return refuse(guard, response, 405, { allow: "GET, HEAD" });
-  const { decision, headers } = await guardRequest(guard, fetchRequest(request, url));
+  let incoming: Request;
+  try {
+    incoming = await fetchRequest(request, url);
+  } catch (error) {
+    if (error instanceof RangeError) return refuse(guard, response, 413);
+    throw error;
+  }
+  const { decision, headers } = await guardRequest(guard, incoming);
   for (const [name, value] of headers) response.setHeader(name, value);
   if (decision.kind === "asset") return next();
   if (decision.kind === "document") {

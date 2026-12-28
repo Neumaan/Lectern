@@ -1,0 +1,140 @@
+// @vitest-environment jsdom
+import { defaultFeatures, defaultLocalization, defaultPublicContent } from "@acme/config";
+import { screen, waitFor } from "@testing-library/dom";
+import { cleanup, fireEvent, render } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
+import { THEME_COOKIE_NAME, readThemeCookie } from "./theme-preference.ts";
+import type { PreferencesPage as PreferencesPageComponent } from "./preferences-page.tsx";
+import type { workspaceClient as WorkspaceClient } from "./workspace-client.ts";
+
+const fetchHarness = createFetchHarness();
+let PreferencesPage: typeof PreferencesPageComponent;
+let workspaceClient: typeof WorkspaceClient;
+
+beforeAll(async () => {
+  vi.stubGlobal("__PUBLIC_SITE_ORIGIN__", "http://127.0.0.1:4321");
+  vi.stubGlobal("__API_ORIGIN__", "http://127.0.0.1:3000");
+  vi.stubGlobal("__SHELL_DEADLINE_MS__", 10_000);
+  fetchHarness.install();
+  ({ PreferencesPage } = await import("./preferences-page.tsx"));
+  ({ workspaceClient } = await import("./workspace-client.ts"));
+}, 30_000);
+
+afterEach(() => {
+  cleanup();
+  workspaceClient.queryClient.clear();
+  fetchHarness.reset();
+  document.documentElement.removeAttribute("data-theme");
+  document.cookie = `${THEME_COOKIE_NAME}=; Path=/; Max-Age=0`;
+});
+
+afterAll(() => {
+  fetchHarness.restore();
+  vi.unstubAllGlobals();
+});
+
+function jsonResponse(payload: unknown, status = 200) {
+  return new Response(JSON.stringify(payload), { status, headers: { "content-type": "application/json" } });
+}
+
+function shellResponse(url: string, content = defaultPublicContent) {
+  if (url.includes("/workspace/content")) return jsonResponse({ json: content });
+  if (url.includes("/workspace/features")) return jsonResponse({ json: defaultFeatures });
+  if (url.includes("/workspace/localization")) return jsonResponse({ json: defaultLocalization });
+  if (url.includes("/workspace/bootstrap"))
+    return jsonResponse({ json: { appName: "Lectern", artifactTypes: [] } });
+  return undefined;
+}
+
+test("loads the saved theme, mirrors it to the cookie, saves updates and uses published copy", async () => {
+  const customContent = {
+    ...defaultPublicContent,
+    copy: {
+      ...defaultPublicContent.copy,
+      preferencesHeading: "Display settings",
+      themeLabel: "Color mode",
+      themeDarkLabel: "Night",
+      savePreferencesLabel: "Apply",
+      preferencesSavedMessage: "Changes saved",
+    },
+  };
+  const updates: string[] = [];
+  fetchHarness.respondWith(async (input, init) => {
+    const request = new Request(input, init);
+    const meta = shellResponse(request.url, customContent);
+    if (meta) return meta;
+    if (request.url.endsWith("/private/rpc/account/preferences/get")) {
+      return jsonResponse({ json: { theme: "light" } });
+    }
+    if (request.url.endsWith("/private/rpc/account/preferences/update")) {
+      updates.push(await request.text());
+      return jsonResponse({ json: { theme: "dark" } });
+    }
+    return new Response("unexpected", { status: 404 });
+  });
+
+  render(<PreferencesPage />);
+  const darkRadio = await screen.findByRole("radio", { name: "Night" });
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Display settings");
+  expect(screen.getByRole("group", { name: "Color mode" })).not.toBeNull();
+  expect(document.documentElement.dataset["theme"]).toBe("light");
+  expect(readThemeCookie(document.cookie)).toBe("light");
+  expect(screen.getByRole("radio", { name: "Light" }).getAttribute("aria-checked")).toBe("true");
+
+  fireEvent.click(darkRadio);
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Changes saved"));
+  expect(updates).toEqual([JSON.stringify({ json: { theme: "dark" } })]);
+  expect(document.documentElement.dataset["theme"]).toBe("dark");
+  expect(readThemeCookie(document.cookie)).toBe("dark");
+});
+
+test("keeps the selected input and leaves the cookie unchanged when saving fails", async () => {
+  fetchHarness.respondWith((input) => {
+    const url = input instanceof Request ? input.url : String(input);
+    const meta = shellResponse(url);
+    if (meta) return meta;
+    if (url.endsWith("/private/rpc/account/preferences/get")) {
+      return jsonResponse({ json: { theme: "light" } });
+    }
+    if (url.endsWith("/private/rpc/account/preferences/update")) {
+      return new Response("boom", { status: 500 });
+    }
+    return new Response("unexpected", { status: 404 });
+  });
+
+  render(<PreferencesPage />);
+  const darkRadio = await screen.findByRole("radio", { name: "Dark" });
+  fireEvent.click(darkRadio);
+  fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toBe(defaultPublicContent.copy.preferencesSaveErrorMessage),
+  );
+  expect(darkRadio.getAttribute("aria-checked")).toBe("true");
+  expect(document.documentElement.dataset["theme"]).toBe("light");
+  expect(readThemeCookie(document.cookie)).toBe("light");
+});
+
+test("shows a load error and retries successfully", async () => {
+  let reads = 0;
+  fetchHarness.respondWith((input) => {
+    const url = input instanceof Request ? input.url : String(input);
+    const meta = shellResponse(url);
+    if (meta) return meta;
+    if (url.endsWith("/private/rpc/account/preferences/get")) {
+      reads += 1;
+      return reads === 1 ? new Response("down", { status: 503 }) : jsonResponse({ json: { theme: "system" } });
+    }
+    return new Response("unexpected", { status: 404 });
+  });
+
+  render(<PreferencesPage />);
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toBe(defaultPublicContent.copy.preferencesLoadErrorMessage),
+  );
+  fireEvent.click(screen.getByRole("button", { name: defaultPublicContent.copy.retryLabel }));
+  const systemRadio = await screen.findByRole("radio", { name: "System" });
+  expect(systemRadio.getAttribute("aria-checked")).toBe("true");
+  expect(reads).toBe(2);
+});

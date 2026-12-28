@@ -1,4 +1,9 @@
-import { createApiClient, type ApiClient } from "@acme/api-contract";
+import {
+  createApiClient,
+  createPrivateAccountClient,
+  type ApiClient,
+  type PrivateAccountClient,
+} from "@acme/api-contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { QueryClient } from "@tanstack/react-query";
 
@@ -16,6 +21,10 @@ export function createWorkspaceClient(apiOrigin: string) {
     },
   });
   return { client, orpc, queryClient };
+}
+
+export function createWorkspaceAccountClient(origin = window.location.origin): PrivateAccountClient {
+  return createPrivateAccountClient({ origin });
 }
 
 export const workspaceClient = createWorkspaceClient(__API_ORIGIN__);
