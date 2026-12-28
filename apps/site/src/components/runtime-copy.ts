@@ -8,6 +8,32 @@ export function updateAttribute(element: Element | null, name: string, value: st
   if (element && element.getAttribute(name) !== value) element.setAttribute(name, value);
 }
 
+/** Sets an element's accessible name, writing only when it changes. */
+export function updateAriaLabel(element: Element | null, value: string) {
+  updateAttribute(element, "aria-label", value);
+}
+
+/** Sets the page description, writing only when it changes. */
+export function updateDescription(document: Document, value: string) {
+  updateAttribute(document.querySelector('meta[name="description"]'), "content", value);
+}
+
+/** Sets the page language and direction, writing only what changes. */
+export function updateLocalization(
+  document: Document,
+  localization: { locale: string; direction: "ltr" | "rtl" },
+) {
+  updateAttribute(document.documentElement, "lang", localization.locale);
+  updateAttribute(document.documentElement, "dir", localization.direction);
+}
+
+/** Shows or hides a link, writing only what changes. */
+export function updateLinkVisibility(link: HTMLElement, visible: boolean) {
+  if (link.hidden === visible) link.hidden = !visible;
+  const display = visible ? "" : "none";
+  if (link.style.display !== display) link.style.display = display;
+}
+
 /**
  * Titles the page with the copy's title template, filled with the heading and product name the page shows
  * once the published settings are applied.

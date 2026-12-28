@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import { defaultPublicContent } from "@acme/config";
 import { beforeEach, expect, test } from "vitest";
-import { applyDocumentTitle, applyStarlightLabels } from "./runtime-copy.ts";
+import {
+  applyDocumentTitle,
+  applyStarlightLabels,
+  updateAriaLabel,
+  updateDescription,
+  updateLinkVisibility,
+  updateLocalization,
+} from "./runtime-copy.ts";
 
 beforeEach(() => {
   document.head.innerHTML = "<title>Help | Lectern</title>";
@@ -63,4 +70,23 @@ test("leaves a page without page links unchanged", () => {
   document.body.innerHTML = '<a class="sl-skip-link" href="#_top">Skip to content</a><main></main>';
   applyStarlightLabels(document, { skipToContentLabel: "Jump to the page", previous: "Back", next: "Onward" });
   expect(document.body.innerHTML).toBe('<a class="sl-skip-link" href="#_top">Jump to the page</a><main></main>');
+});
+
+test("sets the accessible name, description, language and direction the settings publish", () => {
+  document.head.insertAdjacentHTML("beforeend", '<meta name="description" content="Built">');
+  const nav = document.createElement("nav");
+  updateAriaLabel(nav, "Main");
+  updateDescription(document, "Published");
+  updateLocalization(document, { locale: "ar", direction: "rtl" });
+  expect(nav.getAttribute("aria-label")).toBe("Main");
+  expect(document.querySelector('meta[name="description"]')?.getAttribute("content")).toBe("Published");
+  expect([document.documentElement.lang, document.documentElement.dir]).toEqual(["ar", "rtl"]);
+});
+
+test("hides and shows a link, keeping the display in step with the hidden flag", () => {
+  const link = document.createElement("a");
+  updateLinkVisibility(link, false);
+  expect([link.hidden, link.style.display]).toEqual([true, "none"]);
+  updateLinkVisibility(link, true);
+  expect([link.hidden, link.style.display]).toEqual([false, ""]);
 });

@@ -15,7 +15,15 @@ applyTitleTemplate(Astro.locals.starlightRoute, {
   import { APP_ROUTES, PUBLIC_SITE_ROUTE_METADATA, publicSiteRouteSchema } from "@acme/config";
   import { PUBLIC_API_ORIGIN } from "astro:env/client";
   import { applyBranding } from "./runtime-branding.ts";
-  import { applyDocumentTitle, applyStarlightLabels, updateAttribute, updateText } from "./runtime-copy.ts";
+  import {
+    applyDocumentTitle,
+    applyStarlightLabels,
+    updateAriaLabel,
+    updateDescription,
+    updateLinkVisibility,
+    updateLocalization,
+    updateText,
+  } from "./runtime-copy.ts";
   import { readRuntimeSettings } from "./runtime-settings.ts";
 
   /** `limitsFor("http").deadlineMs` of the deployment, passed in by the build. */
@@ -37,7 +45,7 @@ applyTitleTemplate(Astro.locals.starlightRoute, {
     for (const element of document.querySelectorAll("[data-config-nav-label]")) {
       const key = element.getAttribute("data-config-nav-label");
       const value = key === null ? undefined : navigation[key];
-      if (value !== undefined) updateAttribute(element, "aria-label", value);
+      if (value !== undefined) updateAriaLabel(element, value);
     }
   }
 
@@ -60,7 +68,7 @@ applyTitleTemplate(Astro.locals.starlightRoute, {
     const nextTitle = copy[keys.titleKey];
     const nextDesc = copy[keys.descKey];
     if (nextTitle) updateText(document.querySelector("main h1"), nextTitle);
-    if (nextDesc) updateAttribute(document.querySelector('meta[name="description"]'), "content", nextDesc);
+    if (nextDesc) updateDescription(document, nextDesc);
   }
 
   function applyContent(content: {
@@ -85,15 +93,12 @@ applyTitleTemplate(Astro.locals.starlightRoute, {
       if (!target || target.origin !== window.location.origin) continue;
       const normalized = target.pathname.replace(/\/$/u, "") || APP_ROUTES.home;
       if (normalized !== APP_ROUTES.help) continue;
-      if (link.hidden === features.helpPage) link.hidden = !features.helpPage;
-      const display = features.helpPage ? "" : "none";
-      if (link.style.display !== display) link.style.display = display;
+      updateLinkVisibility(link, features.helpPage);
     }
   }
 
   function applyLocalization(localization: { locale: string; direction: "ltr" | "rtl" }) {
-    updateAttribute(document.documentElement, "lang", localization.locale);
-    updateAttribute(document.documentElement, "dir", localization.direction);
+    updateLocalization(document, localization);
   }
 
   async function refreshRuntimeConfig() {
