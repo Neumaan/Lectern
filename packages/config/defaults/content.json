@@ -78,7 +78,10 @@
     "signUpLinkLabel": "New here? Create an account",
     "signInLinkLabel": "Already have an account? Sign in",
     "refusedTitle": "We can't create an account with this email",
-    "refusedBody": "Check the address, or sign in if you already have an account."
+    "refusedBody": "Check the address, or sign in if you already have an account.",
+    "acceptInvitationLabel": "Accept invitation",
+    "invitationRefusedTitle": "This invitation can't be accepted",
+    "invitationRefusedBody": "Sign in if you already have an account, or ask the owner for a new invitation."
   },
   "uiLabels": {
     "close": "Close",

@@ -59,7 +59,7 @@ test("names the shell document a signed-out visitor may load, and redirects the 
   fetchHarness.install();
   expect((await decide("/sign-in")).decision).toEqual({ kind: "document", path: "/sign-in.html" });
   expect((await decide("/sign-up?returnTo=%2Fx")).decision).toEqual({ kind: "document", path: "/sign-in.html" });
-  const workspace = await decide("/app");
+  const workspace = await decide("/app?__clerk_ticket=fixture-invitation-valid");
   expect(workspace.decision.kind).toBe("response");
   if (workspace.decision.kind !== "response") return;
   expect([workspace.decision.response.status, workspace.decision.response.headers.get("location")]).toEqual([

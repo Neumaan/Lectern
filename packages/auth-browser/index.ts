@@ -8,9 +8,11 @@ import {
 } from "./lib/email-challenge.ts";
 import { createEmailSignUp, type EmailSignUpClient } from "./lib/email-sign-up.ts";
 import { createGoogleSignIn, type GoogleClient } from "./lib/google-sign-in.ts";
+import { createInvitationSignUp, type InvitationClient } from "./lib/invitation-sign-up.ts";
 import { boundRequestBy } from "./lib/request-deadline.ts";
 
 export type { EmailChallenge, EmailCodeDelivery, EmailCodeVerification } from "./lib/email-challenge.ts";
+export type { AcceptInvitation } from "./lib/invitation-sign-up.ts";
 
 /** Digits in the one-time code the provider emails. Sign-in copy names it through `{codeLength}`. */
 export const emailCodeLength = 6;
@@ -45,13 +47,15 @@ export function createClerkSignIn(
   publishableKey: string,
   callbackUrl: string,
   requests: ProviderRequests,
-  load: () => Promise<GoogleClient & EmailSignUpClient> = () => loadClerk(publishableKey, requests),
+  load: () => Promise<GoogleClient & EmailSignUpClient & InvitationClient> = () =>
+    loadClerk(publishableKey, requests),
 ) {
   const client = cachedClient(load);
   return {
     email: createClerkEmailChallenge(publishableKey, requests, client),
     google: createGoogleSignIn(client, callbackUrl),
     signUp: createEmailSignUp(client),
+    acceptInvitation: createInvitationSignUp(client),
   };
 }
 
