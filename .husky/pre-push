@@ -1,2 +1,4 @@
-node tooling/security/push-policy.ts || exit $?
+updates=$(cat)
+printf '%s\n' "$updates" | node tooling/security/push-policy.ts || exit $?
+printf '%s\n' "$updates" | node tooling/ci/push-scope.ts && exit 0
 pnpm check && pnpm knip && pnpm dup && pnpm deps:check
