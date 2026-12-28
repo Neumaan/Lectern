@@ -198,3 +198,12 @@ On 2026-12-28, the owner confirmed decisions D-036 to D-041. They are now grade 
 - D-039: settings delivery retries
 - D-040: UI kit labels
 - D-041: generated `wrangler.jsonc`
+
+On 2026-12-28, the Phase 5 gate fixes merged into `stage` at `slides@1b6765e`. Ticket 18's tooling and the remaining code gaps had landed earlier, at `slides@2a3c0e1`, from a Codex session. The fixes cover Codex's startup trim, three coverage branches and a template-literal fix. `pnpm test:coverage` now leaves out the four suites that run Astro builds in-process, because Astro's Vite runner made the V8 provider write negative branch counts.
+
+Measured on an idle Windows machine:
+- Changed-branch coverage against `origin/main`: 92.88% (1801/1939), with a schema-valid report.
+- Lighthouse median total blocking time: `/app` 78 ms, home 76 ms and help 68 ms, against a 200 ms budget. The earlier 313 ms was measured while other tests loaded the machine.
+- Tests: 33 UI tests and 38 built-stack e2e tests passed.
+
+Stryker was skipped at the owner's request, because a full run was estimated at about 44 hours.
