@@ -1,4 +1,4 @@
-import { createClerkSessionProvider, createClerkWorkspaceAuth } from "@acme/auth";
+import { createClerkSessionProvider, createClerkWorkspaceAuth, type AccountDirectory } from "@acme/auth";
 import { limitsFor, parseOutboundEnv } from "@acme/config";
 import type { createLogger } from "@acme/logger";
 import type { loadApiEnv } from "./env.ts";
@@ -39,5 +39,6 @@ export function configureWorkspaceAuth(
     onInvalidToken: () => logger.debug("Clerk rejected the session token"),
     onProviderFailure: () => logger.warn("Clerk session service unavailable"),
   });
-  return createClerkWorkspaceAuth({ ...options, ...budgets.workspaceSession }, provider);
+  return (accounts: AccountDirectory) =>
+    createClerkWorkspaceAuth({ ...options, ...budgets.workspaceSession }, provider, accounts);
 }

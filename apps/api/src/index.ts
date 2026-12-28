@@ -1,5 +1,5 @@
 import { contract, workspaceRpcMethods } from "@acme/api-contract";
-import type { WorkspaceAuth } from "@acme/auth";
+import type { AccountDirectory, WorkspaceAuth } from "@acme/auth";
 import {
   defaultProductSettings,
   localOrigins,
@@ -33,6 +33,7 @@ import Fastify, {
   type FastifyRequest,
   type RawServerDefault,
 } from "fastify";
+import { createAccountDirectory } from "./account-directory.ts";
 import { registerConfigRoutes, type LocalOperatorHarness } from "./config-routes.ts";
 import type { EventStateSource } from "./event-stream.ts";
 import { registerEventStreamRoutes } from "./event-stream-routes.ts";
@@ -85,7 +86,7 @@ export type ApiOptions = PublicSettingsCopyOptions & {
   operatorHarness?: LocalOperatorHarness;
   webhookHarness?: LocalWebhookHarness;
   eventStreamSource?: EventStateSource<unknown>;
-  workspaceAuth?: WorkspaceAuth | undefined;
+  workspaceAuth?: ((accounts: AccountDirectory) => WorkspaceAuth) | undefined;
   sentry?: SentryReporter | undefined;
 };
 
@@ -220,7 +221,8 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
   }
   api.addHook("onRequest", publicRequestHook(options, createRpcHandler(store, options.extraRouter)));
   registerPublicRoutes(api, store);
-  registerPrivateRoutes(api, options.workspaceAuth);
+  const auth = options.database && options.workspaceAuth?.(createAccountDirectory(options.database, store));
+  registerPrivateRoutes(api, auth);
   registerOptionalRoutes(api, store, options);
   api.get(livenessPath, () => ({ status: "ok" }));
   api.get(readinessPath, readinessHandler(options.database, options.readinessToken));

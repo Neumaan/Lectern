@@ -5,6 +5,7 @@ import { createLogger } from "@acme/logger";
 import { expect, onTestFinished, test } from "vitest";
 import { clerkFixture } from "../../../tests/fakes/clerk.ts";
 import { createLocalHttpServerHarness, readRequestBody } from "../../../tests/fakes/local-http-server.ts";
+import { createMigratedPgliteDatabase } from "../../../tests/fakes/runtime-config-harness.ts";
 import { createApi } from "./index.ts";
 import { loadOutboundBudgets } from "./outbound-budgets.ts";
 import { createSentryReporter } from "./sentry.ts";
@@ -35,11 +36,13 @@ async function observedApi() {
       done();
     },
   });
-  const clerk = clerkFixture(workspaceOrigin);
+  const clerk = clerkFixture(workspaceOrigin, "active", "secrets", "user_canary_subject");
   const sessionLimits = loadOutboundBudgets({}).workspaceSession;
   const api = createApi(createLogger(destination), {
     workspaceOrigin,
-    workspaceAuth: createClerkWorkspaceAuth({ ...clerk.options, ...sessionLimits }, clerk.provider),
+    database: await createMigratedPgliteDatabase({ useRuntimeRole: true }),
+    workspaceAuth: (accounts) =>
+      createClerkWorkspaceAuth({ ...clerk.options, ...sessionLimits }, clerk.provider, accounts),
     sentry: createSentryReporter({
       endpoint: `${origin}/api/2/envelope/`,
       publicKey: "a".repeat(32),
@@ -48,19 +51,30 @@ async function observedApi() {
       warn: (message) => logs.push(message),
     }),
   });
-  // A private handler that fails with the caller's credentials in its error, as a careless provider error would.
+  onTestFinished(() => api.close());
+  // A private handler that fails with sensitive data in its error.
   api.get("/private/failing", (request) => {
-    throw new Error(`failed for ${request.headers.authorization} ${request.headers.cookie}`);
+    throw new Error(`failed for ${clerk.subject} ${request.headers.authorization} ${request.headers.cookie}`);
   });
-  return { api, envelopes, logs };
+  return { api, clerk, envelopes, logs };
 }
 
 test("failed exchange and private calls answer and log without any token or cookie value", async () => {
-  const { api, envelopes, logs } = await observedApi();
+  const { api, clerk, envelopes, logs } = await observedApi();
+  const grant = await api.inject({
+    method: "POST",
+    url: "/private/session/exchange",
+    headers: { authorization: `Bearer ${clerk.browserToken}` },
+  });
+  expect(grant.json()).toEqual({ token: clerk.workspaceToken, maxAgeSeconds: 28_800 });
   const replies = [
     await api.inject({ method: "POST", url: "/private/session/exchange", headers: credentials }),
     await api.inject({ method: "GET", url: "/private/session", headers: credentials }),
-    await api.inject({ method: "GET", url: "/private/failing", headers: credentials }),
+    await api.inject({
+      method: "GET",
+      url: "/private/failing",
+      headers: { ...credentials, authorization: `Bearer ${clerk.workspaceToken}` },
+    }),
   ];
   await api.close();
   expect(replies.map((reply): unknown[] => [reply.statusCode, JSON.parse(reply.body)])).toEqual([
@@ -73,6 +87,10 @@ test("failed exchange and private calls answer and log without any token or cook
   expect(envelopes).toHaveLength(1);
   expect(envelopes[0]).toContain(`"tags":{"request_id":"${requestId}","status":"500"}`);
   expect(logs.join("")).toContain(`"errCode":"INTERNAL_ERROR","requestId":"${requestId}","msg":"Request failed"`);
-  const observed = [...replies.map((reply) => JSON.stringify([reply.headers, reply.body])), ...envelopes, ...logs];
+  const observed = [
+    ...[grant, ...replies].map((reply) => JSON.stringify([reply.headers, reply.body])),
+    ...envelopes,
+    ...logs,
+  ];
   expect(observed.filter((text) => /canary/u.test(text))).toEqual([]);
-});
+}, 30_000);

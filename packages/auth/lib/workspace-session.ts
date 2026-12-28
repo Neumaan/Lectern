@@ -1,15 +1,34 @@
+import type { TenantId, UserId } from "@acme/ids";
+import { z } from "zod";
+
+export const providerSubjectSchema = z.string().min(1).max(255).brand<"ProviderSubject">();
+export type ProviderSubject = z.infer<typeof providerSubjectSchema>;
+type ProviderIdentity = { readonly provider: "clerk"; readonly subject: ProviderSubject };
+type Account = { readonly userId: UserId; readonly tenantId: TenantId };
+
+/** Maps verified provider identities to internal accounts. */
+export type AccountDirectory = {
+  resolve(identity: ProviderIdentity): Promise<Account | undefined>;
+  provision(identity: ProviderIdentity): Promise<Account>;
+};
+
+export type Principal = Account & { readonly sessionExpiresAt: Date };
+
 export const workspaceSessionCookie = "lectern_session";
 const sessionTokenPattern = /^[A-Za-z0-9._~-]{1,4096}$/u;
 
 export type WorkspaceSessionGrant = { token: string; maxAgeSeconds: number };
 export type WorkspaceAuth = {
-  /** Accepts a workspace session or a fresh browser session from the identity provider. */
-  verify(authorization: string | undefined): Promise<boolean>;
+  /** Accepts a live workspace or browser session at the identity provider. It never reads an account. */
+  check(authorization: string | undefined): Promise<boolean>;
+  /** The principal of a live session whose account exists, or nothing. */
+  verify(authorization: string | undefined): Promise<Principal | undefined>;
   /** Trades a fresh browser session for a workspace session that is stored in the host cookie. */
   exchange(authorization: string | undefined): Promise<WorkspaceSessionGrant | undefined>;
 };
 type TokenChecks = {
-  verify(token: string): Promise<boolean>;
+  check(token: string): Promise<boolean>;
+  verify(token: string): Promise<Principal | undefined>;
   exchange(token: string): Promise<WorkspaceSessionGrant | undefined>;
 };
 
@@ -20,9 +39,13 @@ function bearerToken(authorization: string | undefined) {
 
 export function createWorkspaceAuth(checks: TokenChecks): WorkspaceAuth {
   return {
+    async check(authorization) {
+      const token = bearerToken(authorization);
+      return token ? checks.check(token) : false;
+    },
     async verify(authorization) {
       const token = bearerToken(authorization);
-      return token ? checks.verify(token) : false;
+      return token ? checks.verify(token) : undefined;
     },
     async exchange(authorization) {
       const token = bearerToken(authorization);

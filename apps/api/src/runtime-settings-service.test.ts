@@ -151,8 +151,7 @@ test("refuses a publish that would turn off every sign-in method and keeps the p
 function withLostNextCommit(database: Database) {
   let loseNext = false;
   const wrapped: Database = {
-    checkReadiness: () => database.checkReadiness(),
-    close: () => database.close(),
+    ...database,
     async withTenant(id, run) {
       const result = await database.withTenant(id, run);
       if (loseNext) {

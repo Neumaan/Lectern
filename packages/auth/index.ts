@@ -2,6 +2,9 @@ export {
   createWorkspaceAuth,
   workspaceCookieAuthorization,
   workspaceSessionCookie,
+  type AccountDirectory,
+  type Principal,
+  type ProviderSubject,
   type WorkspaceAuth,
   type WorkspaceSessionGrant,
 } from "./lib/workspace-session.ts";

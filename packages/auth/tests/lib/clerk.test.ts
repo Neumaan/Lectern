@@ -1,12 +1,30 @@
-import { expect, test } from "vitest";
-import { approvedClerkToken, clerkFixture, frontendClerkToken } from "../../../../tests/fakes/clerk.ts";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import {
+  approvedClerkToken,
+  clerkFixture,
+  clerkFixtureProvider,
+  frontendClerkToken,
+} from "../../../../tests/fakes/clerk.ts";
 import { createFetchHarness } from "../../../../tests/fakes/fetch-harness.ts";
-import { createClerkSessionProvider, createClerkWorkspaceAuth } from "../../index.ts";
+import { createMigratedPgliteDatabase } from "../../../../tests/fakes/runtime-config-harness.ts";
+import { createClerkSessionProvider, createClerkWorkspaceAuth, type AccountDirectory } from "../../index.ts";
 
 const origin = "https://app.example.test";
 const http = { deadlineMs: 8_000, maxAttempts: 5, baseBackoffMs: 10, maxBackoffMs: 20 };
 const clerkApi = { apiBaseUrl: "https://clerk-api.example.test/v1", deadlineMs: 1_500, maxAttempts: 1, http };
 const session = { lifetimeSeconds: 28_800 };
+let accounts: AccountDirectory;
+let close: (() => Promise<void>) | undefined;
+beforeAll(async () => {
+  const database = await createMigratedPgliteDatabase({ useRuntimeRole: true });
+  const now = new Date("2026-12-28T10:00:00Z");
+  accounts = {
+    resolve: (identity) => database.resolveAccount(identity),
+    provision: (identity) => database.provisionAccount({ ...identity, now, settings: {} }),
+  };
+  close = () => database.close();
+}, 30_000);
+afterAll(() => close?.());
 
 test("rejects malformed credentials before contacting Clerk", async () => {
   const { options } = clerkFixture(origin);
@@ -20,8 +38,8 @@ test("rejects malformed credentials before contacting Clerk", async () => {
       throw new Error("Unexpected Clerk request");
     },
   });
-  const auth = createClerkWorkspaceAuth({ ...options, ...session }, provider);
-  expect(await auth.verify("Bearer invalid-token")).toBe(false);
+  const auth = createClerkWorkspaceAuth({ ...options, ...session }, provider, accounts);
+  expect(await auth.check("Bearer invalid-token")).toBe(false);
   expect(await auth.exchange("Bearer invalid-token")).toBeUndefined();
 });
 
@@ -31,17 +49,14 @@ test("requires Clerk claims for the workspace and an active session for the same
   const otherOrigin = clerkFixture("https://other.example.test");
   const minted = `Bearer ${approvedClerkToken}`;
   const browser = `Bearer ${frontendClerkToken(origin)}`;
-  expect(await createClerkWorkspaceAuth({ ...active.options, ...session }, active.provider).verify(minted)).toBe(
-    true,
-  );
-  expect(await createClerkWorkspaceAuth({ ...active.options, ...session }, active.provider).verify(browser)).toBe(
-    true,
-  );
-  expect(await createClerkWorkspaceAuth({ ...revoked.options, ...session }, revoked.provider).verify(minted)).toBe(
-    false,
-  );
+  const auth = createClerkWorkspaceAuth({ ...active.options, ...session }, active.provider, accounts);
+  expect(await auth.check(minted)).toBe(true);
+  expect(await auth.check(browser)).toBe(true);
   expect(
-    await createClerkWorkspaceAuth({ ...active.options, ...session }, otherOrigin.provider).verify(
+    await createClerkWorkspaceAuth({ ...revoked.options, ...session }, revoked.provider, accounts).check(minted),
+  ).toBe(false);
+  expect(
+    await createClerkWorkspaceAuth({ ...active.options, ...session }, otherOrigin.provider, accounts).check(
       `Bearer ${frontendClerkToken("https://other.example.test")}`,
     ),
   ).toBe(false);
@@ -85,7 +100,7 @@ function createAuthWithClerkBackend(
     onInvalidToken() {},
     onProviderFailure,
   });
-  return createClerkWorkspaceAuth({ ...options, ...session }, { ...provider, verify });
+  return createClerkWorkspaceAuth({ ...options, ...session }, { ...provider, verify }, accounts);
 }
 
 test("verifies fresh Clerk session status when previously accepted credentials are replayed after revocation", async () => {
@@ -105,8 +120,8 @@ test("verifies fresh Clerk session status when previously accepted credentials a
   harness.install();
   try {
     expect(await auth.exchange(browser)).toEqual({ token: workspaceToken, maxAgeSeconds: 28_800 });
-    expect(await auth.verify(workspace)).toBe(true);
-    expect(await auth.verify(workspace)).toBe(false);
+    expect(await auth.check(workspace)).toBe(true);
+    expect(await auth.check(workspace)).toBe(false);
     expect(await auth.exchange(browser)).toBeUndefined();
   } finally {
     harness.restore();
@@ -127,29 +142,22 @@ test("reapproval requires a new session and leaves pre-ban credentials revoked",
   const fresh = clerkFixture(origin, "unavailable", "reapproved");
   const auth = createClerkWorkspaceAuth(
     { ...original.options, ...session },
-    {
-      async verify(token) {
-        return (await original.provider.verify(token)) ?? fresh.provider.verify(token);
-      },
-      async session(id) {
-        return (await original.provider.session(id)) ?? fresh.provider.session(id);
-      },
-      mint: (id, expiresInSeconds) => fresh.provider.mint(id, expiresInSeconds),
-    },
+    clerkFixtureProvider(original, fresh),
+    accounts,
   );
   const originalBrowser = `Bearer ${original.browserToken}`;
   const originalWorkspace = `Bearer ${original.workspaceToken}`;
-  expect(await auth.verify(originalWorkspace)).toBe(true);
+  expect(await auth.check(originalWorkspace)).toBe(true);
 
   original.setSessionStatus("revoked");
-  expect(await auth.verify(originalWorkspace)).toBe(false);
+  expect(await auth.check(originalWorkspace)).toBe(false);
   fresh.setSessionStatus("active");
   expect(await auth.exchange(`Bearer ${fresh.browserToken}`)).toEqual({
     token: fresh.workspaceToken,
     maxAgeSeconds: 28_800,
   });
-  expect(await auth.verify(`Bearer ${fresh.workspaceToken}`)).toBe(true);
-  expect(await auth.verify(originalWorkspace)).toBe(false);
+  expect(await auth.check(`Bearer ${fresh.workspaceToken}`)).toBe(true);
+  expect(await auth.check(originalWorkspace)).toBe(false);
   expect(await auth.exchange(originalBrowser)).toBeUndefined();
 });
 
@@ -167,8 +175,8 @@ test("Clerk unavailability denies verification and exchange even for a previousl
   );
   harness.install();
   try {
-    expect(await auth.verify(`Bearer ${workspaceToken}`)).toBe(true);
-    expect(await auth.verify(`Bearer ${workspaceToken}`)).toBe(false);
+    expect(await auth.check(`Bearer ${workspaceToken}`)).toBe(true);
+    expect(await auth.check(`Bearer ${workspaceToken}`)).toBe(false);
     expect(await auth.exchange(`Bearer ${browserToken}`)).toBeUndefined();
   } finally {
     harness.restore();
@@ -211,7 +219,7 @@ test("mints the workspace session through the Clerk Backend API without retrying
 
 test("exchanges only a browser session token for the workspace session lifetime", async () => {
   const active = clerkFixture(origin);
-  const auth = createClerkWorkspaceAuth({ ...active.options, ...session }, active.provider);
+  const auth = createClerkWorkspaceAuth({ ...active.options, ...session }, active.provider, accounts);
   expect(await auth.exchange(`Bearer ${frontendClerkToken(origin)}`)).toEqual({
     token: approvedClerkToken,
     maxAgeSeconds: 28_800,
@@ -221,7 +229,7 @@ test("exchanges only a browser session token for the workspace session lifetime"
   expect(await auth.exchange(`Bearer ${approvedClerkToken}`)).toBeUndefined();
   const revoked = clerkFixture(origin, "revoked");
   expect(
-    await createClerkWorkspaceAuth({ ...revoked.options, ...session }, revoked.provider).exchange(
+    await createClerkWorkspaceAuth({ ...revoked.options, ...session }, revoked.provider, accounts).exchange(
       `Bearer ${frontendClerkToken(origin)}`,
     ),
   ).toBeUndefined();
@@ -231,7 +239,7 @@ test("exchanges only a browser session token for the workspace session lifetime"
 
 test("mints and grants the workspace session for the lifetime it is given", async () => {
   const active = clerkFixture(origin);
-  const auth = createClerkWorkspaceAuth({ ...active.options, lifetimeSeconds: 3_600 }, active.provider);
+  const auth = createClerkWorkspaceAuth({ ...active.options, lifetimeSeconds: 3_600 }, active.provider, accounts);
   expect(await auth.exchange(`Bearer ${frontendClerkToken(origin)}`)).toEqual({
     token: approvedClerkToken,
     maxAgeSeconds: 3_600,

@@ -2,19 +2,20 @@ import { expect, test } from "vitest";
 import { createWorkspaceAuth } from "../../index.ts";
 import { approvedClerkToken, verifyClerkFixture } from "../../../../tests/fakes/clerk.ts";
 
-const unexpectedExchange = () => Promise.reject(new Error("Unexpected exchange"));
+const unexpected = () => Promise.reject(new Error("Unexpected principal resolution or exchange"));
 
 test("only verified bearer sessions pass the shared workspace guard", async () => {
-  const auth = createWorkspaceAuth({ verify: verifyClerkFixture, exchange: unexpectedExchange });
-  expect(await auth.verify(`Bearer ${approvedClerkToken}`)).toBe(true);
-  expect(await auth.verify(`Basic ${approvedClerkToken}`)).toBe(false);
-  expect(await auth.verify("Bearer invalid")).toBe(false);
-  expect(await auth.verify(undefined)).toBe(false);
+  const auth = createWorkspaceAuth({ check: verifyClerkFixture, verify: unexpected, exchange: unexpected });
+  expect(await auth.check(`Bearer ${approvedClerkToken}`)).toBe(true);
+  expect(await auth.check(`Basic ${approvedClerkToken}`)).toBe(false);
+  expect(await auth.check("Bearer invalid")).toBe(false);
+  expect(await auth.check(undefined)).toBe(false);
 });
 
 test("an exchange grants only a cookie-safe token", async () => {
   const grant = (token: string) => () => Promise.resolve({ token, maxAgeSeconds: 60 });
-  const exchange = (token: string) => createWorkspaceAuth({ verify: verifyClerkFixture, exchange: grant(token) });
+  const exchange = (token: string) =>
+    createWorkspaceAuth({ check: verifyClerkFixture, verify: unexpected, exchange: grant(token) });
   expect(await exchange(approvedClerkToken).exchange(`Bearer ${approvedClerkToken}`)).toEqual({
     token: approvedClerkToken,
     maxAgeSeconds: 60,
