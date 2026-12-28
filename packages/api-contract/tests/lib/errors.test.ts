@@ -1,9 +1,11 @@
 import { expect, test } from "vitest";
 import {
+  RATE_LIMITED_MESSAGE,
   WORKSPACE_SETTINGS_ERROR_MESSAGE,
   WORKSPACE_SETTINGS_FALLBACK_MESSAGE,
   publicErrorPayloadSchema,
   resolveWorkspaceSettingsError,
+  serviceErrorPayloadSchema,
 } from "../../index.ts";
 
 test("validates only approved public error fields", () => {
@@ -37,4 +39,14 @@ test("falls back to approved copy for unrecognized errors without echoing raw te
   expect(resolveWorkspaceSettingsError({ status: 502, message: "raw proxy body" })).toEqual({
     message: WORKSPACE_SETTINGS_FALLBACK_MESSAGE,
   });
+});
+
+test("validates sanitized RATE_LIMITED service error payloads", () => {
+  expect(
+    serviceErrorPayloadSchema.safeParse({
+      code: "RATE_LIMITED",
+      message: RATE_LIMITED_MESSAGE,
+      requestId: "req-429",
+    }).success,
+  ).toBe(true);
 });

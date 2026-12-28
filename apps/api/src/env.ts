@@ -4,6 +4,7 @@ import {
   httpOriginSchema,
   parseApiEnv,
   parseOperationsTenantEnv,
+  parseProvidersEnv,
   parseReleaseIdentity,
   type ApiEnv,
 } from "@acme/config";
@@ -114,6 +115,22 @@ function loadClerkEnv(env: NodeJS.ProcessEnv) {
     env,
   );
   return { jwtKey: config.CLERK_JWT_KEY, secretKey: config.CLERK_SECRET_KEY, issuer: config.CLERK_ISSUER };
+}
+
+export function loadUpstashEnv(env: NodeJS.ProcessEnv): { apiBaseUrl: string; token: string } | undefined {
+  const urlSet = env["UPSTASH_API_BASE_URL"] !== undefined;
+  const tokenSet = env["UPSTASH_REDIS_REST_TOKEN"] !== undefined;
+  if (!urlSet && !tokenSet) return undefined;
+  if (!urlSet) throw new Error("Invalid configuration. Fields: UPSTASH_API_BASE_URL");
+  const { token } = readEnv(
+    z.object({ UPSTASH_REDIS_REST_TOKEN: z.string().min(1) }).transform((value) => ({
+      token: value.UPSTASH_REDIS_REST_TOKEN,
+    })),
+    env,
+  );
+  const { apiBaseUrl } = parseProvidersEnv(env).upstash;
+  if (apiBaseUrl === undefined) throw new Error("Invalid configuration. Fields: UPSTASH_API_BASE_URL");
+  return { apiBaseUrl, token };
 }
 
 export function loadClerkWebhookEnv(env: NodeJS.ProcessEnv) {

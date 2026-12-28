@@ -28,6 +28,8 @@
     "sessionExpiredHeading": "Your session has expired",
     "sessionExpiredBody": "Sign in again to continue working.",
     "signInAgainLabel": "Sign in again",
+    "rateLimitedHeading": "Too many requests",
+    "rateLimitedBody": "Wait a moment, then try again.",
     "notFoundHeading": "Page not found",
     "notFoundBody": "This address does not match a workspace page.",
     "notFoundSiteMessage": "Page not found. Check the URL or return to the homepage.",

@@ -9,6 +9,7 @@ import {
 } from "@acme/api-contract";
 import type { Principal, WorkspaceAuth } from "@acme/auth";
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest, RawServerDefault } from "fastify";
+import { isPrivateRpcPath, requestPath, type ApiRateLimits } from "./rate-limit.ts";
 
 export function applyCors(
   request: FastifyRequest,
@@ -53,6 +54,7 @@ export function isPrivateRequest(path: string): boolean {
 export function registerPrivateRoutes<TLogger extends FastifyBaseLogger>(
   api: FastifyInstance<RawServerDefault, FastifyRequest["raw"], FastifyReply["raw"], TLogger>,
   auth?: WorkspaceAuth,
+  rateLimits?: ApiRateLimits,
 ) {
   api.decorateRequest("principal", null);
   api.addHook("onRequest", async (request, reply) => {
@@ -69,6 +71,14 @@ export function registerPrivateRoutes<TLogger extends FastifyBaseLogger>(
     const principal = await auth?.verify(request.headers.authorization);
     if (principal === undefined) return reply.code(401).send(privateAccessErrors.unauthorized);
     request.principal = principal;
+    const rawPath = requestPath(request);
+    if (
+      rateLimits &&
+      isPrivateRpcPath(rawPath) &&
+      !(await rateLimits.limitPrivateRpc(request, reply, principal, rawPath))
+    ) {
+      return reply;
+    }
   });
 
   api.get(privateSessionPath, async (request, reply) =>
@@ -79,6 +89,7 @@ export function registerPrivateRoutes<TLogger extends FastifyBaseLogger>(
   const missing = async (_request: FastifyRequest, reply: FastifyReply) =>
     reply.code(404).send(privateAccessErrors.unavailable);
   api.post(privateSessionExchangePath, async (request, reply) => {
+    if (rateLimits && !(await rateLimits.limitSessionExchange(request, reply))) return reply;
     const authorization = request.headers.authorization;
     // The workspace server alone receives the workspace session grant.
     if (request.headers.origin !== undefined) {
@@ -90,6 +101,7 @@ export function registerPrivateRoutes<TLogger extends FastifyBaseLogger>(
     return grant ? reply.send(grant) : reply.code(401).send(privateAccessErrors.unauthorized);
   });
   api.post(privateSessionRenewPath, async (request, reply) => {
+    if (rateLimits && !(await rateLimits.limitSessionExchange(request, reply))) return reply;
     const authorization = request.headers.authorization;
     // The workspace server alone renews the workspace session for the host cookie.
     if (request.headers.origin !== undefined) {

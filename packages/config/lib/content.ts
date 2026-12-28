@@ -59,6 +59,8 @@ export const publicCopySchema = z
     sessionExpiredHeading: safeTextSchema(120),
     sessionExpiredBody: safeTextSchema(240),
     signInAgainLabel: safeTextSchema(60),
+    rateLimitedHeading: safeTextSchema(120),
+    rateLimitedBody: safeTextSchema(240),
     notFoundHeading: safeTextSchema(120),
     notFoundBody: safeTextSchema(240),
     notFoundSiteMessage: safeTextSchema(240),

@@ -45,6 +45,7 @@ import { registerEventStreamRoutes } from "./event-stream-routes.ts";
 import { resolveRequestId, sendSanitizedFastifyError, type ApiRequestContext } from "./error-handler.ts";
 import { bindShutdown, loadApiStartup, type SignalHost } from "./api-startup.ts";
 import { livenessPath, readinessHandler, readinessPath } from "./probes.ts";
+import { createApiRateLimits, type ApiRateLimits, type RateLimiter } from "./rate-limit.ts";
 import { applyCors, isPrivateRequest, registerPrivateRoutes } from "./request-policy.ts";
 import {
   createDurablePublicSettingsStore,
@@ -88,6 +89,7 @@ export type ApiOptions = PublicSettingsCopyOptions & {
   clerkWebhook?: ClerkWebhookOptions | undefined;
   eventStreamSource?: EventStateSource<unknown>;
   workspaceAuth?: ((accounts: AccountDirectory, isStaff?: StaffMembershipCheck) => WorkspaceAuth) | undefined;
+  rateLimiter?: RateLimiter | undefined;
   sentry?: SentryReporter | undefined;
 };
 
@@ -185,6 +187,7 @@ function registerOptionalRoutes<TLogger extends FastifyBaseLogger>(
   store: PublicSettingsStore,
   options: ApiOptions,
   auth: WorkspaceAuth | undefined,
+  rateLimits?: ApiRateLimits,
 ) {
   if (options.database) {
     const service = createRuntimeSettingsService({ database: options.database, publicCopy: store });
@@ -192,7 +195,12 @@ function registerOptionalRoutes<TLogger extends FastifyBaseLogger>(
       operationsTenantId: undefined,
       ...limitsFor("staffAuthorization", defaultLimits),
     };
-    registerConfigRoutes(api, service, createStaffAuthorizer(options.database, auth, staffAuthorization));
+    registerConfigRoutes(
+      api,
+      service,
+      createStaffAuthorizer(options.database, auth, staffAuthorization),
+      rateLimits,
+    );
   }
   if (options.webhookHarness?.enabled && options.database) {
     registerWebhookRoutes(api, options.database, options.webhookHarness);
@@ -232,8 +240,9 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
       : undefined;
   const auth =
     database !== undefined ? options.workspaceAuth?.(createAccountDirectory(database, store), isStaff) : undefined;
-  registerPrivateRoutes(api, auth);
-  registerOptionalRoutes(api, store, options, auth);
+  const rateLimits = options.rateLimiter ? createApiRateLimits(options.rateLimiter, store) : undefined;
+  registerPrivateRoutes(api, auth, rateLimits);
+  registerOptionalRoutes(api, store, options, auth, rateLimits);
   api.get(livenessPath, () => ({ status: "ok" }));
   const authorizeStaff =
     options.database && options.staffAuthorization

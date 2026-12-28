@@ -1,4 +1,8 @@
-import { privateAuthorizationErrorSchema, resolveWorkspaceSettingsError } from "@acme/api-contract";
+import {
+  privateAuthorizationErrorSchema,
+  resolveWorkspaceSettingsError,
+  serviceErrorPayloadSchema,
+} from "@acme/api-contract";
 import { APP_ROUTES, type PublicCopy } from "@acme/config";
 import { Alert, Button, buttonVariants, cn } from "@acme/ui";
 import { useRuntimeShell, WorkspaceScreen } from "./workspace-screen.tsx";
@@ -11,6 +15,25 @@ export function isSessionExpiredError(error: unknown): boolean {
   if (privateAuthorizationErrorSchema.safeParse(error).success) return true;
   if (typeof error !== "object" || error === null) return false;
   return Reflect.get(error, "status") === 401 || Reflect.get(error, "code") === "UNAUTHORIZED";
+}
+
+export function isRateLimitedError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  if (Reflect.get(error, "status") === 429 || Reflect.get(error, "code") === "RATE_LIMITED") return true;
+  const candidate: unknown = "data" in error ? (error.data ?? error) : error;
+  const parsed = serviceErrorPayloadSchema.safeParse(candidate);
+  return parsed.success && parsed.data.code === "RATE_LIMITED";
+}
+
+export function RateLimitNotice({ copy, onRetry }: { copy: PublicCopy; onRetry: () => void }) {
+  return (
+    <Alert className="mt-6" title={copy.rateLimitedHeading} variant="destructive">
+      <p>{copy.rateLimitedBody}</p>
+      <Button className="mt-4" onClick={onRetry} type="button">
+        {copy.retryLabel}
+      </Button>
+    </Alert>
+  );
 }
 
 export function SessionExpired({ copy }: { copy: PublicCopy }) {
