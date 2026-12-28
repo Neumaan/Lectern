@@ -3,6 +3,7 @@ import {
   privateAccessErrors,
   privateSessionExchangePath,
   privateSessionPath,
+  privateSessionRevokePath,
   publicErrorPayloadSchema,
 } from "@acme/api-contract";
 import type { Principal, WorkspaceAuth } from "@acme/auth";
@@ -55,7 +56,13 @@ export function registerPrivateRoutes<TLogger extends FastifyBaseLogger>(
   api.decorateRequest("principal", null);
   api.addHook("onRequest", async (request, reply) => {
     const path = request.routeOptions.url ?? "";
-    if (!isPrivateRequest(path) || path === privateSessionPath || path === privateSessionExchangePath) return;
+    if (
+      !isPrivateRequest(path) ||
+      path === privateSessionPath ||
+      path === privateSessionExchangePath ||
+      path === privateSessionRevokePath
+    )
+      return;
 
     const principal = await auth?.verify(request.headers.authorization);
     if (principal === undefined) return reply.code(401).send(privateAccessErrors.unauthorized);
@@ -79,6 +86,18 @@ export function registerPrivateRoutes<TLogger extends FastifyBaseLogger>(
     }
     const grant = await auth?.exchange(authorization);
     return grant ? reply.send(grant) : reply.code(401).send(privateAccessErrors.unauthorized);
+  });
+  api.post(privateSessionRevokePath, async (request, reply) => {
+    const authorization = request.headers.authorization;
+    // The workspace server alone ends the session on behalf of the browser cookie.
+    if (request.headers.origin !== undefined) {
+      return (await auth?.check(authorization))
+        ? missing(request, reply)
+        : reply.code(401).send(privateAccessErrors.unauthorized);
+    }
+    return (await auth?.revoke(authorization))
+      ? reply.code(204).send()
+      : reply.code(401).send(privateAccessErrors.unauthorized);
   });
   api.all("/private", missing);
   api.all(`${privatePrefix}*`, missing);

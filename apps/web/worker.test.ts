@@ -178,9 +178,52 @@ test("a refused or failed sign-in and session check carry no token or cookie val
   }
   const refused = { "x-release-identity": release, "x-robots-tag": "noindex, nofollow" };
   const signIn = { status: 401, headers: refused, body: "" };
+  const clearedCookie = `${workspaceSessionCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure`;
+  const redirectedCleared = {
+    status: 302,
+    headers: { ...refused, location: "/sign-in", "set-cookie": clearedCookie },
+    body: "",
+  };
   const redirected = { status: 302, headers: { ...refused, location: "/sign-in" }, body: "" };
-  expect(answers).toEqual([signIn, redirected, signIn, redirected]);
+  expect(answers).toEqual([signIn, redirectedCleared, signIn, redirected]);
   expect(reports).toEqual([]);
+});
+
+test("revokes the session and clears cookies on same-origin POST /sign-out on the Worker", async () => {
+  const calls: string[] = [];
+  fetchHarness.respondWith((input, init) => {
+    const request = new Request(input, init);
+    calls.push(`${request.method} ${new URL(request.url).pathname} ${request.headers.get("authorization")}`);
+    return new Response(null, { status: 204 });
+  });
+  fetchHarness.install();
+  const { visit } = startWorker();
+  const crossSite = await visit("/sign-out", {
+    method: "POST",
+    headers: {
+      origin: "https://elsewhere.example.test",
+      "sec-fetch-site": "cross-site",
+      cookie: `${workspaceSessionCookie}=session-tok`,
+    },
+  });
+  expect(crossSite.status).toBe(401);
+  expect(calls).toEqual([]);
+
+  const signedOut = await visit("/sign-out", {
+    method: "POST",
+    headers: {
+      origin,
+      "sec-fetch-site": "same-origin",
+      cookie: `${workspaceSessionCookie}=session-tok; __session=x`,
+    },
+  });
+  expect(signedOut.status).toBe(303);
+  expect(signedOut.headers.get("location")).toBe("/sign-in");
+  expect(signedOut.headers.getSetCookie()).toEqual([
+    `${workspaceSessionCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure`,
+    "__session=; Path=/; Max-Age=0; Secure",
+  ]);
+  expect(calls).toEqual(["POST /private/session/revoke Bearer session-tok"]);
 });
 
 test("reports a not-found page's fallback copy instead of failing the response", async () => {

@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import {
   APP_ROUTES,
   SIGN_IN_SESSION_PATH,
+  SIGN_OUT_PATH,
   defaultFeatures,
   defaultPublicContent,
   formatCopy,
@@ -76,4 +77,17 @@ test("maps each sign-in problem to its title and body", () => {
 test("names the sign-in routes once", () => {
   expect(APP_ROUTES.signIn).toBe("/sign-in");
   expect(SIGN_IN_SESSION_PATH).toBe("/sign-in/session");
+  expect(SIGN_OUT_PATH).toBe("/sign-out");
+});
+
+test("publishes session-expired recovery copy", () => {
+  expect(defaultPublicContent.copy.sessionExpiredHeading).toBe("Your session has expired");
+  expect(defaultPublicContent.copy.sessionExpiredBody).toBe("Sign in again to continue working.");
+  expect(defaultPublicContent.copy.signInAgainLabel).toBe("Sign in again");
+  const projected = projectPublicContent({
+    ...settings,
+    copy: { signInAgainLabel: "Reconnect" },
+  });
+  expect(projected.copy.signInAgainLabel).toBe("Reconnect");
+  expect(projected.copy.sessionExpiredHeading).toBe("Your session has expired");
 });

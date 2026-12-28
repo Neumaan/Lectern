@@ -43,6 +43,7 @@ test("generates combined internal OpenAPI including operator config routes and S
     ]),
   );
   expect(responseCodes(doc.paths?.["/private/session"], "get")).toEqual(["204", "401", "403"]);
+  expect(responseCodes(doc.paths?.["/private/session/revoke"], "post")).toEqual(["204", "401", "404"]);
   expect(doc.components?.securitySchemes?.["WorkspaceSession"]).toEqual({ type: "http", scheme: "bearer" });
   expect(responseCodes(doc.paths?.["/rpc/workspace/bootstrap"], "get")).toEqual([
     "200",

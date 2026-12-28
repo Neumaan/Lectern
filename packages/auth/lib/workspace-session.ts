@@ -28,11 +28,14 @@ export type WorkspaceAuth = {
   verify(authorization: string | undefined): Promise<Principal | undefined>;
   /** Trades a fresh browser session for a workspace session that is stored in the host cookie. */
   exchange(authorization: string | undefined): Promise<WorkspaceSessionGrant | undefined>;
+  /** Ends the current session at the identity provider. Returns true when revoked. */
+  revoke(authorization: string | undefined): Promise<boolean>;
 };
 type TokenChecks = {
   check(token: string): Promise<boolean>;
   verify(token: string): Promise<Principal | undefined>;
   exchange(token: string): Promise<WorkspaceSessionGrant | undefined>;
+  revoke(token: string): Promise<boolean>;
 };
 
 function bearerToken(authorization: string | undefined) {
@@ -54,6 +57,10 @@ export function createWorkspaceAuth(checks: TokenChecks): WorkspaceAuth {
       const token = bearerToken(authorization);
       const grant = token ? await checks.exchange(token) : undefined;
       return grant && sessionTokenPattern.test(grant.token) ? grant : undefined;
+    },
+    async revoke(authorization) {
+      const token = bearerToken(authorization);
+      return token ? checks.revoke(token) : false;
     },
   };
 }

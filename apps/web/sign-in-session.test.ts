@@ -1,7 +1,7 @@
 import { workspaceSessionCookie } from "@acme/auth";
 import { afterEach, expect, test } from "vitest";
 import { createFetchHarness } from "../../tests/fakes/fetch-harness.ts";
-import { startSignInSession } from "./sign-in-session.ts";
+import { clearWorkspaceSessionCookie, endSignInSession, startSignInSession } from "./sign-in-session.ts";
 
 const apiOrigin = "http://127.0.0.1:3999";
 const workspace = "http://workspace.localhost:5173";
@@ -88,4 +88,71 @@ test("clears each Clerk browser session cookie once and leaves the other cookies
     "__session=; Path=/; Max-Age=0",
     "__session_Ab3-x=; Path=/; Max-Age=0",
   ]);
+});
+
+test("sign-out accepts only a same-origin POST, revokes the session, clears cookies and redirects to /sign-in", async () => {
+  const warnings: string[] = [];
+  const calls: string[] = [];
+  fetchHarness.respondWith((input, init) => {
+    const request = new Request(input, init);
+    calls.push(`${request.method} ${new URL(request.url).pathname} ${request.headers.get("authorization")}`);
+    return new Response(null, { status: 204 });
+  });
+  fetchHarness.install();
+  const signOutTarget = {
+    apiOrigin,
+    revokeDeadlineMs: 400,
+    warn: (message: string) => warnings.push(message),
+  };
+  const signOut = (headers: Record<string, string>, method = "POST") =>
+    endSignInSession(signOutTarget, new Request(`${workspace}/sign-out`, { method, headers }));
+
+  const methodNotAllowed = await signOut({ origin: workspace, "sec-fetch-site": "same-origin" }, "GET");
+  expect(methodNotAllowed.status).toBe(405);
+  expect(methodNotAllowed.headers.get("allow")).toBe("POST");
+
+  for (const headers of [
+    { "sec-fetch-site": "same-origin", cookie: `${workspaceSessionCookie}=t` },
+    { origin: workspace, "sec-fetch-site": "cross-site", cookie: `${workspaceSessionCookie}=t` },
+    { origin: "http://elsewhere.localhost:5173", cookie: `${workspaceSessionCookie}=t` },
+    { origin: "not a url", cookie: `${workspaceSessionCookie}=t` },
+  ]) {
+    const refused = await signOut(headers);
+    expect(refused.status, JSON.stringify(headers)).toBe(401);
+    expect(refused.headers.getSetCookie()).toEqual([]);
+  }
+  expect(calls).toEqual([]);
+
+  const reply = await signOut({
+    origin: workspace,
+    "sec-fetch-site": "same-origin",
+    cookie: `${workspaceSessionCookie}=session-tok; __session=a; theme=dark; __session_Ab3=b`,
+  });
+  expect(reply.status).toBe(303);
+  expect(reply.headers.get("location")).toBe("/sign-in");
+  expect(reply.headers.getSetCookie()).toEqual([
+    clearWorkspaceSessionCookie(false),
+    "__session=; Path=/; Max-Age=0",
+    "__session_Ab3=; Path=/; Max-Age=0",
+  ]);
+  expect(calls).toEqual(["POST /private/session/revoke Bearer session-tok"]);
+  expect(warnings).toEqual([]);
+
+  fetchHarness.respondWith(() => new Response("canary-session-tok", { status: 503 }));
+  const degraded = await signOut({
+    origin: workspace,
+    "sec-fetch-site": "same-origin",
+    cookie: `${workspaceSessionCookie}=canary-session-tok`,
+  });
+  expect(degraded.status).toBe(303);
+  expect(degraded.headers.get("location")).toBe("/sign-in");
+  expect(degraded.headers.getSetCookie()).toEqual([clearWorkspaceSessionCookie(false)]);
+  expect(warnings).toEqual(["Workspace sign-out could not revoke the session (UPSTREAM_ERROR)."]);
+
+  calls.length = 0;
+  const noCookie = await signOut({ origin: workspace, "sec-fetch-site": "same-origin" });
+  expect(noCookie.status).toBe(303);
+  expect(noCookie.headers.get("location")).toBe("/sign-in");
+  expect(noCookie.headers.getSetCookie()).toEqual([clearWorkspaceSessionCookie(false)]);
+  expect(calls).toEqual([]);
 });

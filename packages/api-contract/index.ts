@@ -50,4 +50,5 @@ export {
   privateSessionExchangePath,
   privateSessionGrantSchema,
   privateSessionPath,
+  privateSessionRevokePath,
 } from "./lib/private-session.ts";

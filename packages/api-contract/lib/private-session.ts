@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const privateSessionPath = "/private/session";
 export const privateSessionExchangePath = "/private/session/exchange";
+export const privateSessionRevokePath = "/private/session/revoke";
 export const privateAccessErrors = {
   unauthorized: { code: "UNAUTHORIZED", message: "Authentication required." },
   unavailable: { code: "NOT_FOUND", message: "Page not found." },
@@ -55,6 +56,19 @@ export function privateSessionOpenApiPaths(): Record<string, unknown> {
               "application/json": { schema: z.toJSONSchema(privateSessionGrantSchema, { target: "openapi-3.0" }) },
             },
           },
+          "401": privateUnauthorizedResponse,
+          "404": { description: "Page not found" },
+        },
+      },
+    },
+    [privateSessionRevokePath]: {
+      post: {
+        summary: "Revoke the current workspace session",
+        description:
+          "Called by the workspace server only. Requests that carry a browser origin get the generic 404.",
+        security: [{ WorkspaceSession: [] }],
+        responses: {
+          "204": { description: "Session revoked" },
           "401": privateUnauthorizedResponse,
           "404": { description: "Page not found" },
         },

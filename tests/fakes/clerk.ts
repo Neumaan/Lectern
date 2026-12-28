@@ -1,9 +1,24 @@
 export const approvedClerkToken = "offline-approved-session";
 const issuer = "https://clerk.lectern.test";
 const defaultSubject = "user_fixture";
+export const fixtureSessionIssuedAt = "2026-12-23T17:46:40.000Z";
 export const fixtureSessionExpiry = "2100-01-01T00:00:00.000Z";
-const exp = Date.parse(fixtureSessionExpiry) / 1_000;
+const defaultIat = Date.parse(fixtureSessionIssuedAt) / 1_000;
+const defaultExp = Date.parse(fixtureSessionExpiry) / 1_000;
 type FixtureSessionStatus = "active" | "revoked" | "unavailable";
+export type FixtureSessionTiming = {
+  /** Unix timestamp in seconds when the session token expires. */
+  exp?: number;
+  /** Unix timestamp in seconds when the session token was issued. */
+  iat?: number;
+  /** Fixed or controllable clock for auth checks. */
+  now?: () => Date;
+};
+
+export function fixedClerkClock(isoOrMs: string | number): () => Date {
+  const time = typeof isoOrMs === "string" ? Date.parse(isoOrMs) : isoOrMs;
+  return () => new Date(time);
+}
 
 /** Base64url without padding, built from web APIs so browser-environment tests can mint the same tokens. */
 function encodeJwtPart(value: object) {
@@ -11,11 +26,16 @@ function encodeJwtPart(value: object) {
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
 }
 
-export function frontendClerkToken(workspaceOrigin: string, sessionName = "fixture", subject = defaultSubject) {
+export function frontendClerkToken(
+  workspaceOrigin: string,
+  sessionName = "fixture",
+  subject = defaultSubject,
+  timing?: Pick<FixtureSessionTiming, "exp" | "iat">,
+) {
   const claims = {
     azp: workspaceOrigin,
-    exp,
-    iat: 1_798_000_000,
+    exp: timing?.exp ?? defaultExp,
+    iat: timing?.iat ?? defaultIat,
     iss: issuer,
     sid: `sess_${sessionName}`,
     sub: subject,
@@ -43,16 +63,25 @@ export function clerkFixture(
   sessionName = "fixture",
   subject = defaultSubject,
   factorClaims?: { iat: number | undefined; fva: unknown },
+  timing?: FixtureSessionTiming,
 ) {
   const minted: number[] = [];
-  const browserToken = frontendClerkToken(workspaceOrigin, sessionName, subject);
+  const revoked: string[] = [];
+  const exp = timing?.exp ?? defaultExp;
+  const iat = timing?.iat ?? defaultIat;
+  const now = timing?.now ?? (() => new Date(iat * 1_000));
+  const browserToken = frontendClerkToken(workspaceOrigin, sessionName, subject, { exp, iat });
   const workspaceToken =
     sessionName === "fixture" ? approvedClerkToken : `offline-approved-session-${sessionName}`;
   const session = `sess_${sessionName}`;
-  const claims = { iss: issuer, sid: session, sub: subject, sts: "active", exp, ...factorClaims };
+  const claims = { iss: issuer, sid: session, sub: subject, sts: "active", exp, iat, ...factorClaims };
   let status = initialStatus;
   return {
     minted,
+    revoked,
+    exp,
+    iat,
+    now,
     sessionId: session,
     subject,
     browserToken,
@@ -75,6 +104,12 @@ export function clerkFixture(
         minted.push(expiresInSeconds);
         return Promise.resolve(id === session && status === "active" ? { jwt: workspaceToken } : undefined);
       },
+      revoke(id: string) {
+        if (id !== session || status === "unavailable") return Promise.resolve(undefined);
+        revoked.push(id);
+        status = "revoked";
+        return Promise.resolve({ status: "revoked", user_id: subject });
+      },
     },
   };
 }
@@ -93,6 +128,9 @@ export function clerkFixtureProvider(...sessions: ReturnType<typeof clerkFixture
     },
     async mint(id: string, expiresInSeconds: number) {
       return findSession(id)?.provider.mint(id, expiresInSeconds);
+    },
+    async revoke(id: string) {
+      return findSession(id)?.provider.revoke(id);
     },
   };
 }

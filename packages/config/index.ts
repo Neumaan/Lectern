@@ -102,6 +102,7 @@ export {
   GOOGLE_SIGN_IN_CALLBACK_PATH,
   PUBLIC_SITE_ROUTE_METADATA,
   SIGN_IN_SESSION_PATH,
+  SIGN_OUT_PATH,
   publicSiteHref,
   publicSiteRouteSchema,
   type PublicSiteRoute,

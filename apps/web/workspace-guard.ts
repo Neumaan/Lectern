@@ -4,6 +4,7 @@ import {
   APP_ROUTES,
   GOOGLE_SIGN_IN_CALLBACK_PATH,
   SIGN_IN_SESSION_PATH,
+  SIGN_OUT_PATH,
   defaultLocalization,
   defaultProductSettings,
   defaultPublicContent,
@@ -19,7 +20,7 @@ import {
 } from "@acme/config";
 import { safeFetch, type HttpError } from "@acme/http";
 import { forwardPrivateRpc, isPrivateRpcPath } from "./private-rpc.ts";
-import { startSignInSession } from "./sign-in-session.ts";
+import { clearWorkspaceSessionCookie, endSignInSession, startSignInSession } from "./sign-in-session.ts";
 
 /** The HTML documents the build emits, by the route that serves them. */
 export const shellDocuments = { workspace: "index.html", signIn: "sign-in.html" } as const;
@@ -58,27 +59,42 @@ function assetRequest(path: string, request: Request, development: boolean) {
   );
 }
 
-async function hasWorkspaceSession({ apiOrigin, limits }: WorkspaceGuard, cookies: string | null) {
+type SessionStatus = "missing" | "active" | "rejected" | "unavailable";
+
+async function checkWorkspaceSession(
+  { apiOrigin, limits }: WorkspaceGuard,
+  cookies: string | null,
+): Promise<SessionStatus> {
   const authorization = workspaceCookieAuthorization(cookies ?? undefined);
-  if (authorization === undefined) return false;
+  if (authorization === undefined) return "missing";
   const session = await safeFetch(`${apiOrigin}${privateSessionPath}`, {
     headers: { authorization },
     empty: true,
     maxAttempts: 1,
     deadlineMs: limits.checkDeadlineMs,
   });
-  return session.isOk();
+  if (session.isOk()) return "active";
+  return session.error.code === "UPSTREAM_ERROR" && session.error.status === 401 ? "rejected" : "unavailable";
 }
 
 const answer = (response: Response): GuardDecision => ({ kind: "response", response });
 const serveDocument = (document: string): GuardDecision => ({ kind: "document", path: `/${document}` });
 const redirect = (location: string) => answer(new Response(null, { status: 302, headers: { location } }));
 
-async function navigate(guard: WorkspaceGuard, request: Request, path: string): Promise<GuardDecision> {
+async function navigate(
+  guard: WorkspaceGuard,
+  request: Request,
+  path: string,
+  headers: Headers,
+): Promise<GuardDecision> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return answer(new Response(null, { status: 405, headers: { allow: "GET, HEAD" } }));
   }
-  const signedIn = await hasWorkspaceSession(guard, request.headers.get("cookie"));
+  const session = await checkWorkspaceSession(guard, request.headers.get("cookie"));
+  if (session === "rejected") {
+    headers.append("set-cookie", clearWorkspaceSessionCookie(new URL(request.url).protocol === "https:"));
+  }
+  const signedIn = session === "active";
   if (signInPaths.has(path)) {
     return signedIn ? redirect(APP_ROUTES.workspace) : serveDocument(shellDocuments.signIn);
   }
@@ -112,7 +128,15 @@ export async function guardRequest(guard: WorkspaceGuard, request: Request): Pro
     const target = { apiOrigin: guard.apiOrigin, deadlineMs: guard.limits.exchangeDeadlineMs };
     return { decision: answer(await forwardPrivateRpc(target, request)), headers };
   }
-  return { decision: await navigate(guard, request, path), headers };
+  if (path === SIGN_OUT_PATH) {
+    const target = {
+      apiOrigin: guard.apiOrigin,
+      revokeDeadlineMs: guard.limits.exchangeDeadlineMs,
+      warn: (message: string) => guard.logger.warn(message),
+    };
+    return { decision: answer(await endSignInSession(target, request)), headers };
+  }
+  return { decision: await navigate(guard, request, path, headers), headers };
 }
 
 function fallback<T>(guard: WorkspaceGuard, what: string, error: HttpError, value: T) {

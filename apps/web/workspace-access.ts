@@ -74,7 +74,9 @@ async function handle(
     throw error;
   }
   const { decision, headers } = await guardRequest(guard, incoming);
-  for (const [name, value] of headers) response.setHeader(name, value);
+  for (const [name, value] of headers) if (name !== "set-cookie") response.setHeader(name, value);
+  const cookies = headers.getSetCookie();
+  if (cookies.length > 0) response.setHeader("set-cookie", cookies);
   if (decision.kind === "asset") return next();
   if (decision.kind === "document") {
     request.url = decision.path;
