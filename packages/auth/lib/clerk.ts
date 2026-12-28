@@ -7,6 +7,7 @@ import {
   createWorkspaceAuth,
   providerSubjectSchema,
   type AccountDirectory,
+  type StaffMembershipCheck,
   type WorkspaceAuth,
 } from "./workspace-session.ts";
 
@@ -33,13 +34,21 @@ type ClerkCredentials = ClerkWorkspaceOptions &
   };
 
 type WorkspaceSessionOptions = ClerkWorkspaceOptions & {
-  /** How long a minted workspace session and its host cookie last. */
+  /** How long a minted customer workspace session lasts. */
   lifetimeSeconds: number;
+  /** How long a minted staff workspace session and its host cookie last. Staff sessions never renew. */
+  staffLifetimeSeconds: number;
+  /** Maximum age of a customer's Clerk session before re-authentication is required. */
+  customerMaxAgeSeconds: number;
+  /** Checks whether an internal user holds any staff permission. */
+  isStaff?: StaffMembershipCheck | undefined;
   now?: () => Date;
 };
 
+type VerifyTokenOptions = { allowExpired?: boolean };
+
 type ClerkSessionProvider = {
-  verify(token: string): Promise<unknown>;
+  verify(token: string, options?: VerifyTokenOptions): Promise<unknown>;
   session(id: string): Promise<unknown>;
   mint(id: string, expiresInSeconds: number): Promise<unknown>;
   revoke(id: string): Promise<unknown>;
@@ -54,8 +63,14 @@ const claimsSchema = z.object({
   sid: z.string().regex(/^sess_[a-zA-Z0-9]+$/u),
   sub: providerSubjectSchema,
   exp: z.number().int().positive(),
+  iat: z.number().int().positive().optional(),
+  nbf: z.number().int().positive().optional(),
 });
-const sessionSchema = z.object({ status: z.string(), user_id: z.string() });
+const sessionSchema = z.object({
+  status: z.string(),
+  user_id: z.string(),
+  created_at: z.number().int().positive().optional(),
+});
 const mintedTokenSchema = z.object({ jwt: z.string() });
 const factorClaimsSchema = z.object({
   iat: z.int().positive(),
@@ -92,16 +107,31 @@ async function clerkSessionApi<T>(
   return undefined;
 }
 
+function isTokenExpiredError(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "reason" in error && error.reason === "token-expired";
+}
+
 export function createClerkSessionProvider(options: ClerkCredentials): ClerkSessionProvider {
   return {
-    async verify(token) {
+    async verify(token, verifyOptions) {
+      const base = {
+        jwtKey: options.jwtKey,
+        issuer: options.issuer,
+        authorizedParties: [options.workspaceOrigin],
+      };
       try {
-        return await verifyToken(token, {
-          jwtKey: options.jwtKey,
-          issuer: options.issuer,
-          authorizedParties: [options.workspaceOrigin],
-        });
-      } catch {
+        return await verifyToken(token, base);
+      } catch (error) {
+        if (verifyOptions?.allowExpired === true && isTokenExpiredError(error)) {
+          try {
+            // Re-verify signature, issuer, azp, sub and aud while allowing a past exp.
+            // activeSession enforces nbf and iat against the injected clock.
+            return await verifyToken(token, { ...base, clockSkewInMs: Math.max(0, Date.now()) });
+          } catch {
+            options.onInvalidToken();
+            return undefined;
+          }
+        }
         options.onInvalidToken();
         return undefined;
       }
@@ -120,20 +150,43 @@ export function createClerkWorkspaceAuth(
 ): WorkspaceAuth {
   const now = options.now ?? (() => new Date());
 
-  async function activeSession(token: string, browserSession: boolean, current: Date) {
-    const verifiedClaims = await provider.verify(token);
+  function remainingCustomerMaxAgeSeconds(
+    sessionCreatedAtMs: number | undefined,
+    iatSeconds: number | undefined,
+    current: Date,
+    allowMissingStart: boolean,
+  ): number | undefined {
+    const startedAtMs = sessionCreatedAtMs ?? (iatSeconds !== undefined ? iatSeconds * 1_000 : undefined);
+    if (startedAtMs === undefined) {
+      return allowMissingStart ? options.customerMaxAgeSeconds : undefined;
+    }
+    const ageSeconds = (current.getTime() - startedAtMs) / 1_000;
+    if (ageSeconds < 0 || ageSeconds >= options.customerMaxAgeSeconds) return undefined;
+    const remaining = Math.floor(options.customerMaxAgeSeconds - ageSeconds);
+    return remaining > 0 ? remaining : undefined;
+  }
+
+  async function activeSession(token: string, browserSession: boolean, current: Date, allowExpired = false) {
+    const verifiedClaims = await provider.verify(token, allowExpired ? { allowExpired: true } : undefined);
     const claims = claimsSchema.safeParse(verifiedClaims);
     if (!claims.success || claims.data.iss !== options.issuer) return undefined;
-    const { azp, sid, sub, exp } = claims.data;
+    const { azp, sid, sub, exp, iat, nbf } = claims.data;
     if (azp === undefined ? browserSession : azp !== options.workspaceOrigin) return undefined;
+    const nowSeconds = current.getTime() / 1_000;
     // Check expiry against our clock in addition to the provider SDK before contacting Clerk or the database.
-    if (exp <= current.getTime() / 1_000) return undefined;
+    if (!allowExpired && exp <= nowSeconds) return undefined;
+    // When bypassing Clerk's exp check during renewal, still enforce nbf and iat against our clock.
+    if (allowExpired && ((nbf !== undefined && nbf > nowSeconds) || (iat !== undefined && iat > nowSeconds))) {
+      return undefined;
+    }
     const session = sessionSchema.safeParse(await provider.session(sid));
     if (!session.success || session.data.status !== "active" || session.data.user_id !== sub) return undefined;
     return {
       sid,
       identity: { provider: "clerk" as const, subject: sub },
       expiresAt: new Date(exp * 1_000),
+      iat,
+      sessionCreatedAtMs: session.data.created_at,
       verifiedClaims,
     };
   }
@@ -155,12 +208,48 @@ export function createClerkWorkspaceAuth(
       };
     },
     async exchange(token) {
-      const session = await activeSession(token, true, now());
+      const current = now();
+      const session = await activeSession(token, true, current);
       if (session === undefined) return undefined;
       // The first verified sign-in creates the account, so sign-up and sign-in share this path.
-      await accounts.provision(session.identity);
-      const minted = mintedTokenSchema.safeParse(await provider.mint(session.sid, options.lifetimeSeconds));
-      return minted.success ? { token: minted.data.jwt, maxAgeSeconds: options.lifetimeSeconds } : undefined;
+      const account = await accounts.provision(session.identity);
+      if ((await options.isStaff?.(account.userId)) === true) {
+        const minted = mintedTokenSchema.safeParse(await provider.mint(session.sid, options.staffLifetimeSeconds));
+        return minted.success
+          ? { token: minted.data.jwt, maxAgeSeconds: options.staffLifetimeSeconds }
+          : undefined;
+      }
+      const remainingMaxAge = remainingCustomerMaxAgeSeconds(
+        session.sessionCreatedAtMs,
+        session.iat,
+        current,
+        true,
+      );
+      if (remainingMaxAge === undefined) return undefined;
+      const tokenLifetime = Math.min(options.lifetimeSeconds, remainingMaxAge);
+      const minted = mintedTokenSchema.safeParse(await provider.mint(session.sid, tokenLifetime));
+      return minted.success ? { token: minted.data.jwt, maxAgeSeconds: remainingMaxAge } : undefined;
+    },
+    async renew(token) {
+      const current = now();
+      const session = await activeSession(token, false, current, true);
+      if (session === undefined) return undefined;
+      const remainingMaxAge = remainingCustomerMaxAgeSeconds(
+        session.sessionCreatedAtMs,
+        session.iat,
+        current,
+        false,
+      );
+      if (remainingMaxAge === undefined) return undefined;
+      const account = await accounts.resolve(session.identity);
+      if (account === undefined) return undefined;
+      // Staff sessions never renew; this rule is fixed in code.
+      if ((await options.isStaff?.(account.userId)) === true) return undefined;
+      const tokenLifetime = Math.min(options.lifetimeSeconds, remainingMaxAge);
+      const minted = mintedTokenSchema.safeParse(await provider.mint(session.sid, tokenLifetime));
+      if (!minted.success) return undefined;
+      const expiresAt = new Date(current.getTime() + tokenLifetime * 1_000).toISOString();
+      return { token: minted.data.jwt, expiresAt, maxAgeSeconds: remainingMaxAge };
     },
     async revoke(token) {
       const session = await activeSession(token, false, now());

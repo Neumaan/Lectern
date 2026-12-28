@@ -11,6 +11,8 @@ export type FixtureSessionTiming = {
   exp?: number;
   /** Unix timestamp in seconds when the session token was issued. */
   iat?: number;
+  /** Unix timestamp in seconds when the Clerk session was created. Defaults to `iat`. */
+  createdAt?: number;
   /** Fixed or controllable clock for auth checks. */
   now?: () => Date;
 };
@@ -69,6 +71,7 @@ export function clerkFixture(
   const revoked: string[] = [];
   const exp = timing?.exp ?? defaultExp;
   const iat = timing?.iat ?? defaultIat;
+  const createdAt = timing?.createdAt ?? iat;
   const now = timing?.now ?? (() => new Date(iat * 1_000));
   const browserToken = frontendClerkToken(workspaceOrigin, sessionName, subject, { exp, iat });
   const workspaceToken =
@@ -81,6 +84,7 @@ export function clerkFixture(
     revoked,
     exp,
     iat,
+    createdAt,
     now,
     sessionId: session,
     subject,
@@ -97,7 +101,9 @@ export function clerkFixture(
       },
       session(id: string) {
         return Promise.resolve(
-          id === session && status !== "unavailable" ? { status, user_id: subject } : undefined,
+          id === session && status !== "unavailable"
+            ? { status, user_id: subject, created_at: createdAt * 1_000 }
+            : undefined,
         );
       },
       mint(id: string, expiresInSeconds: number) {

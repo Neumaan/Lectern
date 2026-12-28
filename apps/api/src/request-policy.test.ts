@@ -1,14 +1,21 @@
 import { expect, test } from "vitest";
 import { createClerkWorkspaceAuth } from "@acme/auth";
+import { changeStaffGrant } from "@acme/db";
+import { tenantIdSchema } from "@acme/ids";
 import {
   approvedClerkToken,
   clerkFixture,
+  clerkFixtureProvider,
   fixedClerkClock,
   frontendClerkToken,
 } from "../../../tests/fakes/clerk.ts";
-import { createMigratedPgliteDatabase } from "../../../tests/fakes/runtime-config-harness.ts";
+import {
+  createMigratedPgliteDatabase,
+  createMigratedPglitePool,
+} from "../../../tests/fakes/runtime-config-harness.ts";
 import { createApi } from "./index.ts";
 import { loadOutboundBudgets } from "./outbound-budgets.ts";
+import { createDatabase, parseAppDatabaseEnv } from "@acme/db";
 
 const sessionLimits = loadOutboundBudgets({}).workspaceSession;
 
@@ -40,7 +47,7 @@ test("the workspace server exchanges a fresh browser session for a workspace ses
     workspaceOrigin,
     database: await createMigratedPgliteDatabase({ useRuntimeRole: true }),
     workspaceAuth: (accounts) =>
-      createClerkWorkspaceAuth({ ...clerk.options, ...sessionLimits }, clerk.provider, accounts),
+      createClerkWorkspaceAuth({ ...clerk.options, ...sessionLimits, now: clerk.now }, clerk.provider, accounts),
   });
   try {
     const exchange = (authorization: string, origin?: string) =>
@@ -52,7 +59,7 @@ test("the workspace server exchanges a fresh browser session for a workspace ses
     const granted = await exchange(`Bearer ${frontendClerkToken(workspaceOrigin)}`);
     expect(granted.statusCode).toBe(200);
     expect(granted.headers["cache-control"]).toBe("no-store");
-    expect(granted.json()).toEqual({ token: approvedClerkToken, maxAgeSeconds: 28_800 });
+    expect(granted.json()).toEqual({ token: approvedClerkToken, maxAgeSeconds: 604_800 });
 
     const fromBrowser = await exchange(`Bearer ${frontendClerkToken(workspaceOrigin)}`, workspaceOrigin);
     const missing = await api.inject({
@@ -185,6 +192,154 @@ test("with a fixed clock past expiry, session check and private procedures answe
     expect(rpc.json()).toEqual({ code: "UNAUTHORIZED", message: "Authentication required." });
     expect(accountQueries).toBe(0);
     expect(tenantQueries).toBe(0);
+  } finally {
+    await api.close();
+  }
+}, 30_000);
+
+test("renews customer sessions up to max age, refuses browser origins, max age, revoked and staff sessions", async () => {
+  const workspaceOrigin = "https://app.example.test";
+  const operationsTenantId = tenantIdSchema.parse("0199f0c0-0000-7000-8000-000000000005");
+  const startSeconds = Date.parse("2026-12-20T00:00:00.000Z") / 1_000;
+  const maxAge = sessionLimits.customerMaxAgeSeconds;
+  const staffLifetime = 14_400;
+  const customer = clerkFixture(workspaceOrigin, "active", "cust", "user_cust", undefined, {
+    createdAt: startSeconds,
+    iat: startSeconds,
+    exp: startSeconds + sessionLimits.lifetimeSeconds,
+  });
+  const staff = clerkFixture(workspaceOrigin, "active", "staff", "user_staff", undefined, {
+    createdAt: startSeconds,
+    iat: startSeconds,
+    exp: startSeconds + staffLifetime,
+  });
+  let clockSeconds = startSeconds;
+  const pool = await createMigratedPglitePool({ useRuntimeRole: true });
+  const database = createDatabase(parseAppDatabaseEnv({ APP_PROFILE: "local" }), pool);
+  const api = createApi(undefined, {
+    workspaceOrigin,
+    database,
+    staffAuthorization: { operationsTenantId, staffSecondFactorMaxAgeSeconds: 900 },
+    workspaceAuth: (accounts, isStaff) =>
+      createClerkWorkspaceAuth(
+        {
+          ...customer.options,
+          ...sessionLimits,
+          staffLifetimeSeconds: staffLifetime,
+          isStaff,
+          now: () => new Date(clockSeconds * 1_000),
+        },
+        clerkFixtureProvider(customer, staff),
+        accounts,
+      ),
+  });
+  try {
+    const customerGrant = await api.inject({
+      method: "POST",
+      url: "/private/session/exchange",
+      headers: { authorization: `Bearer ${customer.browserToken}` },
+    });
+    expect(customerGrant.statusCode).toBe(200);
+    expect(customerGrant.json()).toEqual({ token: customer.workspaceToken, maxAgeSeconds: maxAge });
+
+    const staffGrant = await api.inject({
+      method: "POST",
+      url: "/private/session/exchange",
+      headers: { authorization: `Bearer ${staff.browserToken}` },
+    });
+    expect(staffGrant.statusCode).toBe(200);
+    const staffAccount = await database.resolveAccount({ provider: "clerk", subject: staff.subject });
+    if (staffAccount === undefined) throw new Error("Expected staff account");
+    await pool.query("RESET ROLE");
+    try {
+      await database.withTenant(operationsTenantId, (tx) =>
+        changeStaffGrant(tx, {
+          userId: staffAccount.userId,
+          permission: "config:history",
+          action: "grant",
+          reason: "Test staff non-renewal",
+          now: new Date(clockSeconds * 1_000),
+        }),
+      );
+    } finally {
+      await pool.query("SET ROLE slides_app");
+    }
+
+    // Staff exchange mints with staffLifetimeSeconds and returns it as Cookie Max-Age.
+    const staffReexchange = await api.inject({
+      method: "POST",
+      url: "/private/session/exchange",
+      headers: { authorization: `Bearer ${staff.browserToken}` },
+    });
+    expect(staffReexchange.statusCode).toBe(200);
+    expect(staffReexchange.json()).toEqual({ token: staff.workspaceToken, maxAgeSeconds: staffLifetime });
+
+    // Cross-origin / browser Origin request is refused with 404 when active, 401 when expired/invalid.
+    const browserRenew = await api.inject({
+      method: "POST",
+      url: "/private/session/renew",
+      headers: { authorization: `Bearer ${customer.workspaceToken}`, origin: workspaceOrigin },
+    });
+    expect(browserRenew.statusCode).toBe(404);
+
+    // Staff session never renews (even while active and fresh).
+    const staffRenew = await api.inject({
+      method: "POST",
+      url: "/private/session/renew",
+      headers: { authorization: `Bearer ${staff.workspaceToken}` },
+    });
+    expect(staffRenew.statusCode).toBe(401);
+    expect(staffRenew.json()).toEqual({ code: "UNAUTHORIZED", message: "Authentication required." });
+
+    // Advance past customer's token exp but still before customerSessionMaxAgeSeconds.
+    clockSeconds = startSeconds + sessionLimits.lifetimeSeconds + 120;
+    const expiredCheck = await api.inject({
+      method: "GET",
+      url: "/private/session",
+      headers: { authorization: `Bearer ${customer.workspaceToken}` },
+    });
+    expect(expiredCheck.statusCode).toBe(401);
+
+    const renewed = await api.inject({
+      method: "POST",
+      url: "/private/session/renew",
+      headers: { authorization: `Bearer ${customer.workspaceToken}` },
+    });
+    expect(renewed.statusCode).toBe(200);
+    expect(renewed.headers["cache-control"]).toBe("no-store");
+    const expectedRemaining = maxAge - (sessionLimits.lifetimeSeconds + 120);
+    expect(renewed.json()).toEqual({
+      token: customer.workspaceToken,
+      expiresAt: new Date((clockSeconds + sessionLimits.lifetimeSeconds) * 1_000).toISOString(),
+      maxAgeSeconds: expectedRemaining,
+    });
+
+    // At customerSessionMaxAgeSeconds: refused.
+    clockSeconds = startSeconds + maxAge;
+    const atMaxAge = await api.inject({
+      method: "POST",
+      url: "/private/session/renew",
+      headers: { authorization: `Bearer ${customer.workspaceToken}` },
+    });
+    expect(atMaxAge.statusCode).toBe(401);
+    expect(atMaxAge.json()).toEqual({ code: "UNAUTHORIZED", message: "Authentication required." });
+
+    // Revoked Clerk session cannot renew even before max age.
+    clockSeconds = startSeconds + 60;
+    customer.setSessionStatus("revoked");
+    const revokedRenew = await api.inject({
+      method: "POST",
+      url: "/private/session/renew",
+      headers: { authorization: `Bearer ${customer.workspaceToken}` },
+    });
+    expect(revokedRenew.statusCode).toBe(401);
+
+    const anonBrowser = await api.inject({
+      method: "POST",
+      url: "/private/session/renew",
+      headers: { authorization: `Bearer ${customer.workspaceToken}`, origin: workspaceOrigin },
+    });
+    expect(anonBrowser.statusCode).toBe(401);
   } finally {
     await api.close();
   }

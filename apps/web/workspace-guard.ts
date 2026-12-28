@@ -1,5 +1,5 @@
 import { privateSessionPath } from "@acme/api-contract";
-import { workspaceCookieAuthorization } from "@acme/auth";
+import { workspaceCookieAuthorization, workspaceSessionTiming } from "@acme/auth";
 import {
   APP_ROUTES,
   GOOGLE_SIGN_IN_CALLBACK_PATH,
@@ -19,7 +19,13 @@ import {
   type ConsumerLimits,
 } from "@acme/config";
 import { safeFetch, type HttpError } from "@acme/http";
-import { clearWorkspaceSessionCookie, endSignInSession, startSignInSession } from "./sign-in-session.ts";
+import {
+  clearWorkspaceSessionCookie,
+  endSignInSession,
+  renewWorkspaceSession,
+  startSignInSession,
+  workspaceSessionCookieHeader,
+} from "./sign-in-session.ts";
 
 /** The HTML documents the build emits, by the route that serves them. */
 export const shellDocuments = { workspace: "index.html", signIn: "sign-in.html" } as const;
@@ -31,6 +37,8 @@ export type WorkspaceGuard = {
   logger: { warn(message: string): void };
   /** The release identity each response names in its release header, when the deployment sets one. */
   release?: string | undefined;
+  /** Clock used to decide when a workspace session nears expiry. */
+  now?: () => Date;
 };
 
 /**
@@ -60,12 +68,7 @@ function assetRequest(path: string, request: Request, development: boolean) {
 
 type SessionStatus = "missing" | "active" | "rejected" | "unavailable";
 
-async function checkWorkspaceSession(
-  { apiOrigin, limits }: WorkspaceGuard,
-  cookies: string | null,
-): Promise<SessionStatus> {
-  const authorization = workspaceCookieAuthorization(cookies ?? undefined);
-  if (authorization === undefined) return "missing";
+async function probeSession({ apiOrigin, limits }: WorkspaceGuard, authorization: string): Promise<SessionStatus> {
   const session = await safeFetch(`${apiOrigin}${privateSessionPath}`, {
     headers: { authorization },
     empty: true,
@@ -74,6 +77,46 @@ async function checkWorkspaceSession(
   });
   if (session.isOk()) return "active";
   return session.error.code === "UPSTREAM_ERROR" && session.error.status === 401 ? "rejected" : "unavailable";
+}
+
+async function attemptRenewal(
+  { apiOrigin, limits }: WorkspaceGuard,
+  authorization: string,
+  secure: boolean,
+  headers: Headers,
+): Promise<SessionStatus> {
+  const renewed = await renewWorkspaceSession(
+    { apiOrigin, renewDeadlineMs: limits.exchangeDeadlineMs },
+    authorization,
+  );
+  if (renewed.kind === "renewed") {
+    headers.append(
+      "set-cookie",
+      workspaceSessionCookieHeader(renewed.grant.token, renewed.grant.maxAgeSeconds, secure),
+    );
+    return "active";
+  }
+  return renewed.kind;
+}
+
+async function checkWorkspaceSession(
+  guard: WorkspaceGuard,
+  cookies: string | null,
+  secure: boolean,
+  headers: Headers,
+): Promise<SessionStatus> {
+  const authorization = workspaceCookieAuthorization(cookies ?? undefined);
+  if (authorization === undefined) return "missing";
+  const nowMs = (guard.now ?? (() => new Date()))().getTime();
+  const timing = workspaceSessionTiming(authorization, nowMs);
+  if (timing !== undefined && timing.remainingSeconds < timing.lifetimeSeconds / 2) {
+    const renewed = await attemptRenewal(guard, authorization, secure, headers);
+    if (renewed === "active" || renewed === "unavailable") return renewed;
+    // A non-expired token refused by renewal may be a staff session, which never renews.
+    return timing.remainingSeconds > 0 ? probeSession(guard, authorization) : "rejected";
+  }
+  const status = await probeSession(guard, authorization);
+  return status === "rejected" ? attemptRenewal(guard, authorization, secure, headers) : status;
 }
 
 const answer = (response: Response): GuardDecision => ({ kind: "response", response });
@@ -89,9 +132,10 @@ async function navigate(
   if (request.method !== "GET" && request.method !== "HEAD") {
     return answer(new Response(null, { status: 405, headers: { allow: "GET, HEAD" } }));
   }
-  const session = await checkWorkspaceSession(guard, request.headers.get("cookie"));
+  const secure = new URL(request.url).protocol === "https:";
+  const session = await checkWorkspaceSession(guard, request.headers.get("cookie"), secure, headers);
   if (session === "rejected") {
-    headers.append("set-cookie", clearWorkspaceSessionCookie(new URL(request.url).protocol === "https:"));
+    headers.append("set-cookie", clearWorkspaceSessionCookie(secure));
   }
   const signedIn = session === "active";
   if (signInPaths.has(path)) {

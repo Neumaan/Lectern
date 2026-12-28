@@ -1,3 +1,5 @@
+/// <reference lib="dom" />
+
 import type { TenantId, UserId } from "@acme/ids";
 import { z } from "zod";
 
@@ -12,6 +14,9 @@ export type AccountDirectory = {
   provision(identity: ProviderIdentity): Promise<Account>;
 };
 
+/** Checks whether an internal user holds any staff permission. */
+export type StaffMembershipCheck = (userId: UserId) => Promise<boolean>;
+
 export type Principal = Account & {
   readonly sessionExpiresAt: Date;
   readonly secondFactorAgeSeconds?: number;
@@ -21,6 +26,7 @@ export const workspaceSessionCookie = "lectern_session";
 const sessionTokenPattern = /^[A-Za-z0-9._~-]{1,4096}$/u;
 
 export type WorkspaceSessionGrant = { token: string; maxAgeSeconds: number };
+export type WorkspaceSessionRenewGrant = WorkspaceSessionGrant & { expiresAt: string };
 export type WorkspaceAuth = {
   /** Accepts a live workspace or browser session at the identity provider. It never reads an account. */
   check(authorization: string | undefined): Promise<boolean>;
@@ -28,6 +34,8 @@ export type WorkspaceAuth = {
   verify(authorization: string | undefined): Promise<Principal | undefined>;
   /** Trades a fresh browser session for a workspace session that is stored in the host cookie. */
   exchange(authorization: string | undefined): Promise<WorkspaceSessionGrant | undefined>;
+  /** Renews an active customer workspace session up to the maximum age. Never renews staff sessions. */
+  renew(authorization: string | undefined): Promise<WorkspaceSessionRenewGrant | undefined>;
   /** Ends the current session at the identity provider. Returns true when revoked. */
   revoke(authorization: string | undefined): Promise<boolean>;
 };
@@ -35,6 +43,7 @@ type TokenChecks = {
   check(token: string): Promise<boolean>;
   verify(token: string): Promise<Principal | undefined>;
   exchange(token: string): Promise<WorkspaceSessionGrant | undefined>;
+  renew(token: string): Promise<WorkspaceSessionRenewGrant | undefined>;
   revoke(token: string): Promise<boolean>;
 };
 
@@ -58,6 +67,11 @@ export function createWorkspaceAuth(checks: TokenChecks): WorkspaceAuth {
       const grant = token ? await checks.exchange(token) : undefined;
       return grant && sessionTokenPattern.test(grant.token) ? grant : undefined;
     },
+    async renew(authorization) {
+      const token = bearerToken(authorization);
+      const grant = token ? await checks.renew(token) : undefined;
+      return grant && sessionTokenPattern.test(grant.token) ? grant : undefined;
+    },
     async revoke(authorization) {
       const token = bearerToken(authorization);
       return token ? checks.revoke(token) : false;
@@ -74,4 +88,32 @@ export function workspaceCookieAuthorization(cookie: string | undefined): string
   if (matches?.length !== 1) return undefined;
   const token = matches[0]?.slice(prefix.length);
   return token && sessionTokenPattern.test(token) ? `Bearer ${token}` : undefined;
+}
+
+const jwtTimingSchema = z.object({
+  iat: z.number().positive(),
+  exp: z.number().positive(),
+});
+
+/** Untrusted timing hint decoded solely to schedule proactive renewal; the API verifies every claim. */
+export function workspaceSessionTiming(
+  authorization: string | undefined,
+  nowMs: number,
+): { remainingSeconds: number; lifetimeSeconds: number } | undefined {
+  const token = bearerToken(authorization);
+  const parts = token?.split(".");
+  const encoded = parts?.length === 3 ? parts[1] : undefined;
+  if (encoded === undefined) return undefined;
+  try {
+    const base64 = encoded.replaceAll("-", "+").replaceAll("_", "/");
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+    const parsed = jwtTimingSchema.safeParse(JSON.parse(atob(padded)));
+    if (!parsed.success || parsed.data.exp <= parsed.data.iat) return undefined;
+    return {
+      remainingSeconds: parsed.data.exp - nowMs / 1_000,
+      lifetimeSeconds: parsed.data.exp - parsed.data.iat,
+    };
+  } catch {
+    return undefined;
+  }
 }

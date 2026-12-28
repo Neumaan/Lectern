@@ -4,6 +4,8 @@ import {
   privateAuthorizationErrorSchema,
   privateSessionExchangePath,
   privateSessionGrantSchema,
+  privateSessionRenewGrantSchema,
+  privateSessionRenewPath,
   privateSessionRevokePath,
 } from "../../index.ts";
 
@@ -27,5 +29,35 @@ test("a workspace session grant carries only the cookie token and its lifetime",
     false,
   );
   expect(privateSessionExchangePath).toBe("/private/session/exchange");
+  expect(privateSessionRenewPath).toBe("/private/session/renew");
   expect(privateSessionRevokePath).toBe("/private/session/revoke");
+  expect(
+    privateSessionRenewGrantSchema.parse({
+      token: "renewed",
+      expiresAt: "2026-12-28T18:00:00.000Z",
+      maxAgeSeconds: 604_800,
+    }),
+  ).toEqual({ token: "renewed", expiresAt: "2026-12-28T18:00:00.000Z", maxAgeSeconds: 604_800 });
+  expect(
+    privateSessionRenewGrantSchema.safeParse({
+      token: "renewed",
+      expiresAt: "not-a-date",
+      maxAgeSeconds: 604_800,
+    }).success,
+  ).toBe(false);
+  expect(
+    privateSessionRenewGrantSchema.safeParse({
+      token: "renewed",
+      expiresAt: "2026-12-28T18:00:00.000Z",
+      maxAgeSeconds: 0,
+    }).success,
+  ).toBe(false);
+  expect(
+    privateSessionRenewGrantSchema.safeParse({
+      token: "renewed",
+      expiresAt: "2026-12-28T18:00:00.000Z",
+      maxAgeSeconds: 604_800,
+      sid: "sess_1",
+    }).success,
+  ).toBe(false);
 });

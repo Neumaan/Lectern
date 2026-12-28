@@ -42,7 +42,7 @@ async function observedApi() {
     workspaceOrigin,
     database: await createMigratedPgliteDatabase({ useRuntimeRole: true }),
     workspaceAuth: (accounts) =>
-      createClerkWorkspaceAuth({ ...clerk.options, ...sessionLimits }, clerk.provider, accounts),
+      createClerkWorkspaceAuth({ ...clerk.options, ...sessionLimits, now: clerk.now }, clerk.provider, accounts),
     sentry: createSentryReporter({
       endpoint: `${origin}/api/2/envelope/`,
       publicKey: "a".repeat(32),
@@ -66,7 +66,7 @@ test("failed exchange and private calls answer and log without any token or cook
     url: "/private/session/exchange",
     headers: { authorization: `Bearer ${clerk.browserToken}` },
   });
-  expect(grant.json()).toEqual({ token: clerk.workspaceToken, maxAgeSeconds: 28_800 });
+  expect(grant.json()).toEqual({ token: clerk.workspaceToken, maxAgeSeconds: 604_800 });
   const replies = [
     await api.inject({ method: "POST", url: "/private/session/exchange", headers: credentials }),
     await api.inject({ method: "GET", url: "/private/session", headers: credentials }),

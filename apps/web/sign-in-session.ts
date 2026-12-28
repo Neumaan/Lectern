@@ -1,6 +1,8 @@
 import {
   privateSessionExchangePath,
   privateSessionGrantSchema,
+  privateSessionRenewGrantSchema,
+  privateSessionRenewPath,
   privateSessionRevokePath,
 } from "@acme/api-contract";
 import { workspaceCookieAuthorization, workspaceSessionCookie } from "@acme/auth";
@@ -15,8 +17,12 @@ function clerkSessionCookies(cookie: string | null) {
   return [...new Set(names.filter((name) => clerkBrowserSessionCookie.test(name)))];
 }
 
+export function workspaceSessionCookieHeader(token: string, maxAgeSeconds: number, secure: boolean) {
+  return `${workspaceSessionCookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure ? "; Secure" : ""}`;
+}
+
 export function clearWorkspaceSessionCookie(secure: boolean) {
-  return `${workspaceSessionCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`;
+  return workspaceSessionCookieHeader("", 0, secure);
 }
 
 function sameOrigin(request: Request) {
@@ -28,6 +34,31 @@ function sameOrigin(request: Request) {
 
 /** Where the session exchange goes, and how long the workspace waits for it. */
 export type SessionExchange = { apiOrigin: string; exchangeDeadlineMs: number };
+
+/** Where session renewal goes, and how long the workspace waits for it. */
+export type SessionRenewal = { apiOrigin: string; renewDeadlineMs: number };
+
+export type RenewOutcome =
+  | { kind: "renewed"; grant: { token: string; expiresAt: string; maxAgeSeconds: number } }
+  | { kind: "rejected" }
+  | { kind: "unavailable" };
+
+export async function renewWorkspaceSession(
+  { apiOrigin, renewDeadlineMs }: SessionRenewal,
+  authorization: string,
+): Promise<RenewOutcome> {
+  const grant = await safeFetch(`${apiOrigin}${privateSessionRenewPath}`, {
+    method: "POST",
+    headers: { authorization },
+    schema: privateSessionRenewGrantSchema,
+    maxAttempts: 1,
+    deadlineMs: renewDeadlineMs,
+  });
+  if (grant.isOk()) return { kind: "renewed", grant: grant.value };
+  return grant.error.code === "UPSTREAM_ERROR" && grant.error.status === 401
+    ? { kind: "rejected" }
+    : { kind: "unavailable" };
+}
 
 /** Where session revocation goes, and how long the workspace waits for it. */
 export type SessionRevocation = {
@@ -53,14 +84,11 @@ export async function startSignInSession(target: SessionExchange, request: Reque
   const authorization = request.headers.get("authorization");
   const grant = origin && authorization ? await exchange(target, authorization) : undefined;
   if (origin === undefined || grant === undefined) return new Response(null, { status: 401 });
-  const secure = origin.startsWith("https://") ? "; Secure" : "";
+  const secure = origin.startsWith("https://");
   const headers = new Headers();
-  headers.append(
-    "set-cookie",
-    `${workspaceSessionCookie}=${grant.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${grant.maxAgeSeconds}${secure}`,
-  );
+  headers.append("set-cookie", workspaceSessionCookieHeader(grant.token, grant.maxAgeSeconds, secure));
   for (const name of clerkSessionCookies(request.headers.get("cookie"))) {
-    headers.append("set-cookie", `${name}=; Path=/; Max-Age=0${secure}`);
+    headers.append("set-cookie", `${name}=; Path=/; Max-Age=0${secure ? "; Secure" : ""}`);
   }
   return new Response(null, { status: 204, headers });
 }

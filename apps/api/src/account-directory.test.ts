@@ -64,7 +64,7 @@ async function setup(first: ClerkFixture, ...otherSessions: ClerkFixture[]) {
     workspaceOrigin: origin,
     productSettings: { ...defaultProductSettings, termsVersion },
     workspaceAuth: (accounts) =>
-      createClerkWorkspaceAuth({ ...first.options, ...sessionLimits }, provider, accounts),
+      createClerkWorkspaceAuth({ ...first.options, ...sessionLimits, now: first.now }, provider, accounts),
   });
   onTestFinished(() => api.close());
   api.get("/private/account", ({ principal }) => principal && readOwners(database, principal));
@@ -104,7 +104,10 @@ test("navigation stays provider-only and refused exchanges never provision an ac
 async function exchangeAndRead(api: Awaited<ReturnType<typeof setup>>, session: ClerkFixture) {
   const grant = await api.exchange(session.browserToken);
   expect(grant.statusCode).toBe(200);
-  expect(grant.json()).toEqual({ token: session.workspaceToken, maxAgeSeconds: sessionLimits.lifetimeSeconds });
+  expect(grant.json()).toEqual({
+    token: session.workspaceToken,
+    maxAgeSeconds: sessionLimits.customerMaxAgeSeconds,
+  });
   const response = await api.account(session.workspaceToken);
   expect(response.statusCode).toBe(200);
   const account = api.accountsAtMint.get(session.sessionId);
