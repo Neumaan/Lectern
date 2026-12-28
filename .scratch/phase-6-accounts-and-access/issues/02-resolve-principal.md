@@ -6,7 +6,7 @@ Status: ready-for-agent
 
 **Blocked by** — [01 Provision an internal account for a verified identity](01-provision-accounts.md)
 
-[Phase 6 · Accounts and identity mapping](../spec.md#accounts-and-identity-mapping) · [Decisions](../decisions.md)
+[Phase 6 · Accounts and identity mapping](../spec.md#accounts-and-identity-mapping) · [Round 1](../decisions.md#round-1-decisions) Q1
 
 - [ ] In `@acme/auth`, declare the account directory port (`resolve`, `provision`) and an opaque branded provider subject. `verify` returns a principal with `UserId`, `TenantId` and session expiry, or nothing. Keep Clerk identifiers inside the adapter and the port.
 - [ ] In `apps/api`, implement the port with `@acme/db`. Provision inside `POST /private/session/exchange` after Clerk verification and before minting. Put the principal in request context for private routes. `GET /private/session` stays a provider-only check and makes no database query.

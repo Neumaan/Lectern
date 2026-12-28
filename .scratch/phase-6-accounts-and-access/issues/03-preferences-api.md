@@ -6,7 +6,7 @@ Status: ready-for-agent
 
 **Blocked by** — [02 Resolve the account on every private request](02-resolve-principal.md)
 
-[Phase 6 · Profile and saved preferences](../spec.md#profile-and-saved-preferences) · [Decisions](../decisions.md)
+[Phase 6 · Profile and saved preferences](../spec.md#profile-and-saved-preferences) · [Round 1](../decisions.md#round-1-decisions) Q8
 
 - [ ] Add `app.account_preferences` keyed by tenant and user, with row-level security, a `theme` column limited to `light`, `dark` and `system` and defaulting to `system`. A read with no row returns the defaults without writing.
 - [ ] Add `account.preferences.get` and `account.preferences.update` to `@acme/api-contract` under `/private/rpc/*`. Neither takes a user or tenant ID. The update validates a partial input with Zod, rejects unknown keys and returns the stored result. Update the OpenAPI baseline.

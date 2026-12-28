@@ -6,7 +6,7 @@ Status: ready-for-agent
 
 **Blocked by** — [04 Save the app theme from workspace settings](04-save-app-theme.md)
 
-[Phase 6 · Sessions and expiry](../spec.md#sessions-and-expiry) · [Decisions](../decisions.md)
+[Phase 6 · Sessions and expiry](../spec.md#sessions-and-expiry) · [Round 1](../decisions.md#round-1-decisions) Q6
 
 - [ ] In `@acme/auth`, check the token's `exp` against an injected clock in addition to the SDK. Extend `tests/fakes/clerk.ts` with `exp`, `iat`, session revocation and a fixed clock.
 - [ ] Add same-origin `POST /sign-out` on the workspace host. It calls a server-to-server revoke through `@acme/auth`, clears `lectern_session` and redirects to `/sign-in`. The guard clears a cookie that the API rejected.

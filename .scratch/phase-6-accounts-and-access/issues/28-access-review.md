@@ -1,12 +1,12 @@
-# 23. Record the access review
+# 28. Record the access review
 
 Status: ready-for-agent
 
 **What to build** — A reviewer reads one document that states the access rule of every route and procedure, and a test keeps it complete.
 
-**Blocked by** — [08 Expire and end workspace sessions](08-expire-and-sign-out.md), [18 Publish and roll back settings from the staff console](18-staff-console-publish.md), [19 Check readiness as verified staff](19-staff-readiness.md), [21 Limit session exchanges, account writes and staff commands](21-apply-rate-limits.md)
+**Blocked by** — [08 Expire and end workspace sessions](08-expire-and-sign-out.md), [15 Sign out of all devices](15-sign-out-everywhere.md), [16 Disable and restore accounts from Clerk webhooks](16-sync-account-status.md), [22 Publish and roll back settings from the staff console](22-staff-console-publish.md), [23 Check readiness as verified staff](23-staff-readiness.md), [25 Limit session exchanges, API requests, account writes and staff commands](25-limit-api-requests.md)
 
-[Phase 6 · Access review notes](../spec.md#access-review-notes) · [Decisions](../decisions.md)
+[Phase 6 · Access review notes](../spec.md#access-review-notes) · [Round 1](../decisions.md#round-1-decisions) Q14
 
 - [ ] Write `docs/access-review.md` with one row per route and procedure on every host: path, method, caller, session, permission, tenant source, rate limit, cache policy and denial response.
 - [ ] Add a Vitest test in `apps/api` that fails when a registered route or contract procedure has no row, or a row names a route that does not exist.

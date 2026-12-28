@@ -6,7 +6,7 @@ Status: ready-for-agent
 
 **Blocked by** — [03 Read and update preferences through the private API](03-preferences-api.md)
 
-[Phase 6 · Profile and saved preferences](../spec.md#profile-and-saved-preferences) · [Decisions](../decisions.md)
+[Phase 6 · Profile and saved preferences](../spec.md#profile-and-saved-preferences) · [Round 1](../decisions.md#round-1-decisions) Q8
 
 - [ ] Forward same-origin `POST /private/rpc/*` from the workspace host (Vite servers and Worker) to the API, sending `lectern_session` as the bearer credential. Apply the `Origin` and `Sec-Fetch-Site` checks from the sign-in handoff. Never expose the cookie to scripts.
 - [ ] Add the protected `/app/settings/preferences` route with `@acme/ui` controls, saved and failed states, and published copy for every label. Keep the input on a failed save.
