@@ -1,4 +1,11 @@
 export {
+  provisionAccount,
+  resolveAccount,
+  type Account,
+  type ProviderIdentity,
+  type ProvisionAccountInput,
+} from "./lib/accounts.ts";
+export {
   createDatabase,
   createPgPool,
   type Database,

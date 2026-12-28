@@ -193,3 +193,12 @@ test("resolves web environments with exact local defaults and validation message
     parseWebEnv({ VITE_PUBLIC_SITE_ORIGIN: "https://site.example", VITE_API_ORIGIN: "https://api.example" }),
   ).toThrow("Invalid VITE_CLERK_PUBLISHABLE_KEY. Required in production profile.");
 });
+
+test("accepts an optional non-empty terms and privacy version and publishes none by default", () => {
+  expect(defaultProductSettings.termsVersion).toBeUndefined();
+  const withTerms = productSettingsSchema.parse({ ...defaultProductSettings, termsVersion: " 2027-01 " });
+  expect(withTerms.termsVersion).toBe("2027-01");
+  for (const termsVersion of ["", "   ", "x".repeat(65), 1]) {
+    expect(productSettingsSchema.safeParse({ ...defaultProductSettings, termsVersion }).success).toBe(false);
+  }
+});

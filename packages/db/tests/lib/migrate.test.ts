@@ -33,6 +33,7 @@ test("applies compatible checked-in migrations to an empty database and reruns s
       "0002_tenant_fixture.sql",
       "0003_tenant_fixture_index.concurrent.sql",
       "0003_webhook_events.sql",
+      "0004_accounts.sql",
     ]);
     expect(all[3]?.concurrently).toBe(true);
     const migrations = all.filter((migration) => !migration.concurrently);
@@ -240,11 +241,13 @@ test("loads the tenant fixtures only for the local profile", async () => {
     "0002_tenant_fixture.sql",
     "0003_tenant_fixture_index.concurrent.sql",
     "0003_webhook_events.sql",
+    "0004_accounts.sql",
   ]);
   expect(await names("production")).toEqual([
     "0001_app_schema.sql",
     "0002_runtime_settings.sql",
     "0003_webhook_events.sql",
+    "0004_accounts.sql",
   ]);
 });
 

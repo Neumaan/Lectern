@@ -16,6 +16,7 @@ const edits: { [K in keyof Required<ProductSettings>]: ProductSettings[K] } = {
   localization: { timeZone: "Asia/Kolkata" },
   limits: { temporaryCopyTtlMs: 3_600_000 },
   branding: { faviconUrl: "/brand/icon.svg" },
+  termsVersion: "2027-01",
 };
 
 test("reports exactly the settings field an edit changes", () => {

@@ -283,6 +283,7 @@ test("reviews every product settings field the schema declares", async () => {
     "localization",
     "limits",
     "branding",
+    "termsVersion",
   ]);
   await service.publish(operator, { expectedVersion: 0, idempotencyKey: "review-fields", settings: published });
 
