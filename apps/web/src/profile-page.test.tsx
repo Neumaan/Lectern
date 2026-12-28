@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { defaultFeatures, defaultLocalization, defaultPublicContent } from "@acme/config";
+import { defaultFeatures, defaultLocalization, defaultPublicContent, SIGN_OUT_PATH } from "@acme/config";
 import { screen, waitFor } from "@testing-library/dom";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
@@ -174,4 +174,114 @@ test("keeps input when save fails and retries after a load error", async () => {
     expect(screen.getByRole("alert").textContent).toBe(defaultPublicContent.copy.profileSaveErrorMessage),
   );
   expect(input.value).toBe("Grace Hopper");
+});
+
+test("changes the sign-in email via verification code and updates the displayed email", async () => {
+  const requests: { url: string; body: string }[] = [];
+  let verifyAttempts = 0;
+  fetchHarness.respondWith(async (input, init) => {
+    const request = new Request(input, init);
+    const meta = shellResponse(request.url);
+    if (meta) return meta;
+    if (request.url.endsWith("/private/rpc/account/profile/get")) {
+      return jsonResponse({ json: googleProfile });
+    }
+    if (request.url.endsWith("/private/rpc/account/profile/email/change")) {
+      requests.push({ url: request.url, body: await request.text() });
+      return jsonResponse({ json: { status: "verification-sent", email: "new@example.test" } });
+    }
+    if (request.url.endsWith("/private/rpc/account/profile/email/verify")) {
+      requests.push({ url: request.url, body: await request.text() });
+      verifyAttempts += 1;
+      if (verifyAttempts === 1) {
+        return jsonResponse(
+          {
+            json: {
+              defined: true,
+              code: "BAD_REQUEST",
+              status: 400,
+              message: "Check the highlighted fields and try again.",
+              data: {
+                code: "VALIDATION_ERROR",
+                message: "Check the highlighted fields and try again.",
+                requestId: "req-code-1",
+                issues: [{ path: "code", message: "That code is incorrect. Check the code and try again." }],
+              },
+            },
+          },
+          400,
+        );
+      }
+      return jsonResponse({ json: { ...googleProfile, email: "new@example.test" } });
+    }
+    return new Response("unexpected", { status: 404 });
+  });
+
+  render(<ProfilePage />);
+  const emailInput = await screen.findByLabelText<HTMLInputElement>(defaultPublicContent.copy.newEmailLabel);
+  fireEvent.change(emailInput, { target: { value: "new@example.test" } });
+  fireEvent.click(screen.getByRole("button", { name: defaultPublicContent.copy.sendEmailChangeCodeLabel }));
+
+  const codeInput = await screen.findByLabelText<HTMLInputElement>(defaultPublicContent.copy.emailChangeCodeLabel);
+  fireEvent.change(codeInput, { target: { value: "000000" } });
+  fireEvent.click(screen.getByRole("button", { name: defaultPublicContent.copy.verifyEmailChangeLabel }));
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toBe("That code is incorrect. Check the code and try again."),
+  );
+
+  fireEvent.change(codeInput, { target: { value: "424242" } });
+  fireEvent.click(screen.getByRole("button", { name: defaultPublicContent.copy.verifyEmailChangeLabel }));
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toBe(defaultPublicContent.copy.emailChangeSuccessMessage),
+  );
+  expect(screen.getByTestId("profile-email").textContent).toBe("new@example.test");
+  expect(requests.map((item) => item.body)).toEqual([
+    JSON.stringify({ json: { email: "new@example.test" } }),
+    JSON.stringify({ json: { email: "new@example.test", code: "000000" } }),
+    JSON.stringify({ json: { email: "new@example.test", code: "424242" } }),
+  ]);
+});
+
+test("asks the customer to sign in again when email change requires recent sign-in", async () => {
+  fetchHarness.respondWith((input) => {
+    const url = input instanceof Request ? input.url : String(input);
+    const meta = shellResponse(url);
+    if (meta) return meta;
+    if (url.endsWith("/private/rpc/account/profile/get")) {
+      return jsonResponse({ json: googleProfile });
+    }
+    if (url.endsWith("/private/rpc/account/profile/email/change")) {
+      return jsonResponse(
+        {
+          json: {
+            defined: true,
+            code: "FORBIDDEN",
+            status: 403,
+            message: "Verify your second factor again to continue.",
+            data: {
+              code: "REVERIFICATION_REQUIRED",
+              message: "Verify your second factor again to continue.",
+              requestId: "req-reauth-1",
+            },
+          },
+        },
+        403,
+      );
+    }
+    return new Response("unexpected", { status: 404 });
+  });
+
+  render(<ProfilePage />);
+  const emailInput = await screen.findByLabelText<HTMLInputElement>(defaultPublicContent.copy.newEmailLabel);
+  fireEvent.change(emailInput, { target: { value: "new@example.test" } });
+  fireEvent.click(screen.getByRole("button", { name: defaultPublicContent.copy.sendEmailChangeCodeLabel }));
+
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toContain(defaultPublicContent.copy.emailChangeReauthHeading),
+  );
+  expect(screen.getByRole("alert").textContent).toContain(defaultPublicContent.copy.emailChangeReauthBody);
+  const signInAgainButton = screen.getByRole("button", { name: defaultPublicContent.copy.signInAgainLabel });
+  const form = signInAgainButton.closest("form");
+  expect(form?.getAttribute("action")).toBe(SIGN_OUT_PATH);
+  expect(form?.getAttribute("method")).toBe("post");
 });

@@ -24,6 +24,7 @@ test("validates default operational limits and enforces bounds", () => {
     workspaceSessionLifetimeSeconds: 28800,
     staffWorkspaceSessionLifetimeSeconds: 28800,
     customerSessionMaxAgeSeconds: 604800,
+    emailChangeSignInWindowSeconds: 600,
     staffSecondFactorMaxAgeSeconds: 900,
     settingsDeliveryMaxAttempts: 3,
     eventReplayHistory: 10,

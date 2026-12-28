@@ -11,6 +11,7 @@ import { RPCLink, type RPCLinkOptions } from "@orpc/client/fetch";
 import { oc, type ContractRouterClient } from "@orpc/contract";
 import { z } from "zod";
 import { contractErrors } from "./errors.ts";
+import { serviceContractErrors } from "./config-contract.ts";
 
 export const privateRpcPrefix = "/private/rpc";
 const preferencesPath = `${privateRpcPrefix}/account/preferences` as const;
@@ -52,6 +53,17 @@ const accountProfileGetInputSchema = z.strictObject({}).optional();
 const accountProfileUpdateInputSchema = z.strictObject({
   displayName: z.string().trim(),
 });
+const emailChangeInputSchema = z.strictObject({
+  email: z.string().trim().pipe(z.email().max(320)),
+});
+const emailChangeOutputSchema = z.strictObject({
+  status: z.literal("verification-sent"),
+  email: z.string().min(1),
+});
+const emailVerifyInputSchema = z.strictObject({
+  email: z.string().trim().pipe(z.email().max(320)),
+  code: z.string().trim().min(1).max(16),
+});
 
 export const privateAccountContract = {
   account: {
@@ -78,6 +90,26 @@ export const privateAccountContract = {
         .errors(contractErrors)
         .input(accountProfileUpdateInputSchema)
         .output(accountProfileOutputSchema),
+      email: {
+        change: oc
+          .route({
+            method: "POST",
+            path: `${profilePath}/email/change`,
+            summary: "Start sign-in email change",
+          })
+          .errors(serviceContractErrors)
+          .input(emailChangeInputSchema)
+          .output(emailChangeOutputSchema),
+        verify: oc
+          .route({
+            method: "POST",
+            path: `${profilePath}/email/verify`,
+            summary: "Verify and complete sign-in email change",
+          })
+          .errors(serviceContractErrors)
+          .input(emailVerifyInputSchema)
+          .output(accountProfileOutputSchema),
+      },
     },
   },
 };

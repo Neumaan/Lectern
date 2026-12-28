@@ -31,8 +31,18 @@ export type StaffMembershipCheck = (userId: UserId) => Promise<boolean>;
 
 export type Principal = Account & {
   readonly sessionExpiresAt: Date;
+  readonly firstFactorAgeSeconds?: number;
   readonly secondFactorAgeSeconds?: number;
 };
+
+export type StartEmailChangeResult =
+  | { readonly kind: "verification-sent"; readonly email: string }
+  | { readonly kind: "rejected" }
+  | { readonly kind: "unavailable" };
+
+export type CompleteEmailChangeResult =
+  | { readonly kind: "updated"; readonly profile: AccountProfile }
+  | { readonly kind: "incorrect" | "expired" | "unavailable" };
 
 export const workspaceSessionCookie = "lectern_session";
 const sessionTokenPattern = /^[A-Za-z0-9._~-]{1,4096}$/u;
@@ -54,6 +64,14 @@ export type WorkspaceAuth = {
   profile(authorization: string | undefined): Promise<AccountProfile | undefined>;
   /** Ends every active session of the current user at the identity provider. Returns true when all are revoked. */
   revokeAll(authorization: string | undefined): Promise<boolean>;
+  /** Adds a new email address and sends a verification code for a live session. */
+  startEmailChange(authorization: string | undefined, email: string): Promise<StartEmailChangeResult>;
+  /** Verifies a pending email code, promotes the address to primary and removes the old primary. */
+  completeEmailChange(
+    authorization: string | undefined,
+    email: string,
+    code: string,
+  ): Promise<CompleteEmailChangeResult>;
 };
 type TokenChecks = {
   check(token: string): Promise<boolean>;
@@ -63,6 +81,8 @@ type TokenChecks = {
   revoke(token: string): Promise<boolean>;
   profile?(token: string): Promise<AccountProfile | undefined>;
   revokeAll(token: string): Promise<boolean>;
+  startEmailChange?(token: string, email: string): Promise<StartEmailChangeResult>;
+  completeEmailChange?(token: string, email: string, code: string): Promise<CompleteEmailChangeResult>;
 };
 
 function bearerToken(authorization: string | undefined) {
@@ -101,6 +121,16 @@ export function createWorkspaceAuth(checks: TokenChecks): WorkspaceAuth {
     async revokeAll(authorization) {
       const token = bearerToken(authorization);
       return token ? checks.revokeAll(token) : false;
+    },
+    async startEmailChange(authorization, email) {
+      const token = bearerToken(authorization);
+      return token && checks.startEmailChange ? checks.startEmailChange(token, email) : { kind: "unavailable" };
+    },
+    async completeEmailChange(authorization, email, code) {
+      const token = bearerToken(authorization);
+      return token && checks.completeEmailChange
+        ? checks.completeEmailChange(token, email, code)
+        : { kind: "unavailable" };
     },
   };
 }

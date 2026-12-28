@@ -55,6 +55,7 @@ export function loadApiStartup(env: NodeJS.ProcessEnv, logger: ReturnType<typeof
       publicSettingsBucket: settingsBucket && { binding: settingsBucket, ...budgets.r2 },
       settingsDelivery: budgets.settingsDelivery,
       siteOrigin: publicSettings.PUBLIC_SITE_ORIGIN,
+      emailChangeSignInWindowSeconds: budgets.emailChange.emailChangeSignInWindowSeconds,
       staffAuthorization: { operationsTenantId: settings.operationsTenantId, ...budgets.staffAuthorization },
       release: settings.release,
       clerkWebhook: loadClerkWebhookEnv(env),
