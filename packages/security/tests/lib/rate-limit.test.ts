@@ -49,15 +49,20 @@ test.each([
   },
 );
 
-test.each(['{"result":"OK"}', '{"result":[0,0]}', '{"result":[1]}', '{"error":"ERR"}', "not json"])(
-  "treats the reply %s as unavailable rather than a decision",
-  async (reply) => {
-    const origin = await replies.start((_req, res) => res.writeHead(200).end(reply));
-    const { limiter, events } = limiterAt(origin);
-    expect(await limiter.check(exchange, client)).toEqual({ allowed: true });
-    expect(events).toEqual([unavailable("INVALID_RESPONSE")]);
-  },
-);
+test.each([
+  '{"result":"OK"}',
+  '{"result":[0,0]}',
+  '{"result":[1]}',
+  '{"result":[1,0,9]}',
+  '{"result":[1,0],"error":"ERR"}',
+  '{"error":"ERR"}',
+  "not json",
+])("treats the reply %s as unavailable rather than a decision", async (reply) => {
+  const origin = await replies.start((_req, res) => res.writeHead(200).end(reply));
+  const { limiter, events } = limiterAt(origin);
+  expect(await limiter.check(exchange, client)).toEqual({ allowed: true });
+  expect(events).toEqual([unavailable("INVALID_RESPONSE")]);
+});
 
 test.each([
   ["a zero limit", { ...exchange, limit: 0 }, now],

@@ -220,7 +220,13 @@ test("applies the workspace migrations of the profile when no runner is supplied
     command: "migrate",
     role: "postgres",
     outcome: "migrated",
-    applied: ["0001_app_schema.sql", "0002_runtime_settings.sql", "0003_webhook_events.sql", "0004_accounts.sql"],
+    applied: [
+      "0001_app_schema.sql",
+      "0002_runtime_settings.sql",
+      "0003_webhook_events.sql",
+      "0004_accounts.sql",
+      "0005_staff_grants.sql",
+    ],
     skipped: 0,
   });
 }, 30_000);

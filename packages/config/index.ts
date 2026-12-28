@@ -83,7 +83,7 @@ export {
   type TextDirection,
 } from "./lib/locales.ts";
 export { cacheControl } from "./lib/cache-control.ts";
-export { rateLimitsFor } from "./lib/policies.ts";
+export { parseOperationsTenantEnv, rateLimitsFor } from "./lib/policies.ts";
 export {
   defaultProviders,
   parseOutboundEnv,

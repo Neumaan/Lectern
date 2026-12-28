@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { tenantIdSchema } from "@acme/ids";
 import stagingDefaults from "../defaults/staging.json" with { type: "json" };
 import { decodeClerkPublishableKey } from "./clerk-key.ts";
 import type { EnvRecord } from "./deployment-settings.ts";
@@ -139,6 +140,7 @@ function inputSchema(declaration: StagingDeclaration) {
         .refine((url) => url.pathname === "/" && url.hostname.endsWith(clerk.issuerSuffix))
         .transform((url) => url.origin),
       CLERK_STAGING_PUBLISHABLE_KEY: z.string(),
+      STAGING_OPERATIONS_TENANT_ID: tenantIdSchema.optional(),
     })
     .superRefine((value, context) => {
       const key = value.CLERK_STAGING_PUBLISHABLE_KEY;
@@ -183,20 +185,23 @@ type Shared = ReturnType<typeof sharedVariables>;
 
 function serverVariables(declaration: StagingDeclaration, input: StagingInputs, origins: Origins, shared: Shared) {
   const { environment, database, settingsBucket } = shared;
-  const derived: Record<StagingApiDerivedVariable, string> = {
+  const derived: Record<Exclude<StagingApiDerivedVariable, "OPERATIONS_TENANT_ID">, string> = {
     APP_DATABASE_TARGET: database.APP_DATABASE_TARGET,
     WORKSPACE_ORIGIN: origins.workspace,
     PUBLIC_SITE_ORIGIN: origins.site,
     CLERK_ISSUER: input.CLERK_STAGING_ISSUER,
     PUBLIC_SETTINGS_R2_ENDPOINT: settingsBucket.PUBLIC_SETTINGS_R2_ENDPOINT,
   };
+  const tenant = input.STAGING_OPERATIONS_TENANT_ID;
+  const operations = tenant === undefined ? {} : { OPERATIONS_TENANT_ID: tenant };
   return {
-    api: { ...stagingApiConstants(declaration), ...derived },
+    api: { ...stagingApiConstants(declaration), ...derived, ...operations },
     migration: {
       ...environment,
       ...database,
       ...migrationLockLimits(),
       MIGRATION_DATABASE_TARGET: shared.directTarget,
+      ...operations,
     },
     objects: {
       ...environment,

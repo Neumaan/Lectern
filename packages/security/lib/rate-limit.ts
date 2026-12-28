@@ -1,5 +1,6 @@
 import { safeFetch, type HttpError } from "@acme/http";
 import type { createLogger } from "@acme/logger";
+import { z } from "zod";
 
 export const RATE_LIMIT_UNAVAILABLE = "RATE_LIMIT_UNAVAILABLE";
 
@@ -44,21 +45,13 @@ return {0, tonumber(oldest[2]) + window - now}
 
 const isPositive = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) > 0;
 
-/** Reads Upstash's `{"result": [allowed, retryAfterMs]}` reply, or `undefined` for any other body. */
-function readDecision(bytes: Uint8Array): RateLimitDecision | undefined {
-  let body: unknown;
-  try {
-    body = JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
-    // The caller reports an unreadable reply as INVALID_RESPONSE.
-    return undefined;
-  }
-  const result: unknown = typeof body === "object" && body !== null ? Reflect.get(body, "result") : undefined;
-  if (!Array.isArray(result)) return undefined;
-  const [allowed, retryAfterMs] = result.map((value): unknown => value);
-  if (allowed === 1 && retryAfterMs === 0) return { allowed: true };
-  return allowed === 0 && isPositive(retryAfterMs) ? { allowed: false, retryAfterMs } : undefined;
-}
+const rateLimitResponse = z
+  .strictObject({
+    result: z.union([z.tuple([z.literal(1), z.literal(0)]), z.tuple([z.literal(0), z.int().positive()])]),
+  })
+  .transform(({ result: [allowed, retryAfterMs] }): RateLimitDecision =>
+    allowed === 1 ? { allowed: true } : { allowed: false, retryAfterMs },
+  );
 
 function assertCountable(rule: RateLimit, now: number) {
   if (![rule.limit, rule.windowMs, now].every(isPositive)) {
@@ -81,14 +74,14 @@ export function createRateLimiter(options: RateLimiterOptions) {
       const key = `rate-limit:${rule.key}:${subject}`;
       const result = await safeFetch(options.apiBaseUrl, {
         method: "POST",
-        raw: true,
+        schema: rateLimitResponse,
         maxAttempts: 1,
         deadlineMs: options.deadlineMs,
         headers: { authorization: `Bearer ${options.token}` },
         json: ["EVAL", slidingWindowScript, "1", key, String(now), String(rule.windowMs), String(rule.limit)],
       });
       if (result.isErr()) return unavailable(rule.key, result.error.code);
-      return readDecision(result.value.bytes) ?? unavailable(rule.key, "INVALID_RESPONSE");
+      return result.value;
     },
   };
 }

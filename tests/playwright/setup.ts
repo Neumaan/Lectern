@@ -70,7 +70,7 @@ async function createBrowserApi(path: string, token: string) {
               kind: "staff",
               tenantId: tenantIdSchema.parse("0199f0c0-0000-7000-8000-0000000000a1"),
               userId: userIdSchema.parse("0199f0c0-0000-7000-8000-000000000001"),
-              permissions: ["config:history", "config:publish", "config:rollback"],
+              permissions: ["config:history", "config:publish", "config:rollback", "config:repair"],
             }
           : undefined,
     },

@@ -563,6 +563,9 @@ importers:
 
   packages/config:
     dependencies:
+      '@acme/ids':
+        specifier: workspace:*
+        version: link:../ids
       '@acme/local-stack':
         specifier: workspace:*
         version: link:../local-stack
@@ -575,6 +578,9 @@ importers:
 
   packages/db:
     dependencies:
+      '@acme/authz':
+        specifier: workspace:*
+        version: link:../authz
       '@acme/config':
         specifier: workspace:*
         version: link:../config
@@ -656,6 +662,9 @@ importers:
       '@acme/logger':
         specifier: workspace:*
         version: link:../logger
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/storage:
     dependencies:

@@ -1,4 +1,11 @@
-import { defaultLimits, limitsFor, parseReleaseIdentity, parseWebEnv, stagingDeclaration } from "@acme/config";
+import {
+  defaultLimits,
+  limitsFor,
+  parseReleaseIdentity,
+  parseStagingInventory,
+  parseWebEnv,
+  stagingDeclaration,
+} from "@acme/config";
 import { parseDatabaseEnv } from "@acme/db";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -70,8 +77,12 @@ test("declares a free Virginia Render service with a health check, manual deploy
     Object.entries(constants).map(([key, value]) => [key, "value", value]),
   );
   const prompted = declared.filter(([, kind]) => kind === "sync").map(([key]) => key);
+  const staffInventory = parseStagingInventory({
+    ...inventoryInputs,
+    STAGING_OPERATIONS_TENANT_ID: "0199f0c0-0000-7000-8000-000000000005",
+  });
   expect(prompted).toEqual(
-    [...Object.keys(inventory.targets.api.env), ...inventory.targets.api.secrets].filter(
+    [...Object.keys(staffInventory.targets.api.env), ...staffInventory.targets.api.secrets].filter(
       (key) => !(key in constants),
     ),
   );

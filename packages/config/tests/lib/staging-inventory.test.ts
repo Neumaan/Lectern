@@ -105,10 +105,24 @@ test("gives every target the staging environment and the matching public origins
 });
 
 test("gives the API exactly the declared constants and the declared input-derived variables", () => {
-  const { env } = parseStagingInventory(inputs).targets.api;
+  const { env } = parseStagingInventory({
+    ...inputs,
+    STAGING_OPERATIONS_TENANT_ID: "0199f0c0-0000-7000-8000-000000000005",
+  }).targets.api;
   const constants = stagingApiConstants(stagingDeclaration);
   expect(env).toMatchObject(constants);
   expect(Object.keys(env).filter((name) => !(name in constants))).toEqual(stagingApiDerivedVariables);
+});
+
+test("provides the operations tenant only to the staging API and migration runner", () => {
+  const tenant = "0199f0c0-0000-7000-8000-000000000005";
+  const { targets } = parseStagingInventory({ ...inputs, STAGING_OPERATIONS_TENANT_ID: tenant });
+  expect(targets.api.env["OPERATIONS_TENANT_ID"]).toBe(tenant);
+  expect(targets.migration.env["OPERATIONS_TENANT_ID"]).toBe(tenant);
+  expect(targets.workspace.env["OPERATIONS_TENANT_ID"]).toBeUndefined();
+  expect(failure(() => parseStagingInventory({ ...inputs, STAGING_OPERATIONS_TENANT_ID: "invalid" }))).toBe(
+    "Invalid staging inventory. Fields: STAGING_OPERATIONS_TENANT_ID",
+  );
 });
 
 test("requires the base domain and names missing inputs without echoing values", () => {

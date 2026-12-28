@@ -35,6 +35,7 @@ export const stagingApiDerivedVariables = [
   "PUBLIC_SITE_ORIGIN",
   "CLERK_ISSUER",
   "PUBLIC_SETTINGS_R2_ENDPOINT",
+  "OPERATIONS_TENANT_ID",
 ] as const;
 
 export type StagingApiDerivedVariable = (typeof stagingApiDerivedVariables)[number];

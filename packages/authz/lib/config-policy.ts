@@ -3,7 +3,14 @@ import type { AccessDecision } from "./policy.ts";
 
 export type ConfigAction = "history" | "publish" | "rollback";
 
-export type ConfigPermission = "config:history" | "config:publish" | "config:rollback";
+export const staffPermissions = [
+  "config:history",
+  "config:publish",
+  "config:rollback",
+  "config:repair",
+  "ops:readiness",
+] as const;
+export type ConfigPermission = (typeof staffPermissions)[number];
 
 export type ConfigActor = {
   readonly kind: "staff";
@@ -43,7 +50,7 @@ export function canRepairConfigDelivery(actor: ConfigActor | undefined): AccessD
   if (!actor || actor.kind !== "staff") {
     return { allowed: false, reason: "MISSING_CONTEXT" };
   }
-  if (actor.permissions.includes("config:publish") || actor.permissions.includes("config:rollback")) {
+  if (actor.permissions.includes("config:repair")) {
     return { allowed: true };
   }
   return { allowed: false, reason: "GRANT_PERMISSION_DENIED" };

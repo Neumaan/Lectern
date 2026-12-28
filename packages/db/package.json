@@ -10,6 +10,7 @@
     "generate": "drizzle-kit generate --dialect postgresql --schema lib/schema.ts --out migrations"
   },
   "dependencies": {
+    "@acme/authz": "workspace:*",
     "@acme/config": "workspace:*",
     "@acme/errors": "workspace:*",
     "@acme/ids": "workspace:*",

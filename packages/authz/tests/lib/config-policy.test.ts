@@ -36,7 +36,7 @@ test("evaluates history, publish, and rollback permissions separately", () => {
   });
 });
 
-test("denies missing context and requires publish or rollback permission to repair delivery", () => {
+test("requires the dedicated repair permission to repair delivery", () => {
   expect(evaluateConfigAccess({ actor: undefined, action: "publish" })).toEqual({
     allowed: false,
     reason: "MISSING_CONTEXT",
@@ -46,6 +46,9 @@ test("denies missing context and requires publish or rollback permission to repa
     allowed: false,
     reason: "GRANT_PERMISSION_DENIED",
   });
-  expect(canRepairConfigDelivery(staff(["config:publish"]))).toEqual({ allowed: true });
-  expect(canRepairConfigDelivery(staff(["config:rollback"]))).toEqual({ allowed: true });
+  expect(canRepairConfigDelivery(staff(["config:publish", "config:rollback"]))).toEqual({
+    allowed: false,
+    reason: "GRANT_PERMISSION_DENIED",
+  });
+  expect(canRepairConfigDelivery(staff(["config:repair"]))).toEqual({ allowed: true });
 });

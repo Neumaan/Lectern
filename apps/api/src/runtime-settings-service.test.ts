@@ -97,7 +97,7 @@ test("supports review, rollback, explicit repair, and version pinning for in-fli
   const { filePath, database } = await setupServiceEnv();
   const store = createFilePublicSettingsStore(delivery, filePath);
   const service = createRuntimeSettingsService({ database, publicCopy: store });
-  const operator = staff(["config:history", "config:publish", "config:rollback"]);
+  const operator = staff(["config:history", "config:publish", "config:rollback", "config:repair"]);
   const alpha = {
     appName: "Alpha",
     artifactTypes: [{ key: "slides", label: "Slides", available: true }],
@@ -193,7 +193,7 @@ test("repairs pending delivery explicitly, denies reviewer rollback, and reconci
   const { store, allowWrites } = createToggleableStore(filePath);
   const flaky = withLostNextCommit(database);
   const service = createRuntimeSettingsService({ database: flaky.database, publicCopy: store });
-  const operator = staff(["config:history", "config:publish", "config:rollback"]);
+  const operator = staff(["config:history", "config:publish", "config:rollback", "config:repair"]);
   const reviewer = staff(["config:history"]);
   const baseTypes = [{ key: "slides", label: "Decks", available: true }];
 
@@ -231,7 +231,7 @@ async function setupPublisher() {
     database,
     publicCopy: createFilePublicSettingsStore(delivery, filePath),
   });
-  return { filePath, service, operator: staff(["config:history", "config:publish"]) };
+  return { filePath, service, operator: staff(["config:history", "config:publish", "config:repair"]) };
 }
 
 test("repairs an invalidated copy from Postgres without duplicating history and refuses a conflicting copy", async () => {
@@ -282,6 +282,7 @@ test("reviews every product settings field the schema declares", async () => {
     "features",
     "localization",
     "limits",
+    "rateLimits",
     "branding",
     "termsVersion",
   ]);
@@ -290,7 +291,12 @@ test("reviews every product settings field the schema declares", async () => {
   const candidate = {
     ...published,
     limits: { temporaryCopyTtlMs: 3_600_000 },
+    rateLimits: { staffCommandsPerMinute: 10 },
     branding: { faviconUrl: "/brand.png" },
   };
-  expect((await service.review(operator, { settings: candidate })).changedFields).toEqual(["limits", "branding"]);
+  expect((await service.review(operator, { settings: candidate })).changedFields).toEqual([
+    "limits",
+    "rateLimits",
+    "branding",
+  ]);
 }, 30_000);

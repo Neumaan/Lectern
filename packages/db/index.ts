@@ -61,6 +61,7 @@ export {
   type ResetPolicy,
 } from "./lib/reset.ts";
 export { inspectRuntimeRole, type RuntimeRoleReport } from "./lib/runtime-role.ts";
+export { changeStaffGrant, listStaffPermissions, parseStaffGrantChange } from "./lib/staff-grants.ts";
 export {
   appSchema,
   configAudit,

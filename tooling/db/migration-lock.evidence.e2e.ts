@@ -172,7 +172,7 @@ void test("a failed migration exits non-zero, stops the dependent release step a
         command: "migrate",
         role: migratorRole,
         outcome: "migrated",
-        applied: ["0003_webhook_events.sql", "0004_accounts.sql"],
+        applied: ["0003_webhook_events.sql", "0004_accounts.sql", "0005_staff_grants.sql"],
         skipped: 4,
       });
     });

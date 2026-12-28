@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@acme/http": "workspace:*",
-    "@acme/logger": "workspace:*"
+    "@acme/logger": "workspace:*",
+    "zod": "4.6.7"
   }
 }

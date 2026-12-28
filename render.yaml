@@ -38,6 +38,8 @@ services:
         sync: false
       - key: PUBLIC_SETTINGS_R2_ENDPOINT
         sync: false
+      - key: OPERATIONS_TENANT_ID
+        sync: false
       - key: APP_DATABASE_URL
         sync: false
       - key: READINESS_TOKEN

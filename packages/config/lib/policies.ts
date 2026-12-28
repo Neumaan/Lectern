@@ -1,4 +1,12 @@
+import { tenantIdSchema } from "@acme/ids";
 import { z } from "zod";
+import type { EnvRecord } from "./deployment-settings.ts";
+
+export function parseOperationsTenantEnv(env: EnvRecord) {
+  const tenant = tenantIdSchema.optional().safeParse(env["OPERATIONS_TENANT_ID"]);
+  if (!tenant.success) throw new Error("Invalid OPERATIONS_TENANT_ID. Supply a valid tenant ID.");
+  return tenant.data;
+}
 
 const requests = (max: number) => z.number().int().min(1).max(max);
 
