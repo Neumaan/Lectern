@@ -787,7 +787,11 @@ test("seeds the Google display name only on first provisioning", async () => {
       return Promise.resolve();
     },
   };
-  const auth = createClerkWorkspaceAuth({ ...fixture.options, ...session }, fixture.provider, seededAccounts);
+  const auth = createClerkWorkspaceAuth(
+    { ...fixture.options, ...session, now: fixture.now },
+    fixture.provider,
+    seededAccounts,
+  );
   expect(await auth.exchange(`Bearer ${fixture.browserToken}`)).toEqual({
     token: fixture.workspaceToken,
     maxAgeSeconds: 604_800,

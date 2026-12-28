@@ -17,7 +17,7 @@ const googleAvatar = "https://lh3.googleusercontent.com/a/ada-avatar=s96-c";
 async function setup(productSettings: ProductSettings = defaultProductSettings) {
   const pool = await createMigratedPglitePool({ useRuntimeRole: true });
   const database = createDatabase(parseAppDatabaseEnv({ APP_PROFILE: "local" }), pool);
-  const first = clerkFixture(origin, "active", "profilea", "user_profile_first", undefined, {
+  const first = clerkFixture(origin, "active", "profilea", "user_profile_first", undefined, undefined, {
     email: "ada@example.test",
     google: {
       firstName: "Ada",
@@ -25,7 +25,7 @@ async function setup(productSettings: ProductSettings = defaultProductSettings) 
       avatarUrl: googleAvatar,
     },
   });
-  const second = clerkFixture(origin, "active", "profileb", "user_profile_second", undefined, {
+  const second = clerkFixture(origin, "active", "profileb", "user_profile_second", undefined, undefined, {
     email: "bob@example.test",
   });
   const api = createApi(undefined, {

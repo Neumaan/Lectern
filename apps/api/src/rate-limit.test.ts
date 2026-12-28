@@ -1,10 +1,10 @@
 import { Writable } from "node:stream";
 import { RATE_LIMITED_MESSAGE, serviceErrorPayloadSchema } from "@acme/api-contract";
 import { createClerkWorkspaceAuth } from "@acme/auth";
-import type { ConfigActor } from "@acme/authz";
+import type { ConfigPermission } from "@acme/authz";
 import { defaultProductSettings } from "@acme/config";
 import { createDatabase, parseAppDatabaseEnv } from "@acme/db";
-import { tenantIdSchema, userIdSchema } from "@acme/ids";
+import { tenantIdSchema, type UserId } from "@acme/ids";
 import { createLogger } from "@acme/logger";
 import { createRateLimiter, RATE_LIMIT_UNAVAILABLE } from "@acme/security";
 import { expect, onTestFinished, test } from "vitest";
@@ -12,6 +12,7 @@ import { clerkFixture, clerkFixtureProvider } from "../../../tests/fakes/clerk.t
 import { createLocalHttpServerHarness, readRequestBody } from "../../../tests/fakes/local-http-server.ts";
 import { createMigratedPglitePool } from "../../../tests/fakes/runtime-config-harness.ts";
 import { createUpstashRedisFake } from "../../../tests/fakes/upstash-redis.ts";
+import { runStaffCli } from "../../../tooling/db/staff-cli.ts";
 import { createApi } from "./index.ts";
 import { loadOutboundBudgets } from "./outbound-budgets.ts";
 import { clientAddressOf, isAccountWritePath, isPrivateRpcPath, retryAfterSeconds } from "./rate-limit.ts";
@@ -20,26 +21,10 @@ import { createSentryReporter } from "./sentry.ts";
 const origin = "https://app.example.test";
 const upstashToken = "test-upstash-token-canary";
 const operationsTenantId = tenantIdSchema.parse("0199f0c0-0000-7000-8000-0000000000a1");
-const publisherUserId = userIdSchema.parse("0199f0c0-0000-7000-8000-000000000001");
-const reviewerUserId = userIdSchema.parse("0199f0c0-0000-7000-8000-000000000002");
-const sessionLimits = loadOutboundBudgets({}).workspaceSession;
+const staffEnv = { APP_PROFILE: "local", OPERATIONS_TENANT_ID: operationsTenantId };
+const budgets = loadOutboundBudgets({});
+const sessionLimits = budgets.workspaceSession;
 const startMs = Date.parse("2026-12-28T12:00:00.000Z");
-
-const staffActors = new Map<string, ConfigActor>([
-  [
-    "publisher",
-    {
-      kind: "staff",
-      tenantId: operationsTenantId,
-      userId: publisherUserId,
-      permissions: ["config:history", "config:publish"],
-    },
-  ],
-  [
-    "reviewer",
-    { kind: "staff", tenantId: operationsTenantId, userId: reviewerUserId, permissions: ["config:history"] },
-  ],
-]);
 
 async function createRateLimitedHarness(deadlineMs = 500) {
   let nowMs = startMs;
@@ -88,39 +73,74 @@ async function createRateLimitedHarness(deadlineMs = 500) {
   const pool = await createMigratedPglitePool({ useRuntimeRole: true });
   const database = createDatabase(parseAppDatabaseEnv({ APP_PROFILE: "local" }), pool);
   const startSeconds = Math.floor(startMs / 1_000);
-  const first = clerkFixture(origin, "active", "rlFirst", "user_rl_first", undefined, {
-    createdAt: startSeconds,
-    iat: startSeconds,
-    exp: startSeconds + sessionLimits.lifetimeSeconds,
-  });
-  const second = clerkFixture(origin, "active", "rlSecond", "user_rl_second", undefined, {
-    createdAt: startSeconds,
-    iat: startSeconds,
-    exp: startSeconds + sessionLimits.lifetimeSeconds,
-  });
+  const first = clerkFixture(
+    origin,
+    "active",
+    "rlFirst",
+    "user_rl_first",
+    { fva: [5, 0], iat: startSeconds },
+    {
+      createdAt: startSeconds,
+      iat: startSeconds,
+      exp: startSeconds + sessionLimits.lifetimeSeconds,
+    },
+  );
+  const second = clerkFixture(
+    origin,
+    "active",
+    "rlSecond",
+    "user_rl_second",
+    { fva: [5, 0], iat: startSeconds },
+    {
+      createdAt: startSeconds,
+      iat: startSeconds,
+      exp: startSeconds + sessionLimits.lifetimeSeconds,
+    },
+  );
 
+  const now = () => new Date(nowMs);
   const api = createApi(logger, {
     database,
     workspaceOrigin: origin,
     rateLimiter,
     sentry,
+    staffAuthorization: { operationsTenantId, ...budgets.staffAuthorization },
     workspaceAuth: (accounts) =>
       createClerkWorkspaceAuth(
-        { ...first.options, ...sessionLimits, now: () => new Date(nowMs) },
+        { ...first.options, ...sessionLimits, now },
         clerkFixtureProvider(first, second),
         accounts,
       ),
-    operatorHarness: {
-      enabled: true,
-      resolveActor: (request) =>
-        typeof request.headers["x-test-actor"] === "string"
-          ? staffActors.get(request.headers["x-test-actor"])
-          : undefined,
-    },
   });
   onTestFinished(() => api.close());
 
-  return { api, database, upstash, first, second, logs, sentryEnvelopes, sentry, advance };
+  async function grantStaff(session: typeof first, ...permissions: ConfigPermission[]): Promise<UserId> {
+    const exchange = await api.inject({
+      method: "POST",
+      url: "/private/session/exchange",
+      remoteAddress: "198.51.100.99",
+      headers: { authorization: `Bearer ${session.browserToken}` },
+    });
+    expect(exchange.statusCode).toBe(200);
+    const account = await database.resolveAccount({ provider: "clerk", subject: session.subject });
+    if (!account) throw new Error("Expected staff account");
+    await pool.query("RESET ROLE");
+    try {
+      for (const permission of permissions) {
+        await runStaffCli(["grant", account.userId, permission, "Rate limit test"], {
+          env: staffEnv,
+          now,
+          openDatabase: () => ({ ...database, close: () => Promise.resolve() }),
+          write: () => {},
+        });
+      }
+    } finally {
+      await pool.query("SET ROLE slides_app");
+    }
+    return account.userId;
+  }
+
+  return { api, database, upstash, first, second, logs, sentryEnvelopes, sentry, advance, grantStaff };
 }
 
 function assertRateLimited(
@@ -299,26 +319,28 @@ test("enforces 120/min signed-in API requests and 30/min account writes per inte
 }, 30_000);
 
 test("enforces 20/min staff commands per internal user across config routes", async () => {
-  const { api, advance } = await createRateLimitedHarness();
-  const history = (actor: string) =>
-    api.inject({ method: "GET", url: "/internal/config/history", headers: { "x-test-actor": actor } });
-  const review = (actor: string) =>
+  const { api, first, second, advance, grantStaff } = await createRateLimitedHarness();
+  const publisherUserId = await grantStaff(first, "config:history", "config:publish");
+  await grantStaff(second, "config:history");
+  const history = (token: string) =>
+    api.inject({ method: "GET", url: "/internal/config/history", headers: { authorization: `Bearer ${token}` } });
+  const review = (token: string) =>
     api.inject({
       method: "POST",
       url: "/internal/config/review",
-      headers: { "x-test-actor": actor },
+      headers: { authorization: `Bearer ${token}` },
       payload: { settings: defaultProductSettings },
     });
 
   for (let i = 0; i < 10; i += 1) {
-    expect((await history("publisher")).statusCode).toBe(200);
-    expect((await review("publisher")).statusCode).toBe(200);
+    expect((await history(first.workspaceToken)).statusCode).toBe(200);
+    expect((await review(first.workspaceToken)).statusCode).toBe(200);
   }
-  assertRateLimited(await history("publisher"), 60, [publisherUserId, operationsTenantId]);
-  expect((await history("reviewer")).statusCode).toBe(200);
+  assertRateLimited(await history(first.workspaceToken), 60, [publisherUserId, operationsTenantId]);
+  expect((await history(second.workspaceToken)).statusCode).toBe(200);
 
   advance(60_000);
-  expect((await history("publisher")).statusCode).toBe(200);
+  expect((await history(first.workspaceToken)).statusCode).toBe(200);
 }, 30_000);
 
 test.each(["failing", "stalled"] as const)(
@@ -353,11 +375,12 @@ test.each(["failing", "stalled"] as const)(
 );
 
 test("applies published runtime rate-limit changes dynamically on the next request", async () => {
-  const { api, first } = await createRateLimitedHarness();
+  const { api, first, grantStaff } = await createRateLimitedHarness();
+  const publisherUserId = await grantStaff(first, "config:history", "config:publish");
   const publish = await api.inject({
     method: "POST",
     url: "/internal/config/publish",
-    headers: { "x-test-actor": "publisher" },
+    headers: { authorization: `Bearer ${first.workspaceToken}` },
     payload: {
       expectedVersion: 0,
       idempotencyKey: "dyn-rate-limits",
@@ -381,17 +404,21 @@ test("applies published runtime rate-limit changes dynamically on the next reque
       await api.inject({
         method: "GET",
         url: "/internal/config/history",
-        headers: { "x-test-actor": "publisher" },
+        headers: { authorization: `Bearer ${first.workspaceToken}` },
       })
     ).statusCode,
   ).toBe(200);
   assertRateLimited(
-    await api.inject({ method: "GET", url: "/internal/config/history", headers: { "x-test-actor": "publisher" } }),
+    await api.inject({
+      method: "GET",
+      url: "/internal/config/history",
+      headers: { authorization: `Bearer ${first.workspaceToken}` },
+    }),
     60,
     [publisherUserId],
   );
 
-  // Session exchange limit is now 2/min.
+  // Session exchange limit is now 2/min per client address (grantStaff used a different IP).
   const exchange = () =>
     api.inject({
       method: "POST",
