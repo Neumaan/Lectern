@@ -13,6 +13,10 @@ import { APP_ROUTES } from "./routes.ts";
 import type { localOrigins } from "./site.ts";
 
 const dnsLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
+export const stagingBaseDomainSchema = z.string().refine((domain) => {
+  const labels = domain.split(".");
+  return labels.length >= 2 && labels.every((label) => dnsLabel.test(label)) && /[a-z]/u.test(labels.at(-1) ?? "");
+});
 const segments = (name: string) => name.split(/[^a-z0-9]+/u);
 const productionSegment = (name: string) =>
   segments(name).some((part) => part === "prod" || part === "production");
@@ -113,17 +117,13 @@ export function parseStagingDeclaration(raw: unknown): StagingDeclaration {
 }
 
 export const stagingDeclaration: StagingDeclaration = parseStagingDeclaration(stagingDefaults);
+export const stagingRehearsalLimits = { vus: 2, requests: 32, seconds: 45, timeoutMs: 3_000 } as const;
 
 function inputSchema(declaration: StagingDeclaration) {
   const { neon, clerk } = declaration;
   return z
     .object({
-      STAGING_BASE_DOMAIN: z.string().refine((domain) => {
-        const labels = domain.split(".");
-        return (
-          labels.length >= 2 && labels.every((label) => dnsLabel.test(label)) && /[a-z]/u.test(labels.at(-1) ?? "")
-        );
-      }),
+      STAGING_BASE_DOMAIN: stagingBaseDomainSchema,
       CLOUDFLARE_ACCOUNT_ID: z.string().regex(/^[0-9a-f]{32}$/u),
       NEON_STAGING_HOST: z
         .string()
@@ -251,26 +251,27 @@ export type StagingTarget = {
   readonly secrets: readonly string[];
 };
 
-/**
- * Derives every staging host, origin, bucket, database target and per-target variable from the base domain
- * and nonsecret provider identifiers. Errors name fields only, never values.
- */
-export function parseStagingInventory(env: EnvRecord, declarationInput: unknown = stagingDeclaration) {
-  const declaration = parseStagingDeclaration(declarationInput);
-  const input = parseInputs(env, declaration);
-  const host = (surface: Surface) => `${declaration.hostLabels[surface]}.${input.STAGING_BASE_DOMAIN}`;
-  const hosts: Record<Surface, string> = {
+export function stagingAddresses(domain: string, declaration = stagingDeclaration) {
+  const host = (surface: Surface) => `${declaration.hostLabels[surface]}.${domain}`;
+  const hosts = {
     site: host("site"),
     guest: host("guest"),
     workspace: host("workspace"),
     api: host("api"),
   };
-  const origins: Record<Surface, string> = {
+  const origins = {
     site: `https://${hosts.site}`,
     guest: `https://${hosts.guest}`,
     workspace: `https://${hosts.workspace}`,
     api: `https://${hosts.api}`,
   };
+  return { hosts, origins };
+}
+
+export function parseStagingInventory(env: EnvRecord, declarationInput: unknown = stagingDeclaration) {
+  const declaration = parseStagingDeclaration(declarationInput);
+  const input = parseInputs(env, declaration);
+  const { hosts, origins } = stagingAddresses(input.STAGING_BASE_DOMAIN, declaration);
   const { endpoint, targets } = deriveTargets(declaration, input, origins);
   const { workers } = declaration;
   return {

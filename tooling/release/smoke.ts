@@ -136,7 +136,7 @@ export function createHttpTransport(options: { deadlineMs: number; resolve?: (ur
   };
 }
 
-function identityProbes(guestPath: string): Probe[] {
+export function identityProbes(guestPath: string): Probe[] {
   const common = { status: 200, category: "status", indexing: true } as const;
   return [
     { ...common, surface: "api", path: livenessPath, cache: noStore, indexing: false },

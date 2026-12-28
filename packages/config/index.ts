@@ -134,7 +134,10 @@ export { defaultBranding, localOrigins, type SiteBranding } from "./lib/site.ts"
 export {
   parseStagingDeclaration,
   parseStagingInventory,
+  stagingAddresses,
+  stagingBaseDomainSchema,
   stagingDeclaration,
+  stagingRehearsalLimits,
   type StagingDeclaration,
   type StagingInventory,
   type StagingTarget,
