@@ -12,6 +12,28 @@ export const staffPermissions = [
 ] as const;
 export type ConfigPermission = (typeof staffPermissions)[number];
 
+const secondFactorRequirement: Record<ConfigPermission, "present" | "recent"> = {
+  "config:history": "present",
+  "config:publish": "recent",
+  "config:rollback": "recent",
+  "config:repair": "recent",
+  "ops:readiness": "present",
+};
+
+export function evaluateStaffAccess(input: {
+  permissions: readonly ConfigPermission[];
+  permission: ConfigPermission;
+  secondFactorAgeSeconds: number | undefined;
+  staffSecondFactorMaxAgeSeconds: number;
+}): "allowed" | "unavailable" | "reverification_required" {
+  if (!input.permissions.includes(input.permission)) return "unavailable";
+  const age = input.secondFactorAgeSeconds;
+  if (age === undefined || !Number.isFinite(age) || age < 0) return "reverification_required";
+  const hasRequiredFactor =
+    secondFactorRequirement[input.permission] === "present" || age <= input.staffSecondFactorMaxAgeSeconds;
+  return hasRequiredFactor ? "allowed" : "reverification_required";
+}
+
 export type ConfigActor = {
   readonly kind: "staff";
   readonly userId: UserId;
