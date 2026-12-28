@@ -90,3 +90,50 @@ export async function saveAccountPreferences(
   );
   return parsePreferencesRow(row, defaults);
 }
+
+const displayNameRowSchema = z.object({ display_name: z.string() });
+
+export async function getDisplayName(tx: TenantTransaction, userId: UserId): Promise<string> {
+  const [row] = await tx.execute(
+    `SELECT display_name
+      FROM app.account_preferences
+      WHERE tenant_id = app.current_tenant_id() AND user_id = $1`,
+    [userId],
+  );
+  return row === undefined ? "" : displayNameRowSchema.parse(row).display_name;
+}
+
+export async function saveDisplayName(
+  tx: TenantTransaction,
+  userId: UserId,
+  displayName: string,
+): Promise<string> {
+  const [row] = await tx.execute(
+    `INSERT INTO app.account_preferences (tenant_id, user_id, display_name)
+      VALUES (app.current_tenant_id(), $1, $2)
+      ON CONFLICT (tenant_id, user_id) DO UPDATE SET
+        display_name = EXCLUDED.display_name
+      RETURNING display_name`,
+    [userId, displayName],
+  );
+  return displayNameRowSchema.parse(row).display_name;
+}
+
+/** Seeds the display name on first provisioning without overwriting an existing value. */
+export async function seedDisplayNameIfEmpty(
+  tx: TenantTransaction,
+  userId: UserId,
+  displayName: string,
+): Promise<void> {
+  if (displayName.length === 0) return;
+  await tx.execute(
+    `INSERT INTO app.account_preferences (tenant_id, user_id, display_name)
+      VALUES (app.current_tenant_id(), $1, $2)
+      ON CONFLICT (tenant_id, user_id) DO UPDATE SET
+        display_name = CASE
+          WHEN app.account_preferences.display_name = '' THEN EXCLUDED.display_name
+          ELSE app.account_preferences.display_name
+        END`,
+    [userId, displayName],
+  );
+}

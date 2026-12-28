@@ -372,3 +372,113 @@ test("gives up on a Clerk lookup at the Clerk deadline", async () => {
   expect(Date.now() - started).toBeLessThan(250);
   expect(failures).toEqual(["clerk"]);
 });
+
+test("reads a sanitized profile without provider identifiers and allows only Google avatar URLs", async () => {
+  const { harness, requests } = recordClerkRequests([
+    Response.json({ status: "active", user_id: "user_google_profile" }),
+    Response.json({
+      id: "user_google_profile",
+      primary_email_address_id: "idn_primary",
+      image_url: "https://img.clerk.com/default.png",
+      email_addresses: [
+        { id: "idn_primary", email_address: "ada@example.test", verification: { status: "verified" } },
+      ],
+      external_accounts: [
+        {
+          id: "ext_google",
+          provider: "oauth_google",
+          first_name: " Ada ",
+          last_name: " Lovelace ",
+          avatar_url: "https://lh3.googleusercontent.com/a/ada-photo=s96-c",
+          verification: { status: "verified" },
+        },
+      ],
+    }),
+    Response.json({ status: "active", user_id: "user_google_profile" }),
+    Response.json({
+      id: "user_google_profile",
+      primary_email_address_id: "idn_unverified",
+      email_addresses: [
+        { id: "idn_unverified", email_address: "unverified@example.test", verification: { status: "unverified" } },
+      ],
+      external_accounts: [
+        {
+          id: "ext_bad_avatar",
+          provider: "oauth_google",
+          first_name: "Grace",
+          avatar_url: "https://img.clerk.com/not-google.png",
+          image_url: "http://lh3.googleusercontent.com/insecure.png",
+          verification: { status: "verified" },
+        },
+      ],
+    }),
+  ]);
+  const fixture = clerkFixture(origin, "active", "googleprofile", "user_google_profile");
+  const auth = createAuthWithClerkBackend((token) => fixture.provider.verify(token));
+  harness.install();
+  try {
+    const first = await auth.profile(`Bearer ${fixture.workspaceToken}`);
+    expect(first).toEqual({
+      email: "ada@example.test",
+      avatarUrl: "https://lh3.googleusercontent.com/a/ada-photo=s96-c",
+      linkedMethods: ["email", "google"],
+      googleName: "Ada Lovelace",
+    });
+    const serialized = JSON.stringify(first);
+    for (const forbidden of [
+      "user_google_profile",
+      "idn_primary",
+      "ext_google",
+      "oauth_google",
+      "img.clerk.com",
+    ]) {
+      expect(serialized).not.toContain(forbidden);
+    }
+
+    const second = await auth.profile(`Bearer ${fixture.workspaceToken}`);
+    expect(second).toEqual({
+      email: null,
+      avatarUrl: null,
+      linkedMethods: ["google"],
+      googleName: "Grace",
+    });
+  } finally {
+    harness.restore();
+  }
+  expect(requests.map((request) => request.url)).toEqual([
+    "https://clerk-api.example.test/v1/sessions/sess_googleprofile",
+    "https://clerk-api.example.test/v1/users/user_google_profile",
+    "https://clerk-api.example.test/v1/sessions/sess_googleprofile",
+    "https://clerk-api.example.test/v1/users/user_google_profile",
+  ]);
+  expect(requests[1]?.cacheControl).toBe("no-cache, no-store");
+});
+
+test("seeds the Google display name only on first provisioning", async () => {
+  const fixture = clerkFixture(origin, "active", "seed", "user_seed_google", undefined, {
+    email: "seed@example.test",
+    google: {
+      firstName: "Alan",
+      lastName: "Turing",
+      avatarUrl: "https://lh3.googleusercontent.com/a/alan",
+    },
+  });
+  const seeded: string[] = [];
+  const seededAccounts: AccountDirectory = {
+    ...accounts,
+    seedDisplayName: (_account, name) => {
+      seeded.push(name);
+      return Promise.resolve();
+    },
+  };
+  const auth = createClerkWorkspaceAuth({ ...fixture.options, ...session }, fixture.provider, seededAccounts);
+  expect(await auth.exchange(`Bearer ${fixture.browserToken}`)).toEqual({
+    token: fixture.workspaceToken,
+    maxAgeSeconds: 28_800,
+  });
+  expect(await auth.exchange(`Bearer ${fixture.browserToken}`)).toEqual({
+    token: fixture.workspaceToken,
+    maxAgeSeconds: 28_800,
+  });
+  expect(seeded).toEqual(["Alan Turing"]);
+});

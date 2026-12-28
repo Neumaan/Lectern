@@ -7,6 +7,8 @@ import {
   createWorkspaceAuth,
   providerSubjectSchema,
   type AccountDirectory,
+  type AccountProfile,
+  type LinkedMethod,
   type WorkspaceAuth,
 } from "./workspace-session.ts";
 
@@ -42,6 +44,7 @@ type ClerkSessionProvider = {
   verify(token: string): Promise<unknown>;
   session(id: string): Promise<unknown>;
   mint(id: string, expiresInSeconds: number): Promise<unknown>;
+  user?(id: string): Promise<unknown>;
 };
 
 const claimsSchema = z.object({
@@ -56,10 +59,64 @@ const claimsSchema = z.object({
 });
 const sessionSchema = z.object({ status: z.string(), user_id: z.string() });
 const mintedTokenSchema = z.object({ jwt: z.string() });
+const googleAvatarOrigin = "https://lh3.googleusercontent.com";
+const clerkVerificationSchema = z.object({ status: z.string() }).nullable().optional();
+const clerkEmailAddressSchema = z.object({
+  id: z.string(),
+  email_address: z.string().min(1),
+  verification: clerkVerificationSchema,
+});
+const clerkExternalAccountSchema = z.object({
+  provider: z.string(),
+  first_name: z.string().nullable().optional(),
+  last_name: z.string().nullable().optional(),
+  avatar_url: z.string().nullable().optional(),
+  image_url: z.string().nullable().optional(),
+  verification: clerkVerificationSchema,
+});
+const clerkUserSchema = z.object({
+  primary_email_address_id: z.string().nullable().optional(),
+  email_addresses: z.array(clerkEmailAddressSchema).default([]),
+  external_accounts: z.array(clerkExternalAccountSchema).default([]),
+});
 const factorClaimsSchema = z.object({
   iat: z.int().positive(),
   fva: z.tuple([z.int().min(-1), z.int().nonnegative()]),
 });
+
+function googleAvatarUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const parsed = URL.parse(raw);
+  return parsed && parsed.protocol === "https:" && parsed.origin === googleAvatarOrigin ? parsed.href : null;
+}
+
+function toAccountProfile(raw: unknown): AccountProfile | undefined {
+  const parsed = clerkUserSchema.safeParse(raw);
+  if (!parsed.success) return undefined;
+  const user = parsed.data;
+  const primaryEmail = user.email_addresses.find(
+    (entry) => entry.id === user.primary_email_address_id && entry.verification?.status === "verified",
+  );
+  const googleAccount = user.external_accounts.find(
+    (entry) =>
+      (entry.provider === "oauth_google" || entry.provider === "google") &&
+      entry.verification?.status === "verified",
+  );
+  const linkedMethods: LinkedMethod[] = [];
+  if (primaryEmail !== undefined) linkedMethods.push("email");
+  if (googleAccount !== undefined) linkedMethods.push("google");
+  const nameParts = [googleAccount?.first_name?.trim(), googleAccount?.last_name?.trim()].filter(
+    (part): part is string => Boolean(part),
+  );
+  const googleName = nameParts.length > 0 ? nameParts.join(" ") : null;
+  const avatarUrl = googleAvatarUrl(googleAccount?.avatar_url) ?? googleAvatarUrl(googleAccount?.image_url);
+  return {
+    email: primaryEmail?.email_address ?? null,
+    avatarUrl,
+    linkedMethods,
+    googleName,
+  };
+}
 
 function readSecondFactorAge(claims: unknown, now: Date): number | undefined {
   const parsed = factorClaimsSchema.safeParse(claims);
@@ -69,14 +126,14 @@ function readSecondFactorAge(claims: unknown, now: Date): number | undefined {
   return elapsedSeconds >= 0 ? parsed.data.fva[1] * 60 + elapsedSeconds : undefined;
 }
 
-async function clerkSessionApi<T>(
+async function clerkApi<T>(
   options: ClerkCredentials,
   path: string,
   schema: z.ZodType<T>,
   json?: Record<string, unknown>,
 ) {
   // The token mint is a POST, so it gets one attempt whatever the budget allows (see canRetryMethod).
-  const result = await safeFetch(`${options.apiBaseUrl}/sessions/${path}`, {
+  const result = await safeFetch(`${options.apiBaseUrl}/${path}`, {
     ...narrowBudget(options.http, options),
     headers: {
       authorization: `Bearer ${options.secretKey}`,
@@ -105,9 +162,10 @@ export function createClerkSessionProvider(options: ClerkCredentials): ClerkSess
         return undefined;
       }
     },
-    session: (id) => clerkSessionApi(options, id, sessionSchema),
+    session: (id) => clerkApi(options, `sessions/${id}`, sessionSchema),
     mint: (id, expiresInSeconds) =>
-      clerkSessionApi(options, `${id}/tokens`, mintedTokenSchema, { expires_in_seconds: expiresInSeconds }),
+      clerkApi(options, `sessions/${id}/tokens`, mintedTokenSchema, { expires_in_seconds: expiresInSeconds }),
+    user: (id) => clerkApi(options, `users/${encodeURIComponent(id)}`, clerkUserSchema),
   };
 }
 
@@ -153,9 +211,21 @@ export function createClerkWorkspaceAuth(
       const session = await activeSession(token, true);
       if (session === undefined) return undefined;
       // The first verified sign-in creates the account, so sign-up and sign-in share this path.
-      await accounts.provision(session.identity);
+      const existing = accounts.seedDisplayName ? await accounts.resolve(session.identity) : undefined;
+      const account = existing ?? (await accounts.provision(session.identity));
+      if (existing === undefined && accounts.seedDisplayName !== undefined && provider.user !== undefined) {
+        const profile = toAccountProfile(await provider.user(session.identity.subject));
+        if (profile?.googleName !== null && profile?.googleName !== undefined) {
+          await accounts.seedDisplayName(account, profile.googleName);
+        }
+      }
       const minted = mintedTokenSchema.safeParse(await provider.mint(session.sid, options.lifetimeSeconds));
       return minted.success ? { token: minted.data.jwt, maxAgeSeconds: options.lifetimeSeconds } : undefined;
+    },
+    async profile(token) {
+      const session = await activeSession(token, false);
+      if (session === undefined || provider.user === undefined) return undefined;
+      return toAccountProfile(await provider.user(session.identity.subject));
     },
   });
 }

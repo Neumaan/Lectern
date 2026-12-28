@@ -13,7 +13,13 @@ import {
   type ServiceErrorPayload,
 } from "@acme/api-contract";
 import { ConfigConflictFailure, StaleWriteFailure, WebhookConflictFailure } from "@acme/db";
-import { ForbiddenFailure, NotFoundFailure, ReverificationRequiredFailure, ValidationFailure } from "@acme/errors";
+import {
+  ForbiddenFailure,
+  NotFoundFailure,
+  ReverificationRequiredFailure,
+  UpstreamFailure,
+  ValidationFailure,
+} from "@acme/errors";
 import { ORPCError, ValidationError } from "@orpc/server";
 import type { FastifyReply } from "fastify";
 import { z } from "zod";
@@ -162,6 +168,15 @@ const domainErrorMap = new Map<
       orpcCode: "CONFLICT",
       code: "CONFLICT",
       message: "This webhook event was already accepted with different content.",
+    },
+  ],
+  [
+    UpstreamFailure,
+    {
+      status: 503,
+      orpcCode: "SERVICE_UNAVAILABLE",
+      code: "SERVICE_UNAVAILABLE",
+      message: "This service is temporarily unavailable. Try again.",
     },
   ],
   [

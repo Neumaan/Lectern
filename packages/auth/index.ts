@@ -1,8 +1,11 @@
 export {
   createWorkspaceAuth,
+  linkedMethodSchema,
   workspaceCookieAuthorization,
   workspaceSessionCookie,
   type AccountDirectory,
+  type AccountProfile,
+  type LinkedMethod,
   type Principal,
   type ProviderSubject,
   type WorkspaceAuth,

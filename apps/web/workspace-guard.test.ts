@@ -73,3 +73,39 @@ test("names the shell document a signed-out visitor may load, and redirects the 
     "GET, HEAD",
   ]);
 });
+
+test("sets the workspace img-src CSP for Google avatars only on workspace documents", async () => {
+  fetchHarness.respondWith((input) => {
+    const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
+    return path === "/private/session"
+      ? new Response(null, { status: 204 })
+      : new Response("unexpected", { status: 500 });
+  });
+  fetchHarness.install();
+
+  const signedInHeaders = { cookie: "lectern_session=session-token", accept: "text/html" };
+  for (const route of ["/app", "/app/settings/preferences", "/app/settings/profile"]) {
+    const result = await decide(route, { headers: signedInHeaders });
+    expect(result.decision, route).toEqual({ kind: "document", path: "/index.html" });
+    expect(result.headers.get("content-security-policy"), route).toBe(
+      "img-src 'self' https://lh3.googleusercontent.com",
+    );
+  }
+
+  const signIn = await decide("/sign-in", { headers: { accept: "text/html" } });
+  expect(signIn.decision).toEqual({ kind: "document", path: "/sign-in.html" });
+  expect(signIn.headers.get("content-security-policy")).toBeNull();
+
+  const signedOutProfile = await decide("/app/settings/profile", { headers: { accept: "text/html" } });
+  expect(signedOutProfile.decision.kind).toBe("response");
+  if (signedOutProfile.decision.kind === "response") {
+    expect([
+      signedOutProfile.decision.response.status,
+      signedOutProfile.decision.response.headers.get("location"),
+    ]).toEqual([302, "/sign-in"]);
+  }
+  expect(signedOutProfile.headers.get("content-security-policy")).toBeNull();
+
+  const asset = await decide("/assets/app-1a2b.js");
+  expect(asset.headers.get("content-security-policy")).toBeNull();
+});

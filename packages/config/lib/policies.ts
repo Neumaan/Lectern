@@ -58,3 +58,17 @@ export function personalInstructionsMaxLengthFor(settings: {
 }): number {
   return settings.personalInstructionsMaxLength ?? defaultPersonalInstructionsMaxLength;
 }
+
+export const displayNameMaxLengthBounds = { min: 1, max: 200 } as const;
+export const defaultDisplayNameMaxLength = 80;
+export const displayNameMaxLengthSchema = z
+  .number()
+  .int()
+  .min(displayNameMaxLengthBounds.min)
+  .max(displayNameMaxLengthBounds.max);
+
+export function displayNameMaxLengthFor(settings: { displayNameMaxLength?: number | undefined }): number {
+  return settings.displayNameMaxLength ?? defaultDisplayNameMaxLength;
+}
+
+export const googleAvatarOrigin = "https://lh3.googleusercontent.com";

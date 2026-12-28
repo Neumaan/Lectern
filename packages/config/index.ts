@@ -97,7 +97,12 @@ export {
 } from "./lib/locales.ts";
 export { cacheControl } from "./lib/cache-control.ts";
 export {
+  defaultDisplayNameMaxLength,
   defaultPersonalInstructionsMaxLength,
+  displayNameMaxLengthBounds,
+  displayNameMaxLengthFor,
+  displayNameMaxLengthSchema,
+  googleAvatarOrigin,
   parseOperationsTenantEnv,
   personalInstructionsMaxLengthBounds,
   personalInstructionsMaxLengthFor,

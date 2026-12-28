@@ -6,10 +6,22 @@ export type ProviderSubject = z.infer<typeof providerSubjectSchema>;
 type ProviderIdentity = { readonly provider: "clerk"; readonly subject: ProviderSubject };
 type Account = { readonly userId: UserId; readonly tenantId: TenantId };
 
+export const linkedMethodSchema = z.enum(["email", "google"]);
+export type LinkedMethod = z.infer<typeof linkedMethodSchema>;
+
+/** Sanitized identity profile read from the provider. Contains no provider identifiers. */
+export type AccountProfile = {
+  readonly email: string | null;
+  readonly avatarUrl: string | null;
+  readonly linkedMethods: readonly LinkedMethod[];
+  readonly googleName: string | null;
+};
+
 /** Maps verified provider identities to internal accounts. */
 export type AccountDirectory = {
   resolve(identity: ProviderIdentity): Promise<Account | undefined>;
   provision(identity: ProviderIdentity): Promise<Account>;
+  seedDisplayName?(account: Account, displayName: string): Promise<void>;
 };
 
 export type Principal = Account & {
@@ -28,11 +40,14 @@ export type WorkspaceAuth = {
   verify(authorization: string | undefined): Promise<Principal | undefined>;
   /** Trades a fresh browser session for a workspace session that is stored in the host cookie. */
   exchange(authorization: string | undefined): Promise<WorkspaceSessionGrant | undefined>;
+  /** Reads the verified email, Google avatar, linked methods and Google name for a live session. */
+  profile(authorization: string | undefined): Promise<AccountProfile | undefined>;
 };
 type TokenChecks = {
   check(token: string): Promise<boolean>;
   verify(token: string): Promise<Principal | undefined>;
   exchange(token: string): Promise<WorkspaceSessionGrant | undefined>;
+  profile?(token: string): Promise<AccountProfile | undefined>;
 };
 
 function bearerToken(authorization: string | undefined) {
@@ -54,6 +69,10 @@ export function createWorkspaceAuth(checks: TokenChecks): WorkspaceAuth {
       const token = bearerToken(authorization);
       const grant = token ? await checks.exchange(token) : undefined;
       return grant && sessionTokenPattern.test(grant.token) ? grant : undefined;
+    },
+    async profile(authorization) {
+      const token = bearerToken(authorization);
+      return token && checks.profile ? checks.profile(token) : undefined;
     },
   };
 }

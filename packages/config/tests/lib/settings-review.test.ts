@@ -16,6 +16,7 @@ const edits: { [K in keyof Required<ProductSettings>]: ProductSettings[K] } = {
   localization: { timeZone: "Asia/Kolkata" },
   deckLanguages: { offered: ["en-US"], fallback: "en-US" },
   personalInstructionsMaxLength: 1_500,
+  displayNameMaxLength: 60,
   limits: { temporaryCopyTtlMs: 3_600_000 },
   rateLimits: { signedInPerMinute: 90 },
   branding: { faviconUrl: "/brand/icon.svg" },
