@@ -80,3 +80,31 @@ test("shutdown drains an unavailable ingest request within the transport deadlin
   expect(warnings).toEqual(["Sentry delivery unavailable"]);
   expect(ingest.seen).toHaveLength(1);
 });
+
+test("reports a rate-limiter outage with a fixed warning and no request data", async () => {
+  const ingest = await unavailableIngest();
+  const reporter = createSentryReporter({
+    endpoint: `${ingest.origin}/api/2/envelope/`,
+    publicKey: "a".repeat(32),
+    deadlineMs: 1_000,
+    release,
+    environment: "staging",
+    warn: () => undefined,
+    eventId: () => "c".repeat(32),
+  });
+  reporter.captureRateLimitUnavailable();
+  await ingest.first;
+  ingest.finish();
+  await reporter.close();
+
+  expect(ingest.seen[0]?.split("\n")[2]).toBe(
+    JSON.stringify({
+      event_id: "c".repeat(32),
+      platform: "node",
+      release,
+      environment: "staging",
+      level: "warning",
+      message: "RATE_LIMIT_UNAVAILABLE",
+    }),
+  );
+});

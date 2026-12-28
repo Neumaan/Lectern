@@ -15,6 +15,7 @@ const edits: { [K in keyof Required<ProductSettings>]: ProductSettings[K] } = {
   features: { helpPage: false },
   localization: { timeZone: "Asia/Kolkata" },
   limits: { temporaryCopyTtlMs: 3_600_000 },
+  rateLimits: { signedInPerMinute: 90 },
   branding: { faviconUrl: "/brand/icon.svg" },
   termsVersion: "2027-01",
 };

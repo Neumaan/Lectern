@@ -12,6 +12,7 @@ import { featuresOverridesSchema, mergeFeatures, type PublicFeatures } from "./f
 import { runtimeLimitsOverridesSchema } from "./limits.ts";
 import { brandingOverridesSchema, faviconUrlSchema, mergeBranding } from "./site.ts";
 import { localizationOverridesSchema, mergeLocalization, type PublicLocalization } from "./locales.ts";
+import { rateLimitOverridesSchema } from "./policies.ts";
 import { authorshipModeSchema, authorshipThemeSchema, defaultAuthorshipTheme, themeModeSchema } from "./ui.ts";
 
 export const publicBrandingPath = "/public/branding";
@@ -60,6 +61,7 @@ export const productSettingsSchema = z
     features: featuresOverridesSchema.optional(),
     localization: localizationOverridesSchema.optional(),
     limits: runtimeLimitsOverridesSchema.optional(),
+    rateLimits: rateLimitOverridesSchema.optional(),
     branding: brandingOverridesSchema.optional(),
     termsVersion: termsVersionSchema.optional(),
   })

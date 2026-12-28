@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { safeFetch } from "@acme/http";
+import { RATE_LIMIT_UNAVAILABLE } from "@acme/security";
 import { z } from "zod";
 
 type SentryOptions = {
@@ -11,21 +12,29 @@ type SentryOptions = {
   warn(message: string): void;
   eventId?: () => string;
 };
-export type SentryReporter = { capture(requestId: string, status: number): void; close(): Promise<void> };
+export type SentryReporter = {
+  capture(requestId: string, status: number): void;
+  captureRateLimitUnavailable(): void;
+  close(): Promise<void>;
+};
+
+type SentryEvent = {
+  level: "error" | "warning";
+  message: string;
+  tags?: { request_id: string | undefined; status: string };
+};
 const uuid = z.uuid();
 
-async function deliver(options: SentryOptions, id: string, requestId: string, status: number) {
+async function deliver(options: SentryOptions, id: string, event: SentryEvent) {
   const body = [
     JSON.stringify({ event_id: id }),
     JSON.stringify({ type: "event" }),
     JSON.stringify({
       event_id: id,
       platform: "node",
-      level: "error",
       release: options.release,
-      message: `HTTP ${status}`,
       environment: options.environment,
-      tags: { request_id: uuid.safeParse(requestId).data, status: String(status) },
+      ...event,
     }),
     "",
   ].join("\n");
@@ -51,17 +60,27 @@ export function createSentryReporter(options: SentryOptions): SentryReporter {
   let inFlight: Promise<void> | undefined;
   let closing = false;
   const eventId = options.eventId ?? (() => randomUUID().replaceAll("-", ""));
-  async function send(requestId: string, status: number) {
+  async function send(event: SentryEvent) {
     try {
-      await deliver(options, eventId(), requestId, status);
+      await deliver(options, eventId(), event);
     } finally {
       inFlight = undefined;
     }
   }
+  function captureEvent(event: SentryEvent) {
+    if (!closing && inFlight === undefined) inFlight = send(event);
+  }
   return {
     capture(requestId, status) {
-      if (closing || inFlight !== undefined || status < 500) return;
-      inFlight = send(requestId, status);
+      if (status < 500) return;
+      captureEvent({
+        level: "error",
+        message: `HTTP ${status}`,
+        tags: { request_id: uuid.safeParse(requestId).data, status: String(status) },
+      });
+    },
+    captureRateLimitUnavailable() {
+      captureEvent({ level: "warning", message: RATE_LIMIT_UNAVAILABLE });
     },
     async close() {
       closing = true;

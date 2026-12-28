@@ -4442,6 +4442,37 @@
                                 },
                                 "additionalProperties": false
                               },
+                              "rateLimits": {
+                                "type": "object",
+                                "properties": {
+                                  "sessionExchangePerMinute": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 100
+                                  },
+                                  "sessionExchangePerHour": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 600
+                                  },
+                                  "signedInPerMinute": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 1200
+                                  },
+                                  "accountWritesPerMinute": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 300
+                                  },
+                                  "staffCommandsPerMinute": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 200
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
                               "branding": {
                                 "type": "object",
                                 "properties": {
@@ -6090,6 +6121,37 @@
                         },
                         "additionalProperties": false
                       },
+                      "rateLimits": {
+                        "type": "object",
+                        "properties": {
+                          "sessionExchangePerMinute": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                          },
+                          "sessionExchangePerHour": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 600
+                          },
+                          "signedInPerMinute": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1200
+                          },
+                          "accountWritesPerMinute": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 300
+                          },
+                          "staffCommandsPerMinute": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 200
+                          }
+                        },
+                        "additionalProperties": false
+                      },
                       "branding": {
                         "type": "object",
                         "properties": {
@@ -7553,6 +7615,37 @@
                               },
                               "additionalProperties": false
                             },
+                            "rateLimits": {
+                              "type": "object",
+                              "properties": {
+                                "sessionExchangePerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 100
+                                },
+                                "sessionExchangePerHour": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 600
+                                },
+                                "signedInPerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 1200
+                                },
+                                "accountWritesPerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 300
+                                },
+                                "staffCommandsPerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 200
+                                }
+                              },
+                              "additionalProperties": false
+                            },
                             "branding": {
                               "type": "object",
                               "properties": {
@@ -8993,6 +9086,37 @@
                               "type": "integer",
                               "minimum": 60000,
                               "maximum": 604800000
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "rateLimits": {
+                          "type": "object",
+                          "properties": {
+                            "sessionExchangePerMinute": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 100
+                            },
+                            "sessionExchangePerHour": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 600
+                            },
+                            "signedInPerMinute": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 1200
+                            },
+                            "accountWritesPerMinute": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 300
+                            },
+                            "staffCommandsPerMinute": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 200
                             }
                           },
                           "additionalProperties": false
@@ -10540,6 +10664,37 @@
                         },
                         "additionalProperties": false
                       },
+                      "rateLimits": {
+                        "type": "object",
+                        "properties": {
+                          "sessionExchangePerMinute": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                          },
+                          "sessionExchangePerHour": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 600
+                          },
+                          "signedInPerMinute": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1200
+                          },
+                          "accountWritesPerMinute": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 300
+                          },
+                          "staffCommandsPerMinute": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 200
+                          }
+                        },
+                        "additionalProperties": false
+                      },
                       "branding": {
                         "type": "object",
                         "properties": {
@@ -12060,6 +12215,37 @@
                                   "type": "integer",
                                   "minimum": 60000,
                                   "maximum": 604800000
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "rateLimits": {
+                              "type": "object",
+                              "properties": {
+                                "sessionExchangePerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 100
+                                },
+                                "sessionExchangePerHour": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 600
+                                },
+                                "signedInPerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 1200
+                                },
+                                "accountWritesPerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 300
+                                },
+                                "staffCommandsPerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 200
                                 }
                               },
                               "additionalProperties": false
@@ -13596,6 +13782,37 @@
                                   "type": "integer",
                                   "minimum": 60000,
                                   "maximum": 604800000
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "rateLimits": {
+                              "type": "object",
+                              "properties": {
+                                "sessionExchangePerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 100
+                                },
+                                "sessionExchangePerHour": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 600
+                                },
+                                "signedInPerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 1200
+                                },
+                                "accountWritesPerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 300
+                                },
+                                "staffCommandsPerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 200
                                 }
                               },
                               "additionalProperties": false
@@ -15244,6 +15461,37 @@
                               },
                               "additionalProperties": false
                             },
+                            "rateLimits": {
+                              "type": "object",
+                              "properties": {
+                                "sessionExchangePerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 100
+                                },
+                                "sessionExchangePerHour": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 600
+                                },
+                                "signedInPerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 1200
+                                },
+                                "accountWritesPerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 300
+                                },
+                                "staffCommandsPerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 200
+                                }
+                              },
+                              "additionalProperties": false
+                            },
                             "branding": {
                               "type": "object",
                               "properties": {
@@ -16776,6 +17024,37 @@
                                   "type": "integer",
                                   "minimum": 60000,
                                   "maximum": 604800000
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "rateLimits": {
+                              "type": "object",
+                              "properties": {
+                                "sessionExchangePerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 100
+                                },
+                                "sessionExchangePerHour": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 600
+                                },
+                                "signedInPerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 1200
+                                },
+                                "accountWritesPerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 300
+                                },
+                                "staffCommandsPerMinute": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 200
                                 }
                               },
                               "additionalProperties": false

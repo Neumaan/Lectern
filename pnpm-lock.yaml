@@ -372,6 +372,9 @@ importers:
       '@acme/logger':
         specifier: workspace:*
         version: link:../../packages/logger
+      '@acme/security':
+        specifier: workspace:*
+        version: link:../../packages/security
       '@acme/storage':
         specifier: workspace:*
         version: link:../../packages/storage
