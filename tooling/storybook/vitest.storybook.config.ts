@@ -18,6 +18,8 @@ const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile:
 
 export default defineConfig({
   test: {
+    // More files at once can push the first story in each past its timeout while the browser starts.
+    maxWorkers: 2,
     projects: [
       storyProject("storybook", "test", playwright()),
       storyProject("storybook-phone", "phone", playwright({ contextOptions: phone })),

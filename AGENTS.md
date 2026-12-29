@@ -8,8 +8,6 @@ Read this file before changing anything. Each app and package may add its own `A
 
 Run these from the repo root.
 
-The [Phase 1 implementation status](.scratch/phase-1-monorepo-and-quality-baseline/spec.md#implementation-status) lists the commands available in the current checkout.
-
 ```bash
 pnpm install --frozen-lockfile    # never run plain "pnpm install" or "pnpm add" without asking
 pnpm install --lockfile-only --offline  # allowed unasked only to add a workspace:* link to an existing repo package
@@ -17,6 +15,7 @@ pnpm check                        # format, lint, deps, quality, all Vitest/ast-
 pnpm check:changed                # format, lint, quality and affected Vitest tests for files changed against stage
 pnpm pr:size                      # non-generated lines changed against stage; fails over the PR size limit
 pnpm test:e2e                     # real stack, no mocks of our own code
+pnpm --filter @acme/ui storybook:test  # every UI story in a real browser, with its accessibility checks
 pnpm knip                         # unused code and dependencies
 pnpm dup                          # duplicate code
 pnpm deps:check                   # versions, cycles, boundaries
@@ -24,7 +23,7 @@ pnpm deps:check                   # versions, cycles, boundaries
 
 Verify at the end of a branch, not after each step.
 1. Write all of the branch's code and tests first. The commit hooks still run on every commit.
-2. When the branch is complete, run `pnpm check:changed`, `tsc -b` on the projects you touched, and the mutants and e2e specs that cover the change, once each.
+2. When the branch is complete, run `pnpm check:changed`, `tsc -b` on the projects you touched, and the mutants, stories and e2e specs that cover the change, once each.
 3. Fix what fails and rerun only the failed checks.
 4. Run the full `pnpm check` once per branch, before it merges into `stage`.
 
@@ -114,7 +113,7 @@ Do not edit these as part of a feature or bug fix. If a check blocks you, report
 
 - Promote changes from `stage` to `main` through a pull request. Direct pushes to `main` are prohibited. [Branch and merge policy](.scratch/phase-1-monorepo-and-quality-baseline/spec.md#branch-and-merge-policy)
 - Keep a PR under 400 changed lines of non-generated code. Split larger work.
-- Fill in the PR template, including the verification section.
+- Fill in the PR template, including what you did not verify.
 - Mark AI-written commits with a `Co-authored-by` or `AI-Assisted` trailer.
 
 ## Domain docs
@@ -136,8 +135,6 @@ Track each phase under `.scratch/phase-<number>-<slug>/`. Keep these records in 
 - Put a `Status:` line near the top of each ticket. Use the values in [Triage labels](#triage-labels).
 - Append discussion under `## Comments`.
 - When a skill asks to publish a spec or issue, create its local Markdown file. To fetch a ticket, read the file for the supplied path or feature and number.
-
-When the GitHub repo is ready, switch the tracker configuration before publishing issues there.
 
 ## Triage labels
 

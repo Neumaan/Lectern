@@ -1,8 +1,6 @@
 name: Source quality
 
-on:
-  pull_request:
-    branches: [stage, main]
+on: pull_request
 
 concurrency:
   group: source-quality-${{ github.event.pull_request.number }}
@@ -159,6 +157,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       - run: node tooling/ci/pr-checks.ts offline
       - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm --filter @acme/ui storybook:test
       - run: pnpm test:e2e
   compatibility:
     name: Compatibility checks
