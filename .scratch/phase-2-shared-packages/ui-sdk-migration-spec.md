@@ -34,7 +34,7 @@ Fix the two styling faults in the shadcn controls that stay. Add the eight appro
 ## User Stories
 
 1. As an account owner, I want to drag the divider between panels, so that I can give the Deck or the chat more room.
-2. As an account owner, I want to double-click a divider to reset it, so that I can recover from a bad layout.
+2. As an account owner, I want to double-click a divider to reset it, or to hide and show a collapsible panel beside it, so that I can recover from a bad layout.
 3. As an account owner, I want to collapse a panel by dragging it closed, so that I can focus on one Slide.
 4. As an account owner, I want my panel layout remembered, so that the workspace looks the same when I return.
 5. As a keyboard user, I want to move, collapse and restore a panel from its divider, so that I never need a mouse to change the layout.

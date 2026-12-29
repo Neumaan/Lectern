@@ -833,6 +833,6 @@ SWC 1.16.2 was published on 2026-09-04 and is maintained by `kdy1`. Its pinned p
 - **Stryker temp directory:** `stryker.config.json` uses `"tempDirName": ".stryker-tmp"` (gitignored inside the project root) so mutation runs copy into an in-repo temp directory instead of mutating live source or writing outside the workspace.
 - **Icons:** Phase 2 adopts `lucide-react` `1.94.0` (superseding the Phase 1 Phosphor note).
 - **Knip site ignore:** `knip.json` ignores `@acme/ui` in `apps/site` because Astro consumes `@acme/ui/tokens.css` through CSS configuration rather than a JS import.
-- **UI library updates:** `recharts` `3.11.3` uses the declaration-only patch `patches/@reduxjs__toolkit@2.16.0.patch` to keep `skipLibCheck: false` passing on strict TypeScript 7.1.2; `react-resizable-panels@4.27.6` is recorded in `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`.
+- **UI library updates:** `recharts` `3.11.3` uses the declaration-only patch `patches/@reduxjs__toolkit@2.16.0.patch` to keep `skipLibCheck: false` passing on strict TypeScript 7.1.2.
 - **Site declaration check:** `apps/site/tsconfig.json` temporarily sets `skipLibCheck: true` pending upstream Astro/Starlight TS 7 fixes.
 - **Environment validation:** `@t3-oss/env-core` `0.13.11` (MIT, T3 maintainers `nexxel` and `juliusmarminge`, last modified `2026-03-22`, zero runtime dependencies, zero install lifecycle scripts, peer `zod ^3.24.0 || ^4.0.0`) backs `@acme/config` env validation with `emptyStringAsUndefined: false` and safe `onValidationError` messages.
