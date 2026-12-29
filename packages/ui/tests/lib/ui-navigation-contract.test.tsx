@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import {
   Accordion,
@@ -152,7 +152,7 @@ test("updates Pagination triggers around page boundaries", () => {
   expect(changes).toEqual([2, 2, 3]);
 });
 
-test("renders ScrollArea, Sidebar and Resizable with classes and split percentages", () => {
+test("renders ScrollArea, Sidebar and Resizable with classes and split percentages", async () => {
   const restoreWidth = installOffsetWidthStub(1000);
   try {
     renderWithUiKit(
@@ -176,8 +176,8 @@ test("renders ScrollArea, Sidebar and Resizable with classes and split percentag
     expect(groups[0]?.className).toContain("flex h-full w-full");
     expect(groups[0]?.className).toContain("rounded-md border border-border");
     const separators = screen.getAllByRole("separator", { name: "Resize panels" });
-    expect(separators[0]?.className).toContain("aria-[orientation=vertical]:w-2");
-    expect(separators[0]?.getAttribute("aria-valuenow")).toBe("50");
+    expect(separators[0]?.className).toContain("data-[orientation=horizontal]:w-px");
+    await waitFor(() => expect(separators[0]?.getAttribute("aria-valuenow")).toBe("50"));
     expect(separators[1]?.getAttribute("aria-valuenow")).toBe("35");
     expect(screen.getByText("Start panel").parentElement?.className).toContain("p-3");
   } finally {
