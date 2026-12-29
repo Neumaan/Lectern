@@ -125,7 +125,7 @@ test("renders DropdownMenu and ContextMenu popup and item classes", () => {
     `min-w-44 p-1 ${surfaceClass} max-h-(--available-height) outline-none`,
   );
   expect(document.querySelector('[data-slot="context-menu-content"]')?.className).toBe(
-    `min-w-44 p-1 ${surfaceClass}`,
+    `min-w-44 p-1 ${surfaceClass} max-h-(--available-height) outline-none`,
   );
   expect(screen.getByText("Duplicate").className).toBe(expectedItemClass);
   expect(screen.getByText("Inspect").className).toBe(expectedItemClass);

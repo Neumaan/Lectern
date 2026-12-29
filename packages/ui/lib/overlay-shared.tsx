@@ -74,10 +74,6 @@ export function menuItemClassName<S = never>(
   return mergeMenuClass(menuItemVariants({ variant, inset }), className);
 }
 
-export function menuSubTriggerClassName<S = never>(inset: boolean, className?: ClassNameProp<S>) {
-  return mergeMenuClass(menuItemVariants({ inset }), className);
-}
-
 export function MenuShortcut({ dataSlot, className, ...props }: ComponentProps<"span"> & { dataSlot: string }) {
   return <span className={cn(menuShortcutClass, className)} data-slot={dataSlot} {...props} />;
 }
