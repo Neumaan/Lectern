@@ -139,7 +139,7 @@ Owner exports use the selected saved revision. The guest viewer and enabled gues
 ### V1 details still open
 
 - **Sources and output fidelity.** Prove the source handlers, editable PPTX import, PPTX and offline HTML exports, and the initial deck languages across editing and export. Native chart and SmartArt import, animation retention and `.potx` need separate validation before they can be offered. Choose the web-search and generated-image providers, remaining input limits and retention after the last deck stops referencing an original file. The proposed screenshot comparison still needs a decision. [Import and export spec](../.scratch/phase-10-sources-themes-and-brand-kits/spec.md#import-and-export) · [Testing](testing.md) · [Decision log](archive/research/early-grilling.md#26-competitive-feature-matrix-and-gap-analysis-follow-up)
-- **Billing and production readiness.** Set plan prices and limits, credit prices per action and purchased-credit lifetime. Decide how to settle failed jobs with unknown provider costs and cancelled jobs with missing usage. Verify streaming progress, job recovery, credit settlement, device performance and the full staging workflow. [Billing](../.scratch/phase-7-billing-and-credits/decisions.md#d-025--billing-and-metering) · [Launch verification](testing.md)
+- **Billing and production readiness.** Set plan prices and limits, credit prices per action and purchased-credit lifetime. Phase 7 settled the charge for failed and cancelled jobs. Verify streaming progress, job recovery, credit settlement, device performance and the full staging workflow. [Billing](../.scratch/phase-7-billing-and-credits/decisions.md#d-025--billing-and-metering) · [Launch verification](testing.md)
 
 ### Outside V1
 

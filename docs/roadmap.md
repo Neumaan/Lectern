@@ -263,8 +263,8 @@ See [data ownership](architecture.md#data-ownership), [analytics](../.scratch/ph
 
 | Decision or evidence gap | Owning specs | Needed by | Source |
 |---|---|---|---|
-| Test catalog and final prices, limits, markets, currencies and pack lifetime | 5, 6, 26 | Phase 0 draft approved, Phase 7 validates test values and country currency, Phase 14 finalizes the launch catalog | [Billing](../.scratch/phase-7-billing-and-credits/decisions.md#consequences) |
-| Settlement when failed-job cost is unknown or when a cancelled job has missing usage | 6, 10 | Phase 11 before enabling affected jobs | [Q43 follow-up](archive/research/early-grilling.md#index-round-6-decisions) |
+| Test catalog and final prices, limits, markets, currencies and pack lifetime | 5, 6, 26 | Phase 0 draft approved, Phase 7 validates test values in USD, Phase 14 finalizes the launch catalog | [Billing](../.scratch/phase-7-billing-and-credits/decisions.md#consequences) |
+| Dodo's approval of an AI product with prepaid credits | 5, 26 | Phase 15 before live payments. Phase 7 uses test mode | [Phase 7 Q36](../.scratch/phase-7-billing-and-credits/decisions.md#dodo-account) |
 | Source handlers, remaining input limits, web search, and optional screenshot comparison | 8 | Phase 10 for the supported intake scope | [Open V1 details](product.md#v1-details-still-open) · [Q24](archive/research/early-grilling.md#index-round-4-decisions) |
 | Generated-image provider and usage reporting | 10 | Phase 11 | [AI adapter decisions](../.scratch/phase-11-slide-format-and-ai-workflow/decisions.md#d-033--ai-and-media-adapters) |
 | Initial deck languages, editable PPTX import and fidelity fixtures | 8, 11, 12 | Phase 12 for editing and Phase 13 for export evidence | [Open V1 details](product.md#v1-details-still-open) · [Verification](testing.md) |
