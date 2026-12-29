@@ -16,5 +16,6 @@ Each ADR records one architectural choice and why it was made. Every ADR cites g
 | [0010](0010-public-settings-without-postgres.md) | Deliver public settings without waking Postgres                   | C     |
 | [0011](0011-config-contract-ownership.md)        | One owner and one channel per setting                             | C     |
 | [0012](0012-cloudflare-deploy-config.md)         | Generated `wrangler.jsonc` is the Cloudflare deploy configuration | C     |
+| [0013](0013-billing-syncs-current-state.md)      | Billing syncs Dodo's current state instead of replaying events    | C     |
 
 Format: Context → Decision → Consequences → Alternatives → Status → Grade → Evidence.
