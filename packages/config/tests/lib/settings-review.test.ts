@@ -1,12 +1,8 @@
 import { expect, test } from "vitest";
-import {
-  billingCatalogFor,
-  changedSettingsFields,
-  defaultProductSettings,
-  type ProductSettings,
-} from "../../index.ts";
+import { billingCatalogFor, changedSettingsFields, defaultProductSettings } from "../../index.ts";
 
 const current = defaultProductSettings;
+type ProductSettings = typeof current;
 
 /** One edit per settings field. A new field fails typecheck here until it has an edit, so review cannot miss it. */
 const edits: { [K in keyof Required<ProductSettings>]: ProductSettings[K] } = {

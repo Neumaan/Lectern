@@ -1,4 +1,4 @@
-export { billingCatalogFor, retainsBillingKeys, type BillingCatalog } from "./lib/plans.ts";
+export { billingCatalogFor, retainsBillingKeys } from "./lib/plans.ts";
 export {
   copyOverridesSchema,
   defaultPublicContent,
@@ -130,6 +130,7 @@ export {
   ADMIN_PATH,
   APP_ROUTES,
   CONFIG_HISTORY_PATH,
+  CONFIG_HISTORY_ACCEPT,
   CONFIG_INTERNAL_PREFIX,
   CONFIG_PUBLISH_PATH,
   CONFIG_REPAIR_PATH,

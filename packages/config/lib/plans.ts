@@ -63,14 +63,16 @@ export const billingCatalogSchema = z
     "Plan and pack keys must be unique.",
   );
 
-export type BillingCatalog = z.infer<typeof billingCatalogSchema>;
+type BillingCatalog = z.infer<typeof billingCatalogSchema>;
 
 type CatalogSettings = { billing?: BillingCatalog | undefined };
-export function billingCatalogFor(settings: CatalogSettings): BillingCatalog {
-  return settings.billing ?? billingCatalogSchema.parse(defaults, { jitless: true });
+export function billingCatalogFor(settings: CatalogSettings = {}): BillingCatalog {
+  return billingCatalogSchema.parse(settings.billing ?? defaults, { jitless: true });
 }
 
-export function retainsBillingKeys(current: BillingCatalog, next: BillingCatalog): boolean {
+export function retainsBillingKeys(active: CatalogSettings = {}, candidate: CatalogSettings): boolean {
+  const current = billingCatalogFor(active);
+  const next = billingCatalogFor(candidate);
   return (["plans", "packs"] as const).every((kind) => {
     const keys = new Set(next[kind].map((item) => item.key));
     return current[kind].every((item) => keys.has(item.key));

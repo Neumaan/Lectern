@@ -5,7 +5,13 @@ import {
   configRollbackRequestSchema,
 } from "@acme/api-contract";
 import { canRepairConfigDelivery, evaluateConfigAccess, type ConfigAction, type ConfigActor } from "@acme/authz";
-import { billingCatalogFor, changedSettingsFields, type PublishedSettingsEnvelope } from "@acme/config";
+import {
+  billingCatalogFor,
+  retainsBillingKeys,
+  changedSettingsFields,
+  type ProductSettings,
+  type PublishedSettingsEnvelope,
+} from "@acme/config";
 import {
   UnknownCommitOutcomeFailure,
   computeConfigRequestHash,
@@ -24,7 +30,6 @@ import type { TenantId } from "@acme/ids";
 import type { DeliveryResult, PublicSettingsStore } from "./public-settings-store.ts";
 
 const publishRequestSchema = configPublishRequestSchema;
-const billingDefaults = billingCatalogFor({});
 const rollbackRequestSchema = configRollbackRequestSchema;
 const reviewRequestSchema = configReviewRequestSchema;
 const repairDeliveryRequestSchema = configRepairDeliveryRequestSchema;
@@ -40,7 +45,7 @@ type ConfigCommandOutcome = {
   readonly envelope: PublishedSettingsEnvelope;
 };
 
-type ServiceDeps = { database: Database; publicCopy: PublicSettingsStore };
+type ServiceDeps = { database: Database; publicCopy: PublicSettingsStore; initial?: ProductSettings | undefined };
 
 function requireConfigAction(actor: ConfigActor | undefined, action: ConfigAction): ConfigActor {
   const decision = evaluateConfigAccess({ actor, action });
@@ -151,7 +156,9 @@ async function executePublish(deps: ServiceDeps, actor: ConfigActor | undefined,
     deps,
     { tenantId: authorized.tenantId, operation: "publish", idempotencyKey: input.idempotencyKey, requestHash },
     () =>
-      deps.database.withTenant(authorized.tenantId, (tx) => publishConfigVersion(tx, command, billingDefaults)),
+      deps.database.withTenant(authorized.tenantId, (tx) =>
+        publishConfigVersion(tx, command, (active, next) => retainsBillingKeys(active ?? deps.initial, next)),
+      ),
   );
   return finalizeDelivery(deps, authorized.tenantId, committed);
 }
@@ -172,7 +179,9 @@ async function executeRollback(deps: ServiceDeps, actor: ConfigActor | undefined
     deps,
     { tenantId: authorized.tenantId, operation: "rollback", idempotencyKey: input.idempotencyKey, requestHash },
     () =>
-      deps.database.withTenant(authorized.tenantId, (tx) => rollbackConfigVersion(tx, command, billingDefaults)),
+      deps.database.withTenant(authorized.tenantId, (tx) =>
+        rollbackConfigVersion(tx, command, retainsBillingKeys),
+      ),
   );
   return finalizeDelivery(deps, authorized.tenantId, committed);
 }
@@ -199,12 +208,13 @@ async function executeRepair(deps: ServiceDeps, actor: ConfigActor | undefined, 
 
 export function createRuntimeSettingsService(deps: ServiceDeps) {
   return {
-    getHistory(actor: ConfigActor | undefined) {
+    async getHistory(actor: ConfigActor | undefined, includeDefaults = false) {
       const authorized = requireConfigAction(actor, "history");
-      return deps.database.withTenant(authorized.tenantId, async (tx) => ({
-        ...(await listConfigHistory(tx, authorized.tenantId)),
-        billingDefaults,
-      }));
+      const history = await deps.database.withTenant(authorized.tenantId, (tx) =>
+        listConfigHistory(tx, authorized.tenantId),
+      );
+      const seed = history.activeVersion === 0 ? deps.initial : undefined;
+      return includeDefaults ? { ...history, billingDefaults: billingCatalogFor(seed) } : history;
     },
     review: (actor: ConfigActor | undefined, raw: unknown) => executeReview(deps, actor, raw),
     publish: (actor: ConfigActor | undefined, raw: unknown) => executePublish(deps, actor, raw),

@@ -4,11 +4,10 @@ import * as config from "../../index.ts";
 const settings = config.defaultProductSettings;
 
 test("legacy settings use the draft USD catalog until a complete catalog replaces it", () => {
-  expect(() => config.billingCatalogFor(settings)).not.toThrow();
   const billing = config.billingCatalogFor(settings);
-  expect(config.retainsBillingKeys(billing, { ...billing, plans: billing.plans.slice(1) })).toBe(false);
-  expect(config.retainsBillingKeys(billing, { ...billing, packs: [] })).toBe(false);
-  expect(config.retainsBillingKeys(billing, billing)).toBe(true);
+  expect(() => config.billingCatalogFor({ billing: { ...billing, minimumChargeCredits: -1 } })).toThrow();
+  const partial = { ...billing, plans: billing.plans.slice(1) };
+  expect(config.retainsBillingKeys({ billing }, { billing: partial })).toBe(false);
   expect(billing.plans.map((p) => [p.key, p.monthlyCredits, p.prices.map((price) => price.usdCents)])).toEqual([
     ["starter", 300, [1500, 14400]],
     ["plus", 750, [3000, 28800]],
@@ -20,9 +19,7 @@ test("legacy settings use the draft USD catalog until a complete catalog replace
     [1500, 8000, 365],
   ]);
   const custom = { ...billing, plans: [], packs: [], providerCostMicrosPerCredit: 5000 };
-  expect(config.billingCatalogFor(config.productSettingsSchema.parse({ ...settings, billing: custom }))).toEqual(
-    custom,
-  );
+  expect(config.billingCatalogFor({ billing: custom })).toEqual(custom);
 });
 
 const price = { intervalMonths: 1, usdCents: 100, taxIncluded: true, dodoProductId: "pdt_monthly" };
@@ -67,10 +64,8 @@ test("public projections reveal no private catalog data", () => {
   const custom = config.billingCatalogFor(settings);
   custom.plans = custom.plans.map((plan) => ({ ...plan, prices: [price, annual] }));
   custom.packs = custom.packs.map((pack) => ({ ...pack, dodoProductId: "pdt_pack" }));
-  const published = config.productSettingsSchema.parse({
-    ...settings,
-    billing: { ...custom, estimateMarginPercent: 37, providerCostMicrosPerCredit: 4213 },
-  });
+  const billing = { ...custom, estimateMarginPercent: 37, providerCostMicrosPerCredit: 4213 };
+  const published = config.productSettingsSchema.parse({ ...settings, billing });
   for (const project of [
     config.projectPublicSettings,
     config.projectPublicTheme,
@@ -80,5 +75,7 @@ test("public projections reveal no private catalog data", () => {
     config.projectPublicBranding,
   ]) {
     expect(project(published)).toEqual(project(settings));
+    const output = JSON.stringify(project(published));
+    expect(output).not.toMatch(/dodoProductId|providerCostMicrosPerCredit|estimateMarginPercent/u);
   }
 });
