@@ -66,7 +66,7 @@ export function BreadcrumbSeparator({ children, className, ...props }: Component
       role="presentation"
       {...props}
     >
-      {children ?? <ChevronRight aria-hidden="true" />}
+      {children ?? <ChevronRight aria-hidden="true" className="rtl:-scale-x-100" />}
     </li>
   );
 }

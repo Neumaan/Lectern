@@ -39,6 +39,9 @@ test("renders Sidebar layout sections, separator and interactive input", async (
 
   const input = screen.getByRole("textbox", { name: "Filter slides" });
   expect(input.getAttribute("data-slot")).toBe("sidebar-input");
+  expect(input.className).toContain("h-8 px-2.5");
+  expect(input.className).toContain("disabled:bg-disabled-bg");
+  expect(input.className).toContain("aria-[invalid=true]:border-destructive");
   await user.type(input, "Intro");
   expect(screen.getByDisplayValue("Intro").getAttribute("data-slot")).toBe("sidebar-input");
 

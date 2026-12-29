@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
 import type { ComponentProps } from "react";
-import { buttonVariants } from "./button.tsx";
+import { Button, buttonVariants } from "./button.tsx";
 import { usePageCount, useUiLabels } from "./ui-kit.tsx";
 import { cn } from "./utils.ts";
 
@@ -56,7 +56,7 @@ export function PaginationPrevious({ className, ...props }: ComponentProps<typeo
       size="default"
       {...props}
     >
-      <ChevronLeft aria-hidden="true" className="size-4" />
+      <ChevronLeft aria-hidden="true" className="size-4 rtl:-scale-x-100" />
       <span className="hidden sm:block">{labels.previous}</span>
     </PaginationLink>
   );
@@ -73,7 +73,7 @@ export function PaginationNext({ className, ...props }: ComponentProps<typeof Pa
       {...props}
     >
       <span className="hidden sm:block">{labels.next}</span>
-      <ChevronRight aria-hidden="true" className="size-4" />
+      <ChevronRight aria-hidden="true" className="size-4 rtl:-scale-x-100" />
     </PaginationLink>
   );
 }
@@ -106,23 +106,25 @@ function MonolithicPagination({
   const pageCount = usePageCount(page, totalPages);
   return (
     <>
-      <button
-        className={buttonVariants({ variant: "outline", size: "sm" })}
+      <Button
+        size="sm"
+        variant="outline"
         disabled={page <= 1}
         onClick={() => onPageChange(page - 1)}
         type="button"
       >
         {labels.previous}
-      </button>
+      </Button>
       <span className="px-2 text-sm tabular-nums text-muted-foreground">{pageCount}</span>
-      <button
-        className={buttonVariants({ variant: "outline", size: "sm" })}
+      <Button
+        size="sm"
+        variant="outline"
         disabled={page >= totalPages}
         onClick={() => onPageChange(page + 1)}
         type="button"
       >
         {labels.next}
-      </button>
+      </Button>
     </>
   );
 }

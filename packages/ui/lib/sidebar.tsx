@@ -10,7 +10,7 @@ import {
   type ComponentProps,
   type MouseEvent,
 } from "react";
-import { buttonVariants } from "./button.tsx";
+import { Button } from "./button.tsx";
 import { useUiLabels } from "./ui-kit.tsx";
 import { cn, focusRingClass, modalBackdropClass } from "./utils.ts";
 
@@ -245,16 +245,18 @@ export function SidebarTrigger({ className, onClick, ...props }: ComponentProps<
     toggleSidebar();
   };
   return (
-    <button
-      className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), className)}
+    <Button
+      className={className}
+      size="icon-sm"
+      variant="ghost"
       data-slot="sidebar-trigger"
       onClick={handleClick}
       type="button"
       {...props}
     >
-      <PanelLeft aria-hidden="true" className="size-4" />
+      <PanelLeft aria-hidden="true" className="size-4 rtl:-scale-x-100" />
       <span className="sr-only">{labels.toggleSidebar}</span>
-    </button>
+    </Button>
   );
 }
 

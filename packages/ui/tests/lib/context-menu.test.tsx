@@ -69,6 +69,7 @@ test("toggles ContextMenuCheckboxItem and opens submenu via keyboard/hover", asy
     </ContextMenu>,
   );
   const arrange = screen.getByRole("menuitem", { name: "Arrange" });
+  expect(arrange.querySelector("svg")?.classList.contains("rtl:-scale-x-100")).toBe(true);
   expect(arrange.getAttribute("data-inset")).toBe("");
   expect(screen.getByRole("menuitem", { name: "Bring forward" }).textContent).toBe("Bring forward");
   await user.click(screen.getByRole("menuitemcheckbox", { name: "Lock position" }));

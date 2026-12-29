@@ -40,8 +40,12 @@ test("names the data table's filter, selection and paging with the published lab
   );
   const filter = screen.getByRole("searchbox", { name: "filterRows: Filter rows" });
   expect(filter.getAttribute("placeholder")).toBe("filterRows: Filter rows");
-  expect(screen.getByRole("checkbox", { name: "selectAllRows: Select all rows" }).tagName).toBe("INPUT");
-  expect(screen.getByRole("checkbox", { name: "selectRow: Select row tpl-pitch" }).tagName).toBe("INPUT");
+  expect(screen.getByRole("checkbox", { name: "selectAllRows: Select all rows" }).getAttribute("data-slot")).toBe(
+    "checkbox",
+  );
+  expect(screen.getByRole("checkbox", { name: "selectRow: Select row tpl-pitch" }).getAttribute("data-slot")).toBe(
+    "checkbox",
+  );
   expect(screen.getByText("pageOfTotal: Page 1 of 2").tagName).toBe("SPAN");
   expect(screen.getByRole("button", { name: "previous: Previous" }).hasAttribute("disabled")).toBe(true);
   expect(screen.getByRole("button", { name: "next: Next" }).hasAttribute("disabled")).toBe(false);

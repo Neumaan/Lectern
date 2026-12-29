@@ -1,7 +1,8 @@
 import { Separator as SeparatorPrimitive } from "@base-ui/react/separator";
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps } from "react";
-import { cn, controlBorderClass, focusRingClass } from "./utils.ts";
+import { Input } from "./forms.tsx";
+import { cn, focusRingClass } from "./utils.ts";
 
 // Source: https://ui.shadcn.com/docs/components/base/sidebar#api-reference
 export function SidebarGroup({ className, ...props }: ComponentProps<"div">) {
@@ -131,17 +132,6 @@ export function SidebarSeparator({ className, ...props }: ComponentProps<typeof 
   );
 }
 
-export function SidebarInput({ className, ...props }: ComponentProps<"input">) {
-  return (
-    <input
-      className={cn(
-        "h-8 w-full rounded-md px-2.5 text-sm placeholder:text-muted-foreground",
-        controlBorderClass,
-        focusRingClass,
-        className,
-      )}
-      data-slot="sidebar-input"
-      {...props}
-    />
-  );
+export function SidebarInput({ className, ...props }: ComponentProps<typeof Input>) {
+  return <Input className={cn("h-8 px-2.5", className)} data-slot="sidebar-input" {...props} />;
 }

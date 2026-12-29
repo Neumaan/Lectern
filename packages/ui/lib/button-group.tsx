@@ -23,17 +23,18 @@ export const buttonGroupVariants = cva(
   },
 );
 
-export type ButtonGroupProps = ComponentProps<"fieldset"> & VariantProps<typeof buttonGroupVariants>;
+export type ButtonGroupProps = useRender.ComponentProps<"div"> & VariantProps<typeof buttonGroupVariants>;
 
-export function ButtonGroup({ className, orientation = "horizontal", ...props }: ButtonGroupProps) {
-  return (
-    <fieldset
-      className={cn(buttonGroupVariants({ orientation }), className)}
-      data-orientation={orientation}
-      data-slot="button-group"
-      {...props}
-    />
-  );
+export function ButtonGroup({ className, orientation = "horizontal", render, ...props }: ButtonGroupProps) {
+  return useRender({
+    defaultTagName: "div",
+    render,
+    props: mergeProps<"div">(
+      { role: "group", className: cn(buttonGroupVariants({ orientation }), className) },
+      props,
+    ),
+    state: { slot: "button-group", orientation },
+  });
 }
 
 export function ButtonGroupText({ className, render, ...props }: useRender.ComponentProps<"div">) {

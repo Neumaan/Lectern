@@ -118,7 +118,7 @@ export function DropdownMenuSubTrigger({
       {...props}
     >
       {children}
-      <ChevronRight aria-hidden="true" className="ms-auto size-4 text-muted-foreground" />
+      <ChevronRight aria-hidden="true" className="ms-auto size-4 text-muted-foreground rtl:-scale-x-100" />
     </MenuPrimitive.SubmenuTrigger>
   );
 }

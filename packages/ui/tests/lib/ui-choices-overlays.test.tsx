@@ -23,7 +23,7 @@ test("opens Select listbox with popup, option and trigger classes and reports se
   expect(trigger.getAttribute("data-slot")).toBe("select-trigger");
   expect(trigger.textContent).toBe("Artifact");
   expect(trigger.className).toBe(
-    "inline-flex min-w-44 items-center justify-between gap-2 rounded-md px-3 text-sm disabled:cursor-not-allowed disabled:bg-disabled-bg disabled:text-disabled-foreground aria-[invalid=true]:border-destructive aria-[invalid=true]:focus-visible:outline-destructive h-9 border border-input bg-input-bg text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+    "inline-flex min-w-44 items-center justify-between gap-2 rounded-md px-3 text-sm disabled:cursor-not-allowed disabled:bg-disabled-bg disabled:text-disabled-foreground aria-[invalid=true]:border-destructive aria-[invalid=true]:focus-visible:outline-destructive h-9 border border-input bg-input-bg text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
   );
   await user.click(trigger);
   const listbox = await screen.findByRole("listbox");
@@ -62,7 +62,7 @@ test("opens Combobox with popup and item classes and filters items", async () =>
   expect(input.getAttribute("data-slot")).toBe("combobox-input");
   expect(input.getAttribute("placeholder")).toBe("Theme");
   expect(input.className).toBe(
-    "h-9 w-full rounded-md px-3 text-sm placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:bg-disabled-bg disabled:text-disabled-foreground aria-[invalid=true]:border-destructive aria-[invalid=true]:focus-visible:outline-destructive border border-input bg-input-bg text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+    "h-9 w-full rounded-md px-3 text-sm placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:bg-disabled-bg disabled:text-disabled-foreground aria-[invalid=true]:border-destructive aria-[invalid=true]:focus-visible:outline-destructive border border-input bg-input-bg text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
   );
   await user.click(input);
   await screen.findByRole("listbox");

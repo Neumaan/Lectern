@@ -15,6 +15,8 @@ test("renders ButtonGroup with horizontal and vertical orientations, text and se
     </ButtonGroup>,
   );
   const group = screen.getByRole("group", { name: "Actions" });
+  expect(group.tagName).toBe("DIV");
+  expect(group.getAttribute("role")).toBe("group");
   expect(group.getAttribute("data-orientation")).toBe("vertical");
   expect(group.getAttribute("data-slot")).toBe("button-group");
   expect(buttonGroupVariants({ orientation: "horizontal" })).toContain("rounded-s-none");

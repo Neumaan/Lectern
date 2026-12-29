@@ -68,6 +68,7 @@ test("renders DropdownMenu submenu trigger with inset and opens sub content", as
   );
   const subTrigger = screen.getByRole("menuitem", { name: "Align" });
   expect(subTrigger.getAttribute("data-slot")).toBe("dropdown-menu-sub-trigger");
+  expect(subTrigger.querySelector("svg")?.classList.contains("rtl:-scale-x-100")).toBe(true);
   expect(subTrigger.getAttribute("data-inset")).toBe("");
   await user.hover(subTrigger);
   const center = await screen.findByRole("menuitem", { name: "Center" });

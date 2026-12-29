@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ChevronDown, Plus, Send } from "lucide-react";
+import { useId, useState } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import {
   Button,
@@ -19,7 +20,26 @@ import { ChoiceControls, ComposableInputs } from "./forms-controls.tsx";
 const variants = ["default", "outline", "secondary", "ghost", "destructive", "link"] as const;
 const sizes = ["xs", "sm", "default", "lg", "icon-xs", "icon-sm", "icon", "icon-lg"] as const;
 
+function SubmitExample() {
+  const [submitted, setSubmitted] = useState(false);
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        setSubmitted(true);
+      }}
+    >
+      <Button type="submit">
+        <Send aria-hidden="true" data-icon="inline-start" />
+        Submit
+      </Button>
+      <output aria-label="Submission">{submitted ? "Submitted" : ""}</output>
+    </form>
+  );
+}
+
 function ButtonVariantsAndSizes() {
+  const savingLabel = useId();
   return (
     <>
       <div className="flex flex-wrap gap-2">
@@ -43,13 +63,12 @@ function ButtonVariantsAndSizes() {
         <Button className="rounded-full" variant="outline">
           Rounded
         </Button>
-        <Button type="submit">
-          <Send aria-hidden="true" data-icon="inline-start" />
-          Submit
-        </Button>
-        <Button disabled focusableWhenDisabled variant="secondary">
-          <Spinner label="Saving" />
-          Saving
+        <SubmitExample />
+        <Button aria-labelledby={savingLabel} disabled focusableWhenDisabled variant="secondary">
+          <span aria-hidden="true" data-icon="inline-start">
+            <Spinner />
+          </span>
+          <span id={savingLabel}>Saving</span>
         </Button>
         <a className={buttonVariants({ variant: "link", size: "sm" })} href="#docs">
           Documentation
@@ -65,19 +84,21 @@ function ButtonGroupPatterns() {
       <ButtonGroup aria-label="Deck actions">
         <ButtonGroupText>Mode</ButtonGroupText>
         <ButtonGroupSeparator />
-        <Button variant="outline">Edit</Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button aria-label="More actions" size="icon" variant="outline">
-                <ChevronDown aria-hidden="true" />
-              </Button>
-            }
-          />
-          <DropdownMenuContent>
-            <DropdownMenuItem>Duplicate</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <ButtonGroup aria-label="Edit options">
+          <Button variant="outline">Edit</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button aria-label="More actions" size="icon" variant="outline">
+                  <ChevronDown aria-hidden="true" />
+                </Button>
+              }
+            />
+            <DropdownMenuContent>
+              <DropdownMenuItem>Duplicate</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </ButtonGroup>
       </ButtonGroup>
       <ButtonGroup aria-label="Vertical controls" orientation="vertical">
         <Button variant="outline">Top</Button>
@@ -123,8 +144,17 @@ export const Buttons: StoryObj<typeof meta> = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const submit = canvas.getByRole("button", { name: "Submit" });
-    submit.focus();
+    canvas.getByRole("button", { name: "Rounded" }).focus();
+    await userEvent.tab();
     await expect(submit).toHaveFocus();
+    await expect(getComputedStyle(submit).outlineStyle).toBe("solid");
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByRole("status", { name: "Submission" })).toHaveTextContent("Submitted");
+    await userEvent.tab();
+    await expect(canvas.getByRole("button", { name: "Saving" })).toHaveFocus();
+    await expect(
+      within(canvas.getByRole("group", { name: "Deck actions" })).getByRole("group", { name: "Edit options" }),
+    ).toBeVisible();
     const more = canvas.getByRole("button", { name: "More actions" });
     await userEvent.click(more);
     await waitFor(() => expect(within(document.body).getByRole("menuitem", { name: "Duplicate" })).toBeVisible());
@@ -138,7 +168,14 @@ export const Forms: StoryObj = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const input = canvas.getByLabelText("Deck title");
+    await userEvent.click(input);
+    await userEvent.keyboard("{Enter}");
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(canvas.getByText("Title is required.")).toBeVisible();
     await userEvent.type(input, "Q4 Deck");
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.queryByText("Title is required.")).not.toBeInTheDocument();
+    await expect(canvas.getByRole("status", { name: "Saved title" })).toHaveTextContent("Q4 Deck");
     await expect(input).toHaveValue("Q4 Deck");
     await userEvent.click(canvas.getByRole("checkbox", { name: "Allow downloads" }));
     await expect(canvas.getByRole("checkbox", { name: "Allow downloads" })).toHaveAttribute(

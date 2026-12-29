@@ -13,7 +13,8 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import type { ReactNode } from "react";
 import { usePageCount, useUiLabels } from "./ui-kit.tsx";
 import { Button } from "./button.tsx";
-import { cn, focusRingClass } from "./utils.ts";
+import { Checkbox } from "./choices.tsx";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table.tsx";
 
 export const dataTableFeatures = tableFeatures({
   rowSortingFeature,
@@ -47,23 +48,18 @@ function DataTableHeaderCell<T extends RowRecord>({ header }: { header: Header<D
   const sorted = header.column.getIsSorted();
   const label = typeof header.column.columnDef.header === "string" ? header.column.columnDef.header : header.id;
   return (
-    <th
-      aria-label={label}
-      aria-sort={sortStateToAria(sorted)}
-      className="border-b border-border px-3 py-2 text-start font-medium text-foreground"
-      scope="col"
-    >
-      <button
-        className={cn("rounded-sm hover:underline", focusRingClass)}
+    <TableHead aria-label={label} aria-sort={sortStateToAria(sorted)}>
+      <Button
+        className="-ms-3"
         onClick={header.column.getToggleSortingHandler()}
+        size="sm"
         type="button"
+        variant="ghost"
       >
-        <span className="inline-flex items-center gap-1">
-          {flexRender(header.column.columnDef.header, header.getContext())}
-          <SortIcon sorted={sorted} />
-        </span>
-      </button>
-    </th>
+        {flexRender(header.column.columnDef.header, header.getContext())}
+        <SortIcon sorted={sorted} />
+      </Button>
+    </TableHead>
   );
 }
 
@@ -80,26 +76,20 @@ export function DataTableHeader<T extends RowRecord>({
 }) {
   const labels = useUiLabels();
   return (
-    <thead className="bg-surface">
+    <TableHeader>
       {headerGroups.map((group) => (
-        <tr key={group.id}>
+        <TableRow key={group.id}>
           {selectable && (
-            <th className="w-10 border-b border-border px-3 py-2 text-start" scope="col">
-              <input
-                aria-label={labels.selectAllRows}
-                checked={allSelected}
-                className={cn("size-4 rounded-sm accent-primary", focusRingClass)}
-                onChange={onToggleAll}
-                type="checkbox"
-              />
-            </th>
+            <TableHead className="w-10">
+              <Checkbox aria-label={labels.selectAllRows} checked={allSelected} onCheckedChange={onToggleAll} />
+            </TableHead>
           )}
           {group.headers.map((header) => (
             <DataTableHeaderCell key={header.id} header={header} />
           ))}
-        </tr>
+        </TableRow>
       ))}
-    </thead>
+    </TableHeader>
   );
 }
 
@@ -113,24 +103,22 @@ function DataTableRow<T extends RowRecord>({
   const labels = useUiLabels();
   const isSelected = selection?.selected.has(row.id) ?? false;
   return (
-    <tr className="border-b border-border last:border-b-0" {...(isSelected ? { "data-state": "selected" } : {})}>
+    <TableRow data-state={isSelected ? "selected" : undefined}>
       {selection !== undefined && (
-        <td className="w-10 px-3 py-2">
-          <input
+        <TableCell className="w-10">
+          <Checkbox
             aria-label={formatCopy(labels.selectRow, { row: row.id })}
             checked={isSelected}
-            className={cn("size-4 rounded-sm accent-primary", focusRingClass)}
-            onChange={() => selection.onToggle(row.id)}
-            type="checkbox"
+            onCheckedChange={() => selection.onToggle(row.id)}
           />
-        </td>
+        </TableCell>
       )}
       {row.getAllCells().map((cell) => (
-        <td key={cell.id} className="px-3 py-2 tabular-nums text-foreground">
+        <TableCell key={cell.id} className="tabular-nums">
           {flexRender(cell.column.columnDef.cell, cell.getContext())}
-        </td>
+        </TableCell>
       ))}
-    </tr>
+    </TableRow>
   );
 }
 
@@ -147,21 +135,21 @@ export function DataTableBody<T extends RowRecord>({
 }) {
   if (rows.length === 0 && emptyText !== undefined && colCount > 0) {
     return (
-      <tbody>
-        <tr>
-          <td className="px-3 py-6 text-center text-sm text-muted-foreground" colSpan={colCount}>
+      <TableBody>
+        <TableRow>
+          <TableCell className="py-6 text-center text-sm text-muted-foreground" colSpan={colCount}>
             {emptyText}
-          </td>
-        </tr>
-      </tbody>
+          </TableCell>
+        </TableRow>
+      </TableBody>
     );
   }
   return (
-    <tbody>
+    <TableBody>
       {rows.map((row) => (
         <DataTableRow key={row.id} row={row} {...(selection === undefined ? {} : { selection })} />
       ))}
-    </tbody>
+    </TableBody>
   );
 }
 

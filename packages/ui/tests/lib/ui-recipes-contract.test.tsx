@@ -108,8 +108,8 @@ test("renders Carousel classes and clamps index between first and last slides", 
     "min-w-0 shrink-0 basis-full p-4",
   );
   expect(screen.getByText("1 / 3").className).toBe("text-xs tabular-nums text-muted-foreground");
-  const previous = screen.getByRole("button", { name: "Previous" });
-  const next = screen.getByRole("button", { name: "Next" });
+  const previous = screen.getByRole<HTMLButtonElement>("button", { name: "Previous" });
+  const next = screen.getByRole<HTMLButtonElement>("button", { name: "Next" });
   expect(previous.disabled).toBe(true);
   expect(next.disabled).toBe(false);
   fireEvent.click(next);

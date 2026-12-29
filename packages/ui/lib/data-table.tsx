@@ -10,7 +10,7 @@ import {
 } from "./data-table-parts.tsx";
 import { Input } from "./forms.tsx";
 import { useUiLabels } from "./ui-kit.tsx";
-import { Table } from "./table.tsx";
+import { Table, TableCaption } from "./table.tsx";
 
 export type { DataTableColumn } from "./data-table-parts.tsx";
 
@@ -163,7 +163,7 @@ function DataTableElement<T extends RowRecord>({
   const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
   return (
     <Table>
-      <caption className="sr-only">{caption}</caption>
+      <TableCaption className="sr-only">{caption}</TableCaption>
       <DataTableHeader
         allSelected={allSelected}
         headerGroups={view.table.getHeaderGroups()}

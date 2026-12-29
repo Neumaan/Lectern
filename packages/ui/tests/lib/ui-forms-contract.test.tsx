@@ -36,13 +36,13 @@ test("renders Label, Input and Textarea with exact classes and Input type defaul
   expect(input.getAttribute("data-slot")).toBe("input");
   expect(input.getAttribute("type")).toBe("text");
   expect(input.className).toBe(
-    "h-9 w-full rounded-md px-3 text-sm placeholder:text-muted-foreground file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground disabled:cursor-not-allowed disabled:bg-disabled-bg disabled:text-disabled-foreground aria-[invalid=true]:border-destructive aria-[invalid=true]:focus-visible:outline-destructive border border-input bg-input-bg text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+    "h-9 w-full rounded-md px-3 text-sm placeholder:text-muted-foreground file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground disabled:cursor-not-allowed disabled:bg-disabled-bg disabled:text-disabled-foreground aria-[invalid=true]:border-destructive aria-[invalid=true]:focus-visible:outline-destructive border border-input bg-input-bg text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
   );
   expect(screen.getByLabelText("Email").getAttribute("type")).toBe("email");
   const textarea = screen.getByRole("textbox", { name: "Notes" });
   expect(textarea.getAttribute("data-slot")).toBe("textarea");
   expect(textarea.className).toBe(
-    "min-h-20 w-full rounded-md px-3 py-2 text-sm placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:bg-disabled-bg disabled:text-disabled-foreground aria-[invalid=true]:border-destructive aria-[invalid=true]:focus-visible:outline-destructive border border-input bg-input-bg text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+    "min-h-20 w-full rounded-md px-3 py-2 text-sm placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:bg-disabled-bg disabled:text-disabled-foreground aria-[invalid=true]:border-destructive aria-[invalid=true]:focus-visible:outline-destructive border border-input bg-input-bg text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
   );
 });
 
@@ -59,7 +59,7 @@ test("renders NativeSelect with wrapper, select and chevron classes", () => {
   expect(wrapper?.getAttribute("data-slot")).toBe("native-select-wrapper");
   expect(wrapper?.className).toBe("relative inline-flex w-full items-center");
   expect(select.className).toBe(
-    "h-9 w-full appearance-none rounded-md ps-3 pe-8 text-sm disabled:cursor-not-allowed disabled:bg-disabled-bg disabled:text-disabled-foreground border border-input bg-input-bg text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+    "h-9 w-full appearance-none rounded-md ps-3 pe-8 text-sm disabled:cursor-not-allowed disabled:bg-disabled-bg disabled:text-disabled-foreground border border-input bg-input-bg text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
   );
   expect(select.textContent).toBe("Slides");
   expect(wrapper?.querySelector("svg")?.getAttribute("class")).toContain(
@@ -107,7 +107,7 @@ test("renders InputOtp roots, per-digit aria labels and input classes", () => {
   expect(inputs[2]?.getAttribute("aria-label")).toBe("Code, digit 3");
   for (const input of inputs) {
     expect(input.className).toBe(
-      "size-10 rounded-md text-center font-mono text-base tabular-nums focus-visible:z-10 disabled:cursor-not-allowed disabled:bg-disabled-bg disabled:text-disabled-foreground aria-[invalid=true]:border-destructive border border-input bg-input-bg text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+      "size-10 rounded-md text-center font-mono text-base tabular-nums focus-visible:z-10 disabled:cursor-not-allowed disabled:bg-disabled-bg disabled:text-disabled-foreground aria-[invalid=true]:border-destructive border border-input bg-input-bg text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
     );
   }
 });

@@ -7,12 +7,6 @@ import { renderWithUiKit } from "../ui-kit.tsx";
 
 afterEach(cleanup);
 
-function readChecked(name: string): boolean {
-  const control = screen.getByRole("checkbox", { name });
-  if (!(control instanceof HTMLInputElement)) throw new Error(`Expected checkbox input for ${name}`);
-  return control.checked;
-}
-
 test("cycles sorting aria-sort headers across DataTable columns", async () => {
   const user = userEvent.setup();
   renderWithUiKit(
@@ -59,13 +53,13 @@ test("supports select-all, row checkboxes and Previous/Next pagination", async (
   expect(screen.getByText("Page 1 of 2").textContent).toBe("Page 1 of 2");
   expect(screen.getByRole("button", { name: "Previous" }).hasAttribute("disabled")).toBe(true);
   await user.click(screen.getByRole("checkbox", { name: "Select all rows" }));
-  expect(readChecked("Select row p1")).toBe(true);
-  expect(readChecked("Select row p2")).toBe(true);
+  expect(screen.getByRole("checkbox", { name: "Select row p1" }).getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByRole("checkbox", { name: "Select row p2" }).getAttribute("aria-checked")).toBe("true");
   expect(screen.getByRole("checkbox", { name: "Select row p1" }).closest("tr")?.getAttribute("data-state")).toBe(
     "selected",
   );
   await user.click(screen.getByRole("checkbox", { name: "Select row p2" }));
-  expect(readChecked("Select all rows")).toBe(false);
+  expect(screen.getByRole("checkbox", { name: "Select all rows" }).getAttribute("aria-checked")).toBe("false");
   await user.click(screen.getByRole("button", { name: "Next" }));
   expect(screen.getByText("Page 2 of 2").textContent).toBe("Page 2 of 2");
   expect(screen.getByRole("button", { name: "Next" }).hasAttribute("disabled")).toBe(true);

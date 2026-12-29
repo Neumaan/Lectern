@@ -16,21 +16,25 @@ const rows = [
   { name: "Alpha", count: 2 },
 ];
 
-test("renders DataTable caption, header and cell classes with aria-sort states", () => {
+test("renders DataTable caption, shared header and cell controls with aria-sort states", () => {
   renderWithUiKit(<DataTable caption="Artifacts" columns={columns} rows={rows} />);
-  expect(screen.getByText("Artifacts").className).toBe("sr-only");
+  expect(screen.getByText("Artifacts").classList.contains("sr-only")).toBe(true);
+  expect(screen.getByText("Artifacts").getAttribute("data-slot")).toBe("table-caption");
   expect(screen.getByRole("table").className).toBe("w-full border-collapse text-start text-sm");
-  const headers = screen.getAllByRole("columnheader");
-  expect(headers[0]?.className).toBe("border-b border-border px-3 py-2 text-start font-medium text-foreground");
-  expect(headers[0]?.closest("thead")?.className).toBe("bg-surface");
-  expect(screen.getByRole("button", { name: "Name" }).className).toBe(
-    "rounded-sm hover:underline outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-  );
-  expect(headers[0]?.getAttribute("aria-sort")).toBe("ascending");
-  expect(headers[1]?.getAttribute("aria-sort")).toBe("none");
-  expect(screen.getAllByRole("cell")[0]?.textContent).toBe("Alpha");
-  expect(screen.getAllByRole("cell")[0]?.className).toBe("px-3 py-2 tabular-nums text-foreground");
-  expect(screen.getAllByRole("cell")[0]?.closest("tr")?.className).toBe("border-b border-border last:border-b-0");
+  const name = screen.getByRole("columnheader", { name: "Name" });
+  expect(name.getAttribute("data-slot")).toBe("table-head");
+  expect(name.closest("thead")?.getAttribute("data-slot")).toBe("table-header");
+  const sort = screen.getByRole("button", { name: "Name" });
+  expect(sort.getAttribute("data-slot")).toBe("button");
+  expect(sort.className).toContain("focus-visible:outline-ring");
+  expect(name.getAttribute("aria-sort")).toBe("ascending");
+  expect(screen.getByRole("columnheader", { name: "Count" }).getAttribute("aria-sort")).toBe("none");
+  const cell = screen.getByRole("cell", { name: "Alpha" });
+  expect(cell.getAttribute("data-slot")).toBe("table-cell");
+  expect(cell.className).toContain("tabular-nums");
+  expect(cell.closest("tr")?.hasAttribute("data-state")).toBe(false);
+  expect(cell.closest("tr")?.getAttribute("data-slot")).toBe("table-row");
+  expect(cell.closest("tbody")?.getAttribute("data-slot")).toBe("table-body");
 });
 
 test("toggles sorting between ascending, descending and unsorted columns", () => {
@@ -55,11 +59,15 @@ test("toggles sorting between ascending, descending and unsorted columns", () =>
 });
 
 test("renders an empty DataTable without columns or rows", () => {
-  renderWithUiKit(<DataTable caption="Nothing" columns={[]} rows={[]} />);
+  const { rerender } = renderWithUiKit(<DataTable caption="Nothing" columns={[]} rows={[]} emptyText="No rows" />);
   expect(screen.getByRole("table")).not.toBeNull();
   expect(screen.queryAllByRole("columnheader")).toHaveLength(0);
   expect(screen.queryAllByRole("cell")).toHaveLength(0);
   expect(screen.getByText("Nothing").textContent).toBe("Nothing");
+  rerender(<DataTable caption="Nothing" columns={columns} rows={[]} />);
+  expect(screen.queryAllByRole("cell")).toHaveLength(0);
+  rerender(<DataTable caption="Nothing" columns={columns} rows={[]} emptyText="No rows" />);
+  expect(screen.getByRole("cell", { name: "No rows" }).getAttribute("colspan")).toBe("2");
 });
 
 test("recomputes DataTable columns and supports a custom rowKey function", () => {

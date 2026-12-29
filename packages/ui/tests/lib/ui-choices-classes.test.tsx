@@ -16,11 +16,11 @@ test("renders Checkbox and Switch classes", () => {
   const checkbox = screen.getByRole("checkbox", { name: "Enable export" });
   expect(checkbox.getAttribute("data-slot")).toBe("checkbox");
   expect(checkbox.className).toBe(
-    "flex size-5 shrink-0 items-center justify-center rounded-sm data-[checked]:border-primary data-[checked]:bg-primary data-[checked]:text-primary-foreground border border-input bg-input-bg text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+    "flex size-5 shrink-0 items-center justify-center rounded-sm data-[checked]:border-primary data-[checked]:bg-primary data-[checked]:text-primary-foreground border border-input bg-input-bg text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
   );
   const switchControl = screen.getByRole("switch", { name: "Auto save" });
   expect(switchControl.className).toBe(
-    "inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-input bg-muted p-0.5 transition-colors data-[checked]:border-primary data-[checked]:bg-primary outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+    "inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-input bg-muted p-0.5 transition-colors data-[checked]:border-primary data-[checked]:bg-primary outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
   );
   expect(switchControl.querySelector("span")?.className).toBe(
     "size-4.5 rounded-full bg-surface-elevated transition-transform data-[checked]:translate-x-5 rtl:data-[checked]:-translate-x-5",
@@ -41,14 +41,14 @@ test("renders Toggle, ToggleGroup, RadioGroup and RadioGroupItem classes", () =>
   );
   expect(screen.getByRole("button", { name: "Italic" }).getAttribute("data-slot")).toBe("toggle");
   expect(screen.getByRole("button", { name: "Italic" }).className).toBe(
-    "inline-flex shrink-0 items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap transition-colors select-none hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:bg-disabled-bg disabled:text-disabled-foreground data-[disabled]:pointer-events-none data-[disabled]:bg-disabled-bg data-[disabled]:text-disabled-foreground data-[pressed]:bg-primary data-[pressed]:text-primary-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring border border-border bg-background text-foreground h-9 min-w-9 px-3 text-sm",
+    "inline-flex shrink-0 items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap transition-colors select-none hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:bg-disabled-bg disabled:text-disabled-foreground data-[disabled]:pointer-events-none data-[disabled]:bg-disabled-bg data-[disabled]:text-disabled-foreground data-[pressed]:bg-primary data-[pressed]:text-primary-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid border border-border bg-background text-foreground h-9 min-w-9 px-3 text-sm",
   );
   expect(screen.getByRole("group", { name: "Alignment" }).className).toBe(
     "inline-flex items-center gap-1 rounded-md bg-muted p-1 data-[orientation=vertical]:flex-col data-[orientation=vertical]:items-stretch data-[disabled]:opacity-50",
   );
   expect(screen.getByRole("radiogroup", { name: "Visibility" }).className).toBe("grid gap-2");
   expect(screen.getByRole("radio", { name: "Private" }).className).toBe(
-    "flex size-5 shrink-0 items-center justify-center rounded-full border border-input bg-input-bg text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+    "flex size-5 shrink-0 items-center justify-center rounded-full border border-input bg-input-bg text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
   );
 });
 
@@ -89,7 +89,7 @@ test("renders Slider structure and applies its exact classes", () => {
   );
   const thumb = slider.querySelector(".block");
   expect(thumb?.className).toBe(
-    "block size-4 shrink-0 rounded-full border-2 border-primary bg-surface-elevated transition-colors data-[disabled]:cursor-not-allowed data-[disabled]:border-disabled-foreground data-[disabled]:bg-disabled-bg outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+    "block size-4 shrink-0 rounded-full border-2 border-primary bg-surface-elevated transition-colors data-[disabled]:cursor-not-allowed data-[disabled]:border-disabled-foreground data-[disabled]:bg-disabled-bg outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
   );
   expect(slider.querySelector('input[type="range"]')?.getAttribute("value")).toBe("30");
 });

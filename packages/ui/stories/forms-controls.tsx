@@ -1,5 +1,7 @@
-import { Copy } from "lucide-react";
+import { Copy, Save } from "lucide-react";
+import { useState } from "react";
 import {
+  Button,
   Checkbox,
   Combobox,
   Field,
@@ -89,17 +91,39 @@ function OtpExamples() {
   );
 }
 
+function TitleForm() {
+  const [title, setTitle] = useState("");
+  const [saved, setSaved] = useState<string>();
+  const invalid = saved === "";
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        setSaved(title.trim());
+      }}
+      className="grid gap-2"
+    >
+      <Field invalid={invalid}>
+        <FieldLabel>Deck title</FieldLabel>
+        <Input required value={title} onValueChange={setTitle} placeholder="Q4 Review" />
+        <FieldDescription>Visible to invited Guests.</FieldDescription>
+        <FieldError match={invalid}>Title is required.</FieldError>
+      </Field>
+      <Button type="submit">
+        Save <Save aria-hidden="true" data-icon="inline-end" />
+      </Button>
+      <output aria-label="Saved title">{saved}</output>
+    </form>
+  );
+}
+
 export function ComposableInputs() {
   return (
     <FieldSet>
       <FieldLegend>Share settings</FieldLegend>
       <FieldGroup>
-        <Field>
-          <FieldLabel>Deck title</FieldLabel>
-          <Input placeholder="Q4 Review" />
-          <FieldDescription>Visible to invited Guests.</FieldDescription>
-          <FieldError match>Title is required.</FieldError>
-        </Field>
+        <TitleForm />
         <Field orientation="horizontal">
           <FieldContent>
             <FieldTitle>Summary note</FieldTitle>

@@ -83,9 +83,24 @@ function DisplayEntries() {
   );
 }
 
+function DateExamples() {
+  const [date, setDate] = useState(new Date(2026, 11, 12));
+  const picker = {
+    month: date.getMonth() + 1,
+    year: date.getFullYear(),
+    selectedDay: date.getDate(),
+    onSelectDay: (_day: number, next: Date) => setDate(next),
+  };
+  return (
+    <div className="flex flex-wrap items-start gap-4">
+      <Calendar {...picker} />
+      <DatePicker {...picker} />
+    </div>
+  );
+}
+
 function RecipeEntries() {
   const [page, setPage] = useState(1);
-  const [day, setDay] = useState<number>(12);
   return (
     <>
       <Tabs defaultValue="data">
@@ -107,10 +122,7 @@ function RecipeEntries() {
           <Pagination onPageChange={setPage} page={page} totalPages={3} />
         </TabsContent>
       </Tabs>
-      <div className="flex flex-wrap items-start gap-4">
-        <Calendar month={12} onSelectDay={setDay} selectedDay={day} year={2026} />
-        <DatePicker month={12} onSelectDay={setDay} selectedDay={day} year={2026} />
-      </div>
+      <DateExamples />
       <Carousel items={[<div key="1">Slide 1</div>, <div key="2">Slide 2</div>]} label="Slides" />
       <Chart
         series={[
@@ -196,9 +208,24 @@ const meta = { title: "Catalog/Data Navigation and Recipes", component: CatalogS
 export default meta;
 const labels = defaultPublicContent.uiLabels;
 
+async function selectNextYear(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement);
+  const trigger = canvas
+    .getAllByRole("button", { name: "Dec 12, 2026" })
+    .find((button) => button.getAttribute("aria-haspopup") === "dialog");
+  if (!trigger) throw new Error("Missing date picker trigger");
+  await userEvent.click(trigger);
+  const picker = within(await within(document.body).findByRole("dialog"));
+  await userEvent.click(picker.getByRole("button", { name: labels.nextMonth }));
+  await userEvent.click(picker.getByRole("button", { name: "Jan 5, 2027" }));
+  await waitFor(() => expect(trigger).toHaveFocus());
+  await expect(trigger).toHaveTextContent("Jan 5, 2027");
+}
+
 export const Default: StoryObj<typeof meta> = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await selectNextYear(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: labels.next }));
     await expect(canvas.getByText("Slide 2")).toBeVisible();
     await userEvent.click(canvas.getByRole("tab", { name: "Navigation" }));

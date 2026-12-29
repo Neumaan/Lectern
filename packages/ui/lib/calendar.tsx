@@ -66,16 +66,19 @@ type CalendarSharedProps = {
   onMonthChange?: (month: Date) => void;
 };
 
-type LegacyCalendarProps = CalendarSharedProps & {
-  mode?: undefined;
+type DaySelection = {
   year: number;
   month: number;
   selectedDay?: number;
-  onSelectDay: (day: number) => void;
+  /** The full local date distinguishes the same day number in different months. */
+  onSelectDay: (day: number, date: Date) => void;
 };
+
+type LegacyCalendarProps = CalendarSharedProps & DaySelection & { mode?: undefined };
 
 type SingleDateCalendarProps = CalendarSharedProps & {
   mode: "single";
+  defaultMonth?: Date;
   month?: Date;
   selected?: Date;
   onSelect?: (date: Date | undefined) => void;
@@ -130,7 +133,12 @@ export function Calendar(props: CalendarProps) {
       props.mode === "range" ? (
         <DayPicker {...base} mode="range" {...optionalSelectProps(props.selected, props.onSelect)} />
       ) : (
-        <DayPicker {...base} mode="single" {...optionalSelectProps(props.selected, props.onSelect)} />
+        <DayPicker
+          {...base}
+          mode="single"
+          {...(props.defaultMonth === undefined ? {} : { defaultMonth: props.defaultMonth })}
+          {...optionalSelectProps(props.selected, props.onSelect)}
+        />
       );
     return (
       <CalendarFrame {...(props.className === undefined ? {} : { className: props.className })}>
@@ -138,29 +146,34 @@ export function Calendar(props: CalendarProps) {
       </CalendarFrame>
     );
   }
-  return <LegacyCalendar text={text} {...props} />;
+  return <LegacyCalendar key={`${props.year}-${props.month}`} text={text} {...props} />;
+}
+
+function useDaySelection({ year, month, selectedDay, onSelectDay }: DaySelection) {
+  const [picked, setPicked] = useState<{ year: number; month: number; date: Date }>();
+  // Day-only consumers keep the month they chose until the controlled value changes.
+  if (picked && (picked.year !== year || picked.month !== month || picked.date.getDate() !== selectedDay))
+    setPicked(undefined);
+  const selected =
+    selectedDay === undefined ? undefined : (picked?.date ?? new Date(year, month - 1, selectedDay));
+  function select(date: Date) {
+    setPicked({ year, month, date });
+    onSelectDay(date.getDate(), date);
+  }
+  return { selected, select };
 }
 
 function LegacyCalendar({ text, ...props }: LegacyCalendarProps & { text: CalendarText }) {
-  const { year, month, selectedDay, onSelectDay, className, onMonthChange } = props;
-  const key = `${year}-${month}`;
-  const [navOverride, setNavOverride] = useState<{ key: string; date: Date } | undefined>();
-  const displayedMonth = navOverride?.key === key ? navOverride.date : new Date(year, month - 1, 1);
-
-  const selected = selectedDay === undefined ? undefined : new Date(year, month - 1, selectedDay);
-  const handleMonthChange = (next: Date) => {
-    setNavOverride({ key, date: next });
-    onMonthChange?.(next);
-  };
-
+  const { year, month, className } = props;
+  const { selected, select } = useDaySelection(props);
   return (
     <CalendarFrame {...(className === undefined ? {} : { className })}>
       <DayPicker
-        {...sharedPickerProps({ ...props, onMonthChange: handleMonthChange }, text)}
+        {...sharedPickerProps(props, text)}
         mode="single"
-        month={displayedMonth}
+        defaultMonth={new Date(year, month - 1, 1)}
         onSelect={(date) => {
-          if (date !== undefined) onSelectDay(date.getDate());
+          if (date !== undefined) select(date);
         }}
         selected={selected}
       />
@@ -168,43 +181,35 @@ function LegacyCalendar({ text, ...props }: LegacyCalendarProps & { text: Calend
   );
 }
 
-export type DatePickerProps = {
-  year: number;
-  month: number;
-  selectedDay?: number;
-  onSelectDay: (day: number) => void;
+export type DatePickerProps = DaySelection & {
   placeholder?: string;
   hideNavigation?: boolean;
 };
 
-export function DatePicker({
-  year,
-  month,
-  selectedDay,
-  onSelectDay,
-  placeholder,
-  hideNavigation = false,
-}: DatePickerProps) {
+export function DatePicker(props: DatePickerProps) {
+  const { placeholder, hideNavigation = false } = props;
+  const { selected, select } = useDaySelection(props);
   const [open, setOpen] = useState(false);
   const labels = useUiLabels();
   const localization = useUiLocalization();
   const display =
-    selectedDay === undefined
+    selected === undefined
       ? (placeholder ?? labels.selectDate)
-      : formatCalendarDate({ year, month, day: selectedDay }, localization);
+      : formatCalendarDate(calendarDay(selected), localization);
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger render={<Button variant="outline">{display}</Button>} />
       <PopoverContent className="w-auto p-0">
         <Calendar
           hideNavigation={hideNavigation}
-          month={month}
-          onSelectDay={(day) => {
-            onSelectDay(day);
+          mode="single"
+          defaultMonth={selected ?? new Date(props.year, props.month - 1, 1)}
+          {...(selected === undefined ? {} : { selected })}
+          onSelect={(date) => {
+            if (date === undefined) return;
+            select(date);
             setOpen(false);
           }}
-          {...(selectedDay === undefined ? {} : { selectedDay })}
-          year={year}
         />
       </PopoverContent>
     </Popover>

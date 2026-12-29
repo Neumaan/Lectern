@@ -32,7 +32,9 @@ test("supports standalone Sidebar outside provider and collapsible SidebarTrigge
   renderSidebarShell();
   const sidebar = screen.getByLabelText("Workspace");
   expect(sidebar.getAttribute("data-state")).toBe("expanded");
-  await user.click(within(screen.getByRole("main")).getByRole("button", { name: "Toggle Sidebar" }));
+  const trigger = within(screen.getByRole("main")).getByRole("button", { name: "Toggle Sidebar" });
+  expect(trigger.querySelector("svg")?.classList.contains("rtl:-scale-x-100")).toBe(true);
+  await user.click(trigger);
   expect(sidebar.getAttribute("data-state")).toBe("collapsed");
   expect(sidebar.getAttribute("data-collapsible")).toBe("icon");
 

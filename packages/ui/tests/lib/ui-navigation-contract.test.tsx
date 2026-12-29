@@ -106,6 +106,9 @@ test("renders Breadcrumb current, linked and plain items with separators", () =>
   expect(items[0]?.className).toBe("inline-flex items-center gap-1.5");
   expect(nav.querySelectorAll('li[data-slot="breadcrumb-separator"]')).toHaveLength(2);
   expect(nav.querySelectorAll('li[data-slot="breadcrumb-separator"] svg')).toHaveLength(2);
+  expect(nav.querySelectorAll('[data-slot="breadcrumb-separator"] svg[class~="rtl:-scale-x-100"]')).toHaveLength(
+    2,
+  );
   const link = screen.getByRole("link", { name: "First" });
   expect(link.getAttribute("href")).toBe("/first");
   expect(link.className).toContain("rounded-sm text-link transition-colors hover:text-link-hover hover:underline");
@@ -128,7 +131,7 @@ test("updates Pagination triggers around page boundaries", () => {
   const nav = screen.getByRole("navigation", { name: "Pagination" });
   expect(nav.getAttribute("data-slot")).toBe("pagination");
   expect(nav.className).toBe("inline-flex items-center justify-center gap-2");
-  const buttons = screen.getAllByRole("button");
+  const buttons = screen.getAllByRole<HTMLButtonElement>("button");
   expect(buttons[0]?.disabled).toBe(true);
   expect(buttons[1]?.disabled).toBe(false);
   expect(buttons[0]?.className).toContain("border border-border bg-background text-foreground");
@@ -137,12 +140,12 @@ test("updates Pagination triggers around page boundaries", () => {
   expect(screen.getByText("Page 1 of 3").textContent).toBe("Page 1 of 3");
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
   rerender(<Pagination onPageChange={(next) => changes.push(next)} page={3} totalPages={3} />);
-  const endButtons = screen.getAllByRole("button");
+  const endButtons = screen.getAllByRole<HTMLButtonElement>("button");
   expect(endButtons[0]?.disabled).toBe(false);
   expect(endButtons[1]?.disabled).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Previous" }));
   rerender(<Pagination onPageChange={(next) => changes.push(next)} page={2} totalPages={3} />);
-  const middleButtons = screen.getAllByRole("button");
+  const middleButtons = screen.getAllByRole<HTMLButtonElement>("button");
   expect(middleButtons[0]?.disabled).toBe(false);
   expect(middleButtons[1]?.disabled).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
