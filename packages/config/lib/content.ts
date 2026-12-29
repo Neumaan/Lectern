@@ -126,6 +126,7 @@ export const uiLabelsSchema = z
     messageFrom: templateTextSchema(80, ["sender"]),
     selectRow: templateTextSchema(80, ["row"]),
     pageOfTotal: templateTextSchema(80, ["page", "totalPages"]),
+    slidePosition: templateTextSchema(80, ["position", "total"]),
     sliderThumb: templateTextSchema(80, ["index"]),
     labelledSliderThumb: templateTextSchema(80, ["label", "index"]),
     otpDigit: templateTextSchema(80, ["index"]),
