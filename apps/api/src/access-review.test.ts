@@ -1,3 +1,4 @@
+import type { FastifyInstance } from "fastify";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
@@ -15,6 +16,7 @@ import {
   GOOGLE_SIGN_IN_CALLBACK_PATH,
   READINESS_PATH,
   SIGN_IN_SESSION_PATH,
+  SIGN_IN_SESSION_REVERIFY_PATH,
   SIGN_OUT_EVERYWHERE_PATH,
   SIGN_OUT_PATH,
 } from "@acme/config";
@@ -25,43 +27,23 @@ import { createMigratedPgliteDatabase } from "../../../tests/fakes/runtime-confi
 import { createEventStateSource } from "./event-stream.ts";
 import { createApi } from "./index.ts";
 
-type RouteEntry = {
-  readonly method: string;
-  readonly path: string;
-  readonly cells: readonly string[];
-};
-
-type ParsedAccessReview = {
-  readonly sections: ReadonlyMap<string, readonly RouteEntry[]>;
-};
+type RouteEntry = { readonly method: string; readonly path: string; readonly cells: readonly string[] };
+type ParseState = { section: string | undefined; inTable: boolean; sawSeparator: boolean };
 
 const accessReviewPath = resolve(import.meta.dirname, "../../../docs/access-review.md");
 const requiredColumnCount = 9;
 const testTenantId = tenantIdSchema.parse("0199f0c0-0000-7000-8000-000000000005");
-const fullFastifyMethodSet = new Set([
-  "GET",
-  "HEAD",
-  "TRACE",
-  "DELETE",
-  "OPTIONS",
-  "PATCH",
-  "PUT",
-  "POST",
-  "QUERY",
-]);
+const fullMethods = new Set(["GET", "HEAD", "TRACE", "DELETE", "OPTIONS", "PATCH", "PUT", "POST", "QUERY"]);
 
-function splitTableRow(line: string): string[] {
-  return line
+const stripBackticks = (value: string) => value.replace(/^`|`$/gu, "");
+const routeKey = (entry: { method: string; path: string }) => `${entry.method.toUpperCase()} ${entry.path}`;
+const splitTableRow = (line: string) =>
+  line
     .trim()
     .replace(/^\|/u, "")
     .replace(/\|$/u, "")
     .split("|")
     .map((cell) => cell.trim());
-}
-
-function stripBackticks(value: string): string {
-  return value.replace(/^`|`$/gu, "");
-}
 
 function isRouteTableHeader(cells: readonly string[]): boolean {
   return (
@@ -71,138 +53,124 @@ function isRouteTableHeader(cells: readonly string[]): boolean {
   );
 }
 
-function parseAccessReview(markdown: string): ParsedAccessReview {
-  const sections = new Map<string, RouteEntry[]>();
-  let currentSection: string | undefined;
-  let inRouteTable = false;
-  let sawSeparator = false;
+function appendRow(sections: Map<string, RouteEntry[]>, section: string, cells: string[]): void {
+  const path = stripBackticks(cells[0] ?? "");
+  const methods = (cells[1] ?? "").split(",").map((part) => stripBackticks(part.trim()));
+  const entries = sections.get(section) ?? [];
+  for (const method of methods) entries.push({ method, path, cells });
+  sections.set(section, entries);
+}
 
-  for (const rawLine of markdown.split(/\r?\n/u)) {
-    const line = rawLine.trim();
-    const headingMatch = /^###\s+(.+)$/u.exec(line);
-    if (headingMatch?.[1] !== undefined) {
-      currentSection = headingMatch[1].trim();
-      inRouteTable = false;
-      sawSeparator = false;
-      continue;
-    }
-    if (!line.startsWith("|")) {
-      inRouteTable = false;
-      sawSeparator = false;
-      continue;
-    }
-    if (currentSection === undefined) continue;
-    const cells = splitTableRow(line);
-    if (!inRouteTable) {
-      if (isRouteTableHeader(cells)) {
-        inRouteTable = true;
-        sawSeparator = false;
-      }
-      continue;
-    }
-    if (!sawSeparator) {
-      sawSeparator = true;
-      continue;
-    }
-    const path = stripBackticks(cells[0] ?? "");
-    const methodCell = cells[1] ?? "";
-    const methods = methodCell.split(",").map((part) => stripBackticks(part.trim()));
-    const entries = sections.get(currentSection) ?? [];
-    for (const method of methods) {
-      entries.push({ method, path, cells });
-    }
-    sections.set(currentSection, entries);
+function stepTableState(state: ParseState, line: string, sections: Map<string, RouteEntry[]>): void {
+  const heading = /^###\s+(.+)$/u.exec(line);
+  if (heading?.[1] !== undefined) {
+    state.section = heading[1].trim();
+    state.inTable = false;
+    state.sawSeparator = false;
+    return;
   }
-  return { sections };
+  if (!line.startsWith("|") || state.section === undefined) {
+    state.inTable = false;
+    state.sawSeparator = false;
+    return;
+  }
+  const cells = splitTableRow(line);
+  if (!state.inTable) {
+    state.inTable = isRouteTableHeader(cells);
+    state.sawSeparator = false;
+    return;
+  }
+  if (!state.sawSeparator) {
+    state.sawSeparator = true;
+    return;
+  }
+  appendRow(sections, state.section, cells);
+}
+
+function parseAccessReview(markdown: string): ReadonlyMap<string, readonly RouteEntry[]> {
+  const sections = new Map<string, RouteEntry[]>();
+  const state: ParseState = { section: undefined, inTable: false, sawSeparator: false };
+  for (const rawLine of markdown.split(/\r?\n/u)) stepTableState(state, rawLine.trim(), sections);
+  return sections;
 }
 
 const orpcProcedureSchema = z.object({
-  "~orpc": z.object({
-    route: z.object({
-      method: z.string().min(1),
-      path: z.string().startsWith("/"),
-    }),
-  }),
+  "~orpc": z.object({ route: z.object({ method: z.string().min(1), path: z.string().startsWith("/") }) }),
 });
 
 function collectContractRoutes(
   router: unknown,
   prefix = "",
   results: Array<{ method: string; path: string }> = [],
-): Array<{ method: string; path: string }> {
+) {
   if (typeof router !== "object" || router === null) return results;
   for (const [, value] of Object.entries(router)) {
     const parsed = orpcProcedureSchema.safeParse(value);
     if (parsed.success) {
-      const { method, path } = parsed.data["~orpc"].route;
-      results.push({ method: method.toUpperCase(), path: `${prefix}${path}` });
-      continue;
+      results.push({
+        method: parsed.data["~orpc"].route.method.toUpperCase(),
+        path: `${prefix}${parsed.data["~orpc"].route.path}`,
+      });
+    } else {
+      collectContractRoutes(value, prefix, results);
     }
-    collectContractRoutes(value, prefix, results);
   }
   return results;
+}
+
+function expandTreeMethods(methodsText: string, fullPath: string): Array<{ method: string; path: string }> {
+  const rawMethods = methodsText.split(",").map((part) => part.trim().toUpperCase());
+  if (rawMethods.length === fullMethods.size && rawMethods.every((m) => fullMethods.has(m))) {
+    return [{ method: "ALL", path: fullPath }];
+  }
+  const hasGet = rawMethods.includes("GET");
+  return rawMethods
+    .filter((method) => !(method === "HEAD" && hasGet))
+    .map((method) => ({ method, path: fullPath }));
+}
+
+function resolveTreePath(prefixByDepth: Map<number, string>, depth: number, segment: string): string {
+  const parent = depth === 0 ? "" : (prefixByDepth.get(depth - 1) ?? "");
+  const joiner = segment === "*" && parent.length > 0 && !parent.endsWith("/") ? "/" : "";
+  const fullPath = `${parent}${joiner}${segment}`;
+  prefixByDepth.set(depth, fullPath);
+  for (const key of [...prefixByDepth.keys()]) {
+    if (key > depth) prefixByDepth.delete(key);
+  }
+  return fullPath;
 }
 
 /** Parses `api.printRoutes({ commonPrefix: false })` tree lines into `{ method, path }` entries. */
 function parseFastifyRouteTree(tree: string): Array<{ method: string; path: string }> {
   const routes: Array<{ method: string; path: string }> = [];
   const prefixByDepth = new Map<number, string>();
-
   for (const line of tree.split(/\r?\n/u)) {
     const match = /^(.*?)([├└]──)\s+([^\s]+)(?:\s+\(([^)]+)\))?$/u.exec(line);
     if (match === null) continue;
-    const indent = match[1] ?? "";
-    const segment = match[3] ?? "";
-    const methodsText = match[4];
-    const depth = Math.floor(indent.length / 4);
-    const parent = depth === 0 ? "" : (prefixByDepth.get(depth - 1) ?? "");
-    const joiner = segment === "*" && parent.length > 0 && !parent.endsWith("/") ? "/" : "";
-    const fullPath = `${parent}${joiner}${segment}`;
-    prefixByDepth.set(depth, fullPath);
-    for (const key of [...prefixByDepth.keys()]) {
-      if (key > depth) prefixByDepth.delete(key);
-    }
-    if (methodsText === undefined) continue;
-    const rawMethods = methodsText.split(",").map((part) => part.trim().toUpperCase());
-    if (rawMethods.length === fullFastifyMethodSet.size && rawMethods.every((m) => fullFastifyMethodSet.has(m))) {
-      routes.push({ method: "ALL", path: fullPath });
-      continue;
-    }
-    const hasGet = rawMethods.includes("GET");
-    for (const method of rawMethods) {
-      if (method === "HEAD" && hasGet) continue;
-      routes.push({ method, path: fullPath });
-    }
+    const depth = Math.floor((match[1] ?? "").length / 4);
+    const fullPath = resolveTreePath(prefixByDepth, depth, match[3] ?? "");
+    if (match[4] !== undefined) routes.push(...expandTreeMethods(match[4], fullPath));
   }
   return routes;
 }
 
-function routeKey(entry: { method: string; path: string }): string {
-  return `${entry.method.toUpperCase()} ${entry.path}`;
-}
-
-function findRouteMismatches(
-  documented: readonly RouteEntry[],
-  registered: ReadonlySet<string>,
-): { missing: string[]; extra: string[] } {
+function findRouteMismatches(documented: readonly RouteEntry[], registered: ReadonlySet<string>) {
   const documentedKeys = new Set(documented.map(routeKey));
-  const missing = [...registered].filter((key) => !documentedKeys.has(key)).sort();
-  const extra = [...documentedKeys].filter((key) => !registered.has(key)).sort();
-  return { missing, extra };
+  return {
+    missing: [...registered].filter((key) => !documentedKeys.has(key)).sort(),
+    extra: [...documentedKeys].filter((key) => !registered.has(key)).sort(),
+  };
 }
 
-test("docs/access-review.md covers every registered API route and contract procedure without stale rows", async () => {
-  const markdown = readFileSync(accessReviewPath, "utf8");
-  const parsed = parseAccessReview(markdown);
-  const apiEntries = parsed.sections.get("API host");
-  expect(apiEntries).toBeDefined();
-
+async function createFullApiForReview() {
   const database = await createMigratedPgliteDatabase({ useRuntimeRole: true });
   const api = createApi(undefined, {
     database,
+    staffAuthorization: { operationsTenantId: testTenantId, staffSecondFactorMaxAgeSeconds: 900 },
     clerkWebhook: {
       tenantId: testTenantId,
       signingSecret: `whsec_${Buffer.from("Synthetic webhook key").toString("base64")}`,
+      toleranceSeconds: 300,
     },
     webhookHarness: {
       enabled: true,
@@ -214,59 +182,69 @@ test("docs/access-review.md covers every registered API route and contract proce
   });
   onTestFinished(() => api.close());
   await api.ready();
+  return api;
+}
 
-  const registered = new Set<string>();
-  for (const route of parseFastifyRouteTree(api.printRoutes({ commonPrefix: false }))) {
-    registered.add(routeKey(route));
-  }
+function collectRegisteredRoutes(api: Pick<FastifyInstance, "printRoutes" | "hasRoute">): Set<string> {
+  const registered = new Set(parseFastifyRouteTree(api.printRoutes({ commonPrefix: false })).map(routeKey));
   // Fastify's printRoutes omits POST /private/rpc/* when sibling ALL /private/* exists; verify directly.
-  if (api.hasRoute({ method: "POST", url: `${privateRpcPrefix}/*` })) {
-    registered.add(`POST ${privateRpcPrefix}/*`);
-  }
-  for (const [path, method] of workspaceRpcMethods) {
-    registered.add(routeKey({ method, path }));
-  }
-  for (const route of [
+  if (api.hasRoute({ method: "POST", url: `${privateRpcPrefix}/*` })) registered.add(`POST ${privateRpcPrefix}/*`);
+  for (const [path, method] of workspaceRpcMethods) registered.add(routeKey({ method, path }));
+  const contracts = [
     ...collectContractRoutes(contract, "/rpc"),
     ...collectContractRoutes(operatorConfigContract),
     ...collectContractRoutes(privateAccountContract),
-  ]) {
-    registered.add(routeKey(route));
-  }
+  ];
+  for (const route of contracts) registered.add(routeKey(route));
+  return registered;
+}
 
-  const { missing, extra } = findRouteMismatches(apiEntries ?? [], registered);
-  expect({ missing, extra }).toEqual({ missing: [], extra: [] });
+test("docs/access-review.md covers every registered API route and contract procedure without stale rows", async () => {
+  const sections = parseAccessReview(readFileSync(accessReviewPath, "utf8"));
+  expect([...sections.keys()]).toEqual(["API host", "Workspace host", "Public site host", "Share host"]);
+  const apiEntries = sections.get("API host") ?? [];
+  expect(apiEntries.length).toBeGreaterThan(0);
 
-  // Double-check every non-RPC API host row actually exists on the Fastify instance.
+  const api = await createFullApiForReview();
+  expect(findRouteMismatches(apiEntries, collectRegisteredRoutes(api))).toEqual({ missing: [], extra: [] });
+
   const contractPaths = new Set([
     ...workspaceRpcMethods.keys(),
     ...collectContractRoutes(contract, "/rpc").map((r) => r.path),
     ...collectContractRoutes(privateAccountContract).map((r) => r.path),
   ]);
-  for (const entry of apiEntries ?? []) {
+  for (const entry of apiEntries) {
     if (contractPaths.has(entry.path)) continue;
-    const probeMethod = entry.method === "ALL" ? "GET" : entry.method;
-    expect(
-      api.hasRoute({
-        method: probeMethod === "POST" ? "POST" : "GET",
-        url: entry.path,
-      }),
-      `Expected Fastify route ${entry.method} ${entry.path} to exist`,
-    ).toBe(true);
+    const method = entry.method === "POST" ? "POST" : "GET";
+    expect(api.hasRoute({ method, url: entry.path }), `Missing Fastify route ${entry.method} ${entry.path}`).toBe(
+      true,
+    );
   }
 }, 30_000);
 
+function assertValidTableRows(sections: ReadonlyMap<string, readonly RouteEntry[]>) {
+  for (const [section, entries] of sections) {
+    const seen = new Set<string>();
+    for (const entry of entries) {
+      expect(entry.cells, `${section}: ${entry.method} ${entry.path}`).toHaveLength(requiredColumnCount);
+      for (const cell of entry.cells) expect(cell.length, `${section}: empty cell`).toBeGreaterThan(0);
+      const key = routeKey(entry);
+      expect(seen.has(key), `Duplicate row in ${section}: ${key}`).toBe(false);
+      seen.add(key);
+    }
+  }
+}
+
 test("docs/access-review.md covers workspace and public site host routes, valid columns, and no secrets", () => {
   const markdown = readFileSync(accessReviewPath, "utf8");
-  const parsed = parseAccessReview(markdown);
-
-  const workspaceEntries = parsed.sections.get("Workspace host") ?? [];
-  const workspaceKeys = new Set(workspaceEntries.map(routeKey));
+  const sections = parseAccessReview(markdown);
+  const workspaceKeys = new Set((sections.get("Workspace host") ?? []).map(routeKey));
   const expectedWorkspaceRoutes = [
     `GET ${APP_ROUTES.signIn}`,
     `GET ${APP_ROUTES.signUp}`,
     `GET ${GOOGLE_SIGN_IN_CALLBACK_PATH}`,
     `POST ${SIGN_IN_SESSION_PATH}`,
+    `POST ${SIGN_IN_SESSION_REVERIFY_PATH}`,
     `POST ${SIGN_OUT_PATH}`,
     `POST ${SIGN_OUT_EVERYWHERE_PATH}`,
     `GET ${APP_ROUTES.workspace}`,
@@ -283,26 +261,9 @@ test("docs/access-review.md covers workspace and public site host routes, valid 
   for (const key of expectedWorkspaceRoutes) {
     expect(workspaceKeys.has(key), `Missing Workspace host row for ${key}`).toBe(true);
   }
-
-  const siteEntries = parsed.sections.get("Public site host") ?? [];
-  const siteKeys = new Set(siteEntries.map(routeKey));
-  expect(siteKeys.has(`GET ${APP_ROUTES.home}`)).toBe(true);
-  expect(siteKeys.has(`GET ${APP_ROUTES.help}`)).toBe(true);
-
-  for (const [section, entries] of parsed.sections) {
-    const seen = new Set<string>();
-    for (const entry of entries) {
-      expect(entry.cells, `${section}: ${entry.method} ${entry.path}`).toHaveLength(requiredColumnCount);
-      for (const cell of entry.cells) {
-        expect(cell.length, `${section}: empty cell in ${entry.method} ${entry.path}`).toBeGreaterThan(0);
-      }
-      const key = routeKey(entry);
-      expect(seen.has(key), `Duplicate row in ${section}: ${key}`).toBe(false);
-      seen.add(key);
-    }
-  }
-
-  // Guard against accidental credentials or personal email addresses in the reviewed document.
+  const siteKeys = new Set((sections.get("Public site host") ?? []).map(routeKey));
+  expect([siteKeys.has(`GET ${APP_ROUTES.home}`), siteKeys.has(`GET ${APP_ROUTES.help}`)]).toEqual([true, true]);
+  assertValidTableRows(sections);
   expect(markdown).not.toMatch(/(?:sk_(?:live|test)_|whsec_|BEGIN (?:RSA |EC )?PRIVATE KEY)/u);
   expect(markdown).not.toMatch(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/u);
 });

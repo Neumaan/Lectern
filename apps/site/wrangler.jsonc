@@ -2,7 +2,7 @@
 // Staging only. Deploys add the owner's custom domains from the staging inventory. Production is defined in Phase 15.
 {
   "name": "lectern-site-staging",
-  "main": "src/worker.ts",
+  "main": "dist/worker-project/.cloudflare/output/v1/workers/default/bundle/entry.mjs",
   "compatibility_date": "2026-08-04",
   "workers_dev": false,
   "preview_urls": false,

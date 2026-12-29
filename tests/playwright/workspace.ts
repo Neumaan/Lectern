@@ -1,9 +1,12 @@
 import { workspaceSessionCookie } from "@acme/auth";
-import { expect, test as base, type APIRequestContext } from "@playwright/test";
+import { defaultPublicContent } from "@acme/config";
+import { expect, test as base, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { localStack } from "@acme/local-stack";
 import { approvedClerkToken } from "../fakes/clerk.ts";
 
 export const workspaceOrigin = `http://${localStack.workspaceHost}:${localStack.ports.web}`;
+/** The workspace server by address, for requests that Node sends: it resolves no `*.localhost` name on Windows. */
+export const workspaceListener = `http://${localStack.host}:${localStack.ports.web}`;
 export { expect };
 
 export const workspaceStorageState = {
@@ -49,4 +52,18 @@ export async function setClerkSessionStatus(
     },
   );
   expect(response.status()).toBe(204);
+}
+
+/** The signed-in header after the product name, in keyboard order. */
+export function workspaceHeaderActions(page: Page): Locator[] {
+  const header = page.getByRole("banner");
+  const { navigation } = defaultPublicContent;
+  const links = [
+    navigation.publicSiteLabel,
+    navigation.helpLabel,
+    navigation.preferencesLabel,
+    navigation.profileLabel,
+    navigation.securityLabel,
+  ].map((name) => header.getByRole("link", { name, exact: true }));
+  return [...links, header.getByRole("button", { name: navigation.signOutLabel, exact: true })];
 }

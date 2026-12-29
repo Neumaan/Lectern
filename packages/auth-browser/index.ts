@@ -10,6 +10,7 @@ import { createEmailSignUp, type EmailSignUpClient } from "./lib/email-sign-up.t
 import { createGoogleSignIn, type GoogleClient } from "./lib/google-sign-in.ts";
 import { createInvitationSignUp, type InvitationClient } from "./lib/invitation-sign-up.ts";
 import { boundRequestBy } from "./lib/request-deadline.ts";
+import { createSecondFactorReverification } from "./lib/second-factor-reverification.ts";
 
 export type { EmailChallenge, EmailCodeDelivery, EmailCodeVerification } from "./lib/email-challenge.ts";
 export type { SecondFactorChallenge, SecondFactorMethod } from "./lib/email-challenge.ts";
@@ -33,13 +34,32 @@ function hasRequestHook(clerk: object): clerk is {
  */
 export type ProviderRequests = { deadlineMs: number; timeout?: (ms: number) => AbortSignal };
 
-async function loadClerk(publishableKey: string, requests: ProviderRequests) {
+async function loadClerk(
+  publishableKey: string,
+  requests: ProviderRequests,
+  mode: "sign-in" | "reverification" = "sign-in",
+) {
   const { Clerk } = await import("@clerk/clerk-js/no-rhc");
   const clerk = new Clerk(publishableKey);
   if (!hasRequestHook(clerk)) throw new Error("The sign-in provider cannot enforce its request deadline.");
   clerk.__internal_onBeforeRequest(boundRequestBy(requests.deadlineMs, requests.timeout));
-  await clerk.load({ telemetry: false });
+  await clerk.load({
+    telemetry: false,
+    ...(mode === "reverification"
+      ? { polling: false, touchSession: false, selectInitialSession: () => null }
+      : {}),
+  });
   return clerk;
+}
+
+/** Verifies an authenticator code on the current provider session and returns a fresh browser proof. */
+export function createClerkSecondFactorReverification(publishableKey: string, requests: ProviderRequests) {
+  const load = cachedClient(() => loadClerk(publishableKey, requests, "reverification"));
+  return createSecondFactorReverification(async () => {
+    const { client } = await load();
+    // Reverify the provider's selected session without activating its script-readable cookie.
+    return client?.signedInSessions.find((session) => session.id === client.lastActiveSessionId);
+  });
 }
 
 /**

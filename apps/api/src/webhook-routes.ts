@@ -1,10 +1,11 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { recordWebhookEventOnce, type Database } from "@acme/db";
 import { ForbiddenFailure, ValidationFailure } from "@acme/errors";
 import type { TenantId } from "@acme/ids";
 import type { FastifyBaseLogger, FastifyInstance, RawServerDefault } from "fastify";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
+import { parseRawJsonBody, registerRawJsonPost, sha256Hex } from "./webhook-raw-body.ts";
 
 export const WEBHOOK_SIGNATURE_HEADER = "x-webhook-signature";
 export const WEBHOOK_TEST_PATH = "/internal/webhooks/test";
@@ -40,13 +41,7 @@ function verifyWebhookSignature(rawBody: Buffer, headerValue: unknown, signingSe
 }
 
 function parseVerifiedEnvelope(rawBody: Buffer) {
-  let json: unknown;
-  try {
-    json = JSON.parse(rawBody.toString("utf8"));
-  } catch {
-    throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["body"] });
-  }
-  const parsed = webhookEventEnvelopeSchema.safeParse(json);
+  const parsed = webhookEventEnvelopeSchema.safeParse(parseRawJsonBody(rawBody));
   if (!parsed.success) {
     throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["event"] });
   }
@@ -58,34 +53,21 @@ export function registerWebhookRoutes<TLogger extends FastifyBaseLogger>(
   database: Database,
   harness: LocalWebhookHarness,
 ): void {
-  api.register((scope, _options, done) => {
-    scope.addContentTypeParser("application/json", { parseAs: "buffer" }, (_request, body, parseDone) => {
-      parseDone(null, body);
-    });
-
-    scope.post(WEBHOOK_TEST_PATH, async (request, reply) => {
-      reply.header("cache-control", "no-store");
-      if (!Buffer.isBuffer(request.body)) {
-        throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["body"] });
-      }
-      const rawBody = request.body;
-      if (!verifyWebhookSignature(rawBody, request.headers[WEBHOOK_SIGNATURE_HEADER], harness.signingSecret)) {
-        throw new ForbiddenFailure({ code: "FORBIDDEN", reason: "INVALID_SIGNATURE" });
-      }
-      const envelope = parseVerifiedEnvelope(rawBody);
-      const payloadHash = createHash("sha256").update(rawBody).digest("hex");
-      const result = await database.withTenant(harness.tenantId, (tx) =>
-        recordWebhookEventOnce(tx, {
-          tenantId: harness.tenantId,
-          provider: harness.provider,
-          eventId: envelope.eventId,
-          eventType: envelope.eventType,
-          payloadHash,
-          payload: envelope.data,
-        }),
-      );
-      return reply.code(200).send(result);
-    });
-    done();
+  registerRawJsonPost(api, WEBHOOK_TEST_PATH, async (rawBody, request, reply) => {
+    if (!verifyWebhookSignature(rawBody, request.headers[WEBHOOK_SIGNATURE_HEADER], harness.signingSecret)) {
+      throw new ForbiddenFailure({ code: "FORBIDDEN", reason: "INVALID_SIGNATURE" });
+    }
+    const envelope = parseVerifiedEnvelope(rawBody);
+    const result = await database.withTenant(harness.tenantId, (tx) =>
+      recordWebhookEventOnce(tx, {
+        tenantId: harness.tenantId,
+        provider: harness.provider,
+        eventId: envelope.eventId,
+        eventType: envelope.eventType,
+        payloadHash: sha256Hex(rawBody),
+        payload: envelope.data,
+      }),
+    );
+    return reply.code(200).send(result);
   });
 }

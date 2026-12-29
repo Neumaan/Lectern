@@ -6,15 +6,17 @@ import {
   defaultPublicContent,
   formatCopy,
   publicSiteHref,
+  SIGN_OUT_PATH,
   type PublicFeatures,
   type PublicLocalization,
   type PublicNavigation,
   type UiLabels,
 } from "@acme/config";
-import { UiKitProvider } from "@acme/ui";
-import { queryOptions, useQueries, type QueryKey } from "@tanstack/react-query";
+import { Button, UiKitProvider } from "@acme/ui";
+import { useQueries } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
+import { boundedRead, useFallbackReport } from "./bounded-read.ts";
 import { workspaceClient } from "./workspace-client.ts";
 
 declare const __PUBLIC_SITE_ORIGIN__: string;
@@ -22,14 +24,43 @@ declare const __PUBLIC_SITE_ORIGIN__: string;
 const homeHref = publicSiteHref(__PUBLIC_SITE_ORIGIN__, window.location.origin, APP_ROUTES.home);
 const helpHref = publicSiteHref(__PUBLIC_SITE_ORIGIN__, window.location.origin, APP_ROUTES.help);
 
+const navLinkClass = "rounded-sm text-link hover:text-link-hover hover:underline";
+
+/** The account pages, and the form that ends the session on this device. */
+function AccountNavigation({ navigation }: { navigation: PublicNavigation }) {
+  return (
+    <nav
+      aria-label={navigation.accountNavLabel}
+      className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium"
+    >
+      <a className={navLinkClass} href={APP_ROUTES.preferences}>
+        {navigation.preferencesLabel}
+      </a>
+      <a className={navLinkClass} href={APP_ROUTES.profile}>
+        {navigation.profileLabel}
+      </a>
+      <a className={navLinkClass} href={APP_ROUTES.security}>
+        {navigation.securityLabel}
+      </a>
+      <form action={SIGN_OUT_PATH} method="post">
+        <Button size="sm" type="submit" variant="outline">
+          {navigation.signOutLabel}
+        </Button>
+      </form>
+    </nav>
+  );
+}
+
 function WorkspaceHeader({
   appName,
   navigation,
   features,
+  signedOut,
 }: {
   appName: string;
   navigation: PublicNavigation;
   features: PublicFeatures;
+  signedOut: boolean;
 }) {
   return (
     <header className="border-b border-border bg-surface text-surface-foreground">
@@ -40,110 +71,51 @@ function WorkspaceHeader({
         {(features.publicSiteLink || features.helpPage) && (
           <nav aria-label={appName} className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
             {features.publicSiteLink && (
-              <a className="rounded-sm text-link hover:text-link-hover hover:underline" href={homeHref}>
+              <a className={navLinkClass} href={homeHref}>
                 {navigation.publicSiteLabel}
               </a>
             )}
             {features.helpPage && (
-              <a className="rounded-sm text-link hover:text-link-hover hover:underline" href={helpHref}>
+              <a className={navLinkClass} href={helpHref}>
                 {navigation.helpLabel}
               </a>
             )}
           </nav>
         )}
+        {!signedOut && <AccountNavigation navigation={navigation} />}
       </div>
     </header>
   );
 }
 
-/** `limitsFor("workspaceAccess").shellDeadlineMs` of the deployment, passed in by the build. */
-declare const __SHELL_DEADLINE_MS__: number;
-
-class ShellDeadlineError extends Error {
-  override readonly name = "ShellDeadlineError";
-}
-
-/** Rejects a read that has not answered within `deadlineMs`, and cancels it. */
-async function withinDeadline<T>(
-  read: (signal: AbortSignal) => Promise<T>,
-  signal: AbortSignal,
-  deadlineMs: number,
-  what: string,
-) {
-  const controller = new AbortController();
-  const cancel = () => controller.abort(signal.reason);
-  signal.addEventListener("abort", cancel, { once: true });
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
-      const error = new ShellDeadlineError(`the published ${what} did not arrive within ${deadlineMs} ms`);
-      controller.abort(error);
-      reject(error);
-    }, deadlineMs);
-  });
-  try {
-    return await Promise.race([read(controller.signal), late]);
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener("abort", cancel);
-  }
-}
-
-/**
- * A read the page waits on for at most the deployment's shell deadline. It runs even while the browser reports
- * itself offline: a paused read would never start its deadline, and the page would wait on it forever.
- */
-function boundedRead<T>(queryKey: QueryKey, read: (signal: AbortSignal) => Promise<T>, what: string) {
-  return queryOptions({
-    queryKey,
-    networkMode: "always",
-    queryFn: ({ signal }) => withinDeadline(read, signal, __SHELL_DEADLINE_MS__, what),
-  });
-}
-
-function fallbackReason(error: unknown) {
-  return error instanceof ShellDeadlineError ? error.message : `the published value is unavailable`;
-}
-
-/** Browser code has no `@acme/logger`, which is Node-only, so a fallback goes to the page's error reporting. */
-function reportFallback(message: string) {
-  reportError(new Error(message));
-}
-
-/** Reports each read that fell back to its default, so a missed deadline or failed read is never silent. */
-function useFallbackReport(what: string, error: unknown) {
-  useEffect(() => {
-    if (error !== null && error !== undefined)
-      reportFallback(`The page uses the default ${what}: ${fallbackReason(error)}.`);
-  }, [what, error]);
+/** Each published read of the shell, named as its fallback report names it. */
+function shellQueries() {
+  const { workspace } = workspaceClient.client;
+  const keys = workspaceClient.orpc.workspace;
+  return [
+    boundedRead(keys.bootstrap.queryKey(), (signal) => workspace.bootstrap(undefined, { signal }), "app name"),
+    boundedRead(keys.content.queryKey(), (signal) => workspace.content(undefined, { signal }), "content"),
+    boundedRead(keys.features.queryKey(), (signal) => workspace.features(undefined, { signal }), "features"),
+    boundedRead(
+      keys.localization.queryKey(),
+      (signal) => workspace.localization(undefined, { signal }),
+      "localization",
+    ),
+  ] as const;
 }
 
 /**
  * The published shell every workspace and sign-in page shows: app name, navigation, features, localization and
- * content, read from the API's workspace content source. Each value is the default until its read answers. The
- * content and features reads give up at the deployment's shell deadline, and each fallback is reported.
+ * content, read from the API's workspace content source. Each value is the default until its read answers. Every
+ * read gives up at the deployment's shell deadline, and each fallback is reported.
  */
 export function useRuntimeShell() {
-  const { client, orpc, queryClient } = workspaceClient;
   const [settings, content, features, localization] = useQueries(
-    {
-      queries: [
-        orpc.workspace.bootstrap.queryOptions(),
-        boundedRead(
-          orpc.workspace.content.queryKey(),
-          (signal) => client.workspace.content(undefined, { signal }),
-          "content",
-        ),
-        boundedRead(
-          orpc.workspace.features.queryKey(),
-          (signal) => client.workspace.features(undefined, { signal }),
-          "features",
-        ),
-        orpc.workspace.localization.queryOptions(),
-      ],
-    },
-    queryClient,
+    { queries: shellQueries() },
+    workspaceClient.queryClient,
   );
+  useFallbackReport("app name", settings.error);
+  useFallbackReport("localization", localization.error);
   useFallbackReport("content", content.error);
   useFallbackReport("features", features.error);
   const published = content.data ?? defaultPublicContent;
@@ -170,16 +142,7 @@ function useDocumentShell(title: string, { locale, direction }: PublicLocalizati
   }, [locale, direction]);
 }
 
-export function WorkspaceScreen({
-  heading,
-  appName = defaultProductSettings.appName,
-  navigation = defaultPublicContent.navigation,
-  features = defaultFeatures,
-  localization = defaultLocalization,
-  titleTemplate,
-  uiLabels,
-  children,
-}: {
+type WorkspaceScreenProps = {
   heading: string;
   appName?: string;
   navigation?: PublicNavigation;
@@ -189,8 +152,22 @@ export function WorkspaceScreen({
   titleTemplate: string;
   /** The published `uiLabels`. Every caller passes them, so every UI kit component on the page shows them. */
   uiLabels: UiLabels;
+  /** Set on the public sign-in pages, whose header has no account to link to. */
+  signedOut?: boolean;
   children: ReactNode;
-}) {
+};
+
+export function WorkspaceScreen({
+  heading,
+  appName = defaultProductSettings.appName,
+  navigation = defaultPublicContent.navigation,
+  features = defaultFeatures,
+  localization = defaultLocalization,
+  titleTemplate,
+  uiLabels,
+  signedOut = false,
+  children,
+}: WorkspaceScreenProps) {
   useDocumentShell(formatCopy(titleTemplate, { heading, appName }), localization);
 
   return (
@@ -201,7 +178,7 @@ export function WorkspaceScreen({
       >
         {navigation.skipToContentLabel}
       </a>
-      <WorkspaceHeader appName={appName} features={features} navigation={navigation} />
+      <WorkspaceHeader appName={appName} features={features} navigation={navigation} signedOut={signedOut} />
       <main className="mx-auto max-w-5xl px-5 py-12 sm:px-8 sm:py-20" id="workspace-content" tabIndex={-1}>
         <h1 className="text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">{heading}</h1>
         <div className="mt-4 max-w-prose leading-relaxed text-muted-foreground">{children}</div>

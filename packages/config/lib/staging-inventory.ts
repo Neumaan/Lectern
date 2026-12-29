@@ -12,6 +12,7 @@ import {
 } from "./staging-api-variables.ts";
 import { APP_ROUTES } from "./routes.ts";
 import type { localOrigins } from "./site.ts";
+import { formatTrustProxy, trustProxySchema } from "./trust-proxy.ts";
 
 const dnsLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
 export const stagingBaseDomainSchema = z.string().refine((domain) => {
@@ -85,10 +86,7 @@ const declarationSchema = z
     const issue = (path: string) =>
       context.addIssue({ code: "custom", path: path.split("."), message: "invalid" });
     const named: Record<string, string> = {
-      "hostLabels.site": value.hostLabels.site,
-      "hostLabels.guest": value.hostLabels.guest,
-      "hostLabels.workspace": value.hostLabels.workspace,
-      "hostLabels.api": value.hostLabels.api,
+      ...Object.fromEntries(Object.entries(value.hostLabels).map(([k, v]) => [`hostLabels.${k}`, v])),
       "workers.site.name": value.workers.site.name,
       "workers.workspace.name": value.workers.workspace.name,
       "workers.keepAwake.name": value.workers.keepAwake.name,
@@ -141,6 +139,7 @@ function inputSchema(declaration: StagingDeclaration) {
         .transform((url) => url.origin),
       CLERK_STAGING_PUBLISHABLE_KEY: z.string(),
       STAGING_OPERATIONS_TENANT_ID: tenantIdSchema.optional(),
+      STAGING_API_TRUST_PROXY: trustProxySchema,
     })
     .superRefine((value, context) => {
       const key = value.CLERK_STAGING_PUBLISHABLE_KEY;
@@ -191,6 +190,7 @@ function serverVariables(declaration: StagingDeclaration, input: StagingInputs, 
     PUBLIC_SITE_ORIGIN: origins.site,
     CLERK_ISSUER: input.CLERK_STAGING_ISSUER,
     PUBLIC_SETTINGS_R2_ENDPOINT: settingsBucket.PUBLIC_SETTINGS_R2_ENDPOINT,
+    API_TRUST_PROXY: formatTrustProxy(input.STAGING_API_TRUST_PROXY),
   };
   const tenant = input.STAGING_OPERATIONS_TENANT_ID;
   const operations = tenant === undefined ? {} : { OPERATIONS_TENANT_ID: tenant };
@@ -258,12 +258,7 @@ export type StagingTarget = {
 
 export function stagingAddresses(domain: string, declaration = stagingDeclaration) {
   const host = (surface: Surface) => `${declaration.hostLabels[surface]}.${domain}`;
-  const hosts = {
-    site: host("site"),
-    guest: host("guest"),
-    workspace: host("workspace"),
-    api: host("api"),
-  };
+  const hosts = { site: host("site"), guest: host("guest"), workspace: host("workspace"), api: host("api") };
   const origins = {
     site: `https://${hosts.site}`,
     guest: `https://${hosts.guest}`,

@@ -23,6 +23,8 @@ test("registers only the new customer, once, and refuses every other address", (
   expect(attempt(fixtureCodes.valid)).toMatchObject({
     json: { response: { status: "complete" }, client: { last_active_session_id: "sess_new" } },
   });
+  expect(signUp(newCustomer)).toMatchObject(refusal(400, "session_exists"));
+  api.handle(post("/v1/client/sessions", {}));
   expect(signUp(newCustomer)).toMatchObject(refusal(422, "form_identifier_exists"));
 });
 
@@ -45,6 +47,7 @@ test("verifies a fresh invitation's email once and refuses used or expired invit
       client: { last_active_session_id: "sess_new" },
     },
   });
+  api.handle(post("/v1/client/sessions", {}));
   expect(redeem(invitationTickets.valid)).toMatchObject(refusal(400, "invitation_already_accepted"));
 });
 

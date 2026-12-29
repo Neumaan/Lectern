@@ -10,6 +10,7 @@ import {
   releaseIdentitySchema,
 } from "@acme/config";
 import { createPgMigrationExecutor, parseDatabaseEnv } from "@acme/db";
+import { narrowBudget } from "@acme/http";
 import { z } from "zod";
 import { loadSettingsBucketEnv } from "../../apps/api/src/env.ts";
 import { runPublicSettingsInit } from "../../apps/api/src/initialize-public-settings.ts";
@@ -21,6 +22,7 @@ import { parseReleasePredecessor } from "./predecessor.ts";
 import { parseRollbackEvidence } from "./rollback-evidence.ts";
 import { createLoggedRollbackExecutor } from "./rollback-executor.ts";
 import { versionStateSchema } from "./rollback.ts";
+import { surfaceProbeSettings } from "./settings.ts";
 import {
   createHttpTransport,
   runReleaseSmoke,
@@ -37,8 +39,7 @@ const renderSchema = z.object({
 const schema = renderSchema.extend({
   APP_ENVIRONMENT: z.literal("staging"),
   RELEASE_CANDIDATE: releaseIdentitySchema,
-  RELEASE_GUEST_PATH: z.string().regex(/^\/[a-z0-9_-]+\/[a-z0-9_-]+$/u),
-  RELEASE_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000),
+  ...surfaceProbeSettings,
   RELEASE_EVIDENCE_DIRECTORY: z.string().min(1),
   RELEASE_PREDECESSOR: z.string().min(1),
   RELEASE_REHEARSE_ROLLBACK: z.enum(["true", "false"]).default("false"),
@@ -103,23 +104,23 @@ export function rehearsalFault(plan: SmokePlan, transport: SmokeTransport): Smok
 
 function renderProvider(env: NodeJS.ProcessEnv) {
   const input = renderSchema.parse(env);
-  const { providers } = parseOutboundEnv(env, ["render"]);
+  const { http, providers } = parseOutboundEnv(env, ["render"]);
   return createRenderRelease({
     origin: providers.render.apiBaseUrl,
     token: input.RENDER_API_KEY,
     serviceId: input.RENDER_SERVICE_ID,
-    deadlineMs: providers.render.deadlineMs,
+    budget: narrowBudget(http, providers.render),
   });
 }
 
 function providersFor(env: NodeJS.ProcessEnv, input: z.infer<typeof schema>) {
-  const { providers } = parseOutboundEnv(env, ["cloudflare"]);
+  const { http, providers } = parseOutboundEnv(env, ["cloudflare"]);
   return {
     cloudflare: createCloudflareRelease({
       origin: providers.cloudflare.apiBaseUrl,
       token: input.CLOUDFLARE_API_TOKEN,
       accountId: input.CLOUDFLARE_ACCOUNT_ID,
-      deadlineMs: providers.cloudflare.deadlineMs,
+      budget: narrowBudget(http, providers.cloudflare),
     }),
     render: renderProvider(env),
   };

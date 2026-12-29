@@ -2,18 +2,14 @@ import { createSign, generateKeyPairSync } from "node:crypto";
 import { request } from "node:http";
 import { createServer } from "node:net";
 import { privateSessionGrantSchema } from "@acme/api-contract";
-import { createDatabase, parseAppDatabaseEnv } from "@acme/db";
 import { tenantIdSchema } from "@acme/ids";
 import { afterEach, expect, test } from "vitest";
 import { createLocalHttpServerHarness, readRequestBody } from "../../../tests/fakes/local-http-server.ts";
 import { createFakeR2Server, settingsCredentials } from "../../../tests/fakes/r2-bucket-server.ts";
-import {
-  createMigratedPgliteDatabase,
-  createMigratedPglitePool,
-} from "../../../tests/fakes/runtime-config-harness.ts";
-import { runStaffCli } from "../../../tooling/db/staff-cli.ts";
+import { createMigratedPgliteDatabase } from "../../../tests/fakes/runtime-config-harness.ts";
 import { start } from "./index.ts";
 import { runPublicSettingsInit } from "./initialize-public-settings.ts";
+import { changeStaffViaCli, createMigratedAppDatabase, resolveFixtureUserId } from "./tests/helpers.ts";
 
 const workspaceOrigin = "http://workspace.example.test";
 const issuer = "https://clerk.example.test";
@@ -24,12 +20,7 @@ const r2 = createFakeR2Server({
   buckets: [{ name: "public-settings", credentials: settingsCredentials }],
 });
 const running: (() => void)[] = [];
-
-afterEach(async () => {
-  for (const stop of running.splice(0)) stop();
-  await clerkApi.close();
-  await r2.close();
-});
+afterEach(async () => (running.splice(0).forEach((s) => s()), await clerkApi.close(), await r2.close()));
 
 function freePort(): Promise<number> {
   return new Promise((resolve) => {
@@ -116,7 +107,7 @@ async function startClerkApi(firstLookup: "unavailable" | "slow", mintedJwt = "m
 
 const unavailable = "unavailable";
 test.each([
-  ["limits.json and providers.json defaults", unavailable, {}, { status: 401, maxAgeSeconds: [], lookups: 1 }],
+  ["limits.json and providers.json defaults", unavailable, {}, { status: 503, maxAgeSeconds: [], lookups: 1 }],
   // The exchange checks the Clerk session, retrying within the configured budget.
   [
     "a longer Clerk budget",
@@ -136,7 +127,7 @@ test.each([
     "a shorter Clerk deadline",
     "slow",
     { CLERK_DEADLINE_MS: "200" },
-    { status: 401, maxAgeSeconds: [], lookups: 1 },
+    { status: 503, maxAgeSeconds: [], lookups: 1 },
   ],
 ] as const)(
   "the API calls Clerk with %s",
@@ -164,9 +155,11 @@ test.each([
       expect(parsed.maxAgeSeconds).toBeLessThanOrEqual(604_800);
     }
     expect(clerk.minted).toEqual(expected.maxAgeSeconds.map((seconds) => ({ expires_in_seconds: seconds })));
-    expect(clerk.calls.filter((line) => line.startsWith("GET"))).toEqual(
-      Array.from({ length: expected.lookups }, () => "GET /v1/sessions/sess_budget"),
-    );
+    const expectedGets = [
+      ...Array.from({ length: expected.lookups }, () => "GET /v1/sessions/sess_budget"),
+      ...(expected.status === 200 ? ["GET /v1/users/user_budget"] : []),
+    ];
+    expect(clerk.calls.filter((line) => line.startsWith("GET"))).toEqual(expectedGets);
   },
   30_000,
 );
@@ -240,6 +233,39 @@ const attempts = (count: string) => ({ SETTINGS_DELIVERY_MAX_ATTEMPTS: count });
 // R2 refuses a conditional PUT's precondition with 412, 409 or 404. Each means nothing was written, so a retry is safe.
 const refusals = [412, 409, 404] as const;
 
+async function startDeliveryApi(staffToken: string, overrides: NodeJS.ProcessEnv) {
+  const clerk = await startClerkApi("unavailable", staffToken);
+  const { pool, database } = await createMigratedAppDatabase();
+  const api = await startApiWithSettingsCopy(
+    {
+      AUTH_MODE: "clerk",
+      CLERK_JWT_KEY: keys.publicKey.export({ type: "spki", format: "pem" }).toString(),
+      CLERK_SECRET_KEY: "test-secret-key",
+      CLERK_ISSUER: issuer,
+      CLERK_API_BASE_URL: `${clerk.base}/v1`,
+      CLERK_MAX_ATTEMPTS: "2",
+      HTTP_BASE_BACKOFF_MS: "10",
+      OPERATIONS_TENANT_ID: operationsTenantId,
+      ...overrides,
+    },
+    { database },
+  );
+  const res = await call(api, "POST", "/private/session/exchange", {
+    headers: { authorization: `Bearer ${browserSessionToken()}` },
+  });
+  expect(res.status).toBe(200);
+  const userId = await resolveFixtureUserId(database, "user_budget");
+  await changeStaffViaCli({
+    pool,
+    database,
+    operationsTenantId,
+    userId,
+    permissions: ["config:history", "config:publish"],
+    reason: "Delivery budget test",
+  });
+  return api;
+}
+
 test.each([
   ["the limits.json delivery attempts", {}, 2, { status: 200, puts: 3, appName: "LiveBrand" }],
   ["fewer delivery attempts", attempts("2"), 2, { status: 202, puts: 2, appName: "Lectern" }],
@@ -249,53 +275,17 @@ test.each([
   "the API delivers published settings within %s from the environment",
   async (_label, overrides, refused, expected) => {
     const staffToken = signedToken({ sts: "active", fva: [0, 0] });
-    const clerk = await startClerkApi("unavailable", staffToken);
-    const pool = await createMigratedPglitePool({ useRuntimeRole: true });
-    const database = createDatabase(parseAppDatabaseEnv({ APP_PROFILE: "local" }), pool);
-    const api = await startApiWithSettingsCopy(
-      {
-        AUTH_MODE: "clerk",
-        CLERK_JWT_KEY: keys.publicKey.export({ type: "spki", format: "pem" }).toString(),
-        CLERK_SECRET_KEY: "test-secret-key",
-        CLERK_ISSUER: issuer,
-        CLERK_API_BASE_URL: `${clerk.base}/v1`,
-        CLERK_MAX_ATTEMPTS: "2",
-        HTTP_BASE_BACKOFF_MS: "10",
-        OPERATIONS_TENANT_ID: operationsTenantId,
-        ...overrides,
-      },
-      { database },
-    );
-    const exchange = await call(api, "POST", "/private/session/exchange", {
-      headers: { authorization: `Bearer ${browserSessionToken()}` },
-    });
-    expect(exchange.status).toBe(200);
-    const account = await database.resolveAccount({ provider: "clerk", subject: "user_budget" });
-    if (account === undefined) throw new Error("Fixture staff account was not provisioned");
-    await pool.query("RESET ROLE");
-    try {
-      for (const permission of ["config:history", "config:publish"] as const) {
-        await runStaffCli(["grant", account.userId, permission, "Delivery budget test"], {
-          env: { APP_PROFILE: "local", OPERATIONS_TENANT_ID: operationsTenantId },
-          openDatabase: () => ({ ...database, close: () => Promise.resolve() }),
-          write: () => {},
-        });
-      }
-    } finally {
-      await pool.query("SET ROLE slides_app");
-    }
-
+    const api = await startDeliveryApi(staffToken, overrides);
     const putsBefore = r2.requests.filter((entry) => entry.method === "PUT").length;
     for (const status of refusals.slice(0, refused)) r2.failNext("PUT", status);
-
     const settings = {
       appName: "LiveBrand",
       artifactTypes: [{ key: "slides", label: "Slides", available: true }],
     };
-    const body = JSON.stringify({ expectedVersion: 0, idempotencyKey: "delivery-budget", settings });
-    const headers = { "content-type": "application/json", authorization: `Bearer ${staffToken}` };
-    const publish = await call(api, "POST", "/internal/config/publish", { headers, body });
-
+    const publish = await call(api, "POST", "/internal/config/publish", {
+      headers: { "content-type": "application/json", authorization: `Bearer ${staffToken}` },
+      body: JSON.stringify({ expectedVersion: 0, idempotencyKey: "delivery-budget", settings }),
+    });
     expect(publish.status).toBe(expected.status);
     expect(r2.requests.filter((entry) => entry.method === "PUT").length - putsBefore).toBe(expected.puts);
     const bootstrap = await call(api, "GET", "/rpc/workspace/bootstrap");

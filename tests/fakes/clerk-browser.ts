@@ -57,6 +57,7 @@ export function clerkBrowserFixture(options: { approved?: string; token?: string
   let active: string | undefined;
   const create = (params: { strategy: string; identifier: string }) => {
     calls.push(`create:${params.strategy}:${params.identifier}`);
+    if (active !== undefined) return Promise.reject(apiError("session_exists"));
     if (params.identifier === "offline@lectern.test") return Promise.reject(new TypeError("Failed to fetch"));
     return params.identifier === approved
       ? Promise.resolve(signIn)
@@ -70,6 +71,12 @@ export function clerkBrowserFixture(options: { approved?: string; token?: string
       setActive(params: { session: string }) {
         calls.push(`activate:${params.session}`);
         active = params.session;
+        return Promise.resolve();
+      },
+      signOut(callback: () => void) {
+        if (active !== undefined) calls.push(`sign-out:${active}`);
+        active = undefined;
+        callback();
         return Promise.resolve();
       },
       get session() {

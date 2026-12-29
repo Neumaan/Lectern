@@ -1,49 +1,16 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import type { ConfigActor } from "@acme/authz";
-import { defaultLimits, limitsFor, publishedSettingsEnvelopeSchema } from "@acme/config";
 import { UnknownCommitOutcomeFailure, type Database } from "@acme/db";
 import { ForbiddenFailure, ValidationFailure } from "@acme/errors";
-import { tenantIdSchema, userIdSchema } from "@acme/ids";
-import { afterEach, expect, test } from "vitest";
-import { createMigratedPgliteDatabase } from "../../../tests/fakes/runtime-config-harness.ts";
-import {
-  createFilePublicSettingsStore,
-  createPublicSettingsStore,
-  initializePublicCopy,
-} from "./public-settings-store.ts";
+import { expect, test } from "vitest";
+import { createFilePublicSettingsStore, createPublicSettingsStore } from "./public-settings-store.ts";
 import { createFileCopyStorage } from "./public-copy-storage.ts";
 import { createRuntimeSettingsService } from "./runtime-settings-service.ts";
-
-const tenantId = tenantIdSchema.parse("0199f0c0-0000-7000-8000-0000000000a1");
-const userId = userIdSchema.parse("0199f0c0-0000-7000-8000-000000000001");
-const staff = (permissions: ConfigActor["permissions"]): ConfigActor => ({
-  kind: "staff",
-  tenantId,
-  userId,
-  permissions,
-});
-const delivery = limitsFor("settingsDelivery", defaultLimits);
-const cleanup: Array<() => Promise<unknown>> = [];
-
-afterEach(async () => {
-  await Promise.all(cleanup.splice(0).map((fn) => fn()));
-});
-
-async function setupServiceEnv() {
-  const folder = await mkdtemp(join(tmpdir(), "slides-svc-"));
-  const filePath = join(folder, "public-copy.json");
-  cleanup.push(() => rm(folder, { recursive: true, force: true }));
-  await initializePublicCopy(
-    filePath,
-    { appName: "Lectern", artifactTypes: [{ key: "slides", label: "Slides", available: true }] },
-    "2026-12-23T10:00:00.000Z",
-  );
-  const database = await createMigratedPgliteDatabase();
-  cleanup.push(() => database.close());
-  return { filePath, database };
-}
+import {
+  delivery,
+  setupPublisher,
+  setupServiceEnv,
+  staff,
+  staffTenantId,
+} from "./tests/settings-service-fixture.ts";
 
 function createToggleableStore(filePath: string) {
   let failWrites = true;
@@ -109,7 +76,7 @@ test("supports review, rollback, explicit repair, and version pinning for in-fli
     expect.arrayContaining(["appName", "features", "localization"]),
   );
   await service.publish(operator, { expectedVersion: 0, idempotencyKey: "a1", settings: alpha });
-  const pinnedVersion = (await service.resolveVersion(tenantId))?.settingsVersion;
+  const pinnedVersion = (await service.resolveVersion(staffTenantId))?.settingsVersion;
   await service.publish(operator, {
     expectedVersion: 1,
     idempotencyKey: "a2",
@@ -122,9 +89,9 @@ test("supports review, rollback, explicit repair, and version pinning for in-fli
     reason: "Revert to Alpha",
   });
   expect([rolledBack.resultingVersion, (await store.read()).settings.appName]).toEqual([3, "Alpha"]);
-  expect((await service.resolveVersion(tenantId, pinnedVersion))?.settings.appName).toBe("Alpha");
-  expect((await service.resolveVersion(tenantId, 2))?.settings.appName).toBe("Beta");
-  expect((await service.resolveVersion(tenantId))?.settingsVersion).toBe(3);
+  expect((await service.resolveVersion(staffTenantId, pinnedVersion))?.settings.appName).toBe("Alpha");
+  expect((await service.resolveVersion(staffTenantId, 2))?.settings.appName).toBe("Beta");
+  expect((await service.resolveVersion(staffTenantId))?.settingsVersion).toBe(3);
   expect(await service.repairDelivery(operator, {})).toMatchObject({ status: "delivered", skippedAsStale: true });
 }, 30_000);
 
@@ -144,7 +111,7 @@ test("refuses a publish that would turn off every sign-in method and keeps the p
     service.publish(operator, { expectedVersion: 0, idempotencyKey: "locked-1", settings: lockedOut }),
   ).rejects.toBeInstanceOf(ValidationFailure);
   expect((await store.read()).settings.appName).toBe("Lectern");
-  expect(await service.resolveVersion(tenantId)).toBeUndefined();
+  expect(await service.resolveVersion(staffTenantId)).toBeUndefined();
   expect((await service.getHistory(operator)).audit).toEqual([]);
 }, 30_000);
 
@@ -223,50 +190,6 @@ test("repairs pending delivery explicitly, denies reviewer rollback, and reconci
   expect((await store.read()).settings.appName).toBe("PendingOne");
 }, 30_000);
 
-/** A service over a fresh database and file copy, with an operator who may read history and publish. */
-async function setupPublisher() {
-  const { filePath, database } = await setupServiceEnv();
-  const service = createRuntimeSettingsService({
-    database,
-    publicCopy: createFilePublicSettingsStore(delivery, filePath),
-  });
-  return { filePath, service, operator: staff(["config:history", "config:publish", "config:repair"]) };
-}
-
-test("repairs an invalidated copy from Postgres without duplicating history and refuses a conflicting copy", async () => {
-  const { filePath, service, operator } = await setupPublisher();
-  await service.publish(operator, {
-    expectedVersion: 0,
-    idempotencyKey: "repair-history-1",
-    settings: { appName: "Published", artifactTypes: [{ key: "slides", label: "Decks", available: true }] },
-  });
-  await writeFile(filePath, "{invalidated", "utf8");
-
-  expect(await service.repairDelivery(operator, {})).toEqual({
-    status: "delivered",
-    targetVersion: 1,
-    activeVersion: 1,
-    skippedAsStale: false,
-  });
-  const history = await service.getHistory(operator);
-  expect([history.activeVersion, history.versions.length, history.audit.length]).toEqual([1, 1, 1]);
-  expect((await createFilePublicSettingsStore(delivery, filePath).read()).settings.appName).toBe("Published");
-
-  const forged = {
-    ...publishedSettingsEnvelopeSchema.parse(JSON.parse(await readFile(filePath, "utf8"))),
-    settings: { appName: "Forged", artifactTypes: [{ key: "slides", label: "Decks", available: true }] },
-  };
-  await writeFile(filePath, JSON.stringify(forged), "utf8");
-  expect(await service.repairDelivery(operator, {})).toMatchObject({
-    status: "pending_delivery",
-    targetVersion: 1,
-  });
-  expect((await createFilePublicSettingsStore(delivery, filePath).read()).settings.appName).toBe("Forged");
-  expect((await service.getHistory(operator)).versions).toHaveLength(1);
-}, 30_000);
-
-// The first review lists every schema field; later ones list exactly the fields a candidate changes, including
-// fields added after the hand-kept list (sign-in copy, UI labels, runtime limits, branding).
 test("reviews every product settings field the schema declares", async () => {
   const { service, operator } = await setupPublisher();
   const published = { appName: "Reviewed", artifactTypes: [{ key: "slides", label: "Decks", available: true }] };
@@ -280,13 +203,15 @@ test("reviews every product settings field the schema declares", async () => {
     "uiLabels",
     "features",
     "localization",
+    "deckLanguages",
+    "personalInstructionsMaxLength",
+    "displayNameMaxLength",
     "limits",
     "rateLimits",
     "branding",
     "termsVersion",
   ]);
   await service.publish(operator, { expectedVersion: 0, idempotencyKey: "review-fields", settings: published });
-
   const candidate = {
     ...published,
     limits: { temporaryCopyTtlMs: 3_600_000 },

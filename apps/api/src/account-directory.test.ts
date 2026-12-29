@@ -1,3 +1,4 @@
+import { providerSubjectSchema } from "@acme/auth";
 import { privateAccessErrors } from "@acme/api-contract";
 import { createClerkWorkspaceAuth, type Principal } from "@acme/auth";
 import { defaultProductSettings } from "@acme/config";
@@ -6,8 +7,10 @@ import { tenantIdSchema, userIdSchema } from "@acme/ids";
 import { expect, onTestFinished, test } from "vitest";
 import { clerkFixture, clerkFixtureProvider, fixtureSessionExpiry } from "../../../tests/fakes/clerk.ts";
 import { createMigratedPglitePool } from "../../../tests/fakes/runtime-config-harness.ts";
+import { createAccountDirectory } from "./account-directory.ts";
 import { createApi } from "./index.ts";
 import { loadOutboundBudgets } from "./outbound-budgets.ts";
+import { createMemoryPublicSettingsStore } from "./public-settings-store.ts";
 
 const origin = "https://app.example.test";
 const sessionLimits = loadOutboundBudgets({}).workspaceSession;
@@ -93,10 +96,16 @@ test("navigation stays provider-only and refused exchanges never provision an ac
     exchange("invalid"),
   ]);
   expect(connects()).toBe(0);
-  for (const response of [...refused, await account(active.workspaceToken)]) {
+  const [revokedExchange, unansweredExchange, invalidExchange] = refused;
+  for (const response of [revokedExchange, invalidExchange, await account(active.workspaceToken)]) {
     expect(response.statusCode).toBe(401);
     expect(response.json()).toEqual(privateAccessErrors.unauthorized);
   }
+  // Clerk did not answer, so the session is neither confirmed nor refused.
+  expect([unansweredExchange.statusCode, unansweredExchange.json()]).toMatchObject([
+    503,
+    { code: "SERVICE_UNAVAILABLE" },
+  ]);
   expect((await accountCount(pool)).rows).toEqual([{ count: 0 }]);
   expect([revoked.minted, unknown.minted]).toEqual([[], []]);
 }, 30_000);
@@ -137,4 +146,29 @@ test("the exchange provisions before minting and the principal follows the mappe
   const response = await api.account(first.workspaceToken);
   expect(response.statusCode).toBe(401);
   expect(response.json()).toEqual(privateAccessErrors.unauthorized);
+}, 30_000);
+
+test("passes the injected clock to provisionAccount instead of reading wall time", async () => {
+  const fixed = new Date("2026-12-28T09:15:00.000Z");
+  const seen: Date[] = [];
+  const pool = await createMigratedPglitePool({ useRuntimeRole: true });
+  const database = createDatabase(parseAppDatabaseEnv({ APP_PROFILE: "local" }), pool);
+  const store = createMemoryPublicSettingsStore(defaultProductSettings);
+  const trackingDatabase: Database = {
+    ...database,
+    provisionAccount(input) {
+      seen.push(input.now);
+      return database.provisionAccount(input);
+    },
+  };
+  try {
+    const directory = createAccountDirectory(trackingDatabase, store, () => fixed);
+    await directory.provision({
+      provider: "clerk",
+      subject: providerSubjectSchema.parse(clerkFixture(origin, "active", "clk", "user_clk").subject),
+    });
+    expect(seen).toEqual([fixed]);
+  } finally {
+    await database.close();
+  }
 }, 30_000);

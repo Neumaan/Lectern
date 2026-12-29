@@ -14,6 +14,8 @@ export const APP_ROUTES = {
 export const GOOGLE_SIGN_IN_CALLBACK_PATH = "/sign-in/google";
 /** The workspace server route that turns a verified sign-in into a workspace session cookie. */
 export const SIGN_IN_SESSION_PATH = "/sign-in/session";
+/** Updates the verified second factor of an existing staff workspace session. */
+export const SIGN_IN_SESSION_REVERIFY_PATH = `${SIGN_IN_SESSION_PATH}/reverify`;
 /** The workspace server route that revokes the current session and clears its host cookie. */
 export const SIGN_OUT_PATH = "/sign-out";
 /** The workspace server route that revokes every session of the current user and clears the host cookie. */
@@ -21,9 +23,13 @@ export const SIGN_OUT_EVERYWHERE_PATH = "/sign-out/everywhere";
 /** The workspace host routes for the staff configuration console. */
 export const ADMIN_PATH = "/admin";
 export const ADMIN_CONFIG_PATH = "/admin/config";
-/** The internal configuration command prefix and history path forwarded by the workspace host. */
+/** The internal configuration prefix and the paths under it, forwarded by the workspace host. */
 export const CONFIG_INTERNAL_PREFIX = "/internal/config";
 export const CONFIG_HISTORY_PATH = `${CONFIG_INTERNAL_PREFIX}/history`;
+export const CONFIG_REVIEW_PATH = `${CONFIG_INTERNAL_PREFIX}/review`;
+export const CONFIG_PUBLISH_PATH = `${CONFIG_INTERNAL_PREFIX}/publish`;
+export const CONFIG_ROLLBACK_PATH = `${CONFIG_INTERNAL_PREFIX}/rollback`;
+export const CONFIG_REPAIR_PATH = `${CONFIG_INTERNAL_PREFIX}/repair-delivery`;
 /** The staff-only database readiness probe path forwarded by the workspace host. */
 export const READINESS_PATH = "/readyz";
 

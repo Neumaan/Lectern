@@ -82,46 +82,48 @@ void test("the application role cannot read the mapping or another tenant's acco
   });
 });
 
+/** Probes cross-tenant preference writes and returns the owner's row as seen inside and outside its tenant. */
+async function probePreferenceIsolation(pool: DatabasePool) {
+  const database = createDatabase(settings, pool);
+  const first = await provision(pool, "user_preferences_a");
+  const second = await provision(pool, "user_preferences_b");
+  assert.deepEqual(
+    (await pool.query("SELECT current_user AS role, current_setting('server_version_num')::int / 10000 AS major"))
+      .rows,
+    [{ role: "slides_app", major: 18 }],
+  );
+  const insert = "INSERT INTO app.account_preferences (tenant_id, user_id) VALUES ($1, $2) RETURNING theme";
+  const read = "SELECT theme FROM app.account_preferences WHERE tenant_id = $1";
+  const update = "UPDATE app.account_preferences SET theme = $2 WHERE tenant_id = $1 RETURNING theme";
+
+  await assert.rejects(
+    database.withTenant(first.tenantId, (tx) => tx.execute(insert, [second.tenantId, second.userId])),
+    { code: "42501" },
+  );
+  await assert.rejects(
+    database.withTenant(first.tenantId, (tx) => tx.execute(insert, [first.tenantId, second.userId])),
+    { code: "42501" },
+  );
+  await database.withTenant(second.tenantId, async (tx) => {
+    assert.deepEqual(await tx.execute(insert, [second.tenantId, second.userId]), [{ theme: "system" }]);
+    assert.deepEqual(await tx.execute(update, [second.tenantId, "light"]), [{ theme: "light" }]);
+  });
+  await database.withTenant(first.tenantId, async (tx) => {
+    assert.deepEqual(await tx.execute(read, [second.tenantId]), []);
+    assert.deepEqual(await tx.execute(update, [second.tenantId, "dark"]), []);
+  });
+  await assert.rejects(
+    database.withTenant(second.tenantId, (tx) => tx.execute(update, [second.tenantId, "sepia"])),
+    { code: "23514" },
+  );
+  return {
+    owner: await database.withTenant(second.tenantId, (tx) => tx.execute(read, [second.tenantId])),
+    withoutTenant: (await pool.query("SELECT theme FROM app.account_preferences")).rows,
+  };
+}
+
 void test("the application role can only read and change preferences in the account's tenant", async () => {
   await withFreshAccounts(async (pool) => {
-    const database = createDatabase(settings, pool);
-    const first = await provision(pool, "user_preferences_a");
-    const second = await provision(pool, "user_preferences_b");
-    assert.deepEqual(
-      (
-        await pool.query(
-          "SELECT current_user AS role, current_setting('server_version_num')::int / 10000 AS major",
-        )
-      ).rows,
-      [{ role: "slides_app", major: 18 }],
-    );
-    const insert = "INSERT INTO app.account_preferences (tenant_id, user_id) VALUES ($1, $2) RETURNING theme";
-    const read = "SELECT theme FROM app.account_preferences WHERE tenant_id = $1";
-    const update = "UPDATE app.account_preferences SET theme = $2 WHERE tenant_id = $1 RETURNING theme";
-
-    await assert.rejects(
-      database.withTenant(first.tenantId, (tx) => tx.execute(insert, [second.tenantId, second.userId])),
-      { code: "42501" },
-    );
-    await assert.rejects(
-      database.withTenant(first.tenantId, (tx) => tx.execute(insert, [first.tenantId, second.userId])),
-      { code: "42501" },
-    );
-    await database.withTenant(second.tenantId, async (tx) => {
-      assert.deepEqual(await tx.execute(insert, [second.tenantId, second.userId]), [{ theme: "system" }]);
-      assert.deepEqual(await tx.execute(update, [second.tenantId, "light"]), [{ theme: "light" }]);
-    });
-    await database.withTenant(first.tenantId, async (tx) => {
-      assert.deepEqual(await tx.execute(read, [second.tenantId]), []);
-      assert.deepEqual(await tx.execute(update, [second.tenantId, "dark"]), []);
-    });
-    await assert.rejects(
-      database.withTenant(second.tenantId, (tx) => tx.execute(update, [second.tenantId, "sepia"])),
-      { code: "23514" },
-    );
-    assert.deepEqual(await database.withTenant(second.tenantId, (tx) => tx.execute(read, [second.tenantId])), [
-      { theme: "light" },
-    ]);
-    assert.deepEqual((await pool.query("SELECT theme FROM app.account_preferences")).rows, []);
+    assert.deepEqual(await probePreferenceIsolation(pool), { owner: [{ theme: "light" }], withoutTenant: [] });
   });
 });

@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process";
-import { once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
@@ -10,7 +9,7 @@ import { expect, test, vi } from "vitest";
 import { type RunningApp, runStack, runStackCli, shouldPropagate, stop, stopAll } from "./stack.ts";
 
 const run = promisify(execFile);
-const host = "127.0.0.1";
+const host = localStack.host;
 
 const fakeServer = `import { createServer } from "node:http";
 const args = process.argv.slice(2);
@@ -46,7 +45,10 @@ function listeningPort(server: Server) {
 }
 
 async function listen(server: Server) {
-  await new Promise<void>((resolve) => server.listen(0, host, resolve));
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, host, resolve);
+  });
 }
 
 async function close(server: Server) {
@@ -79,28 +81,31 @@ function options(root: string, ports: { site: number; web: number; api: number }
   return { appsRoot: join(root, "apps"), host, ports, startupDeadline: 10_000, shutdownDeadline: 2_000 };
 }
 
-test.each(Object.entries(localStack.ports))(
-  "reports a busy %s port and leaves its owner running",
-  async (app, port) => {
-    const listener = createServer();
-    listener.listen(port, localStack.host);
-    await once(listener, "listening");
-    try {
-      await expect(run(process.execPath, ["tooling/stack/stack.ts", "start"], { timeout: 5000 })).rejects.toThrow(
-        `${app} cannot listen on port ${port}: already in use`,
-      );
-      if (app === "site") {
-        await expect(run(process.execPath, ["tooling/stack/stack.ts", "dev"], { timeout: 5000 })).rejects.toThrow(
-          `${app} cannot listen on port ${port}: already in use`,
-        );
-      }
+// Exercise the real CLI in a child process while the developer's own stack can keep running.
+const busyPortCli = `
+import { runStack, runStackCli } from "./tooling/stack/stack.ts";
+const [mode, app, port] = process.argv.slice(1);
+const ports = { site: 0, web: 0, api: 0, [app]: Number(port) };
+await runStackCli([mode], (mode, ready) => runStack(mode, ready, undefined, { ports }));
+`;
+
+test.each(Object.keys(localStack.ports))("reports a busy %s port and leaves its owner running", async (app) => {
+  const listener = createServer();
+  await listen(listener);
+  const port = listeningPort(listener);
+  try {
+    for (const mode of ["start", "dev"]) {
+      const args = ["--input-type=module", "--eval", busyPortCli, mode, app, String(port)];
+      await expect(run(process.execPath, args, { timeout: 5000 })).rejects.toMatchObject({
+        code: 1,
+        stderr: `${app} cannot listen on port ${port}: already in use\n`,
+      });
       expect(listener.listening).toBe(true);
-    } finally {
-      listener.close();
-      await once(listener, "close");
     }
-  },
-);
+  } finally {
+    await close(listener);
+  }
+});
 
 test("fails startup and stops sibling applications when a child exits early", async () => {
   const root = fixtureRoot("process.exit(1);\n");

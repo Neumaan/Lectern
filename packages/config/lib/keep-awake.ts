@@ -1,6 +1,6 @@
 import { invalidEnvironmentMessage, resolveProfile, type EnvRecord } from "./deployment-settings.ts";
 import { limitsFor, parseLimitsEnv, type ConsumerLimits } from "./limits.ts";
-import { parseProvidersEnv, readEndpoint, type ProvidersConfig } from "./providers.ts";
+import { parseKeepAwakeBudget, readEndpoint, type ProvidersConfig } from "./providers.ts";
 
 const targetName = "KEEP_AWAKE_TARGET_ORIGIN";
 
@@ -24,7 +24,7 @@ export function parseKeepAwakeEnv(env: EnvRecord): KeepAwakeEnv {
     throw new Error(`Invalid ${targetName}. Supply an origin without a path.`);
   return {
     targetOrigin,
-    ...parseProvidersEnv(env).keepAwake,
+    ...parseKeepAwakeBudget(env),
     renderBudget: limitsFor("renderBudget", parseLimitsEnv(env)),
   };
 }

@@ -10,7 +10,7 @@
     "compatibilityDate": "2026-08-04",
     "site": {
       "name": "lectern-site-staging",
-      "main": "src/worker.ts",
+      "main": "dist/worker-project/.cloudflare/output/v1/workers/default/bundle/entry.mjs",
       "assets": "dist/public-site",
       "notFoundHandling": "404-page"
     },
@@ -51,7 +51,10 @@
       "SENTRY_DSN",
       "PRODUCT_SETTINGS_JSON",
       "PUBLIC_SETTINGS_R2_ACCESS_KEY_ID",
-      "PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY"
+      "PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY",
+      "UPSTASH_API_BASE_URL",
+      "UPSTASH_REDIS_REST_TOKEN",
+      "WORKSPACE_PROXY_SECRET"
     ],
     "migration": ["APP_DATABASE_URL", "MIGRATION_DATABASE_URL"],
     "objects": [
@@ -61,7 +64,7 @@
       "PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY"
     ],
     "site": ["PRODUCT_SETTINGS_JSON"],
-    "workspace": []
+    "workspace": ["WORKSPACE_PROXY_SECRET"]
   },
   "rotationDays": 90
 }

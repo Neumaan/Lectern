@@ -1,17 +1,21 @@
 import { existsSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import {
+  defaultAuthorshipTheme,
   defaultLocalization,
   defaultProductSettings,
   defaultPublicContent,
   formatCopy,
   limitEnvName,
+  limitKeysFor,
   limitsFor,
   parseLimitsEnv,
   parseReleaseIdentity,
   parseWebEnv,
+  parseWorkspaceProxySecretEnv,
+  THEME_COOKIE_NAME,
   type ConsumerLimits,
-  type LimitsConfig,
+  type WebEnv,
 } from "@acme/config";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -26,37 +30,27 @@ export const visualizerOptions = {
   gzipSize: true,
 };
 
-/** The workspace access deadlines are deployment settings, tuned through the env vars named after them. */
-const workspaceAccessLimits = [
-  "signInSessionDeadlineMs",
-  "sessionExchangeDeadlineMs",
-  "sessionCheckDeadlineMs",
-  "signInShellDeadlineMs",
-  "signInClerkDeadlineMs",
-] as const satisfies readonly (keyof LimitsConfig)[];
-const deploymentEnv = workspaceAccessLimits.map(limitEnvName);
+/** The workspace access limits are deployment settings, tuned through the env vars named after them. */
+const deploymentEnv = limitKeysFor("workspaceAccess").map(limitEnvName);
 
 type WorkspaceAccess = {
   apiOrigin: string;
   limits: ConsumerLimits["workspaceAccess"];
   release: string | undefined;
+  proxySecret: string | undefined;
 };
 
-function workspaceAccessPlugin({ apiOrigin, limits, release }: WorkspaceAccess): Plugin {
+function workspaceAccessPlugin(access: WorkspaceAccess): Plugin {
   return {
     name: "slides-workspace-access",
     configureServer(server) {
-      server.middlewares.use(
-        guardWorkspace({ apiOrigin, development: true, limits, logger: server.config.logger, release }),
-      );
+      server.middlewares.use(guardWorkspace({ ...access, development: true, logger: server.config.logger }));
     },
     configurePreviewServer(server) {
       if (!existsSync(resolve(server.config.root, server.config.build.outDir, shellDocuments.workspace))) {
         throw new Error("Workspace build is missing. Run the workspace build before starting it.");
       }
-      server.middlewares.use(
-        guardWorkspace({ apiOrigin, development: false, limits, logger: server.config.logger, release }),
-      );
+      server.middlewares.use(guardWorkspace({ ...access, development: false, logger: server.config.logger }));
     },
   };
 }
@@ -75,6 +69,8 @@ function workspaceShellPlugin(): Plugin {
   const values: Readonly<Record<string, string>> = {
     SHELL_LANG: escapeHtml(defaultLocalization.locale),
     SHELL_DIR: defaultLocalization.direction,
+    SHELL_THEME_COOKIE: THEME_COOKIE_NAME,
+    SHELL_THEME_MODE: defaultAuthorshipTheme.defaultMode,
     SHELL_WORKSPACE_TITLE: shellTitle(copy.workspaceHeading),
     SHELL_SIGN_IN_TITLE: shellTitle(signIn.heading),
     SHELL_SIGN_IN_NOSCRIPT: escapeHtml(signIn.noscriptMessage),
@@ -94,29 +90,38 @@ function workspaceShellPlugin(): Plugin {
   };
 }
 
+/** The deployment settings the browser bundle reads. Every value here is public. */
+function browserConstants(web: WebEnv, limits: ConsumerLimits["workspaceAccess"]) {
+  const constants = {
+    __PUBLIC_SITE_ORIGIN__: web.publicSiteOrigin,
+    __API_ORIGIN__: web.apiOrigin,
+    __CLERK_PUBLISHABLE_KEY__: web.clerkPublishableKey,
+    __SIGN_IN_HANDOFF_DEADLINE_MS__: limits.handoffDeadlineMs,
+    __SIGN_IN_CLERK_DEADLINE_MS__: limits.clerkRequestDeadlineMs,
+    __SHELL_DEADLINE_MS__: limits.shellDeadlineMs,
+    __THEME_COOKIE_MAX_AGE_SECONDS__: limits.themeCookieMaxAgeSeconds,
+  };
+  return Object.fromEntries(Object.entries(constants).map(([name, value]) => [name, JSON.stringify(value)]));
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), [
     "VITE_",
     "APP_PROFILE",
     "APP_ENVIRONMENT",
     "RELEASE_IDENTITY",
+    "WORKSPACE_PROXY_SECRET",
     ...deploymentEnv,
   ]);
   const webEnv = parseWebEnv(env);
   const limits = limitsFor("workspaceAccess", parseLimitsEnv(env));
   const release = parseReleaseIdentity(env);
+  const proxySecret = parseWorkspaceProxySecretEnv(env);
 
   return {
     appType: "mpa",
     envPrefix: [],
-    define: {
-      __PUBLIC_SITE_ORIGIN__: JSON.stringify(webEnv.publicSiteOrigin),
-      __API_ORIGIN__: JSON.stringify(webEnv.apiOrigin),
-      __CLERK_PUBLISHABLE_KEY__: JSON.stringify(webEnv.clerkPublishableKey),
-      __SIGN_IN_HANDOFF_DEADLINE_MS__: JSON.stringify(limits.handoffDeadlineMs),
-      __SIGN_IN_CLERK_DEADLINE_MS__: JSON.stringify(limits.clerkRequestDeadlineMs),
-      __SHELL_DEADLINE_MS__: JSON.stringify(limits.shellDeadlineMs),
-    },
+    define: browserConstants(webEnv, limits),
     build: {
       rolldownOptions: {
         input: {
@@ -129,7 +134,7 @@ export default defineConfig(({ mode }) => {
       react({ compiler: true }),
       tailwindcss(),
       workspaceShellPlugin(),
-      workspaceAccessPlugin({ apiOrigin: webEnv.apiOrigin, limits, release }),
+      workspaceAccessPlugin({ apiOrigin: webEnv.apiOrigin, limits, release, proxySecret }),
       mode === "analyze" && visualizer(visualizerOptions),
     ],
   };

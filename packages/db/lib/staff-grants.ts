@@ -1,4 +1,5 @@
 import { staffPermissions } from "@acme/authz";
+import { auditReasonSchema } from "@acme/config";
 import { ValidationFailure } from "@acme/errors";
 import { userIdSchema, type UserId } from "@acme/ids";
 import { z } from "zod";
@@ -9,7 +10,7 @@ const grantChangeSchema = z.strictObject({
   action: z.enum(["grant", "revoke"]),
   userId: userIdSchema,
   permission: permissionSchema,
-  reason: z.string().trim().min(1).max(500),
+  reason: auditReasonSchema,
   now: z.date(),
 });
 type StaffGrantChange = z.infer<typeof grantChangeSchema>;

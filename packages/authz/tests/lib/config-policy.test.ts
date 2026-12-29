@@ -1,6 +1,12 @@
 import { tenantIdSchema, userIdSchema } from "@acme/ids";
 import { expect, test } from "vitest";
-import { canRepairConfigDelivery, evaluateConfigAccess, type ConfigActor } from "../../index.ts";
+import {
+  canOpenStaffConsole,
+  canRepairConfigDelivery,
+  evaluateConfigAccess,
+  evaluateStaffAccess,
+  type ConfigActor,
+} from "../../index.ts";
 
 const userId = userIdSchema.parse("0199f0c0-0000-7000-8000-000000000001");
 const tenantId = tenantIdSchema.parse("0199f0c0-0000-7000-8000-000000000002");
@@ -51,4 +57,34 @@ test("requires the dedicated repair permission to repair delivery", () => {
     reason: "GRANT_PERMISSION_DENIED",
   });
   expect(canRepairConfigDelivery(staff(["config:repair"]))).toEqual({ allowed: true });
+});
+
+test("asks for any second factor before a read and a recent one before a change", () => {
+  const access = (effect: "read" | "change", secondFactorAgeSeconds: number | undefined) =>
+    evaluateStaffAccess({
+      permissions: ["config:publish"],
+      permission: "config:publish",
+      effect,
+      secondFactorAgeSeconds,
+      staffSecondFactorMaxAgeSeconds: 900,
+    });
+  expect([access("read", 901), access("change", 900)]).toEqual(["allowed", "allowed"]);
+  expect([access("change", 901), access("read", undefined), access("change", undefined)]).toEqual([
+    "reverification_required",
+    "reverification_required",
+    "reverification_required",
+  ]);
+  expect(
+    evaluateStaffAccess({
+      permissions: ["config:history"],
+      permission: "config:publish",
+      effect: "read",
+      secondFactorAgeSeconds: 0,
+      staffSecondFactorMaxAgeSeconds: 900,
+    }),
+  ).toBe("unavailable");
+});
+
+test("opens the console for any staff permission and for nobody else", () => {
+  expect([canOpenStaffConsole(["ops:readiness"]), canOpenStaffConsole([])]).toEqual([true, false]);
 });

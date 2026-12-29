@@ -10,15 +10,10 @@ import {
   type ProvisionAccountInput,
 } from "./accounts.ts";
 import { UnknownCommitOutcomeFailure } from "./errors.ts";
-import type { DatabaseClient, DatabasePool } from "./pool.d.ts";
+import type { DatabaseClient, DatabasePool, TenantTransaction } from "./pool.d.ts";
 import type { AppDatabaseSettings } from "./settings.ts";
 
-export type { DatabaseClient, DatabasePool } from "./pool.d.ts";
-
-export type TenantTransaction = {
-  execute<T extends Record<string, unknown>>(sql: string, values?: readonly unknown[]): Promise<readonly T[]>;
-  currentTenantId(): Promise<TenantId>;
-};
+export type { DatabaseClient, DatabasePool, TenantTransaction } from "./pool.d.ts";
 
 export type DatabaseReadiness =
   | { readonly status: "ready" }

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { defaultLimits, limitsSchema } from "../../index.ts";
 
-test("validates default operational limits and enforces bounds", () => {
+test("validates the default operational limits", () => {
   expect(defaultLimits).toEqual({
     dbConnectTimeoutMs: 3000,
     dbIdleTimeoutMs: 10000,
@@ -21,6 +21,11 @@ test("validates default operational limits and enforces bounds", () => {
     sessionCheckDeadlineMs: 2000,
     signInShellDeadlineMs: 3000,
     signInClerkDeadlineMs: 5000,
+    workspaceRequestMaxBytes: 1048576,
+    themeCookieMaxAgeSeconds: 31536000,
+    sessionListPageSize: 100,
+    sessionListMaxPages: 10,
+    clerkWebhookToleranceSeconds: 300,
     workspaceSessionLifetimeSeconds: 28800,
     staffWorkspaceSessionLifetimeSeconds: 28800,
     customerSessionMaxAgeSeconds: 604800,
@@ -31,6 +36,9 @@ test("validates default operational limits and enforces bounds", () => {
     renderMonthlyInstanceHours: 750,
     renderIdleSuspendMinutes: 15,
   });
+});
+
+test("refuses a limit outside its bounds and a backoff ceiling below its base", () => {
   expect(() => limitsSchema.parse({ ...defaultLimits, dbConnectTimeoutMs: 0 })).toThrow();
   expect(() => limitsSchema.parse({ ...defaultLimits, httpMaxAttempts: 99 })).toThrow();
   expect(() => limitsSchema.parse({ ...defaultLimits, httpBaseBackoffMs: 1000, httpMaxBackoffMs: 500 })).toThrow(

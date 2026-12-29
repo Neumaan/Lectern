@@ -40,6 +40,8 @@ export {
   type SiteEnv,
   type WebEnv,
 } from "./lib/deployment-settings.ts";
+export { parseApiTrustProxyEnv, type ApiTrustProxy } from "./lib/trust-proxy.ts";
+export { AUDIT_REASON_MAX_LENGTH, auditReasonSchema, configIdempotencyKeySchema } from "./lib/config-commands.ts";
 export { zodFieldList } from "./lib/field-list.ts";
 export {
   defaultFeatures,
@@ -128,10 +130,15 @@ export {
   APP_ROUTES,
   CONFIG_HISTORY_PATH,
   CONFIG_INTERNAL_PREFIX,
+  CONFIG_PUBLISH_PATH,
+  CONFIG_REPAIR_PATH,
+  CONFIG_REVIEW_PATH,
+  CONFIG_ROLLBACK_PATH,
   GOOGLE_SIGN_IN_CALLBACK_PATH,
   PUBLIC_SITE_ROUTE_METADATA,
   READINESS_PATH,
   SIGN_IN_SESSION_PATH,
+  SIGN_IN_SESSION_REVERIFY_PATH,
   SIGN_OUT_EVERYWHERE_PATH,
   SIGN_OUT_PATH,
   publicSiteHref,
@@ -143,6 +150,7 @@ export {
   artifactTypeKeySchema,
   artifactTypeSchema,
   changedSettingsFields,
+  defaultThemeModeFor,
   defaultProductSettings,
   productSettingsSchema,
   projectPublicBranding,
@@ -177,12 +185,14 @@ export {
   type TargetName,
 } from "./lib/staging-inventory.ts";
 export { stagingApiConstants, stagingApiDerivedVariables } from "./lib/staging-api-variables.ts";
+export { parseWorkspaceProxySecretEnv } from "./lib/workspace-proxy.ts";
 export { parseSiteWorkerBindings, workerDeployment, type WorkerApp } from "./lib/worker-deployment.ts";
 export {
   applyAuthorshipTheme,
   authorshipModeSchema,
   authorshipThemeSchema,
   defaultAuthorshipTheme,
+  THEME_COOKIE_NAME,
   themeModeSchema,
   type AuthorshipModeTokens,
   type AuthorshipTheme,

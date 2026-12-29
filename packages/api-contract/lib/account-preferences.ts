@@ -1,4 +1,5 @@
 import {
+  deckLanguageSettingsSchema,
   displayNameMaxLengthSchema,
   googleAvatarOrigin,
   localeTagSchema,
@@ -16,6 +17,20 @@ import { serviceContractErrors } from "./config-contract.ts";
 export const privateRpcPrefix = "/private/rpc";
 const preferencesPath = `${privateRpcPrefix}/account/preferences` as const;
 const profilePath = `${privateRpcPrefix}/account/profile` as const;
+const preferencesReadPath = `${preferencesPath}/get` as const;
+const profileReadPath = `${profilePath}/get` as const;
+const privateRpcReadPaths: ReadonlySet<string> = new Set([preferencesReadPath, profileReadPath]);
+
+/** Whether a path is a private procedure, or the prefix itself. */
+export function isPrivateRpcPath(path: string): boolean {
+  return path === privateRpcPrefix || path.startsWith(`${privateRpcPrefix}/`);
+}
+
+/** Whether a procedure may change an account. Every procedure counts as a write unless it is a known read. */
+export function isPrivateRpcWritePath(path: string): boolean {
+  return path.startsWith(`${privateRpcPrefix}/`) && !privateRpcReadPaths.has(path);
+}
+
 const accountPreferencesSchema = z.strictObject({
   theme: themeModeSchema,
   deckLanguage: localeTagSchema,
@@ -24,17 +39,19 @@ const accountPreferencesSchema = z.strictObject({
   personalInstructions: z.string(),
 });
 const accountPreferencesOutputSchema = accountPreferencesSchema.extend({
+  deckLanguages: deckLanguageSettingsSchema,
   personalInstructionsMaxLength: personalInstructionsMaxLengthSchema,
 });
-const accountPreferencesGetInputSchema = z
-  .strictObject({
-    browserLanguage: localeTagSchema.optional(),
-    browserLocale: localeTagSchema.optional(),
-    browserTimeZone: timeZoneSchema.optional(),
-  })
-  .optional();
+const browserPreferenceHints = {
+  browserLanguage: localeTagSchema.optional(),
+  browserLocale: localeTagSchema.optional(),
+  browserTimeZone: timeZoneSchema.optional(),
+};
+const accountPreferencesGetInputSchema = z.strictObject(browserPreferenceHints).optional();
+const accountPreferencesUpdateInputSchema = accountPreferencesSchema.partial().extend(browserPreferenceHints);
 
-const accountProfileLinkedMethodSchema = z.enum(["email", "google"]);
+export const accountProfileLinkedMethodSchema = z.enum(["email", "google"]);
+export type AccountProfileLinkedMethod = z.infer<typeof accountProfileLinkedMethodSchema>;
 const accountProfileAvatarUrlSchema = z
   .url()
   .refine((value) => {
@@ -69,19 +86,19 @@ export const privateAccountContract = {
   account: {
     preferences: {
       get: oc
-        .route({ method: "POST", path: `${preferencesPath}/get`, summary: "Read saved preferences" })
+        .route({ method: "POST", path: preferencesReadPath, summary: "Read saved preferences" })
         .errors(contractErrors)
         .input(accountPreferencesGetInputSchema)
         .output(accountPreferencesOutputSchema),
       update: oc
         .route({ method: "POST", path: `${preferencesPath}/update`, summary: "Update saved preferences" })
         .errors(contractErrors)
-        .input(accountPreferencesSchema.partial())
+        .input(accountPreferencesUpdateInputSchema)
         .output(accountPreferencesOutputSchema),
     },
     profile: {
       get: oc
-        .route({ method: "POST", path: `${profilePath}/get`, summary: "Read account profile" })
+        .route({ method: "POST", path: profileReadPath, summary: "Read account profile" })
         .errors(contractErrors)
         .input(accountProfileGetInputSchema)
         .output(accountProfileOutputSchema),
@@ -118,14 +135,24 @@ export type PrivateAccountClient = ContractRouterClient<typeof privateAccountCon
 
 export function createPrivateAccountClient({
   origin,
+  deadlineMs,
   transport,
 }: {
   origin: string;
+  /** How long each call may take before it is cancelled. */
+  deadlineMs: number;
   transport?: RPCLinkOptions<Record<never, never>>["fetch"];
 }): PrivateAccountClient {
   return createORPCClient(
     new RPCLink({
       url: `${origin.replace(/\/$/u, "")}${privateRpcPrefix}`,
+      interceptors: [
+        (call) => {
+          const deadline = AbortSignal.timeout(deadlineMs);
+          const signal = call.signal ? AbortSignal.any([call.signal, deadline]) : deadline;
+          return call.next({ ...call, signal });
+        },
+      ],
       ...(transport === undefined ? {} : { fetch: transport }),
     }),
   );

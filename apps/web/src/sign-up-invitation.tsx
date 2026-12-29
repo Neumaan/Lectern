@@ -1,18 +1,19 @@
 import type { AcceptInvitation } from "@acme/auth-browser";
-import { signInProblemCopy, type SignInCopy } from "@acme/config";
+import { signInProblemCopy, type SignInCopy, type SignInProblem } from "@acme/config";
 import { Alert, Button } from "@acme/ui";
 import { useRef, useState } from "react";
+import type { SessionHandoff } from "./sign-in-steps.tsx";
 
 type Props = {
   accept: AcceptInvitation;
   copy: SignInCopy;
-  onSignedIn: (sessionToken: string) => Promise<boolean>;
+  onSignedIn: (sessionToken: string) => Promise<SessionHandoff>;
   ticket: string;
 };
 
 export function SignUpInvitation({ accept, copy, onSignedIn, ticket }: Props) {
   const inFlight = useRef(false);
-  const [status, setStatus] = useState<"pending" | "invitation-refused" | "unavailable">();
+  const [status, setStatus] = useState<"pending" | SignInProblem>();
   const pending = status === "pending";
   const feedback = status === undefined || status === "pending" ? undefined : signInProblemCopy(copy, status);
 
@@ -21,8 +22,9 @@ export function SignUpInvitation({ accept, copy, onSignedIn, ticket }: Props) {
     inFlight.current = true;
     setStatus("pending");
     const result = await accept(ticket);
-    if (result.kind === "signed-in" && (await onSignedIn(result.sessionToken))) return;
-    setStatus(result.kind === "signed-in" ? "unavailable" : result.kind);
+    const outcome = result.kind === "signed-in" ? await onSignedIn(result.sessionToken) : result.kind;
+    if (outcome === "navigating") return;
+    setStatus(outcome);
     inFlight.current = false;
   }
 

@@ -1,21 +1,42 @@
 import {
   privateSessionExchangePath,
   privateSessionGrantSchema,
+  privateSessionRenewFailureHeader,
+  privateSessionRenewFailureSchema,
   privateSessionRenewGrantSchema,
   privateSessionRenewPath,
   privateSessionRevokeAllPath,
   privateSessionRevokePath,
+  type PrivateSessionRenewFailure,
 } from "@acme/api-contract";
 import { workspaceCookieAuthorization, workspaceSessionCookie } from "@acme/auth";
-import { APP_ROUTES } from "@acme/config";
+import { APP_ROUTES, THEME_COOKIE_NAME } from "@acme/config";
 import { safeFetch } from "@acme/http";
+import { visitorHeaders, type Visitor } from "./proxy-headers.ts";
+import { rateLimitedReply, readContractJson, type Reporter } from "./session-replies.ts";
 
 /** Clerk's browser client leaves short-lived, script-readable session cookies, optionally suffixed per instance. */
 const clerkBrowserSessionCookie = /^__session(?:_[A-Za-z0-9_-]+)?$/u;
 
-function clerkSessionCookies(cookie: string | null) {
-  const names = (cookie ?? "").split(";").map((part) => part.trim().split("=")[0] ?? "");
-  return [...new Set(names.filter((name) => clerkBrowserSessionCookie.test(name)))];
+function cookieNames(request: Request) {
+  const parts = (request.headers.get("cookie") ?? "").split(";");
+  return new Set(parts.map((part) => part.trim().split("=")[0] ?? ""));
+}
+
+function expireBrowserCookie(headers: Headers, name: string, secure: boolean) {
+  headers.append("set-cookie", `${name}=; Path=/; Max-Age=0${secure ? "; Secure" : ""}`);
+}
+
+/** Removes short-lived provider session cookies after a workspace session handoff. */
+export function clearClerkSessionCookies(headers: Headers, request: Request, secure: boolean) {
+  for (const name of cookieNames(request)) {
+    if (clerkBrowserSessionCookie.test(name)) expireBrowserCookie(headers, name, secure);
+  }
+}
+
+/** Removes the theme mirror when the account behind the browser changes, so no account inherits another's theme. */
+function clearThemeCookie(headers: Headers, request: Request, secure: boolean) {
+  if (cookieNames(request).has(THEME_COOKIE_NAME)) expireBrowserCookie(headers, THEME_COOKIE_NAME, secure);
 }
 
 export function workspaceSessionCookieHeader(token: string, maxAgeSeconds: number, secure: boolean) {
@@ -33,32 +54,48 @@ export function sameOrigin(request: Request) {
   return URL.parse(origin)?.host === new URL(request.url).host ? origin : undefined;
 }
 
+/** What every call that issues a session needs besides its deadline. */
+type SessionIssuer = { apiOrigin: string; visitor?: Visitor | undefined; warn: Reporter };
+
 /** Where the session exchange goes, and how long the workspace waits for it. */
-export type SessionExchange = { apiOrigin: string; exchangeDeadlineMs: number };
+export type SessionExchange = SessionIssuer & { exchangeDeadlineMs: number };
 
 /** Where session renewal goes, and how long the workspace waits for it. */
-export type SessionRenewal = { apiOrigin: string; renewDeadlineMs: number };
+export type SessionRenewal = SessionIssuer & { renewDeadlineMs: number };
 
 export type RenewOutcome =
   | { kind: "renewed"; grant: { token: string; expiresAt: string; maxAgeSeconds: number } }
-  | { kind: "rejected" }
+  | { kind: "rejected"; reason?: PrivateSessionRenewFailure }
   | { kind: "unavailable" };
 
+function parseRenewFailureReason(headers: Headers): PrivateSessionRenewFailure | undefined {
+  const raw = headers.get(privateSessionRenewFailureHeader);
+  if (raw === null) return undefined;
+  const parsed = privateSessionRenewFailureSchema.safeParse(raw, { jitless: true });
+  return parsed.success ? parsed.data : undefined;
+}
+
 export async function renewWorkspaceSession(
-  { apiOrigin, renewDeadlineMs }: SessionRenewal,
+  { apiOrigin, renewDeadlineMs, visitor, warn }: SessionRenewal,
   authorization: string,
 ): Promise<RenewOutcome> {
-  const grant = await safeFetch(`${apiOrigin}${privateSessionRenewPath}`, {
+  const response = await safeFetch(`${apiOrigin}${privateSessionRenewPath}`, {
     method: "POST",
-    headers: { authorization },
-    schema: privateSessionRenewGrantSchema,
+    headers: { authorization, ...visitorHeaders(visitor) },
+    raw: true,
+    observe: true,
     maxAttempts: 1,
     deadlineMs: renewDeadlineMs,
   });
-  if (grant.isOk()) return { kind: "renewed", grant: grant.value };
-  return grant.error.code === "UPSTREAM_ERROR" && grant.error.status === 401
-    ? { kind: "rejected" }
-    : { kind: "unavailable" };
+  if (response.isErr()) return { kind: "unavailable" };
+  const { status, headers, bytes } = response.value;
+  if (status === 401) {
+    const reason = parseRenewFailureReason(headers);
+    return reason === undefined ? { kind: "rejected" } : { kind: "rejected", reason };
+  }
+  if (status < 200 || status >= 300) return { kind: "unavailable" };
+  const grant = readContractJson(bytes, privateSessionRenewGrantSchema, { api: "session renewal", warn });
+  return grant === undefined ? { kind: "unavailable" } : { kind: "renewed", grant };
 }
 
 /** Where session revocation goes, and how long the workspace waits for it. */
@@ -68,39 +105,57 @@ export type SessionRevocation = {
   warn?: (message: string) => void;
 };
 
-async function exchange({ apiOrigin, exchangeDeadlineMs }: SessionExchange, authorization: string) {
-  const grant = await safeFetch(`${apiOrigin}${privateSessionExchangePath}`, {
-    method: "POST",
-    headers: { authorization },
-    schema: privateSessionGrantSchema,
-    maxAttempts: 1,
-    deadlineMs: exchangeDeadlineMs,
-  });
-  return grant.isOk() ? grant.value : undefined;
+type SessionGrant = { token: string; maxAgeSeconds: number };
+
+function sessionStartedReply(grant: SessionGrant, request: Request, secure: boolean) {
+  const headers = new Headers();
+  headers.append("set-cookie", workspaceSessionCookieHeader(grant.token, grant.maxAgeSeconds, secure));
+  clearClerkSessionCookies(headers, request, secure);
+  clearThemeCookie(headers, request, secure);
+  return new Response(null, { status: 204, headers });
 }
 
+/**
+ * Hands the verified browser session to the API and installs the workspace session it grants. A refusal answers
+ * 401, a rate limit passes through as 429 with its wait, and an outage answers 503.
+ */
 export async function startSignInSession(target: SessionExchange, request: Request): Promise<Response> {
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
   const origin = sameOrigin(request);
   const authorization = request.headers.get("authorization");
-  const grant = origin && authorization ? await exchange(target, authorization) : undefined;
-  if (origin === undefined || grant === undefined) return new Response(null, { status: 401 });
-  const secure = origin.startsWith("https://");
-  const headers = new Headers();
-  headers.append("set-cookie", workspaceSessionCookieHeader(grant.token, grant.maxAgeSeconds, secure));
-  for (const name of clerkSessionCookies(request.headers.get("cookie"))) {
-    headers.append("set-cookie", `${name}=; Path=/; Max-Age=0${secure ? "; Secure" : ""}`);
+  if (origin === undefined || authorization === null) return new Response(null, { status: 401 });
+  const exchanged = await safeFetch(`${target.apiOrigin}${privateSessionExchangePath}`, {
+    method: "POST",
+    headers: { authorization, ...visitorHeaders(target.visitor) },
+    raw: true,
+    observe: true,
+    maxAttempts: 1,
+    deadlineMs: target.exchangeDeadlineMs,
+  });
+  if (exchanged.isErr()) {
+    target.warn(`Workspace sign-in could not exchange the session (${exchanged.error.code}).`);
+    return new Response(null, { status: 503 });
   }
-  return new Response(null, { status: 204, headers });
+  const reader = { api: "session exchange", warn: target.warn };
+  const { status, bytes } = exchanged.value;
+  if (status === 401) return new Response(null, { status: 401 });
+  if (status === 429) return rateLimitedReply(exchanged.value, reader);
+  if (status !== 200) {
+    target.warn(`Workspace sign-in could not exchange the session (status ${status}).`);
+    return new Response(null, { status: 503 });
+  }
+  const grant = readContractJson(bytes, privateSessionGrantSchema, reader);
+  return grant === undefined
+    ? new Response(null, { status: 503 })
+    : sessionStartedReply(grant, request, origin.startsWith("https://"));
 }
 
 function clearedSessionHeaders(request: Request, origin: string, location?: string): Headers {
   const secure = origin.startsWith("https://");
   const headers = new Headers(location === undefined ? undefined : { location });
   headers.append("set-cookie", clearWorkspaceSessionCookie(secure));
-  for (const name of clerkSessionCookies(request.headers.get("cookie"))) {
-    headers.append("set-cookie", `${name}=; Path=/; Max-Age=0${secure ? "; Secure" : ""}`);
-  }
+  clearClerkSessionCookies(headers, request, secure);
+  clearThemeCookie(headers, request, secure);
   return headers;
 }
 

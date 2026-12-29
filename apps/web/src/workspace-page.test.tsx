@@ -2,47 +2,26 @@
 import { WORKSPACE_SETTINGS_ERROR_MESSAGE, WORKSPACE_SETTINGS_FALLBACK_MESSAGE } from "@acme/api-contract";
 import { defaultFeatures, defaultLocalization, defaultPublicContent } from "@acme/config";
 import { screen, waitFor } from "@testing-library/dom";
-import { cleanup, fireEvent, render } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
-import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
-import type { workspaceClient as WorkspaceClient } from "./workspace-client.ts";
-import type { WorkspacePage as WorkspacePageComponent } from "./workspace-page.tsx";
+import { fireEvent, render } from "@testing-library/react";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { jsonResponse, setupPageHarness } from "./tests/page-helpers.ts";
 
-const fetchHarness = createFetchHarness();
-let WorkspacePage: typeof WorkspacePageComponent;
-let workspaceClient: typeof WorkspaceClient;
+const harness = setupPageHarness(async () => (await import("./workspace-page.tsx")).WorkspacePage);
 
-beforeAll(async () => {
-  vi.stubGlobal("__PUBLIC_SITE_ORIGIN__", "http://127.0.0.1:4321");
-  vi.stubGlobal("__API_ORIGIN__", "http://127.0.0.1:3000");
-  // Real-clock tests must never reach the shell deadline.
-  vi.stubGlobal("__SHELL_DEADLINE_MS__", 10_000);
-  // The oRPC link captures globalThis.fetch when the module constructs its client.
-  fetchHarness.install();
-  ({ WorkspacePage } = await import("./workspace-page.tsx"));
-  ({ workspaceClient } = await import("./workspace-client.ts"));
-}, 30_000);
+const reported: string[] = [];
+beforeAll(() => {
+  vi.stubGlobal("reportError", (error: unknown) => reported.push(error instanceof Error ? error.message : "?"));
+});
 
 afterEach(() => {
-  cleanup();
-  // The page reads through the shared workspace client, so each test starts from an empty cache.
-  workspaceClient.queryClient.clear();
-  fetchHarness.reset();
+  reported.length = 0;
   document.documentElement.lang = "";
   document.documentElement.dir = "";
 });
 
-afterAll(() => {
-  fetchHarness.restore();
-  vi.unstubAllGlobals();
-});
-
-function jsonResponse(payload: unknown, status: number) {
-  return new Response(JSON.stringify(payload), { status, headers: { "content-type": "application/json" } });
-}
-
 function renderWorkspacePage() {
-  render(<WorkspacePage />);
+  const Page = harness.state.page;
+  render(<Page />);
 }
 
 function defaultMetaResponse(url: string) {
@@ -54,7 +33,7 @@ function defaultMetaResponse(url: string) {
 
 test("shows approved error with request reference and recovers on Retry", async () => {
   let bootstrapCalls = 0;
-  fetchHarness.respondWith((request) => {
+  harness.fetchHarness.respondWith((request) => {
     const url = String(request instanceof Request ? request.url : request);
     const meta = defaultMetaResponse(url);
     if (meta) return meta;
@@ -83,10 +62,11 @@ test("shows approved error with request reference and recovers on Retry", async 
     expect(screen.getByRole("list", { name: "Available artifact types" }).textContent).toContain("Slides"),
   );
   expect(bootstrapCalls).toBe(2);
+  expect(reported).toEqual(["The page uses the default app name: the published value is unavailable."]);
 });
 
 test("uses fallback copy when response cannot be parsed", async () => {
-  fetchHarness.respondWith((request) => {
+  harness.fetchHarness.respondWith((request) => {
     const url = String(request instanceof Request ? request.url : request);
     const meta = defaultMetaResponse(url);
     if (meta) return meta;
@@ -106,7 +86,7 @@ const customContentPayload = {
 };
 
 test("renders a custom app name and artifact entries with exact copy", async () => {
-  fetchHarness.respondWith((request) => {
+  harness.fetchHarness.respondWith((request) => {
     const url = String(request instanceof Request ? request.url : request);
     if (url.includes("/workspace/content")) return jsonResponse({ json: customContentPayload }, 200);
     const meta = defaultMetaResponse(url);
@@ -138,7 +118,7 @@ test("renders a custom app name and artifact entries with exact copy", async () 
 });
 
 function respondWithBootstrap(payload: unknown, contentPayload = defaultPublicContent) {
-  fetchHarness.respondWith((request) => {
+  harness.fetchHarness.respondWith((request) => {
     const url = String(request instanceof Request ? request.url : request);
     if (url.includes("/workspace/content")) return jsonResponse({ json: contentPayload }, 200);
     const meta = defaultMetaResponse(url);
@@ -198,7 +178,7 @@ const bootstrapFailurePayload = {
 };
 
 test("applies runtime features, localization, and recovery copy without rebuilding", async () => {
-  fetchHarness.respondWith((request) => {
+  harness.fetchHarness.respondWith((request) => {
     const url = String(request instanceof Request ? request.url : request);
     if (url.includes("/workspace/content")) return jsonResponse({ json: rtlContentFixture }, 200);
     if (url.includes("/workspace/features")) return jsonResponse({ json: gatedFeaturesFixture }, 200);
@@ -218,7 +198,7 @@ test("applies runtime features, localization, and recovery copy without rebuildi
 
 test("titles the workspace page with the published title template", async () => {
   const titled = { ...defaultPublicContent.copy, titleTemplate: "{appName} — {heading}" };
-  fetchHarness.respondWith((request) => {
+  harness.fetchHarness.respondWith((request) => {
     const url = String(request instanceof Request ? request.url : request);
     if (url.includes("/workspace/content"))
       return jsonResponse({ json: { ...defaultPublicContent, copy: titled } }, 200);

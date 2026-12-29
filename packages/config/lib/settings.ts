@@ -22,7 +22,13 @@ import {
   personalInstructionsMaxLengthSchema,
   rateLimitOverridesSchema,
 } from "./policies.ts";
-import { authorshipModeSchema, authorshipThemeSchema, defaultAuthorshipTheme, themeModeSchema } from "./ui.ts";
+import {
+  authorshipModeSchema,
+  authorshipThemeSchema,
+  defaultAuthorshipTheme,
+  themeModeSchema,
+  type ThemeMode,
+} from "./ui.ts";
 
 export const publicBrandingPath = "/public/branding";
 export const SETTINGS_SCHEMA_VERSION = 1;
@@ -148,6 +154,11 @@ export function projectPublicTheme(settings: ProductSettings) {
       dark: { ...defaultAuthorshipTheme.dark, ...settings.theme.dark },
     },
   });
+}
+
+/** The theme mode an account starts with: the published theme's default mode when the theme is published. */
+export function defaultThemeModeFor(settings: ProductSettings): ThemeMode {
+  return projectPublicTheme(settings).theme?.defaultMode ?? defaultAuthorshipTheme.defaultMode;
 }
 
 export function projectPublicBranding(settings: ProductSettings) {

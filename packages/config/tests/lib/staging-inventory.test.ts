@@ -79,6 +79,9 @@ test("derives two private buckets on the account endpoint and pooled runtime and
   expect(Object.keys(inventory.targets.api.env).filter((name) => name.startsWith("MIGRATION_"))).toEqual([]);
   expect(inventory.targets.api.secrets).not.toContain("MIGRATION_DATABASE_URL");
   expect(inventory.targets.api.secrets).not.toContain("TENANT_OBJECTS_R2_SECRET_ACCESS_KEY");
+  expect(inventory.targets.api.secrets).toEqual(
+    expect.arrayContaining(["UPSTASH_API_BASE_URL", "UPSTASH_REDIS_REST_TOKEN"]),
+  );
 });
 
 test("gives every target the staging environment and the matching public origins", () => {
@@ -121,6 +124,16 @@ test("provides the operations tenant only to the staging API and migration runne
   expect(targets.workspace.env["OPERATIONS_TENANT_ID"]).toBeUndefined();
   expect(failure(() => parseStagingInventory({ ...inputs, STAGING_OPERATIONS_TENANT_ID: "invalid" }))).toBe(
     "Invalid staging inventory. Fields: STAGING_OPERATIONS_TENANT_ID",
+  );
+});
+
+test("syncs the verified proxy allowlist only to the API and trusts no proxy by default", () => {
+  expect(parseStagingInventory(inputs).targets.api.env["API_TRUST_PROXY"]).toBe("false");
+  const { targets } = parseStagingInventory({ ...inputs, STAGING_API_TRUST_PROXY: "10.23.4.5, fd00::/8" });
+  expect(targets.api.env["API_TRUST_PROXY"]).toBe("10.23.4.5,fd00::/8");
+  expect(targets.workspace.env["API_TRUST_PROXY"]).toBeUndefined();
+  expect(failure(() => parseStagingInventory({ ...inputs, STAGING_API_TRUST_PROXY: "0.0.0.0/0" }))).toBe(
+    "Invalid staging inventory. Fields: STAGING_API_TRUST_PROXY",
   );
 });
 
@@ -225,6 +238,12 @@ test.each([
   expect(failure(() => parseStagingDeclaration({ ...declared, ...override }))).toBe(
     `Invalid staging declaration. Fields: ${field}`,
   );
+});
+
+test("declares the built Astro Worker as the site entry, not the source it is built from", () => {
+  const { site } = stagingDeclaration.workers;
+  expect(site.main).toMatch(/^dist\/.+\.mjs$/u);
+  expect(site.assets).toMatch(/^dist\//u);
 });
 
 test("accepts the committed staging declaration", () => {

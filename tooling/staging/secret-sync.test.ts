@@ -6,7 +6,7 @@ import { createInfisicalSource, createRenderEnv } from "./secret-providers.ts";
 import { readOperatorEnv, readSyncProviders, syncStagingSecrets, syncSucceeded } from "./secret-sync.ts";
 
 const issuerHost = "quiet-owl-12.clerk.accounts.dev";
-const inventory = parseStagingInventory({
+const inputs = {
   STAGING_BASE_DOMAIN: "owner-domain.example",
   CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
   NEON_STAGING_HOST: "ep-quiet-field-a1b2c3.us-east-1.aws.neon.tech",
@@ -14,7 +14,8 @@ const inventory = parseStagingInventory({
   CLERK_STAGING_ISSUER: `https://${issuerHost}`,
   CLERK_STAGING_PUBLISHABLE_KEY: `pk_test_${btoa(`${issuerHost}$`)}`,
   STAGING_OPERATIONS_TENANT_ID: "0199f0c0-0000-7000-8000-000000000005",
-});
+};
+const inventory = parseStagingInventory(inputs);
 const nowMs = Date.UTC(2026, 11, 26, 0, 0, 0);
 const fresh = new Date(nowMs - 89 * 86_400_000).toISOString();
 const expired = new Date(nowMs - 91 * 86_400_000).toISOString();
@@ -34,6 +35,7 @@ type RunOptions = {
   undated?: string[];
   imported?: string[];
   renderKey?: string;
+  target?: typeof inventory;
 };
 
 function updatedAt(options: RunOptions, name: string) {
@@ -59,7 +61,7 @@ async function run(options: RunOptions) {
   const origin = await fake.start();
   const report = await syncStagingSecrets({
     declaration: stagingDeclaration,
-    inventory,
+    inventory: options.target ?? inventory,
     source: createInfisicalSource({
       baseUrl: `${origin}/infisical`,
       clientId: "identity",
@@ -102,6 +104,15 @@ test("a dry run reports names only and writes nothing", async () => {
   expect(syncSucceeded(report)).toBe(false);
   expect(writes(server)).toEqual([]);
   expect(JSON.stringify(report)).not.toMatch(/synthetic-value|owner-domain|neon\.tech/u);
+});
+
+test("apply writes nothing while the operations tenant input is missing", async () => {
+  const target = parseStagingInventory({ ...inputs, STAGING_OPERATIONS_TENANT_ID: undefined });
+  const { report, fake: server } = await run({ apply: true, target });
+  expect(report.missing).toEqual({ api: ["OPERATIONS_TENANT_ID"] });
+  expect(report.render.written).toEqual([]);
+  expect(syncSucceeded(report)).toBe(false);
+  expect(writes(server)).toEqual([]);
 });
 
 test("apply sets every synced Render variable from the inventory and Infisical", async () => {

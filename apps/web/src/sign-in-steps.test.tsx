@@ -4,6 +4,7 @@ import { defaultPublicContent } from "@acme/config";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { SignInForm } from "./sign-in-form.tsx";
+import { recordSignIns, submitField } from "./tests/page-helpers.ts";
 
 afterEach(cleanup);
 
@@ -41,29 +42,19 @@ async function fire(event: () => void) {
   });
 }
 
-async function submit(label: string, value: string, times = 1) {
-  const field = screen.getByLabelText(label);
-  fireEvent.change(field, { target: { value } });
-  const form = field.closest("form");
-  if (form === null) throw new Error("The field is not inside a form.");
-  // Repeated submissions land in one turn, before the first request settles.
-  await fire(() => Array.from({ length: times }, () => fireEvent.submit(form)));
-}
-
 test("a staff email sign-in asks for the authenticator code, then accepts a backup code", async () => {
   const calls: string[] = [];
-  const signedIn: string[] = [];
-  const onSignedIn = (token: string) => Promise.resolve(signedIn.push(token) > 0);
+  const { signedIn, onSignedIn } = recordSignIns();
   render(
     <SignInForm copy={copy} methods={methods} challenge={staffChallenge(calls, true)} onSignedIn={onSignedIn} />,
   );
-  await submit("Email address", "staff@lectern.test");
-  await submit("Verification code", "424242");
+  await submitField("Email address", "staff@lectern.test");
+  await submitField("Verification code", "424242");
   expect(screen.getByText("Enter the 6-digit code from your authenticator app.").tagName).toBe("P");
   const authenticator = screen.getByLabelText("Authenticator code");
   expect(document.activeElement).toBe(authenticator);
   expect(authenticator.getAttribute("inputmode")).toBe("numeric");
-  await submit("Authenticator code", "000000");
+  await submitField("Authenticator code", "000000");
   expect(screen.getByRole("alert").textContent).toBe(
     "That code is incorrectEnter the code your authenticator app shows now.",
   );
@@ -79,11 +70,11 @@ test("a staff email sign-in asks for the authenticator code, then accepts a back
     document.activeElement === backup,
     backup.getAttribute("autocomplete"),
   ]).toEqual([null, true, "off"]);
-  await submit("Backup code", "u4t6y1zc");
+  await submitField("Backup code", "u4t6y1zc");
   expect(screen.getByRole("alert").textContent).toBe(
     "That backup code didn't workEach backup code works once. Check the code or use another one.",
   );
-  await submit("Backup code", " k7m2p9qa ", 2);
+  await submitField("Backup code", " k7m2p9qa ", 2);
   expect(signedIn).toEqual(["staff-session"]);
   expect(screen.getByRole("button", { name: "Verifying…" }).hasAttribute("disabled")).toBe(true);
   expect(calls).toEqual(["authenticator:000000", "backup-code:u4t6y1zc", "backup-code:k7m2p9qa"]);
@@ -91,7 +82,7 @@ test("a staff email sign-in asks for the authenticator code, then accepts a back
 
 test("a staff Google sign-in opens on the authenticator step and offers backup codes only when enrolled", () => {
   const challenge = staffChallenge([], false);
-  const onSignedIn = () => Promise.resolve(true);
+  const onSignedIn = () => Promise.resolve("navigating" as const);
   render(<SignInForm {...{ copy, methods, challenge, onSignedIn }} secondFactor={challenge.secondFactor} />);
   expect(document.activeElement).toBe(screen.getByLabelText("Authenticator code"));
   expect(screen.queryByLabelText("Email address")).toBeNull();

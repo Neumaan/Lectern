@@ -13,6 +13,7 @@ import { EVENT_STATE_PATH, EVENT_STREAM_PATH } from "../../apps/api/src/event-st
 import { evaluateReleaseGate, migrationResults } from "./gate.ts";
 import { createGitHubClient } from "./github.ts";
 import { parseReleasePredecessor, writeReleasePredecessor, type ReleasePredecessor } from "./predecessor.ts";
+import { surfaceProbeSettings } from "./settings.ts";
 import {
   createHttpTransport,
   describeSmokeFinding,
@@ -27,8 +28,7 @@ const surfaceSettings = {
   RELEASE_SITE_ORIGIN: httpOriginSchema,
   RELEASE_GUEST_ORIGIN: httpOriginSchema,
   RELEASE_WORKSPACE_ORIGIN: httpOriginSchema,
-  RELEASE_GUEST_PATH: z.string().regex(/^\/[^/]+\/[^/]+$/u),
-  RELEASE_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000),
+  ...surfaceProbeSettings,
   GITHUB_STEP_SUMMARY: z.string().min(1).optional(),
   GITHUB_OUTPUT: z.string().min(1).optional(),
 };

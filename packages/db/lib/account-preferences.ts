@@ -1,7 +1,7 @@
 import { localeTagSchema, themeModeSchema, timeZoneSchema, type ThemeMode } from "@acme/config";
 import type { UserId } from "@acme/ids";
 import { z } from "zod";
-import type { TenantTransaction } from "./database.ts";
+import type { TenantTransaction } from "./pool.d.ts";
 
 export type AccountPreferences = {
   theme: ThemeMode;
@@ -13,14 +13,6 @@ export type AccountPreferences = {
 
 export type AccountPreferencesUpdate = {
   [K in keyof AccountPreferences]?: AccountPreferences[K] | undefined;
-};
-
-const fallbackPreferences: Readonly<AccountPreferences> = {
-  theme: "system",
-  deckLanguage: "en-US",
-  regionalLocale: "en-US",
-  timeZone: "UTC",
-  personalInstructions: "",
 };
 
 function parsePreferencesRow(
@@ -37,10 +29,29 @@ function parsePreferencesRow(
   };
 }
 
+const preferenceKeys = ["theme", "deckLanguage", "regionalLocale", "timeZone", "personalInstructions"] as const;
+
+function hasPreferenceUpdate(update: AccountPreferencesUpdate): boolean {
+  return preferenceKeys.some((key) => update[key] !== undefined);
+}
+
+function preferenceParams(
+  userId: UserId,
+  update: AccountPreferencesUpdate,
+  defaults: AccountPreferences,
+): readonly unknown[] {
+  return [
+    userId,
+    ...preferenceKeys.map((key) => update[key] ?? defaults[key]),
+    ...preferenceKeys.map((key) => update[key] !== undefined),
+  ];
+}
+
+/** The saved preferences, or the `defaults` the caller resolved from the published settings. */
 export async function getAccountPreferences(
   tx: TenantTransaction,
   userId: UserId,
-  defaults: AccountPreferences = { ...fallbackPreferences },
+  defaults: AccountPreferences,
 ): Promise<AccountPreferences> {
   const [row] = await tx.execute(
     `SELECT theme, deck_language, regional_locale, time_zone, personal_instructions
@@ -55,15 +66,9 @@ export async function saveAccountPreferences(
   tx: TenantTransaction,
   userId: UserId,
   update: AccountPreferencesUpdate,
-  defaults: AccountPreferences = { ...fallbackPreferences },
+  defaults: AccountPreferences,
 ): Promise<AccountPreferences> {
-  const hasAny =
-    update.theme !== undefined ||
-    update.deckLanguage !== undefined ||
-    update.regionalLocale !== undefined ||
-    update.timeZone !== undefined ||
-    update.personalInstructions !== undefined;
-  if (!hasAny) return getAccountPreferences(tx, userId, defaults);
+  if (!hasPreferenceUpdate(update)) return getAccountPreferences(tx, userId, defaults);
   const [row] = await tx.execute(
     `INSERT INTO app.account_preferences (tenant_id, user_id, theme, deck_language, regional_locale, time_zone, personal_instructions)
       VALUES (app.current_tenant_id(), $1, $2, $3, $4, $5, $6)
@@ -74,19 +79,7 @@ export async function saveAccountPreferences(
         time_zone = CASE WHEN $10 THEN EXCLUDED.time_zone ELSE app.account_preferences.time_zone END,
         personal_instructions = CASE WHEN $11 THEN EXCLUDED.personal_instructions ELSE app.account_preferences.personal_instructions END
       RETURNING theme, deck_language, regional_locale, time_zone, personal_instructions`,
-    [
-      userId,
-      update.theme ?? defaults.theme,
-      update.deckLanguage ?? defaults.deckLanguage,
-      update.regionalLocale ?? defaults.regionalLocale,
-      update.timeZone ?? defaults.timeZone,
-      update.personalInstructions ?? defaults.personalInstructions,
-      update.theme !== undefined,
-      update.deckLanguage !== undefined,
-      update.regionalLocale !== undefined,
-      update.timeZone !== undefined,
-      update.personalInstructions !== undefined,
-    ],
+    preferenceParams(userId, update, defaults),
   );
   return parsePreferencesRow(row, defaults);
 }
@@ -95,12 +88,16 @@ const displayNameRowSchema = z.object({ display_name: z.string() });
 
 export async function getDisplayName(tx: TenantTransaction, userId: UserId): Promise<string> {
   const [row] = await tx.execute(
-    `SELECT display_name
-      FROM app.account_preferences
-      WHERE tenant_id = app.current_tenant_id() AND user_id = $1`,
+    `SELECT COALESCE(
+      (SELECT display_name FROM app.account_profiles
+        WHERE tenant_id = app.current_tenant_id() AND user_id = $1),
+      (SELECT display_name FROM app.account_preferences
+        WHERE tenant_id = app.current_tenant_id() AND user_id = $1),
+      ''
+    ) AS display_name`,
     [userId],
   );
-  return row === undefined ? "" : displayNameRowSchema.parse(row).display_name;
+  return displayNameRowSchema.parse(row).display_name;
 }
 
 export async function saveDisplayName(
@@ -109,10 +106,11 @@ export async function saveDisplayName(
   displayName: string,
 ): Promise<string> {
   const [row] = await tx.execute(
-    `INSERT INTO app.account_preferences (tenant_id, user_id, display_name)
+    `INSERT INTO app.account_profiles (tenant_id, user_id, display_name)
       VALUES (app.current_tenant_id(), $1, $2)
       ON CONFLICT (tenant_id, user_id) DO UPDATE SET
-        display_name = EXCLUDED.display_name
+        display_name = EXCLUDED.display_name,
+        updated_at = now()
       RETURNING display_name`,
     [userId, displayName],
   );
@@ -127,13 +125,12 @@ export async function seedDisplayNameIfEmpty(
 ): Promise<void> {
   if (displayName.length === 0) return;
   await tx.execute(
-    `INSERT INTO app.account_preferences (tenant_id, user_id, display_name)
-      VALUES (app.current_tenant_id(), $1, $2)
-      ON CONFLICT (tenant_id, user_id) DO UPDATE SET
-        display_name = CASE
-          WHEN app.account_preferences.display_name = '' THEN EXCLUDED.display_name
-          ELSE app.account_preferences.display_name
-        END`,
+    `INSERT INTO app.account_profiles (tenant_id, user_id, display_name)
+      VALUES (app.current_tenant_id(), $1, COALESCE(NULLIF(
+        (SELECT display_name FROM app.account_preferences
+          WHERE tenant_id = app.current_tenant_id() AND user_id = $1), ''
+      ), $2))
+      ON CONFLICT (tenant_id, user_id) DO NOTHING`,
     [userId, displayName],
   );
 }

@@ -1,10 +1,15 @@
+import { CONFIG_PUBLISH_PATH, CONFIG_REPAIR_PATH, CONFIG_ROLLBACK_PATH } from "@acme/config";
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4";
 import { z } from "zod";
 import { privateAccountContract, privateRpcPrefix } from "./account-preferences.ts";
 import { operatorConfigContract } from "./config-contract.ts";
 import { publicErrorPayloadSchema, serviceErrorPayloadSchema } from "./errors.ts";
-import { privateSessionOpenApiPaths, privateUnauthorizedResponse } from "./private-session.ts";
+import {
+  privateSessionOpenApiPaths,
+  privateUnauthorizedResponse,
+  rateLimitedResponse,
+} from "./private-session.ts";
 import { contract } from "./workspace.ts";
 
 function createGenerator() {
@@ -28,11 +33,7 @@ export async function generateOpenApiDocument() {
   });
 }
 
-const pendingDeliveryPaths = new Set([
-  "/internal/config/publish",
-  "/internal/config/rollback",
-  "/internal/config/repair-delivery",
-]);
+const pendingDeliveryPaths = new Set<string>([CONFIG_PUBLISH_PATH, CONFIG_ROLLBACK_PATH, CONFIG_REPAIR_PATH]);
 
 const rpcErrorEnvelopeRef = {
   type: "object",
@@ -120,6 +121,7 @@ function alignPrivateRpcOperation(operation: Record<string, unknown>) {
         description: "Browser origin is not allowed",
         content: jsonContent({ $ref: "#/components/schemas/PublicErrorPayload" }),
       },
+      "429": rateLimitedResponse,
       "500": { description: "Internal error", content: rpcErrorContent },
     },
   };
@@ -135,6 +137,7 @@ function alignOperatorOperation(path: string, operation: Record<string, unknown>
     "403": { description: "Forbidden", content: flatError },
     "404": { description: "Not found", content: flatError },
     "409": { description: "Conflict or stale write", content: flatError },
+    "429": rateLimitedResponse,
     "500": { description: "Internal error", content: flatError },
     "503": { description: "Service unavailable", content: flatError },
   };
@@ -147,6 +150,18 @@ function alignOperatorOperation(path: string, operation: Record<string, unknown>
   return { ...operation, responses: nextResponses };
 }
 
+function alignPathItem(rawPath: string, item: Record<string, unknown>): Record<string, unknown> {
+  const align = rawPath.startsWith(`${privateRpcPrefix}/`)
+    ? alignPrivateRpcOperation
+    : (op: Record<string, unknown>) => alignOperatorOperation(rawPath, op);
+  const nextItem: Record<string, unknown> = {};
+  for (const [method, rawOp] of Object.entries(item)) {
+    const op = asRecord(rawOp);
+    nextItem[method] = op === undefined ? rawOp : align(op);
+  }
+  return nextItem;
+}
+
 function alignRuntimePaths(paths: Record<string, unknown>): Record<string, unknown> {
   const aligned: Record<string, unknown> = {};
   for (const [rawPath, rawItem] of Object.entries(paths)) {
@@ -157,14 +172,7 @@ function alignRuntimePaths(paths: Record<string, unknown>): Record<string, unkno
       aligned[`/rpc${rawPath}`] = getOp ? { ...item, get: alignWorkspaceOperation(getOp) } : item;
       continue;
     }
-    const nextItem: Record<string, unknown> = {};
-    for (const [method, rawOp] of Object.entries(item)) {
-      const op = asRecord(rawOp);
-      if (op === undefined) nextItem[method] = rawOp;
-      else if (rawPath.startsWith(`${privateRpcPrefix}/`)) nextItem[method] = alignPrivateRpcOperation(op);
-      else nextItem[method] = alignOperatorOperation(rawPath, op);
-    }
-    aligned[rawPath] = nextItem;
+    aligned[rawPath] = alignPathItem(rawPath, item);
   }
   return aligned;
 }

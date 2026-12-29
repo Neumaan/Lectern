@@ -24,9 +24,15 @@ export const limitsBounds = {
   sessionCheckDeadlineMs: { min: 250, max: 10_000 },
   signInShellDeadlineMs: { min: 250, max: 10_000 },
   signInClerkDeadlineMs: { min: 1_000, max: 15_000 },
+  // The API refuses a larger body itself, so a higher ceiling would only move the refusal.
+  workspaceRequestMaxBytes: { min: 16_384, max: 1_048_576 },
+  themeCookieMaxAgeSeconds: { min: 86_400, max: 34_560_000 },
   workspaceSessionLifetimeSeconds: { min: 900, max: 86_400 },
   staffWorkspaceSessionLifetimeSeconds: { min: 900, max: 86_400 },
   customerSessionMaxAgeSeconds: { min: 3_600, max: 604_800 },
+  sessionListPageSize: { min: 10, max: 500 },
+  sessionListMaxPages: { min: 1, max: 20 },
+  clerkWebhookToleranceSeconds: { min: 60, max: 600 },
   emailChangeSignInWindowSeconds: { min: 300, max: 3_600 },
   staffSecondFactorMaxAgeSeconds: { min: 300, max: 3_600 },
   settingsDeliveryMaxAttempts: { min: 1, max: 10 },
@@ -59,9 +65,14 @@ const limitsObjectSchema = z
     sessionCheckDeadlineMs: boundedLimit(limitsBounds.sessionCheckDeadlineMs),
     signInShellDeadlineMs: boundedLimit(limitsBounds.signInShellDeadlineMs),
     signInClerkDeadlineMs: boundedLimit(limitsBounds.signInClerkDeadlineMs),
+    workspaceRequestMaxBytes: boundedLimit(limitsBounds.workspaceRequestMaxBytes),
+    themeCookieMaxAgeSeconds: boundedLimit(limitsBounds.themeCookieMaxAgeSeconds),
     workspaceSessionLifetimeSeconds: boundedLimit(limitsBounds.workspaceSessionLifetimeSeconds),
     staffWorkspaceSessionLifetimeSeconds: boundedLimit(limitsBounds.staffWorkspaceSessionLifetimeSeconds),
     customerSessionMaxAgeSeconds: boundedLimit(limitsBounds.customerSessionMaxAgeSeconds),
+    sessionListPageSize: boundedLimit(limitsBounds.sessionListPageSize),
+    sessionListMaxPages: boundedLimit(limitsBounds.sessionListMaxPages),
+    clerkWebhookToleranceSeconds: boundedLimit(limitsBounds.clerkWebhookToleranceSeconds),
     emailChangeSignInWindowSeconds: boundedLimit(limitsBounds.emailChangeSignInWindowSeconds),
     staffSecondFactorMaxAgeSeconds: boundedLimit(limitsBounds.staffSecondFactorMaxAgeSeconds),
     settingsDeliveryMaxAttempts: boundedLimit(limitsBounds.settingsDeliveryMaxAttempts),
@@ -147,6 +158,8 @@ export type ConsumerLimits = {
    * `shellDeadlineMs` bounds each workspace and sign-in page's read of the published content and features.
    * `clerkRequestDeadlineMs` bounds each Clerk request the browser makes over the visitor's own network,
    * so it is separate from the provider's server-side `clerk.deadlineMs`.
+   * `maxRequestBytes` caps each body the workspace server forwards to the API.
+   * `themeCookieMaxAgeSeconds` is how long the browser keeps the saved theme for the first paint.
    */
   workspaceAccess: {
     handoffDeadlineMs: number;
@@ -154,12 +167,19 @@ export type ConsumerLimits = {
     checkDeadlineMs: number;
     shellDeadlineMs: number;
     clerkRequestDeadlineMs: number;
+    maxRequestBytes: number;
+    themeCookieMaxAgeSeconds: number;
   };
   workspaceSession: {
     lifetimeSeconds: number;
     staffLifetimeSeconds: number;
     customerMaxAgeSeconds: number;
+    /** Sign-out everywhere reads the active sessions in pages of `listPageSize`, at most `listMaxPages` of them. */
+    listPageSize: number;
+    listMaxPages: number;
   };
+  /** How far a signed webhook's timestamp may be from the API's clock. */
+  clerkWebhook: { toleranceSeconds: number };
   emailChange: { emailChangeSignInWindowSeconds: number };
   staffAuthorization: { staffSecondFactorMaxAgeSeconds: number };
   settingsDelivery: { maxAttempts: number };
@@ -204,12 +224,17 @@ const consumerOptions: { readonly [C in LimitConsumer]: (read: ReadLimit) => Con
     checkDeadlineMs: read("sessionCheckDeadlineMs"),
     shellDeadlineMs: read("signInShellDeadlineMs"),
     clerkRequestDeadlineMs: read("signInClerkDeadlineMs"),
+    maxRequestBytes: read("workspaceRequestMaxBytes"),
+    themeCookieMaxAgeSeconds: read("themeCookieMaxAgeSeconds"),
   }),
   workspaceSession: (read) => ({
     lifetimeSeconds: read("workspaceSessionLifetimeSeconds"),
     staffLifetimeSeconds: read("staffWorkspaceSessionLifetimeSeconds"),
     customerMaxAgeSeconds: read("customerSessionMaxAgeSeconds"),
+    listPageSize: read("sessionListPageSize"),
+    listMaxPages: read("sessionListMaxPages"),
   }),
+  clerkWebhook: (read) => ({ toleranceSeconds: read("clerkWebhookToleranceSeconds") }),
   emailChange: (read) => ({ emailChangeSignInWindowSeconds: read("emailChangeSignInWindowSeconds") }),
   staffAuthorization: (read) => ({ staffSecondFactorMaxAgeSeconds: read("staffSecondFactorMaxAgeSeconds") }),
   settingsDelivery: (read) => ({ maxAttempts: read("settingsDeliveryMaxAttempts") }),
@@ -227,6 +252,7 @@ export const limitConsumers: readonly LimitConsumer[] = [
   "storage",
   "workspaceAccess",
   "workspaceSession",
+  "clerkWebhook",
   "emailChange",
   "staffAuthorization",
   "settingsDelivery",

@@ -1,26 +1,37 @@
-import type { ConfigActor, ConfigPermission } from "@acme/authz";
+import type { ConfigActor } from "@acme/authz";
+import {
+  CONFIG_HISTORY_PATH,
+  CONFIG_PUBLISH_PATH,
+  CONFIG_REPAIR_PATH,
+  CONFIG_REVIEW_PATH,
+  CONFIG_ROLLBACK_PATH,
+} from "@acme/config";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { ApiRateLimits } from "./rate-limit.ts";
 import type { RuntimeSettingsService } from "./runtime-settings-service.ts";
-
-export type StaffAuthorizer = (
-  authorization: string | undefined,
-  permission: ConfigPermission,
-) => Promise<ConfigActor | undefined>;
+import type { StaffAuthorizer, StaffRequirement } from "./staff-authorization.ts";
 
 type ConfigRouteHost = {
   get(path: string, handler: (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>): unknown;
   post(path: string, handler: (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>): unknown;
 };
 
-async function authorizeStaff(
-  request: FastifyRequest,
-  reply: FastifyReply,
-  authorize: StaffAuthorizer,
-  permission: ConfigPermission,
-  rateLimits?: ApiRateLimits,
-): Promise<ConfigActor | undefined> {
-  const actor = await authorize(request.headers.authorization, permission).catch((error: unknown) => {
+type AuthorizeStaffParams = {
+  request: FastifyRequest;
+  reply: FastifyReply;
+  authorize: StaffAuthorizer;
+  requirement: StaffRequirement;
+  rateLimits?: ApiRateLimits | undefined;
+};
+
+async function authorizeStaff({
+  request,
+  reply,
+  authorize,
+  requirement,
+  rateLimits,
+}: AuthorizeStaffParams): Promise<ConfigActor | undefined> {
+  const actor = await authorize(request.headers.authorization, requirement).catch((error: unknown) => {
     reply.header("cache-control", "no-store");
     throw error;
   });
@@ -35,40 +46,43 @@ async function authorizeStaff(
   return actor;
 }
 
+/** Answers 200 once the public copy is delivered, or 202 while its delivery is pending. */
+function sendOutcome<T extends { status: string }>(reply: FastifyReply, outcome: T) {
+  return reply.code(outcome.status === "delivered" ? 200 : 202).send(outcome);
+}
+
 export function registerConfigRoutes(
   api: ConfigRouteHost,
   service: RuntimeSettingsService,
   authorize: StaffAuthorizer,
   rateLimits?: ApiRateLimits,
 ): void {
-  api.get("/internal/config/history", async (request, reply) => {
-    const actor = await authorizeStaff(request, reply, authorize, "config:history", rateLimits);
+  const guard = (request: FastifyRequest, reply: FastifyReply, requirement: StaffRequirement) =>
+    authorizeStaff({ request, reply, authorize, requirement, rateLimits });
+
+  api.get(CONFIG_HISTORY_PATH, async (request, reply) => {
+    const actor = await guard(request, reply, { permission: "config:history", effect: "read" });
     return actor ? service.getHistory(actor) : reply;
   });
 
-  api.post("/internal/config/review", async (request, reply) => {
-    const actor = await authorizeStaff(request, reply, authorize, "config:publish", rateLimits);
+  // A review changes nothing, so it does not ask for a recent second factor.
+  api.post(CONFIG_REVIEW_PATH, async (request, reply) => {
+    const actor = await guard(request, reply, { permission: "config:publish", effect: "read" });
     return actor ? service.review(actor, request.body) : reply;
   });
 
-  api.post("/internal/config/publish", async (request, reply) => {
-    const actor = await authorizeStaff(request, reply, authorize, "config:publish", rateLimits);
-    if (actor === undefined) return reply;
-    const outcome = await service.publish(actor, request.body);
-    return reply.code(outcome.status === "delivered" ? 200 : 202).send(outcome);
+  api.post(CONFIG_PUBLISH_PATH, async (request, reply) => {
+    const actor = await guard(request, reply, { permission: "config:publish", effect: "change" });
+    return actor ? sendOutcome(reply, await service.publish(actor, request.body)) : reply;
   });
 
-  api.post("/internal/config/rollback", async (request, reply) => {
-    const actor = await authorizeStaff(request, reply, authorize, "config:rollback", rateLimits);
-    if (actor === undefined) return reply;
-    const outcome = await service.rollback(actor, request.body);
-    return reply.code(outcome.status === "delivered" ? 200 : 202).send(outcome);
+  api.post(CONFIG_ROLLBACK_PATH, async (request, reply) => {
+    const actor = await guard(request, reply, { permission: "config:rollback", effect: "change" });
+    return actor ? sendOutcome(reply, await service.rollback(actor, request.body)) : reply;
   });
 
-  api.post("/internal/config/repair-delivery", async (request, reply) => {
-    const actor = await authorizeStaff(request, reply, authorize, "config:repair", rateLimits);
-    if (actor === undefined) return reply;
-    const outcome = await service.repairDelivery(actor, request.body ?? {});
-    return reply.code(outcome.status === "delivered" ? 200 : 202).send(outcome);
+  api.post(CONFIG_REPAIR_PATH, async (request, reply) => {
+    const actor = await guard(request, reply, { permission: "config:repair", effect: "change" });
+    return actor ? sendOutcome(reply, await service.repairDelivery(actor, request.body ?? {})) : reply;
   });
 }

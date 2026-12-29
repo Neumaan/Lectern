@@ -144,7 +144,7 @@ export function createHttpTransport(options: {
 export function identityProbes(guestPath: string): Probe[] {
   const common = { status: 200, category: "status", indexing: true } as const;
   return [
-    { ...common, surface: "api", path: livenessPath, cache: noStore, indexing: false },
+    { ...common, surface: "api", path: livenessPath, cache: noStore },
     { ...common, surface: "site", path: APP_ROUTES.home, cache: cacheControl.revalidate },
     { ...common, surface: "guest", path: guestPath, status: 404, cache: noStore },
     { ...common, surface: "workspace", path: APP_ROUTES.signIn, cache: noStore },

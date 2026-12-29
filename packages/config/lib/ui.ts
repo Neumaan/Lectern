@@ -81,6 +81,8 @@ export const authorshipModeSchema = z
   .strict();
 
 export const themeModeSchema = z.enum(["system", "light", "dark"]);
+/** The script-readable cookie that mirrors the account's theme, so the first paint matches it. */
+export const THEME_COOKIE_NAME = "app_theme";
 
 export const authorshipThemeSchema = z
   .object({

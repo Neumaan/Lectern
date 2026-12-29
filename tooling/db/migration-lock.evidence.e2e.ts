@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   createPgMigrationExecutor,
+  loadWorkspaceMigrations,
   MigrationLockTimeoutFailure,
   parseDatabaseEnv,
   resetDevelopmentDatabase,
@@ -96,7 +97,9 @@ void test("two concurrent CLI runs share the work and each reports its role and 
     });
     const [applying, skipping] = reports.sort((left, right) => right.applied.length - left.applied.length);
     assert.equal(applying?.role, migratorRole);
-    assert.deepEqual([applying?.applied.length, skipping?.applied, skipping?.skipped], [10, [], 10]);
+    const names = (await loadWorkspaceMigrations("local")).map(({ name }) => name);
+    assert.deepEqual([applying?.applied, applying?.skipped], [names, 0]);
+    assert.deepEqual([skipping?.applied, skipping?.skipped], [[], names.length]);
   });
 });
 
@@ -144,46 +147,55 @@ function runReleaseChain(marker: string) {
   });
 }
 
+const retryApplied = [
+  "0003_webhook_events.sql",
+  "0004_accounts.sql",
+  "0005_staff_grants.sql",
+  "0006_account_preferences.sql",
+  "0007_clerk_account_status.sql",
+  "0008_account_preferences_locale.sql",
+  "0009_account_preferences_instructions.sql",
+  "0010_account_profile_display_name.sql",
+  "0011_account_profiles.sql",
+];
+
+/** Fails the release on a conflicting table, retries after removing it, and returns the final ledger. */
+async function failReleaseThenRetry(executor: MigrationExecutor, marker: string) {
+  await executor.inTransaction(conflictingWebhookTable);
+  const release = runReleaseChain(marker);
+  assert.equal(release.status, 1);
+  assert.equal(existsSync(marker), false);
+  assertSanitized(release.stdout + release.stderr);
+  assert.deepEqual(JSON.parse(release.stdout), {
+    command: "migrate",
+    role: migratorRole,
+    outcome: "failed",
+    failed: "0003_webhook_events.sql",
+    applied: earlier,
+    sqlState: "42710",
+  });
+  assert.deepEqual(await recordedNames(executor), earlier);
+
+  await executor.inTransaction("DROP TABLE app.webhook_events");
+  const retry = await runCli();
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.deepEqual(JSON.parse(retry.stdout), {
+    command: "migrate",
+    role: migratorRole,
+    outcome: "migrated",
+    applied: retryApplied,
+    skipped: 4,
+  });
+  return recordedNames(executor);
+}
+
 void test("a failed migration exits non-zero, stops the dependent release step and keeps the ledger consistent", async () => {
   const folder = mkdtempSync(join(tmpdir(), "slides-release-step-"));
   const marker = join(folder, "deployed");
   try {
     await withExecutors(1, async ([executor]) => {
       if (executor === undefined) throw new Error("No executor");
-      await executor.inTransaction(conflictingWebhookTable);
-      const release = runReleaseChain(marker);
-      assert.equal(release.status, 1);
-      assert.equal(existsSync(marker), false);
-      assertSanitized(release.stdout + release.stderr);
-      assert.deepEqual(JSON.parse(release.stdout), {
-        command: "migrate",
-        role: migratorRole,
-        outcome: "failed",
-        failed: "0003_webhook_events.sql",
-        applied: earlier,
-        sqlState: "42710",
-      });
-      assert.deepEqual(await recordedNames(executor), earlier);
-
-      await executor.inTransaction("DROP TABLE app.webhook_events");
-      const retry = await runCli();
-      assert.equal(retry.status, 0, retry.stderr);
-      assert.deepEqual(JSON.parse(retry.stdout), {
-        command: "migrate",
-        role: migratorRole,
-        outcome: "migrated",
-        applied: [
-          "0003_webhook_events.sql",
-          "0004_accounts.sql",
-          "0005_staff_grants.sql",
-          "0006_account_preferences.sql",
-          "0007_clerk_account_status.sql",
-          "0008_account_preferences_locale.sql",
-          "0009_account_preferences_instructions.sql",
-          "0010_account_profile_display_name.sql",
-        ],
-        skipped: 4,
-      });
+      assert.deepEqual(await failReleaseThenRetry(executor, marker), [...earlier, ...retryApplied]);
     });
   } finally {
     rmSync(folder, { recursive: true, force: true });

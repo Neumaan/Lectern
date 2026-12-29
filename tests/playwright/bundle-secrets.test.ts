@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
-import { scanBundles, serverOnlyNames } from "./bundle-secrets.ts";
+import { browserForbiddenNames, scanBundles, serverOnlyNames } from "./bundle-secrets.ts";
 
 function bundleFixture(files: Readonly<Record<string, string>>) {
   const base = mkdtempSync(join(tmpdir(), "lectern-bundle-"));
@@ -34,7 +34,17 @@ test("names the server secrets that neither browser target receives, so not PROD
     "SENTRY_DSN",
     "TENANT_OBJECTS_R2_ACCESS_KEY_ID",
     "TENANT_OBJECTS_R2_SECRET_ACCESS_KEY",
+    "UPSTASH_API_BASE_URL",
     "UPSTASH_REDIS_REST_TOKEN",
+  ]);
+});
+
+test("forbids the workspace Worker's own secrets in the files it serves to browsers", () => {
+  expect(serverOnlyNames()).not.toContain("WORKSPACE_PROXY_SECRET");
+  expect(browserForbiddenNames()).toContain("WORKSPACE_PROXY_SECRET");
+  const base = bundleFixture({ "dist/assets/app.js": "const secret = env.WORKSPACE_PROXY_SECRET;" });
+  expect(scanBundles([join(base, "dist")], base, browserForbiddenNames()).findings).toEqual([
+    { file: "dist/assets/app.js", rule: "name:WORKSPACE_PROXY_SECRET" },
   ]);
 });
 

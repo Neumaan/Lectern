@@ -1,4 +1,10 @@
-import { SETTINGS_SCHEMA_VERSION, productSettingsSchema, type PublishedSettingsEnvelope } from "@acme/config";
+import {
+  SETTINGS_SCHEMA_VERSION,
+  auditReasonSchema,
+  configIdempotencyKeySchema,
+  productSettingsSchema,
+  type PublishedSettingsEnvelope,
+} from "@acme/config";
 import { NotFoundFailure, ValidationFailure } from "@acme/errors";
 import { userIdSchema, type TenantId, type UserId } from "@acme/ids";
 import type { TenantTransaction } from "./database.ts";
@@ -6,8 +12,6 @@ import { ConfigConflictFailure, StaleWriteFailure } from "./errors.ts";
 import {
   assertTenantContext,
   computeConfigRequestHash,
-  configReasonSchema,
-  idempotencyKeySchema,
   readActiveVersion,
   receiptRowSchema,
   toEnvelope,
@@ -146,7 +150,7 @@ async function commitConfigMutation(
 
 function validateMutationBase(input: { actorId: UserId; expectedVersion: number; idempotencyKey: string }) {
   const actor = userIdSchema.safeParse(input.actorId);
-  const key = idempotencyKeySchema.safeParse(input.idempotencyKey);
+  const key = configIdempotencyKeySchema.safeParse(input.idempotencyKey);
   if (
     !actor.success ||
     !key.success ||
@@ -188,7 +192,7 @@ export async function publishConfigVersion(
   const tenantId = await assertTenantContext(tx, input.tenantId);
   const base = validateMutationBase(input);
   const settings = productSettingsSchema.safeParse(input.settings);
-  const reason = input.reason === undefined ? null : configReasonSchema.safeParse(input.reason);
+  const reason = input.reason === undefined ? null : auditReasonSchema.safeParse(input.reason);
   if (!settings.success || (reason !== null && !reason.success)) {
     throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["settings", "reason"] });
   }
@@ -226,7 +230,7 @@ export async function rollbackConfigVersion(
 ): Promise<ConfigMutationResult> {
   const tenantId = await assertTenantContext(tx, input.tenantId);
   const base = validateMutationBase(input);
-  const reason = configReasonSchema.safeParse(input.reason);
+  const reason = auditReasonSchema.safeParse(input.reason);
   if (!reason.success || !Number.isSafeInteger(input.sourceVersion) || input.sourceVersion < 1) {
     throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["reason", "sourceVersion"] });
   }

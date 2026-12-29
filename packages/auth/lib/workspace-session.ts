@@ -49,6 +49,10 @@ const sessionTokenPattern = /^[A-Za-z0-9._~-]{1,4096}$/u;
 
 export type WorkspaceSessionGrant = { token: string; maxAgeSeconds: number };
 export type WorkspaceSessionRenewGrant = WorkspaceSessionGrant & { expiresAt: string };
+export type WorkspaceSessionRenewResult =
+  | WorkspaceSessionRenewGrant
+  | { failure: "max_age_reached" | "staff_non_renewable" }
+  | undefined;
 export type WorkspaceAuth = {
   /** Accepts a live workspace or browser session at the identity provider. It never reads an account. */
   check(authorization: string | undefined): Promise<boolean>;
@@ -57,7 +61,9 @@ export type WorkspaceAuth = {
   /** Trades a fresh browser session for a workspace session that is stored in the host cookie. */
   exchange(authorization: string | undefined): Promise<WorkspaceSessionGrant | undefined>;
   /** Renews an active customer workspace session up to the maximum age. Never renews staff sessions. */
-  renew(authorization: string | undefined): Promise<WorkspaceSessionRenewGrant | undefined>;
+  renew(authorization: string | undefined): Promise<WorkspaceSessionRenewResult>;
+  /** Updates second-factor evidence for the same staff session up to its original expiry. */
+  reverify(authorization: string | undefined, browserToken: string): Promise<WorkspaceSessionGrant | undefined>;
   /** Ends the current session at the identity provider. Returns true when revoked. */
   revoke(authorization: string | undefined): Promise<boolean>;
   /** Reads the verified email, Google avatar, linked methods and Google name for a live session. */
@@ -77,7 +83,8 @@ type TokenChecks = {
   check(token: string): Promise<boolean>;
   verify(token: string): Promise<Principal | undefined>;
   exchange(token: string): Promise<WorkspaceSessionGrant | undefined>;
-  renew(token: string): Promise<WorkspaceSessionRenewGrant | undefined>;
+  renew(token: string): Promise<WorkspaceSessionRenewResult>;
+  reverify?(token: string, browserToken: string): Promise<WorkspaceSessionGrant | undefined>;
   revoke(token: string): Promise<boolean>;
   profile?(token: string): Promise<AccountProfile | undefined>;
   revokeAll(token: string): Promise<boolean>;
@@ -90,48 +97,50 @@ function bearerToken(authorization: string | undefined) {
   return token && sessionTokenPattern.test(token) ? token : undefined;
 }
 
+function withToken<T>(authorization: string | undefined, fallback: T, run: (token: string) => Promise<T>) {
+  const token = bearerToken(authorization);
+  return token ? run(token) : Promise.resolve(fallback);
+}
+
+function cookieSafeGrant<T extends WorkspaceSessionGrant>(grant: T | undefined): T | undefined {
+  return grant && sessionTokenPattern.test(grant.token) ? grant : undefined;
+}
+
 export function createWorkspaceAuth(checks: TokenChecks): WorkspaceAuth {
   return {
-    async check(authorization) {
-      const token = bearerToken(authorization);
-      return token ? checks.check(token) : false;
-    },
-    async verify(authorization) {
-      const token = bearerToken(authorization);
-      return token ? checks.verify(token) : undefined;
-    },
-    async exchange(authorization) {
-      const token = bearerToken(authorization);
-      const grant = token ? await checks.exchange(token) : undefined;
-      return grant && sessionTokenPattern.test(grant.token) ? grant : undefined;
-    },
-    async renew(authorization) {
-      const token = bearerToken(authorization);
-      const grant = token ? await checks.renew(token) : undefined;
-      return grant && sessionTokenPattern.test(grant.token) ? grant : undefined;
-    },
-    async revoke(authorization) {
-      const token = bearerToken(authorization);
-      return token ? checks.revoke(token) : false;
-    },
-    async profile(authorization) {
-      const token = bearerToken(authorization);
-      return token && checks.profile ? checks.profile(token) : undefined;
-    },
-    async revokeAll(authorization) {
-      const token = bearerToken(authorization);
-      return token ? checks.revokeAll(token) : false;
-    },
-    async startEmailChange(authorization, email) {
-      const token = bearerToken(authorization);
-      return token && checks.startEmailChange ? checks.startEmailChange(token, email) : { kind: "unavailable" };
-    },
-    async completeEmailChange(authorization, email, code) {
-      const token = bearerToken(authorization);
-      return token && checks.completeEmailChange
-        ? checks.completeEmailChange(token, email, code)
-        : { kind: "unavailable" };
-    },
+    check: (authorization) => withToken(authorization, false, (token) => checks.check(token)),
+    verify: (authorization) => withToken(authorization, undefined, (token) => checks.verify(token)),
+    exchange: (authorization) =>
+      withToken(authorization, undefined, async (token) => cookieSafeGrant(await checks.exchange(token))),
+    renew: (authorization) =>
+      withToken(authorization, undefined, async (token) => {
+        const result = await checks.renew(token);
+        return result && "failure" in result ? result : cookieSafeGrant(result);
+      }),
+    reverify: (authorization, browserToken) =>
+      withToken(authorization, undefined, async (token) =>
+        sessionTokenPattern.test(browserToken)
+          ? cookieSafeGrant(await checks.reverify?.(token, browserToken))
+          : undefined,
+      ),
+    revoke: (authorization) => withToken(authorization, false, (token) => checks.revoke(token)),
+    profile: (authorization) =>
+      withToken(authorization, undefined, (token) =>
+        checks.profile ? checks.profile(token) : Promise.resolve(undefined),
+      ),
+    revokeAll: (authorization) => withToken(authorization, false, (token) => checks.revokeAll(token)),
+    startEmailChange: (authorization, email) =>
+      withToken(authorization, { kind: "unavailable" as const }, (token) =>
+        checks.startEmailChange
+          ? checks.startEmailChange(token, email)
+          : Promise.resolve({ kind: "unavailable" as const }),
+      ),
+    completeEmailChange: (authorization, email, code) =>
+      withToken(authorization, { kind: "unavailable" as const }, (token) =>
+        checks.completeEmailChange
+          ? checks.completeEmailChange(token, email, code)
+          : Promise.resolve({ kind: "unavailable" as const }),
+      ),
   };
 }
 
@@ -146,10 +155,28 @@ export function workspaceCookieAuthorization(cookie: string | undefined): string
   return token && sessionTokenPattern.test(token) ? `Bearer ${token}` : undefined;
 }
 
+const base64UrlPattern = /^[A-Za-z0-9_-]+$/u;
 const jwtTimingSchema = z.object({
   iat: z.number().positive(),
   exp: z.number().positive(),
 });
+
+function decodeBase64Url(encoded: string): string | undefined {
+  if (!base64UrlPattern.test(encoded) || encoded.length % 4 === 1) return undefined;
+  const base64 = encoded.replaceAll("-", "+").replaceAll("_", "/");
+  return atob(base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "="));
+}
+
+function parseJsonObject(text: string): unknown {
+  if (!text.startsWith("{") || !text.endsWith("}")) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    // Untrusted JWT hints may contain invalid JSON bytes; syntax errors simply yield no hint.
+    if (error instanceof SyntaxError) return undefined;
+    throw error;
+  }
+}
 
 /** Untrusted timing hint decoded solely to schedule proactive renewal; the API verifies every claim. */
 export function workspaceSessionTiming(
@@ -158,18 +185,13 @@ export function workspaceSessionTiming(
 ): { remainingSeconds: number; lifetimeSeconds: number } | undefined {
   const token = bearerToken(authorization);
   const parts = token?.split(".");
-  const encoded = parts?.length === 3 ? parts[1] : undefined;
-  if (encoded === undefined) return undefined;
-  try {
-    const base64 = encoded.replaceAll("-", "+").replaceAll("_", "/");
-    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
-    const parsed = jwtTimingSchema.safeParse(JSON.parse(atob(padded)));
-    if (!parsed.success || parsed.data.exp <= parsed.data.iat) return undefined;
-    return {
-      remainingSeconds: parsed.data.exp - nowMs / 1_000,
-      lifetimeSeconds: parsed.data.exp - parsed.data.iat,
-    };
-  } catch {
-    return undefined;
-  }
+  if (parts?.length !== 3 || !parts.every((part) => base64UrlPattern.test(part))) return undefined;
+  const decoded = decodeBase64Url(parts[1] ?? "");
+  const payload = decoded === undefined ? undefined : parseJsonObject(decoded);
+  const parsed = jwtTimingSchema.safeParse(payload);
+  if (!parsed.success || parsed.data.exp <= parsed.data.iat) return undefined;
+  return {
+    remainingSeconds: parsed.data.exp - nowMs / 1_000,
+    lifetimeSeconds: parsed.data.exp - parsed.data.iat,
+  };
 }

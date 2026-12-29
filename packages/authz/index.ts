@@ -1,4 +1,5 @@
 export {
+  canOpenStaffConsole,
   canRepairConfigDelivery,
   evaluateConfigAccess,
   evaluateStaffAccess,

@@ -242,7 +242,7 @@ test("the definitions command prints the deploy flags of a Worker whose entry ex
   const empty = mkdtempSync(join(tmpdir(), "slides-definitions-"));
   onTestFinished(() => rmSync(empty, { recursive: true, force: true }));
   expect(() => runDefinitionsCommand("deploy-args", "site", env, empty)).toThrow(
-    "The site Worker entry apps/site/src/worker.ts does not exist.",
+    `The site Worker entry apps/site/${stagingDeclaration.workers.site.main} does not exist.`,
   );
 });
 

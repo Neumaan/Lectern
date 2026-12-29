@@ -536,6 +536,9 @@ importers:
 
   packages/auth:
     dependencies:
+      '@acme/errors':
+        specifier: workspace:*
+        version: link:../errors
       '@acme/http':
         specifier: workspace:*
         version: link:../http

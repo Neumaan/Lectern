@@ -1,9 +1,13 @@
+import { defaultLimits } from "@acme/config";
 import { localStack as local } from "@acme/local-stack";
 import { expect, test } from "@playwright/test";
 import { approvedClerkToken, frontendClerkToken } from "../../tests/fakes/clerk.ts";
-import { setClerkSessionStatus, workspaceOrigin } from "../../tests/playwright/workspace.ts";
+import {
+  setClerkSessionStatus,
+  workspaceListener as listener,
+  workspaceOrigin,
+} from "../../tests/playwright/workspace.ts";
 
-const listener = `http://${local.host}:${local.ports.web}`;
 const browserSession = `Bearer ${frontendClerkToken(workspaceOrigin)}`;
 
 test("the workspace server stores a verified browser session only for its own origin", async ({ request }) => {
@@ -19,11 +23,13 @@ test("the workspace server stores a verified browser session only for its own or
   expect(started.status()).toBe(204);
   expect(started.headers()["cache-control"]).toBe("no-store");
   const cookies = started.headersArray().filter(({ name }) => name.toLowerCase() === "set-cookie");
-  expect(cookies.map(({ value }) => value)).toEqual([
-    `lectern_session=${approvedClerkToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=28800`,
-    "__session=; Path=/; Max-Age=0",
-    "__session_8_aHv0Ay=; Path=/; Max-Age=0",
-  ]);
+  const [session = "", ...cleared] = cookies.map(({ value }) => value);
+  // The cookie outlives one token, so the server can renew it, but never the customer's maximum session age.
+  const [attributes, maxAge] = session.split("; Max-Age=");
+  expect(attributes).toBe(`lectern_session=${approvedClerkToken}; Path=/; HttpOnly; SameSite=Lax`);
+  expect(Number(maxAge)).toBeGreaterThan(defaultLimits.workspaceSessionLifetimeSeconds);
+  expect(Number(maxAge)).toBeLessThanOrEqual(defaultLimits.customerSessionMaxAgeSeconds);
+  expect(cleared).toEqual(["__session=; Path=/; Max-Age=0", "__session_8_aHv0Ay=; Path=/; Max-Age=0"]);
 
   const refused = [
     { authorization: browserSession },

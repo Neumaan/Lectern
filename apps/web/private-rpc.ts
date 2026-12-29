@@ -1,17 +1,23 @@
-import { privateAccessErrors, privateRpcPrefix } from "@acme/api-contract";
-import { workspaceCookieAuthorization } from "@acme/auth";
-import { safeFetch } from "@acme/http";
+import { isPrivateRpcPath, privateAccessErrors, privateRpcPrefix } from "@acme/api-contract";
+import { workspaceCookieAuthorization, workspaceSessionTiming } from "@acme/auth";
+import { safeFetch, type RawResponse } from "@acme/http";
+import { copyResponseHeaders, pickHeaders, readCappedBody } from "./proxy-headers.ts";
 import { sameOrigin } from "./sign-in-session.ts";
 
-/** Where forwarded private RPC calls go, and how long the workspace waits for each call. */
-export type PrivateRpcTarget = { apiOrigin: string; deadlineMs: number };
+/** A renewed session: the credential for the API, and the cookie that installs it in the browser. */
+type RenewedSession = { authorization: string; cookie: string };
 
-const privateRpcBase = `${privateRpcPrefix}/`;
-const copiedResponseHeaders = ["content-type", "retry-after"] as const;
+/** Where forwarded private RPC calls go, their limits, and how an expired session is renewed. */
+export type PrivateRpcTarget = {
+  apiOrigin: string;
+  deadlineMs: number;
+  maxRequestBytes: number;
+  now: () => Date;
+  renew: (authorization: string, secure: boolean) => Promise<RenewedSession | undefined>;
+};
 
-export function isPrivateRpcPath(path: string) {
-  return path === privateRpcPrefix || path.startsWith(privateRpcBase);
-}
+const copiedRequestHeaders = ["content-type", "accept", "accept-language", "x-request-id"] as const;
+const copiedResponseHeaders = ["content-type", "retry-after", "x-request-id"] as const;
 
 function jsonError(body: unknown, status: number) {
   return new Response(JSON.stringify(body), {
@@ -21,24 +27,15 @@ function jsonError(body: unknown, status: number) {
 }
 
 function resolveUpstreamUrl(apiOrigin: string, requestUrl: URL) {
-  if (requestUrl.pathname.includes("%") || !requestUrl.pathname.startsWith(privateRpcBase)) return undefined;
+  const callable = (path: string) => isPrivateRpcPath(path) && path !== privateRpcPrefix;
+  if (requestUrl.pathname.includes("%") || !callable(requestUrl.pathname)) return undefined;
   const upstream = new URL(`${requestUrl.pathname}${requestUrl.search}`, apiOrigin);
-  if (upstream.origin !== new URL(apiOrigin).origin || !upstream.pathname.startsWith(privateRpcBase)) {
-    return undefined;
-  }
-  return upstream;
+  return upstream.origin === new URL(apiOrigin).origin && callable(upstream.pathname) ? upstream : undefined;
 }
 
-function upstreamHeaders(request: Request, authorization: string) {
-  const headers: Record<string, string> = { authorization };
-  for (const name of ["content-type", "accept"] as const) {
-    const value = request.headers.get(name);
-    if (value !== null) headers[name] = value;
-  }
-  return headers;
-}
+type AuthorizedTarget = { upstream: URL; authorization: string; secure: boolean };
 
-export async function forwardPrivateRpc(target: PrivateRpcTarget, request: Request): Promise<Response> {
+function authorizePrivateRpc(target: PrivateRpcTarget, request: Request): AuthorizedTarget | Response {
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
   const origin = sameOrigin(request);
   const authorization = workspaceCookieAuthorization(request.headers.get("cookie") ?? undefined);
@@ -47,26 +44,59 @@ export async function forwardPrivateRpc(target: PrivateRpcTarget, request: Reque
   }
   const upstream = resolveUpstreamUrl(target.apiOrigin, new URL(request.url));
   if (upstream === undefined) return jsonError(privateAccessErrors.unavailable, 404);
+  return { upstream, authorization, secure: origin.startsWith("https://") };
+}
 
-  const body = new Uint8Array(await request.arrayBuffer());
-  const forwarded = await safeFetch(upstream.href, {
+type RpcCall = { upstream: URL; headers: Record<string, string>; body: Uint8Array<ArrayBuffer> | undefined };
+
+function send({ upstream, headers, body }: RpcCall, authorization: string, deadlineMs: number) {
+  return safeFetch(upstream.href, {
     method: "POST",
-    headers: upstreamHeaders(request, authorization),
-    ...(body.byteLength === 0 ? {} : { body }),
+    headers: { authorization, ...headers },
+    ...(body === undefined ? {} : { body }),
     raw: true,
     observe: true,
     maxAttempts: 1,
-    deadlineMs: target.deadlineMs,
+    deadlineMs,
   });
-  if (forwarded.isErr()) {
-    return new Response(null, { status: forwarded.error.code === "TIMEOUT" ? 504 : 502 });
-  }
-  const { status, headers, bytes } = forwarded.value;
-  const replyHeaders = new Headers();
-  for (const name of copiedResponseHeaders) {
-    const value = headers.get(name);
-    if (value !== null) replyHeaders.set(name, value);
-  }
+}
+
+/**
+ * A page open past its session's lifetime renews it here, as a page load would. The API refuses an expired session
+ * before it runs the procedure, so the call is safe to send again.
+ */
+async function renewExpired(target: PrivateRpcTarget, { authorization, secure }: AuthorizedTarget) {
+  const timing = workspaceSessionTiming(authorization, target.now().getTime());
+  return timing !== undefined && timing.remainingSeconds <= 0 ? target.renew(authorization, secure) : undefined;
+}
+
+function rpcReply({ status, headers: upstreamHeaders, bytes }: RawResponse, renewed: RenewedSession | undefined) {
+  const headers = copyResponseHeaders(upstreamHeaders, copiedResponseHeaders);
+  if (renewed !== undefined) headers.append("set-cookie", renewed.cookie);
   const nullBody = bytes.byteLength === 0 || status === 204 || status === 304;
-  return new Response(nullBody ? null : new Uint8Array(bytes), { status, headers: replyHeaders });
+  return new Response(nullBody ? null : new Uint8Array(bytes), { status, headers });
+}
+
+export async function forwardPrivateRpc(target: PrivateRpcTarget, request: Request): Promise<Response> {
+  const authorized = authorizePrivateRpc(target, request);
+  if (authorized instanceof Response) return authorized;
+  const body = await readCappedBody(request, target.maxRequestBytes);
+  if (body === "too-large") return new Response(null, { status: 413 });
+
+  const call = {
+    upstream: authorized.upstream,
+    headers: pickHeaders(request.headers, copiedRequestHeaders),
+    body,
+  };
+  let forwarded = await send(call, authorized.authorization, target.deadlineMs);
+  let renewed: RenewedSession | undefined;
+  if (forwarded.isOk() && forwarded.value.status === 401) {
+    renewed = await renewExpired(target, authorized);
+    if (renewed !== undefined) forwarded = await send(call, renewed.authorization, target.deadlineMs);
+  }
+  if (forwarded.isErr()) {
+    const headers = new Headers(renewed === undefined ? undefined : { "set-cookie": renewed.cookie });
+    return new Response(null, { status: forwarded.error.code === "TIMEOUT" ? 504 : 502, headers });
+  }
+  return rpcReply(forwarded.value, renewed);
 }

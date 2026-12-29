@@ -97,25 +97,28 @@ async function raceVersionedUpdate(database: ReturnType<typeof createDatabase>, 
   return Promise.allSettled([attempt("alpha"), attempt("beta")]);
 }
 
+const expectedFreshMigrations = [
+  "0001_app_schema.sql",
+  "0002_runtime_settings.sql",
+  "0002_tenant_fixture.sql",
+  "0003_tenant_fixture_index.concurrent.sql",
+  "0003_webhook_events.sql",
+  "0004_accounts.sql",
+  "0005_staff_grants.sql",
+  "0006_account_preferences.sql",
+  "0007_clerk_account_status.sql",
+  "0008_account_preferences_locale.sql",
+  "0009_account_preferences_instructions.sql",
+  "0010_account_profile_display_name.sql",
+  "0011_account_profiles.sql",
+];
+
 void test("fresh install, rerun survival and database-generated UUIDv7 as the application role", async () => {
   const settings = requireSettings();
   const { executor, result } = await freshDatabase(settings);
   const database = createDatabase(settings);
   try {
-    assert.deepEqual(result.applied, [
-      "0001_app_schema.sql",
-      "0002_runtime_settings.sql",
-      "0002_tenant_fixture.sql",
-      "0003_tenant_fixture_index.concurrent.sql",
-      "0003_webhook_events.sql",
-      "0004_accounts.sql",
-      "0005_staff_grants.sql",
-      "0006_account_preferences.sql",
-      "0007_clerk_account_status.sql",
-      "0008_account_preferences_locale.sql",
-      "0009_account_preferences_instructions.sql",
-      "0010_account_profile_display_name.sql",
-    ]);
+    assert.deepEqual(result.applied, expectedFreshMigrations);
     assert.deepEqual(result.concurrent, ["0003_tenant_fixture_index.concurrent.sql"]);
     await seedTenants(executor);
     const created = await database.withTenant(tenantA, async (tx) => {

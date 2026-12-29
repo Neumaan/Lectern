@@ -4,6 +4,7 @@ import { z } from "zod";
 export const WORKSPACE_SETTINGS_ERROR_MESSAGE = defaultPublicContent.copy.settingsErrorMessage;
 export const WORKSPACE_SETTINGS_FALLBACK_MESSAGE = defaultPublicContent.copy.settingsFallbackMessage;
 export const VALIDATION_ERROR_MESSAGE = "Check the highlighted fields and try again.";
+export const FIELD_ISSUE_MESSAGE = "Check this field and enter a valid value.";
 export const INTERNAL_ERROR_MESSAGE = "Something went wrong. Try again.";
 export const FORBIDDEN_ORIGIN_MESSAGE = "Origin is not allowed.";
 export const FORBIDDEN_ACTION_MESSAGE = "You do not have permission for this action.";
@@ -23,10 +24,18 @@ export const serviceErrorCodeSchema = z.enum([
   "INTERNAL_ERROR",
 ]);
 
+const fieldIssueCodeSchema = z.enum(["required", "too_long", "not_offered", "rejected", "incorrect", "expired"]);
+
+/**
+ * What is wrong with one submitted field. The page chooses its published copy by `code`, so `message` is only a
+ * generic text for other callers. `limit` is the length a `too_long` value has to fit.
+ */
 export const publicFieldIssueSchema = z
   .object({
     path: z.string().min(1),
     message: z.string().min(1),
+    code: fieldIssueCodeSchema.optional(),
+    limit: z.number().int().positive().optional(),
   })
   .strict();
 
@@ -50,6 +59,7 @@ export const serviceErrorPayloadSchema = z
 
 export type PublicErrorCode = z.infer<typeof publicErrorCodeSchema>;
 export type ServiceErrorCode = z.infer<typeof serviceErrorCodeSchema>;
+export type FieldIssueCode = z.infer<typeof fieldIssueCodeSchema>;
 export type PublicFieldIssue = z.infer<typeof publicFieldIssueSchema>;
 export type PublicErrorPayload = z.infer<typeof publicErrorPayloadSchema>;
 export type ServiceErrorPayload = z.infer<typeof serviceErrorPayloadSchema>;

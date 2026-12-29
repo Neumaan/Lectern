@@ -1,117 +1,154 @@
-import { privateSessionExchangePath } from "@acme/api-contract";
+import { staffConsoleAccessPath } from "@acme/api-contract";
 import { createClerkWorkspaceAuth } from "@acme/auth";
 import type { ConfigPermission } from "@acme/authz";
 import { defaultProductSettings } from "@acme/config";
-import { changeStaffGrant, createDatabase, parseAppDatabaseEnv } from "@acme/db";
 import { tenantIdSchema, type UserId } from "@acme/ids";
 import { expect, onTestFinished, test } from "vitest";
 import { clerkFixture, clerkFixtureProvider } from "../../../tests/fakes/clerk.ts";
-import { createMigratedPglitePool } from "../../../tests/fakes/runtime-config-harness.ts";
 import { createAccountDirectory } from "./account-directory.ts";
 import { createApi } from "./index.ts";
 import { loadOutboundBudgets } from "./outbound-budgets.ts";
 import { createMemoryPublicSettingsStore } from "./public-settings-store.ts";
 import { createRuntimeSettingsService } from "./runtime-settings-service.ts";
-import { createStaffAuthorizer } from "./staff-authorization.ts";
+import { createStaffAuthorizer, type StaffAuthorizer } from "./staff-authorization.ts";
+import {
+  changeFixtureStaffGrants,
+  createMigratedAppDatabase,
+  exchangeBrowserSession,
+  resolveFixtureUserId,
+  staffClerkFixture,
+} from "./tests/helpers.ts";
 
 const origin = "https://app.example.test";
 const operationsTenantId = tenantIdSchema.parse("0199f0c0-0000-7000-8000-000000000005");
 const issuedAt = Date.parse("2026-12-28T10:00:00Z");
 const requestId = "staff-authorization";
 const budgets = loadOutboundBudgets({});
+const clerk = (name: string, secondFactorMinutes: number) =>
+  staffClerkFixture(origin, issuedAt, name, secondFactorMinutes);
 
-function clerk(name: string, secondFactorMinutes: number) {
-  return clerkFixture(origin, "active", name, `user_${name}`, {
-    fva: [5, secondFactorMinutes],
-    iat: issuedAt / 1_000,
+function mountStaffTestRoutes(
+  api: ReturnType<typeof createApi>,
+  authorize: StaffAuthorizer,
+  service: ReturnType<typeof createRuntimeSettingsService>,
+) {
+  api.post("/staff-test/publish", async (request, reply) => {
+    const actor = await authorize(request.headers.authorization, {
+      permission: "config:publish",
+      effect: "change",
+    });
+    return actor ? service.publish(actor, request.body) : reply.callNotFound();
   });
+  api.get("/staff-test/history", async (request, reply) => {
+    const actor = await authorize(request.headers.authorization, {
+      permission: "config:history",
+      effect: "read",
+    });
+    return actor ? service.getHistory(actor) : reply.callNotFound();
+  });
+  const requirements = {
+    rollback: { permission: "config:rollback", effect: "change" },
+    repair: { permission: "config:repair", effect: "change" },
+    readiness: { permission: "ops:readiness", effect: "read" },
+  } as const;
+  for (const [action, requirement] of Object.entries(requirements)) {
+    api.get(`/staff-test/access/${action}`, async (request, reply) => {
+      const actor = await authorize(request.headers.authorization, requirement);
+      return actor ? reply.code(204).send() : reply.callNotFound();
+    });
+  }
+}
+
+const publishPayload = (version: number) => ({
+  expectedVersion: version,
+  idempotencyKey: `publish-${version}`,
+  settings: { ...defaultProductSettings, appName: `Brand ${version + 1}` },
+});
+
+type StaffHelperParams = {
+  api: ReturnType<typeof createApi>;
+  unmounted: ReturnType<typeof createApi>;
+  pool: Awaited<ReturnType<typeof createMigratedAppDatabase>>["pool"];
+  database: Awaited<ReturnType<typeof createMigratedAppDatabase>>["database"];
+  now: () => Date;
+  setAge: (seconds: number) => void;
+};
+
+const staffHeaders = (token: string) => ({ authorization: `Bearer ${token}`, "x-request-id": requestId });
+
+function buildStaffApiHelpers({ api, unmounted, pool, database, now, setAge }: StaffHelperParams) {
+  const grant = (userId: UserId, action: "grant" | "revoke", permissions: ConfigPermission[]) =>
+    changeFixtureStaffGrants({
+      pool,
+      database,
+      operationsTenantId,
+      userId,
+      action,
+      permissions,
+      reason: "Access review",
+      now: now(),
+    });
+  const signIn = async (session: ReturnType<typeof clerk>) => {
+    const res = await exchangeBrowserSession(api, session.browserToken, {
+      headers: staffHeaders(session.browserToken),
+    });
+    expect(res.json()).toMatchObject({ token: session.workspaceToken });
+    return resolveFixtureUserId(database, session.subject);
+  };
+  return {
+    setAge,
+    signIn,
+    changeGrants: (userId: UserId, action: "grant" | "revoke", ...permissions: ConfigPermission[]) =>
+      grant(userId, action, permissions),
+    missingHistory: (token: string) =>
+      unmounted.inject({ url: "/staff-test/history", headers: staffHeaders(token) }),
+    access: (token: string, action: string) =>
+      api.inject({ url: `/staff-test/${action}`, headers: staffHeaders(token) }),
+    publish: (token: string, version: number) =>
+      api.inject({
+        method: "POST",
+        url: "/staff-test/publish",
+        headers: staffHeaders(token),
+        payload: publishPayload(version),
+      }),
+  };
 }
 
 async function setup(...sessions: ReturnType<typeof clerk>[]) {
-  const pool = await createMigratedPglitePool({ useRuntimeRole: true });
-  const database = createDatabase(parseAppDatabaseEnv({ APP_PROFILE: "local" }), pool);
+  const { pool, database } = await createMigratedAppDatabase();
   const publicCopy = createMemoryPublicSettingsStore(defaultProductSettings);
-  const accounts = createAccountDirectory(database, publicCopy);
   let clock = issuedAt;
   const now = () => new Date(clock);
   const auth = createClerkWorkspaceAuth(
     { ...clerkFixture(origin).options, ...budgets.workspaceSession, now },
     clerkFixtureProvider(...sessions),
-    accounts,
+    createAccountDirectory(database, publicCopy, now),
   );
-  const authorize = createStaffAuthorizer(database, auth, { operationsTenantId, ...budgets.staffAuthorization });
-  const service = createRuntimeSettingsService({ database, publicCopy });
-  const api = createApi(undefined, { database, workspaceAuth: () => auth });
+  const { authorize } = createStaffAuthorizer(database, auth, {
+    operationsTenantId,
+    ...budgets.staffAuthorization,
+  });
+  const api = createApi(undefined, {
+    database,
+    workspaceOrigin: origin,
+    workspaceAuth: () => auth,
+    staffAuthorization: { operationsTenantId, ...budgets.staffAuthorization },
+  });
   const unmounted = createApi();
   onTestFinished(async () => {
     await Promise.all([api.close(), unmounted.close()]);
   });
-
-  api.post("/staff-test/publish", async (request, reply) => {
-    const actor = await authorize(request.headers.authorization, "config:publish");
-    return actor ? service.publish(actor, request.body) : reply.callNotFound();
-  });
-  api.get("/staff-test/history", async (request, reply) => {
-    const actor = await authorize(request.headers.authorization, "config:history");
-    return actor ? service.getHistory(actor) : reply.callNotFound();
-  });
-  const permissions = {
-    rollback: "config:rollback",
-    repair: "config:repair",
-    readiness: "ops:readiness",
-  } as const;
-  for (const [action, permission] of Object.entries(permissions)) {
-    api.get(`/staff-test/access/${action}`, async (request, reply) => {
-      const actor = await authorize(request.headers.authorization, permission);
-      return actor ? reply.code(204).send() : reply.callNotFound();
-    });
-  }
-
-  async function changeGrants(userId: UserId, action: "grant" | "revoke", ...permissions: ConfigPermission[]) {
-    await pool.query("RESET ROLE");
-    try {
-      await database.withTenant(operationsTenantId, async (tx) => {
-        for (const permission of permissions) {
-          await changeStaffGrant(tx, { userId, permission, action, reason: "Access review", now: now() });
-        }
-      });
-    } finally {
-      await pool.query("SET ROLE slides_app");
-    }
-  }
-
-  const headers = (token: string) => ({ authorization: `Bearer ${token}`, "x-request-id": requestId });
+  mountStaffTestRoutes(api, authorize, createRuntimeSettingsService({ database, publicCopy }));
   return {
-    changeGrants,
-    setAge: (seconds: number) => {
-      clock = issuedAt + seconds * 1_000;
-    },
-    async signIn(session: ReturnType<typeof clerk>) {
-      const grant = await api.inject({
-        method: "POST",
-        url: privateSessionExchangePath,
-        headers: headers(session.browserToken),
-      });
-      expect(grant.statusCode).toBe(200);
-      expect(grant.json()).toMatchObject({ token: session.workspaceToken });
-      const account = await database.resolveAccount({ provider: "clerk", subject: session.subject });
-      if (account === undefined) throw new Error("The fixture account was not provisioned");
-      return account.userId;
-    },
-    missingHistory: (token: string) => unmounted.inject({ url: "/staff-test/history", headers: headers(token) }),
-    access: (token: string, action: string) =>
-      api.inject({ url: `/staff-test/${action}`, headers: headers(token) }),
-    publish: (token: string, version: number) =>
-      api.inject({
-        method: "POST",
-        url: "/staff-test/publish",
-        headers: headers(token),
-        payload: {
-          expectedVersion: version,
-          idempotencyKey: `publish-${version}`,
-          settings: { ...defaultProductSettings, appName: `Brand ${version + 1}` },
-        },
-      }),
+    instance: api,
+    ...buildStaffApiHelpers({
+      api,
+      unmounted,
+      pool,
+      database,
+      now,
+      setAge: (s) => void (clock = issuedAt + s * 1_000),
+    }),
   };
 }
 
@@ -134,12 +171,39 @@ test("staff sessions write one operations history, and revocation hides it on th
 
   const missing = await api.missingHistory(customer.workspaceToken);
   const denied = await api.access(customer.workspaceToken, "history");
-  expect(denied.statusCode).toBe(404);
-  expect(denied.body).toBe(missing.body);
+  expect([denied.statusCode, denied.body]).toEqual([404, missing.body]);
   await api.changeGrants(firstUser, "revoke", "config:history");
   const revoked = await api.access(first.workspaceToken, "history");
-  expect(revoked.statusCode).toBe(404);
-  expect(revoked.body).toBe(denied.body);
+  expect([revoked.statusCode, revoked.body]).toEqual([404, denied.body]);
+}, 30_000);
+
+test("admits a Staff member to the console with any Staff permission, with or without a Second factor", async () => {
+  const staff = clerk("readinessonly", 120);
+  const missingFactor = clerk("consolemissingfactor", -1);
+  const customer = clerk("consolecustomer", 0);
+  const { signIn, changeGrants, instance } = await setup(staff, missingFactor, customer);
+  const consoleAccess = (headers: Record<string, string> = {}) =>
+    instance.inject({ url: staffConsoleAccessPath, headers });
+  const staffUser = await signIn(staff);
+  await changeGrants(staffUser, "grant", "ops:readiness");
+  const missingFactorUser = await signIn(missingFactor);
+  await changeGrants(missingFactorUser, "grant", "config:history");
+  await signIn(customer);
+
+  const allowed = await consoleAccess(staffHeaders(staff.workspaceToken));
+  expect([allowed.statusCode, allowed.body, allowed.headers["cache-control"]]).toEqual([204, "", "no-store"]);
+  const fromBrowser = await consoleAccess({ ...staffHeaders(staff.workspaceToken), origin });
+  expect([fromBrowser.statusCode, fromBrowser.headers["access-control-allow-origin"]]).toEqual([403, undefined]);
+  // The console asks this staff member for the second factor, so it must open.
+  expect((await consoleAccess(staffHeaders(missingFactor.workspaceToken))).statusCode).toBe(204);
+  await changeGrants(staffUser, "revoke", "ops:readiness");
+  await changeGrants(missingFactorUser, "revoke", "config:history");
+  const anonymous = await consoleAccess();
+  expect([anonymous.statusCode, anonymous.headers["cache-control"]]).toEqual([404, "no-store"]);
+  for (const session of [staff, missingFactor, customer]) {
+    const denied = await consoleAccess(staffHeaders(session.workspaceToken));
+    expect([denied.statusCode, denied.body]).toEqual([404, anonymous.body]);
+  }
 }, 30_000);
 
 test("staff permissions are checked before the second-factor gate, which ages without a new token", async () => {

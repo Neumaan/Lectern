@@ -17,6 +17,7 @@ test("declares which API variables are constants and which derive from the owner
     "PUBLIC_SITE_ORIGIN",
     "CLERK_ISSUER",
     "PUBLIC_SETTINGS_R2_ENDPOINT",
+    "API_TRUST_PROXY",
     "OPERATIONS_TENANT_ID",
   ]);
 });

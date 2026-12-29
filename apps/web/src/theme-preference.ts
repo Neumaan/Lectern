@@ -1,6 +1,7 @@
-import { themeModeSchema, type ThemeMode } from "@acme/config";
+import { THEME_COOKIE_NAME, themeModeSchema, type ThemeMode } from "@acme/config";
 
-export const THEME_COOKIE_NAME = "app_theme";
+/** `limitsFor("workspaceAccess").themeCookieMaxAgeSeconds` of the deployment, passed in by the build. */
+declare const __THEME_COOKIE_MAX_AGE_SECONDS__: number;
 
 const themeCookiePattern = new RegExp(`(?:^|;\\s*)${THEME_COOKIE_NAME}=(light|dark|system)\\s*(?:;|$)`, "u");
 
@@ -11,15 +12,10 @@ export function parseThemeCookie(cookieHeader: string): ThemeMode | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-/** Returns the saved theme mode from a `Cookie` header, falling back to `system`. */
-export function readThemeCookie(cookieHeader: string): ThemeMode {
-  return parseThemeCookie(cookieHeader) ?? "system";
-}
-
 /** Formats the script-readable theme mirror cookie. Never stores session credentials. */
 export function formatThemeCookie(theme: ThemeMode, secure: boolean): string {
   const security = secure ? "; Secure" : "";
-  return `${THEME_COOKIE_NAME}=${theme}; Path=/; SameSite=Lax; Max-Age=31536000${security}`;
+  return `${THEME_COOKIE_NAME}=${theme}; Path=/; SameSite=Lax; Max-Age=${__THEME_COOKIE_MAX_AGE_SECONDS__}${security}`;
 }
 
 /** Sets `html[data-theme]` and mirrors the saved preference to the theme cookie. */

@@ -47,9 +47,10 @@ export type EmailChallengeClient = {
     | { signIn: { create(params: { strategy: "email_code"; identifier: string }): Promise<SignInAttempt> } }
     | undefined;
   setActive(params: { session: string }): Promise<void>;
+  signOut(callback: () => void): Promise<void>;
   session?: { getToken(): Promise<string | null> } | null | undefined;
 };
-export type SessionClient = Pick<EmailChallengeClient, "setActive" | "session">;
+export type SessionClient = Pick<EmailChallengeClient, "setActive" | "signOut" | "session">;
 
 const providerErrorSchema = z.object({ errors: z.array(z.object({ code: z.string() })).min(1) });
 const notApproved = new Set([
@@ -91,6 +92,15 @@ export async function deliver(
   } catch (error) {
     return refusals.has(providerError(error) ?? "") ? refusal : "unavailable";
   }
+}
+
+/**
+ * Ends a provider session an earlier attempt left in this browser. The provider refuses a new attempt while one is
+ * alive, and it stays alive when the workspace could not take the session over. The callback replaces the
+ * provider's own redirect; without a session the provider client does nothing.
+ */
+export async function endEarlierSession(clerk: Pick<SessionClient, "signOut">) {
+  await clerk.signOut(() => undefined);
 }
 
 export async function activate(
@@ -146,7 +156,9 @@ export function createEmailChallenge(load: () => Promise<EmailChallengeClient>):
     start(email) {
       attempt = undefined;
       return deliver(async () => {
-        const signIn = (await client()).client?.signIn;
+        const clerk = await client();
+        await endEarlierSession(clerk);
+        const signIn = clerk.client?.signIn;
         if (signIn === undefined) throw new Error("The sign-in client is not ready.");
         attempt = await signIn.create({ strategy: "email_code", identifier: email });
       });

@@ -38,9 +38,6 @@ export type ConfigAuditRecord = {
   readonly createdAt: string;
 };
 
-export const idempotencyKeySchema = z.string().trim().min(1).max(128);
-export const configReasonSchema = z.string().trim().min(1).max(500);
-
 const isoTimestampSchema = z.union([z.date().transform((date) => date.toISOString()), z.iso.datetime()]);
 
 export const receiptRowSchema = z.object({

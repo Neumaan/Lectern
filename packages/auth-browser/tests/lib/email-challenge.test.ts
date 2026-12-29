@@ -46,6 +46,18 @@ test("maps each code outcome and resends through the same email factor", async (
   ]);
 });
 
+test("a new attempt first ends the provider session a failed workspace handoff left behind", async () => {
+  const { challenge: email, fixture } = challenge();
+  await email.start("tester@lectern.test");
+  expect(await email.verify("424242")).toEqual({ kind: "signed-in", sessionToken: "browser-session" });
+  expect(await email.start("tester@lectern.test")).toBe("code-sent");
+  expect(fixture.calls.slice(-3)).toEqual([
+    "activate:sess_fixture",
+    "sign-out:sess_fixture",
+    "create:email_code:tester@lectern.test",
+  ]);
+});
+
 test("a completed challenge without a session token does not sign in", async () => {
   const { challenge: email } = challenge({ token: null });
   await email.start("tester@lectern.test");

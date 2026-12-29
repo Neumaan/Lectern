@@ -2,6 +2,7 @@ import {
   limitsFor,
   parseLimitsEnv,
   parseReleaseIdentity,
+  parseWorkspaceProxySecretEnv,
   parseWorkspaceWorkerEnv,
   type EnvRecord,
 } from "@acme/config";
@@ -14,9 +15,13 @@ type WorkspaceBindings = { ASSETS: AssetStore } & Readonly<Record<string, unknow
 /** workerd records a reported error in the Worker's logs without failing the response, as browsers do (D-037). */
 declare const reportError: (error: Error) => void;
 
-/** The Worker's settings, from its committed `vars` and the deploy's `--var` flags. */
+/** The header Cloudflare sets to the visitor's address, over any value the visitor sent. */
+const visitorAddressHeader = "cf-connecting-ip";
+
+/** The Worker's settings, from its committed `vars`, its secrets and the deploy's `--var` flags. */
 export function loadWorkspaceWorkerEnv(env: EnvRecord) {
   return {
+    proxySecret: parseWorkspaceProxySecretEnv(env),
     apiOrigin: parseWorkspaceWorkerEnv(env).apiOrigin,
     limits: limitsFor("workspaceAccess", parseLimitsEnv(env)),
     // The deploy passes the revision as the RELEASE binding, as it does for the site Worker.
@@ -30,8 +35,16 @@ function textBindings(env: WorkspaceBindings): EnvRecord {
   );
 }
 
+const missingProxySecretWarning =
+  "WORKSPACE_PROXY_SECRET is not set, so the API counts every visitor's sign-ins against one address.";
+
 /** Runs the workspace access check in front of the asset binding, as the Vite servers run it in front of theirs. */
 export function createWorkspaceWorker(report: (error: Error) => void) {
+  let warned = false;
+  const warnOnce = (message: string) => {
+    if (!warned) report(new Error(message));
+    warned = true;
+  };
   return {
     async fetch(request: Request, env: WorkspaceBindings) {
       const guard = {
@@ -39,7 +52,9 @@ export function createWorkspaceWorker(report: (error: Error) => void) {
         development: false,
         logger: { warn: (message: string) => report(new Error(message)) },
       };
-      const { decision, headers } = await guardRequest(guard, request);
+      if (guard.proxySecret === undefined) warnOnce(missingProxySecretWarning);
+      const visitorAddress = request.headers.get(visitorAddressHeader) ?? undefined;
+      const { decision, headers } = await guardRequest(guard, request, visitorAddress);
       const served =
         decision.kind === "response"
           ? decision.response

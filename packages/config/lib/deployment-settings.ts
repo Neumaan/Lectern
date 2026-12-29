@@ -2,10 +2,11 @@ import { createEnv } from "@t3-oss/env-core";
 import { z } from "zod";
 import { localStack } from "@acme/local-stack";
 import { decodeClerkPublishableKey } from "./clerk-key.ts";
+import type { EnvRecord } from "./policies.ts";
 import { defaultProductSettings, productSettingsSchema, type ProductSettings } from "./settings.ts";
 import { localOrigins } from "./site.ts";
 
-export type EnvRecord = Readonly<Record<string, string | undefined>>;
+export type { EnvRecord } from "./policies.ts";
 export const profileSchema = z.enum(["production", "local"]);
 export type Profile = z.infer<typeof profileSchema>;
 

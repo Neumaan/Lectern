@@ -26,12 +26,20 @@ test("hands each consumer its budget in the option names it takes", () => {
     checkDeadlineMs: 2000,
     shellDeadlineMs: 3000,
     clerkRequestDeadlineMs: 5000,
+    maxRequestBytes: 1_048_576,
+    themeCookieMaxAgeSeconds: 31_536_000,
   });
   expect(limitsFor("workspaceSession", defaultLimits)).toEqual({
     lifetimeSeconds: 28_800,
     staffLifetimeSeconds: 28_800,
     customerMaxAgeSeconds: 604_800,
+    listPageSize: 100,
+    listMaxPages: 10,
   });
+});
+
+test("hands each authorization, delivery and storage consumer its budget", () => {
+  expect(limitsFor("clerkWebhook", defaultLimits)).toEqual({ toleranceSeconds: 300 });
   expect(limitsFor("emailChange", defaultLimits)).toEqual({ emailChangeSignInWindowSeconds: 600 });
   expect(limitsFor("staffAuthorization", defaultLimits)).toEqual({ staffSecondFactorMaxAgeSeconds: 900 });
   expect(limitsFor("settingsDelivery", defaultLimits)).toEqual({ maxAttempts: 3 });
@@ -58,11 +66,15 @@ test("names the limits.json keys behind each consumer's options", () => {
     "sessionCheckDeadlineMs",
     "signInShellDeadlineMs",
     "signInClerkDeadlineMs",
+    "workspaceRequestMaxBytes",
+    "themeCookieMaxAgeSeconds",
   ]);
   expect(limitKeysFor("workspaceSession")).toEqual([
     "workspaceSessionLifetimeSeconds",
     "staffWorkspaceSessionLifetimeSeconds",
     "customerSessionMaxAgeSeconds",
+    "sessionListPageSize",
+    "sessionListMaxPages",
   ]);
   expect(limitKeysFor("emailChange")).toEqual(["emailChangeSignInWindowSeconds"]);
   expect(limitKeysFor("staffAuthorization")).toEqual(["staffSecondFactorMaxAgeSeconds"]);
@@ -114,6 +126,21 @@ test("bounds the customer max age and staff workspace session lifetime settings"
   for (const value of ["3599", "604801", "3600.5"]) {
     expect(() => parseLimitsEnv({ CUSTOMER_SESSION_MAX_AGE_SECONDS: value })).toThrow(
       "Invalid CUSTOMER_SESSION_MAX_AGE_SECONDS.",
+    );
+  }
+});
+
+test.each([
+  ["WORKSPACE_REQUEST_MAX_BYTES", "workspaceRequestMaxBytes", 16_384, 1_048_576],
+  ["THEME_COOKIE_MAX_AGE_SECONDS", "themeCookieMaxAgeSeconds", 86_400, 34_560_000],
+  ["SESSION_LIST_PAGE_SIZE", "sessionListPageSize", 10, 500],
+  ["SESSION_LIST_MAX_PAGES", "sessionListMaxPages", 1, 20],
+  ["CLERK_WEBHOOK_TOLERANCE_SECONDS", "clerkWebhookToleranceSeconds", 60, 600],
+] as const)("bounds %s", (name, key, min, max) => {
+  for (const value of [min, max]) expect(parseLimitsEnv({ [name]: String(value) })[key]).toBe(value);
+  for (const value of [min - 1, max + 1]) {
+    expect(() => parseLimitsEnv({ [name]: String(value) })).toThrow(
+      `Invalid ${name}. Supply an integer from ${min} to ${max}.`,
     );
   }
 });

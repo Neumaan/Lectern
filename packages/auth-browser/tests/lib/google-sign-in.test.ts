@@ -49,6 +49,7 @@ function googleClient(options: { redirect?: () => Promise<void>; reload?: () => 
   const client = {
     client: { signIn },
     setActive: (params: { session: string }) => clerk.setActive(params),
+    signOut: (callback: () => void) => clerk.signOut(callback),
     get session() {
       return clerk.session;
     },
@@ -80,6 +81,15 @@ test("sends the browser to Google with the workspace callback for both redirects
   expect(redirects).toEqual([
     { strategy: "oauth_google", redirectUrl: callbackUrl, redirectUrlComplete: callbackUrl },
   ]);
+});
+
+test("ends a leftover provider session before the browser goes to Google", async () => {
+  const { google, calls, redirects } = googleClient({
+    reload: googleAttempt({ status: "complete", createdSessionId: "sess_fixture" }),
+  });
+  await google.complete();
+  expect(await google.start()).toBe("redirecting");
+  expect([calls, redirects.length]).toEqual([["activate:sess_fixture", "sign-out:sess_fixture"], 1]);
 });
 
 test("maps a refused Google redirect to the problem the sign-in page shows", async () => {

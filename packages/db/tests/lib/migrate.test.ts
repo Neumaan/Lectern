@@ -25,47 +25,42 @@ const heldAdvisoryLocks =
 
 test("applies compatible checked-in migrations to an empty database and reruns safely", async () => {
   const { executor } = createPgliteMigrationExecutor();
-  try {
-    const all = await loadMigrations(migrationDirs);
-    expect(all.map((migration) => migration.name)).toEqual([
-      "0001_app_schema.sql",
-      "0002_runtime_settings.sql",
-      "0002_tenant_fixture.sql",
-      "0003_tenant_fixture_index.concurrent.sql",
-      "0003_webhook_events.sql",
-      "0004_accounts.sql",
-      "0005_staff_grants.sql",
-      "0006_account_preferences.sql",
-      "0007_clerk_account_status.sql",
-      "0008_account_preferences_locale.sql",
-      "0009_account_preferences_instructions.sql",
-      "0010_account_profile_display_name.sql",
-    ]);
-    expect(all[3]?.concurrently).toBe(true);
-    const migrations = all.filter((migration) => !migration.concurrently);
-    const expectedNames = migrations.map(({ name }) => name);
-
-    const first = await runMigrations(executor, migrations, lock);
-    expect(first.applied).toEqual(expectedNames);
-
-    await executor.inTransaction(`
-      INSERT INTO app.tenant (id, owner_id) VALUES ('0199f0c0-0000-7000-8000-000000000001', '0199f0c0-0000-7000-8000-000000000002');
-      INSERT INTO app.tenant_fixture (tenant_id, content)
-      VALUES ('0199f0c0-0000-7000-8000-000000000001', 'preserved');
-    `);
-
-    const second = await runMigrations(executor, migrations, lock);
-    expect(second.applied).toEqual([]);
-    expect(second.skipped).toEqual(expectedNames);
-    const rows = await executor.query<{ content: string; version: string | number }>(
-      "SELECT content, version FROM app.tenant_fixture",
-    );
-    expect(rows.map((row) => ({ content: row.content, version: Number(row.version) }))).toEqual([
-      { content: "preserved", version: 1 },
-    ]);
-  } finally {
-    await executor.close();
-  }
+  onTestFinished(() => executor.close());
+  const all = await loadMigrations(migrationDirs);
+  expect(all.map((item) => item.name)).toEqual([
+    "0001_app_schema.sql",
+    "0002_runtime_settings.sql",
+    "0002_tenant_fixture.sql",
+    "0003_tenant_fixture_index.concurrent.sql",
+    "0003_webhook_events.sql",
+    "0004_accounts.sql",
+    "0005_staff_grants.sql",
+    "0006_account_preferences.sql",
+    "0007_clerk_account_status.sql",
+    "0008_account_preferences_locale.sql",
+    "0009_account_preferences_instructions.sql",
+    "0010_account_profile_display_name.sql",
+    "0011_account_profiles.sql",
+  ]);
+  expect(all[3]?.concurrently).toBe(true);
+  const migrations = all.filter((item) => !item.concurrently);
+  const expectedNames = migrations.map(({ name }) => name);
+  expect((await runMigrations(executor, migrations, lock)).applied).toEqual(expectedNames);
+  await executor.inTransaction(`
+    INSERT INTO app.tenant (id, owner_id) VALUES ('0199f0c0-0000-7000-8000-000000000001', '0199f0c0-0000-7000-8000-000000000002');
+    INSERT INTO app.tenant_fixture (tenant_id, content)
+    VALUES ('0199f0c0-0000-7000-8000-000000000001', 'preserved');
+  `);
+  expect(await runMigrations(executor, migrations, lock)).toMatchObject({
+    applied: [],
+    skipped: expectedNames,
+  });
+  const rows = await executor.query<{ content: string; version: string | number }>(
+    "SELECT content, version FROM app.tenant_fixture",
+  );
+  expect(rows.map((row) => ({ content: row.content, version: Number(row.version) }))).toEqual([
+    { content: "preserved", version: 1 },
+  ]);
 }, 30_000);
 
 test("routes concurrent index migrations outside a transaction and records them with parameters", async () => {
@@ -254,6 +249,7 @@ test("loads the tenant fixtures only for the local profile", async () => {
     "0008_account_preferences_locale.sql",
     "0009_account_preferences_instructions.sql",
     "0010_account_profile_display_name.sql",
+    "0011_account_profiles.sql",
   ]);
   expect(await names("production")).toEqual([
     "0001_app_schema.sql",
@@ -266,6 +262,7 @@ test("loads the tenant fixtures only for the local profile", async () => {
     "0008_account_preferences_locale.sql",
     "0009_account_preferences_instructions.sql",
     "0010_account_profile_display_name.sql",
+    "0011_account_profiles.sql",
   ]);
 });
 

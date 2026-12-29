@@ -6,7 +6,12 @@
     "getHelpLabel": "Get help",
     "openWorkspaceLabel": "Open workspace",
     "publicSiteLabel": "Public site",
-    "skipToContentLabel": "Skip to content"
+    "skipToContentLabel": "Skip to content",
+    "accountNavLabel": "Account",
+    "preferencesLabel": "Preferences",
+    "profileLabel": "Profile",
+    "securityLabel": "Security",
+    "signOutLabel": "Sign out"
   },
   "copy": {
     "homeTitle": "Home",
@@ -122,6 +127,7 @@
     "staffConsoleConflictHeading": "Settings changed",
     "staffConsoleConflictBody": "Another change was published before yours. Reload history before trying again.",
     "staffConsoleReloadHistoryAction": "Reload history",
+    "staffConsoleReviewAgainMessage": "The active version changed since you started this draft. Review the changes again before publishing.",
     "staffConsoleActionNotFoundMessage": "You do not have permission for this action.",
     "staffConsoleActionErrorMessage": "We couldn’t complete this action. Try again.",
     "staffConsoleReverificationActionBody": "Enter your authenticator code to verify and retry this action.",
@@ -169,7 +175,9 @@
     "emailChangeReauthBody": "Changing your sign-in email requires a recent sign-in. Sign in again and return to your profile.",
     "emailChangeInvalidEmailMessage": "Enter a valid email address.",
     "emailChangeInvalidCodeMessage": "Enter the verification code.",
-    "emailChangeErrorMessage": "We couldn’t update your sign-in email. Check the address and try again."
+    "emailChangeErrorMessage": "We couldn’t update your sign-in email. Check the address and try again.",
+    "emailChangeCodeIncorrectMessage": "That code is incorrect. Check the code and try again.",
+    "emailChangeCodeExpiredMessage": "That code has expired. Cancel, then send a new code."
   },
   "signIn": {
     "heading": "Sign in",
@@ -210,6 +218,8 @@
     "expiredBody": "Send a new code to continue.",
     "unavailableTitle": "Sign-in is unavailable",
     "unavailableBody": "Try again in a moment.",
+    "rateLimitedTitle": "Too many sign-in attempts",
+    "rateLimitedBody": "Wait a moment, then try again.",
     "googleNotApprovedTitle": "This Google account can't sign in",
     "googleNotApprovedBody": "Choose an approved Google account or ask the owner for access.",
     "cancelledTitle": "Google sign-in was cancelled",

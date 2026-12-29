@@ -30,8 +30,7 @@ test("describes the workspace bootstrap GET route and error responses", async ()
 test("generates combined internal OpenAPI including operator config routes and ServiceErrorPayload", async () => {
   const doc = await generateInternalOpenApiDocument();
   expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual(["PublicErrorPayload", "ServiceErrorPayload"]);
-  const paths = Object.keys(doc.paths ?? {});
-  expect(paths).toEqual(
+  expect(Object.keys(doc.paths ?? {})).toEqual(
     expect.arrayContaining([
       "/rpc/workspace/bootstrap",
       "/private/session",
@@ -42,10 +41,6 @@ test("generates combined internal OpenAPI including operator config routes and S
       "/internal/config/repair-delivery",
     ]),
   );
-  expect(responseCodes(doc.paths?.["/private/session"], "get")).toEqual(["204", "401", "403"]);
-  expect(responseCodes(doc.paths?.["/private/session/renew"], "post")).toEqual(["200", "401", "404"]);
-  expect(responseCodes(doc.paths?.["/private/session/revoke"], "post")).toEqual(["204", "401", "404"]);
-  expect(responseCodes(doc.paths?.["/private/session/revoke-all"], "post")).toEqual(["204", "401", "404"]);
   expect(doc.components?.securitySchemes?.["WorkspaceSession"]).toEqual({ type: "http", scheme: "bearer" });
   expect(responseCodes(doc.paths?.["/rpc/workspace/bootstrap"], "get")).toEqual([
     "200",
@@ -61,9 +56,32 @@ test("generates combined internal OpenAPI including operator config routes and S
     "403",
     "404",
     "409",
+    "429",
     "500",
     "503",
   ]);
+});
+
+test("describes the private session management routes and their status codes", async () => {
+  const doc = await generateInternalOpenApiDocument();
+  expect(responseCodes(doc.paths?.["/private/session"], "get")).toEqual(["204", "401", "403", "503"]);
+  expect(responseCodes(doc.paths?.["/private/session/renew"], "post")).toEqual([
+    "200",
+    "401",
+    "404",
+    "429",
+    "503",
+  ]);
+  expect(responseCodes(doc.paths?.["/private/session/reverify"], "post")).toEqual([
+    "200",
+    "401",
+    "404",
+    "429",
+    "503",
+  ]);
+  expect(responseCodes(doc.paths?.["/private/session/revoke"], "post")).toEqual(["204", "401", "404", "503"]);
+  expect(responseCodes(doc.paths?.["/private/session/revoke-all"], "post")).toEqual(["204", "401", "404", "503"]);
+  expect(responseCodes(doc.paths?.["/internal/staff/access"], "get")).toEqual(["204", "403", "404", "429", "503"]);
 });
 
 test("describes the private preferences RPC envelope and session requirement", async () => {
@@ -76,7 +94,7 @@ test("describes the private preferences RPC envelope and session requirement", a
     const path = doc.paths?.[`/private/rpc/account/preferences/${procedure}`];
     const post = z.object({ post: postSchema }).parse(path).post;
     expect(post.security).toEqual([{ WorkspaceSession: [] }]);
-    expect(responseCodes(path, "post")).toEqual(["200", "400", "401", "403", "500"]);
+    expect(responseCodes(path, "post")).toEqual(["200", "400", "401", "403", "429", "500"]);
   }
   const update = z.object({ post: postSchema }).parse(doc.paths?.["/private/rpc/account/preferences/update"]).post;
   expect(update.requestBody).toMatchObject({

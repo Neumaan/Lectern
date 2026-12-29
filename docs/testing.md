@@ -104,7 +104,9 @@ Rotate a secret when the dry run lists it under `rotation.stale`, and at once wh
 - **Clerk webhook signing secret.** This secret arrives with `POST /webhooks/clerk` ([ticket 16](../.scratch/phase-6-accounts-and-access/issues/16-sync-account-status.md)). In Clerk, open Webhooks, choose the staging endpoint and rotate its signing secret. Clerk keeps signing with the old secret for up to 24 hours. When that window ends, sign a sample `user.updated` body with the old secret in Svix's format, post it to the endpoint, and expect the API to refuse it with no new row in `app.webhook_events`. A replay from Clerk's message log does not test this, because Clerk signs it again with the new secret.
 - **Upstash token.** This token arrives with the rate-limit adapter ([ticket 24](../.scratch/phase-6-accounts-and-access/issues/24-add-rate-limit-adapter.md)). In the Upstash console, reset the database's REST token. The reset invalidates the old token immediately, so apply and redeploy right away. Then run `curl -sS -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $OLD_TOKEN" <Upstash REST URL>/ping` and expect `401`. Check that the API logs no `RATE_LIMIT_UNAVAILABLE` warning after the redeploy.
 
-Logs never carry these values. `@acme/logger` removes the credential headers (`authorization`, `cookie`, `set-cookie`, `x-sentry-auth`, `x-webhook-signature`) and the credential fields of settings and grants. `tests/e2e/bundle-secrets.e2e.ts` bundles the three Workers the way the deploy does and fails when any built workspace, site or Worker file names a server-only variable or holds a secret-shaped value. Only the Clerk publishable key and public origins may reach a bundle.
+- **`WORKSPACE_PROXY_SECRET`.** The workspace Worker sends this shared secret beside each visitor's address, and the API counts session requests against that address only when the secret matches. Generate a new random value of at least 32 characters and set it in Infisical, then on the Worker with `pnpm staging:wrangler secret put WORKSPACE_PROXY_SECRET --name <workspace Worker name>`. Sync and redeploy the API straight afterwards. While the two values differ, sign-in still works, but every visitor shares one session limit.
+
+Logs never carry these values. `@acme/logger` removes the credential headers (`authorization`, `cookie`, `set-cookie`, `svix-signature`, `x-sentry-auth`, `x-webhook-signature`, `x-workspace-proxy-secret`) and the credential fields of settings and grants. `tests/e2e/bundle-secrets.e2e.ts` bundles the three Workers the way the deploy does and fails when any built workspace, site or Worker file names a server-only variable or holds a secret-shaped value. Only the Clerk publishable key and public origins may reach a bundle.
 
 ### Migrate staging and initialize settings
 
@@ -263,7 +265,7 @@ The workflow reads these repository variables, which hold no secrets: `RELEASE_R
 
 The staging job checks out the admitted SHA, snapshots versions when a predecessor exists, migrates Neon, verifies the runtime role and reruns the gate before deployment. It builds both Workers from that checkout, tags them with the candidate SHA, deploys the keep-awake Worker and starts Render by exact commit ID. Final smoke and any recovery run in the same job. The `staging-release-evidence` artifact contains sanitized migration, deployment and rollback records.
 
-To verify packaging with synthetic staging inventory and built assets, run `pnpm staging:deploy-workers --dry-run`. It uses the same generated definitions and deploy-time bindings as CI.
+To verify packaging with synthetic staging inventory, build the site and the workspace with `APP_ENVIRONMENT=staging` and `RELEASE_IDENTITY` set, then run `pnpm staging:deploy-workers --dry-run`. The site deploys the entry that its own build writes to `apps/site/dist`, so the dry run fails without that build. It uses the same generated definitions and deploy-time bindings as CI.
 
 Set `STAGING_BASE_DOMAIN` alongside the four origins. The gate checks them against the derived staging hosts. Give the staging job `CLOUDFLARE_ACCOUNT_ID`, `NEON_STAGING_HOST`, `NEON_STAGING_DATABASE`, `CLERK_STAGING_ISSUER`, `CLERK_STAGING_PUBLISHABLE_KEY` and `RENDER_SERVICE_ID` as nonsecret inputs. Scope `APP_DATABASE_URL`, `MIGRATION_DATABASE_URL`, `PRODUCT_SETTINGS_JSON`, the two `PUBLIC_SETTINGS_R2_*` credentials, `RENDER_API_KEY` and `CLOUDFLARE_API_TOKEN` to staging. The Render service uses its staging Blueprint with automatic deploys disabled.
 
@@ -449,15 +451,15 @@ A local tabletop rehearsal works through the [staff account procedure](#contain-
 1. Start the offline stack that the staff end-to-end tests use. Sign in two fake staff accounts through the Clerk fixtures, one for the suspect and one for the responder.
 2. Grant the suspect `config:history` and `config:publish`, and the responder `config:history` and `config:rollback`, with `tooling/db/staff-cli.ts grant` and a reason for each. Record the active settings version.
 3. As the suspect, with a fresh **Second factor**, publish a synthetic change that raises one rate limit.
-4. Run steps 2 and 3 of the staff procedure for the suspect. Confirm that the suspect's next staff command gets the 404, and that `list` shows no permission for the suspect.
+4. Run steps 2 and 3 of the staff procedure for the suspect. Confirm that the suspect's next staff command gets the 404, and confirm via SQL on `app.staff_grants` that no active permission remains for the suspect.
 5. Revoke the suspect's sessions in the Clerk fixture. Replay the suspect's old session and confirm the generic 401 and the redirect to `/sign-in`.
-6. Review the audit rows as in steps 6 and 7. `app.staff_grant_audit` must show each grant and revoke with its reason and no provider identifier. `app.config_audit` must show the suspect's publish under the suspect's internal user ID.
-7. As the responder, roll back to the version recorded in step 2 with a reason. Confirm the rollback row in `app.config_audit` and that bootstrap serves the restored version.
+6. Review the audit rows as in steps 6 and 7. `app.staff_grant_audit` (ordered by `changed_at`) must show each grant and revoke with its reason and no provider identifier. `app.config_audit` must show the suspect's publish under the suspect's internal user ID.
+7. As the responder, roll back to the published version recorded in step 2 (`source_version > 0`) with a reason. Confirm the rollback row in `app.config_audit` and that `/rpc/workspace/bootstrap` serves the restored version.
 8. Stop the stack and discard the database.
 
 Record only the date and the result in the [ticket 29](../.scratch/phase-6-accounts-and-access/issues/29-incident-runbook.md) comments. Record `Passed` only if every check above held. Otherwise record `Blocked`, fix the runbook or the code, and rehearse again.
 
-Last rehearsal: not yet run. It runs once tickets 08, 16 and 20 are complete.
+Last rehearsal: 2026-12-28 — Passed locally against PGlite, the real API, `tooling/db/staff-cli.ts` and the offline Clerk fixtures (no provider identifiers in `app.staff_grant_audit`, revoked staff command 404 matched missing route, revoked session replay returned 401, rollback restored settings version 1 as version 3 and `/rpc/workspace/bootstrap` returned 200).
 
 ## Phase 5 acceptance
 

@@ -1,4 +1,4 @@
-import { activate, providerError, secondFactorFor } from "./email-challenge.ts";
+import { activate, endEarlierSession, providerError, secondFactorFor } from "./email-challenge.ts";
 import type { EmailChallengeClient, SecondFactorAttempt, SecondFactorChallenge } from "./email-challenge.ts";
 import { refusals as signUpRefusals } from "./email-sign-up.ts";
 
@@ -66,7 +66,9 @@ export function createGoogleSignIn(load: () => Promise<GoogleClient>, callbackUr
   return {
     async start() {
       try {
-        const signIn = (await load()).client?.signIn;
+        const clerk = await load();
+        await endEarlierSession(clerk);
+        const signIn = clerk.client?.signIn;
         if (!signIn) return "unavailable";
         await signIn.authenticateWithRedirect({
           strategy: "oauth_google",

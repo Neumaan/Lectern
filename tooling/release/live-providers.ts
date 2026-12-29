@@ -1,10 +1,11 @@
 import { setTimeout as pause } from "node:timers/promises";
 import { releaseIdentitySchema, stagingDeclaration } from "@acme/config";
-import { safeFetch } from "@acme/http";
+import { safeFetch, type CallBudget } from "@acme/http";
 import { z } from "zod";
 import type { DeployTarget } from "./rollback.ts";
 
-type BaseOptions = { origin: string; token: string; deadlineMs: number };
+/** Only the reads retry within `budget`. A provider write gets one attempt, because it may have taken effect. */
+type BaseOptions = { origin: string; token: string; budget: CallBudget };
 type Activation = { target: DeployTarget; release: string; signal: AbortSignal };
 type Request = { path: string; signal: AbortSignal; json?: unknown };
 
@@ -17,8 +18,7 @@ function providerCall(options: BaseOptions) {
       headers: { authorization: `Bearer ${options.token}` },
       signal: request.signal,
       schema,
-      deadlineMs: options.deadlineMs,
-      maxAttempts: 1,
+      ...options.budget,
     });
     if (result.isErr()) throw new Error(`Release provider call failed (${result.error.code}).`);
     return result.value;

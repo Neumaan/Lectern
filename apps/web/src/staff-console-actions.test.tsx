@@ -1,0 +1,254 @@
+// @vitest-environment jsdom
+import { configPublishRequestSchema, staffConsoleAccessPath } from "@acme/api-contract";
+import { defaultProductSettings, defaultPublicContent } from "@acme/config";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, test } from "vitest";
+import type { ReverifySecondFactor } from "./staff-console-actions.tsx";
+import {
+  renderStaffConsole,
+  setupStaffConsoleHarness,
+  type ConsoleHandler,
+} from "./tests/staff-console-render.tsx";
+import { expectRateLimitedAlert, expectSessionExpiredAlert, jsonResponse } from "./tests/page-helpers.ts";
+import {
+  commandOutcome,
+  historyPath,
+  makeKeySequence,
+  publishPath,
+  readinessPath,
+  repairPath,
+  reviewPath,
+  rollbackPath,
+  twoVersionHistory,
+} from "./tests/staff-fixtures.ts";
+
+const harness = setupStaffConsoleHarness();
+const renderConsole = (
+  handler: ConsoleHandler,
+  options: { onReverify?: ReverifySecondFactor; createIdempotencyKey?: () => string } = {},
+) => renderStaffConsole(harness, handler, options);
+
+function inputById(id: string): HTMLInputElement {
+  const element = document.getElementById(id);
+  if (!(element instanceof HTMLInputElement)) throw new Error(`Missing input #${id}.`);
+  return element;
+}
+
+test("reviews changed fields, publishes with reason and idempotency key, and reloads history", async () => {
+  const requests: Array<{ path: string; method: string; body: unknown }> = [];
+  let historyCalls = 0;
+  await renderConsole(
+    (path, method, body) => {
+      requests.push({ path, method, body });
+      if (path === historyPath) return jsonResponse(twoVersionHistory((historyCalls += 1) === 1 ? 2 : 3));
+      if (path === reviewPath)
+        return jsonResponse({
+          activeVersion: 2,
+          currentSettings: { ...defaultProductSettings, appName: "Lectern Studio" },
+          candidate: { ...defaultProductSettings, appName: "Lectern Next" },
+          changedFields: ["appName"],
+        });
+      return path === publishPath
+        ? jsonResponse(commandOutcome({ resultingVersion: 3 }))
+        : new Response(null, { status: 404 });
+    },
+    { createIdempotencyKey: makeKeySequence("pub-key-1", "rb-key-1", "pub-key-2", "pub-key-3") },
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Review changes" }).textContent).toBe("Review changes"),
+  );
+  fireEvent.change(screen.getByLabelText("Settings JSON"), {
+    target: { value: JSON.stringify({ ...defaultProductSettings, appName: "Lectern Next" }, null, 2) },
+  });
+  fireEvent.change(inputById("staff-publish-reason"), { target: { value: "Launch updated name" } });
+  fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+  await waitFor(() => expect(screen.getByText("appName").textContent).toBe("appName"));
+  fireEvent.click(screen.getByRole("button", { name: "Publish version" }));
+  await waitFor(() => expect(screen.getByText("Published version v3.").textContent).toBe("Published version v3."));
+  await waitFor(() => expect(historyCalls).toBe(2));
+  expect(requests.find((item) => item.path === publishPath)?.body).toEqual({
+    expectedVersion: 2,
+    idempotencyKey: "pub-key-3",
+    settings: { ...defaultProductSettings, appName: "Lectern Next" },
+    reason: "Launch updated name",
+  });
+});
+
+test("rolls back with required reason and idempotency key", async () => {
+  const requests: Array<{ path: string; body: unknown }> = [];
+  let historyCalls = 0;
+  await renderConsole(
+    (path, _method, body) => {
+      requests.push({ path, body });
+      if (path === historyPath) return jsonResponse(twoVersionHistory((historyCalls += 1) === 1 ? 2 : 3));
+      return path === rollbackPath
+        ? jsonResponse(commandOutcome({ resultingVersion: 3, sourceVersion: 1 }))
+        : new Response(null, { status: 404 });
+    },
+    { createIdempotencyKey: makeKeySequence("pub-key-1", "rb-key-1", "rb-key-2", "rb-key-3") },
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Roll back version" }).textContent).toBe("Roll back version"),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Roll back version" }));
+  await waitFor(() =>
+    expect(screen.getByText("Enter a reason before rolling back.").textContent).toBe(
+      "Enter a reason before rolling back.",
+    ),
+  );
+  fireEvent.change(screen.getByLabelText("Source version"), { target: { value: "1" } });
+  fireEvent.change(inputById("staff-rollback-reason"), { target: { value: "Restore baseline" } });
+  fireEvent.click(screen.getByRole("button", { name: "Roll back version" }));
+  await waitFor(() =>
+    expect(screen.getByText("Rolled back to version v1 as v3.").textContent).toBe(
+      "Rolled back to version v1 as v3.",
+    ),
+  );
+  expect(requests.find((item) => item.path === rollbackPath)?.body).toEqual({
+    expectedVersion: 2,
+    sourceVersion: 1,
+    idempotencyKey: "rb-key-3",
+    reason: "Restore baseline",
+  });
+});
+
+test("rolls back using explicit versions without a history grant", async () => {
+  const { copy } = defaultPublicContent;
+  const requests: unknown[] = [];
+  await renderConsole(
+    (path, _method, body) => {
+      if (path === staffConsoleAccessPath) return new Response(null, { status: 204 });
+      if (path !== rollbackPath) return new Response(null, { status: 404 });
+      requests.push(body);
+      return jsonResponse(commandOutcome({ resultingVersion: 5, sourceVersion: 2 }));
+    },
+    { createIdempotencyKey: makeKeySequence("publish", "rollback", "expected", "source", "reason") },
+  );
+  const submit = await screen.findByRole("button", { name: copy.staffConsoleRollbackSubmitAction });
+  expect(submit.hasAttribute("disabled")).toBe(true);
+  fireEvent.change(screen.getByLabelText(copy.staffConsoleActiveVersionLabel), { target: { value: "4" } });
+  fireEvent.change(screen.getByLabelText(copy.staffConsoleRollbackVersionLabel), { target: { value: "2" } });
+  fireEvent.change(inputById("staff-rollback-reason"), { target: { value: "Restore retained version" } });
+  fireEvent.click(submit);
+  await screen.findByText("Rolled back to version v2 as v5.");
+  expect(requests).toEqual([
+    { expectedVersion: 4, sourceVersion: 2, idempotencyKey: "reason", reason: "Restore retained version" },
+  ]);
+});
+
+test("repairs delivery, and after a 409 publishes only once the draft is reviewed against the new version", async () => {
+  let historyCalls = 0;
+  const expectedVersions: number[] = [];
+  await renderConsole((path, _method, body) => {
+    if (path === historyPath) {
+      historyCalls += 1;
+      return jsonResponse(twoVersionHistory(historyCalls === 1 ? 2 : 3));
+    }
+    if (path === reviewPath)
+      return jsonResponse({
+        activeVersion: 3,
+        currentSettings: defaultProductSettings,
+        candidate: defaultProductSettings,
+        changedFields: ["appName"],
+      });
+    if (path === publishPath) expectedVersions.push(configPublishRequestSchema.parse(body).expectedVersion);
+    if (path === repairPath)
+      return jsonResponse({ status: "delivered", targetVersion: 2, activeVersion: 2, skippedAsStale: false });
+    return path === publishPath
+      ? jsonResponse({ code: "CONFLICT", message: "Version changed.", requestId: "req-conflict-7" }, 409)
+      : new Response(null, { status: 404 });
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Repair delivery" }));
+  await screen.findByText("Public delivery is up to date at version v2.");
+  fireEvent.click(screen.getByRole("button", { name: "Publish version" }));
+  await screen.findByText("Reference: req-conflict-7");
+  fireEvent.click(screen.getByRole("button", { name: "Reload history" }));
+  await waitFor(() => expect(historyCalls).toBe(2));
+  const publish = () => screen.getByRole("button", { name: "Publish version" });
+  await screen.findByText(defaultPublicContent.copy.staffConsoleReviewAgainMessage);
+  expect(publish().hasAttribute("disabled")).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+  await waitFor(() => expect(publish().hasAttribute("disabled")).toBe(false));
+  expect(screen.queryByText(defaultPublicContent.copy.staffConsoleReviewAgainMessage)).toBeNull();
+  fireEvent.click(publish());
+  await waitFor(() => expect(expectedVersions).toEqual([2, 3]));
+});
+
+test("re-verifies second factor on REVERIFICATION_REQUIRED and keeps the idempotency key", async () => {
+  const publishBodies: Array<{ idempotencyKey: string }> = [];
+  const submittedCodes: string[] = [];
+  let attempts = 0;
+  const onReverify: ReverifySecondFactor = (code) => {
+    submittedCodes.push(code);
+    return Promise.resolve(code === "123456" ? { kind: "verified" } : { kind: "incorrect" });
+  };
+  await renderConsole(
+    (path, _method, body) => {
+      if (path === historyPath) return jsonResponse(twoVersionHistory(2));
+      if (path === publishPath) {
+        publishBodies.push(configPublishRequestSchema.parse(body));
+        return (attempts += 1) === 1
+          ? jsonResponse({ code: "REVERIFICATION_REQUIRED", message: "Verify.", requestId: "req-mfa-42" }, 403)
+          : jsonResponse(commandOutcome({ resultingVersion: 3 }));
+      }
+      return new Response(null, { status: 404 });
+    },
+    { onReverify, createIdempotencyKey: makeKeySequence("stable-pub-key", "stable-rb-key", "next-pub-key") },
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Publish version" }));
+  await waitFor(() => expect(screen.getByText("Reference: req-mfa-42").textContent).toBe("Reference: req-mfa-42"));
+  const codeInput = screen.getByLabelText("Authenticator code");
+  fireEvent.change(codeInput, { target: { value: "000000" } });
+  fireEvent.click(screen.getByRole("button", { name: "Verify code" }));
+  await waitFor(() =>
+    expect(screen.getByText(defaultPublicContent.signIn.authenticatorIncorrectBody).textContent).toBe(
+      defaultPublicContent.signIn.authenticatorIncorrectBody,
+    ),
+  );
+  fireEvent.change(codeInput, { target: { value: "123456" } });
+  fireEvent.click(screen.getByRole("button", { name: "Verify code" }));
+  await waitFor(() => expect(screen.getByText("Published version v3.").textContent).toBe("Published version v3."));
+  expect([submittedCodes, publishBodies.map((b) => b.idempotencyKey)]).toEqual([
+    ["000000", "123456"],
+    ["stable-pub-key", "stable-pub-key"],
+  ]);
+});
+
+test("handles action 404, readiness ready/unavailable, 429 RateLimitNotice, and 401 SessionExpired", async () => {
+  let readinessCalls = 0;
+  await renderConsole((path) => {
+    if (path === historyPath) return jsonResponse(twoVersionHistory(2));
+    if (path === repairPath) return new Response(null, { status: 404 });
+    if (path === publishPath)
+      return jsonResponse({ code: "RATE_LIMITED", message: "Slow down.", requestId: "req-act-429" }, 429);
+    if (path === reviewPath) return new Response(null, { status: 401 });
+    if (path === readinessPath)
+      return (readinessCalls += 1) === 1
+        ? jsonResponse({ status: "ready" }, 200)
+        : jsonResponse({ status: "unavailable" }, 503);
+    return new Response(null, { status: 404 });
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Repair delivery" }));
+  await waitFor(() =>
+    expect(screen.getByText("You do not have permission for this action.").textContent).toBe(
+      "You do not have permission for this action.",
+    ),
+  );
+  expect(within(screen.getByRole("region", { name: "Version history" })).getByText("v2").textContent).toBe("v2");
+  fireEvent.click(screen.getByRole("button", { name: "Check readiness" }));
+  await waitFor(() =>
+    expect(screen.getByText("Database readiness check passed.").textContent).toBe(
+      "Database readiness check passed.",
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Check readiness" }));
+  await waitFor(() =>
+    expect(screen.getByText("Database readiness check reported unavailable.").textContent).toBe(
+      "Database readiness check reported unavailable.",
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Publish version" }));
+  await waitFor(() => expectRateLimitedAlert(screen.getByRole("alert")));
+  fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+  await waitFor(() => expectSessionExpiredAlert(screen.getByRole("alert")));
+});

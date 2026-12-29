@@ -1,6 +1,7 @@
 import {
   parseOutboundEnv,
   parseStagingInventory,
+  stagingApiDerivedVariables,
   stagingDeclaration,
   type StagingDeclaration,
   type StagingInventory,
@@ -71,7 +72,10 @@ function missingNames(inventory: StagingInventory, present: ReadonlySet<string>)
   const missing: Partial<Record<TargetName, string[]>> = {};
   const names: readonly TargetName[] = ["api", "migration", "objects", "site", "workspace"];
   for (const name of names) {
-    const absent = inventory.targets[name].secrets.filter((secret) => !present.has(secret));
+    const target = inventory.targets[name];
+    const absent = target.secrets.filter((secret) => !present.has(secret));
+    // An optional owner input leaves its variable out of the inventory. The API still needs every derived one.
+    if (name === "api") absent.push(...stagingApiDerivedVariables.filter((variable) => !(variable in target.env)));
     if (absent.length > 0) missing[name] = absent;
   }
   return missing;
@@ -89,7 +93,7 @@ async function writeRender(input: SyncInput, sync: readonly string[], report: Sy
 
 /**
  * Compares Infisical with every staging target and the Render service, reports stale secrets, and in apply
- * mode sets each synced Render variable. Apply refuses to write anything while an API secret is missing.
+ * mode sets each synced Render variable. Apply writes nothing while an API secret or owner input is missing.
  */
 export async function syncStagingSecrets(input: SyncInput): Promise<SyncReport> {
   const { constants, synced } = renderVariables(input.declaration);

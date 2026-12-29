@@ -1,3 +1,13 @@
+import { defaultLimits, googleAvatarOrigin } from "@acme/config";
+import {
+  combinedEmailHandlers,
+  createFixtureEmailStore,
+  fixtureEmailChangeCodes,
+  type FixtureSessionStatus,
+  type FixtureUserProfile,
+} from "./clerk-emails.ts";
+
+export { fixtureEmailChangeCodes };
 export const approvedClerkToken = "offline-approved-session";
 const issuer = "https://clerk.lectern.test";
 const defaultSubject = "user_fixture";
@@ -5,7 +15,7 @@ export const fixtureSessionIssuedAt = "2026-12-23T17:46:40.000Z";
 export const fixtureSessionExpiry = "2100-01-01T00:00:00.000Z";
 const defaultIat = Date.parse(fixtureSessionIssuedAt) / 1_000;
 const defaultExp = Date.parse(fixtureSessionExpiry) / 1_000;
-type FixtureSessionStatus = "active" | "revoked" | "unavailable";
+
 export type FixtureSessionTiming = {
   /** Unix timestamp in seconds when the session token expires. */
   exp?: number;
@@ -20,72 +30,6 @@ export type FixtureSessionTiming = {
 export function fixedClerkClock(isoOrMs: string | number): () => Date {
   const time = typeof isoOrMs === "string" ? Date.parse(isoOrMs) : isoOrMs;
   return () => new Date(time);
-}
-
-type FixtureUserProfile = {
-  email?: string | null;
-  emailVerified?: boolean;
-  google?: {
-    firstName?: string | null;
-    lastName?: string | null;
-    avatarUrl?: string | null;
-    verified?: boolean;
-  };
-};
-
-export const fixtureEmailChangeCodes = { valid: "424242", expired: "111111" } as const;
-
-type FixtureEmailRecord = {
-  id: string;
-  email_address: string;
-  verification: { status: string };
-};
-
-function initialFixtureEmails(subject: string, sessionName: string, profile?: FixtureUserProfile) {
-  const emailId = `idn_${sessionName}_email`;
-  const email = profile?.email === undefined ? `${subject}@example.test` : profile.email;
-  const emailAddresses: FixtureEmailRecord[] =
-    email === null
-      ? []
-      : [
-          {
-            id: emailId,
-            email_address: email,
-            verification: { status: profile?.emailVerified === false ? "unverified" : "verified" },
-          },
-        ];
-  return { primaryEmailId: email === null ? null : emailId, emailAddresses };
-}
-
-function buildFixtureUser(
-  subject: string,
-  sessionName: string,
-  profile: FixtureUserProfile | undefined,
-  emailAddresses: FixtureEmailRecord[],
-  primaryEmailId: string | null,
-) {
-  const externalAccounts =
-    profile?.google === undefined
-      ? []
-      : [
-          {
-            id: `ext_${sessionName}_google`,
-            provider: "oauth_google",
-            first_name: profile.google.firstName ?? null,
-            last_name: profile.google.lastName ?? null,
-            avatar_url: profile.google.avatarUrl ?? null,
-            verification: { status: profile.google.verified === false ? "unverified" : "verified" },
-          },
-        ];
-  return {
-    id: subject,
-    primary_email_address_id: primaryEmailId,
-    email_addresses: emailAddresses.map((entry) => ({
-      ...entry,
-      verification: { ...entry.verification },
-    })),
-    external_accounts: externalAccounts,
-  };
 }
 
 /** Base64url without padding, built from web APIs so browser-environment tests can mint the same tokens. */
@@ -114,6 +58,7 @@ export function frontendClerkToken(
 export function verifyClerkFixture(token: string) {
   return Promise.resolve(token === approvedClerkToken);
 }
+
 export function recordClerkCookies() {
   const domains: string[] = [];
   return {
@@ -125,138 +70,177 @@ export function recordClerkCookies() {
   };
 }
 
-export function clerkFixture(
+type ClerkFixtureArgs = [
   workspaceOrigin: string,
-  initialStatus: FixtureSessionStatus = "active",
-  sessionName = "fixture",
-  subject = defaultSubject,
+  initialStatus?: FixtureSessionStatus,
+  sessionName?: string,
+  subject?: string,
   factorClaims?: { iat: number | undefined; fva: unknown },
   timing?: FixtureSessionTiming,
   userProfile?: FixtureUserProfile,
-) {
-  const minted: number[] = [];
-  const revoked: string[] = [];
-  const emailOperations: string[] = [];
+];
+
+function resolveSessionTiming(timing?: FixtureSessionTiming) {
   const exp = timing?.exp ?? defaultExp;
   const iat = timing?.iat ?? defaultIat;
-  const createdAt = timing?.createdAt ?? iat;
-  const now = timing?.now ?? (() => new Date(iat * 1_000));
-  const browserToken = frontendClerkToken(workspaceOrigin, sessionName, subject, { exp, iat });
+  return {
+    exp,
+    iat,
+    createdAt: timing?.createdAt ?? iat,
+    now: timing?.now ?? (() => new Date(iat * 1_000)),
+  };
+}
+
+function createSessionMeta(args: ClerkFixtureArgs) {
+  const [
+    workspaceOrigin,
+    initialStatus = "active",
+    sessionName = "fixture",
+    subject = defaultSubject,
+    factorClaims,
+    timing,
+    userProfile,
+  ] = args;
+  const resolved = resolveSessionTiming(timing);
+  const browserToken = frontendClerkToken(workspaceOrigin, sessionName, subject, resolved);
   const workspaceToken =
     sessionName === "fixture" ? approvedClerkToken : `offline-approved-session-${sessionName}`;
   const session = `sess_${sessionName}`;
-  const claims = { iss: issuer, sid: session, sub: subject, sts: "active", exp, iat, ...factorClaims };
-  let status = initialStatus;
-  let profile = userProfile;
-  let emailCounter = 0;
-  let { primaryEmailId, emailAddresses } = initialFixtureEmails(subject, sessionName, profile);
-  const findEmail = (id: string) => emailAddresses.find((entry) => entry.id === id);
+  const claims = {
+    iss: issuer,
+    sid: session,
+    sub: subject,
+    sts: "active",
+    exp: resolved.exp,
+    iat: resolved.iat,
+    ...factorClaims,
+  };
+  return {
+    workspaceOrigin,
+    initialStatus,
+    sessionName,
+    subject,
+    userProfile,
+    ...resolved,
+    browserToken,
+    workspaceToken,
+    session,
+    claims,
+  };
+}
+
+function verifyFixtureToken(meta: ReturnType<typeof createSessionMeta>, token: string) {
+  if (token === meta.browserToken) return Promise.resolve({ ...meta.claims, azp: meta.workspaceOrigin });
+  return Promise.resolve(token === meta.workspaceToken ? meta.claims : undefined);
+}
+
+function createSessionMethods(
+  meta: ReturnType<typeof createSessionMeta>,
+  getStatus: () => FixtureSessionStatus,
+  setStatus: (next: FixtureSessionStatus) => void,
+) {
+  const minted: number[] = [];
+  const revoked: string[] = [];
+  const { subject, createdAt, workspaceToken, session } = meta;
   return {
     minted,
     revoked,
-    emailOperations,
-    exp,
-    iat,
-    createdAt,
-    now,
-    sessionId: session,
-    subject,
-    browserToken,
-    workspaceToken,
-    options: { issuer, workspaceOrigin },
-    setSessionStatus: (next: FixtureSessionStatus) => {
-      status = next;
-    },
-    setUserProfile: (next: FixtureUserProfile | undefined) => {
-      profile = next;
-      ({ primaryEmailId, emailAddresses } = initialFixtureEmails(subject, sessionName, profile));
-    },
-    provider: {
-      verify(token: string) {
-        if (token === browserToken) return Promise.resolve({ ...claims, azp: workspaceOrigin });
-        return Promise.resolve(token === workspaceToken ? claims : undefined);
+    methods: {
+      verify: (token: string) => verifyFixtureToken(meta, token),
+      session: (id: string) => {
+        const status = getStatus();
+        if (status === "unavailable") return Promise.resolve(undefined);
+        // The provider answers "not found" for another session, which is not an outage.
+        const found = id === session;
+        return Promise.resolve(found ? { status, user_id: subject, created_at: createdAt * 1_000 } : null);
       },
-      session(id: string) {
-        return Promise.resolve(
-          id === session && status !== "unavailable"
-            ? { status, user_id: subject, created_at: createdAt * 1_000 }
-            : undefined,
-        );
-      },
-      sessionsForUser(userId: string) {
+      sessionsForUser: (userId: string) => {
+        const status = getStatus();
         if (userId === subject && status === "unavailable") return Promise.resolve(undefined);
         const data = userId === subject && status === "active" ? [{ id: session, status, user_id: subject }] : [];
         return Promise.resolve({ data, total_count: data.length });
       },
-      mint(id: string, expiresInSeconds: number) {
+      mint: (id: string, expiresInSeconds: number) => {
         minted.push(expiresInSeconds);
-        return Promise.resolve(id === session && status === "active" ? { jwt: workspaceToken } : undefined);
+        return Promise.resolve(id === session && getStatus() === "active" ? { jwt: workspaceToken } : undefined);
       },
-      revoke(id: string) {
-        if (id !== session || status === "unavailable") return Promise.resolve(undefined);
+      revoke: (id: string) => {
+        if (id !== session || getStatus() === "unavailable") return Promise.resolve(undefined);
         revoked.push(id);
-        status = "revoked";
+        setStatus("revoked");
         return Promise.resolve({ status: "revoked", user_id: subject });
       },
-      user(id: string) {
-        return Promise.resolve(
-          id === subject && status !== "unavailable"
-            ? buildFixtureUser(subject, sessionName, profile, emailAddresses, primaryEmailId)
-            : undefined,
-        );
-      },
-      createEmailAddress(userId: string, emailAddress: string) {
-        if (userId !== subject || status === "unavailable") {
-          return Promise.resolve({ ok: false as const, reason: "unavailable" as const });
-        }
-        const normalized = emailAddress.trim().toLowerCase();
-        if (emailAddresses.some((entry) => entry.email_address.toLowerCase() === normalized)) {
-          return Promise.resolve({ ok: false as const, reason: "rejected" as const });
-        }
-        emailCounter += 1;
-        const id = `idn_${sessionName}_email_${emailCounter}`;
-        emailAddresses.push({ id, email_address: normalized, verification: { status: "unverified" } });
-        emailOperations.push(`create:${normalized}`);
-        return Promise.resolve({ ok: true as const, id });
-      },
-      prepareEmailVerification(emailAddressId: string) {
-        const entry = findEmail(emailAddressId);
-        if (entry === undefined || status === "unavailable") {
-          return Promise.resolve({ ok: false as const, reason: "unavailable" as const });
-        }
-        emailOperations.push(`prepare:${entry.email_address}`);
-        return Promise.resolve({ ok: true as const });
-      },
-      attemptEmailVerification(emailAddressId: string, code: string) {
-        const entry = findEmail(emailAddressId);
-        if (entry === undefined || status === "unavailable") return Promise.resolve("unavailable" as const);
-        emailOperations.push(`attempt:${entry.email_address}`);
-        if (code === fixtureEmailChangeCodes.expired) return Promise.resolve("expired" as const);
-        if (code !== fixtureEmailChangeCodes.valid) return Promise.resolve("incorrect" as const);
-        entry.verification = { status: "verified" };
-        return Promise.resolve("verified" as const);
-      },
-      updateEmailAddress(emailAddressId: string, params: { primary: boolean }) {
-        const entry = findEmail(emailAddressId);
-        if (entry === undefined || status === "unavailable" || entry.verification.status !== "verified") {
-          return Promise.resolve(false);
-        }
-        if (params.primary) {
-          primaryEmailId = entry.id;
-          emailOperations.push(`primary:${entry.email_address}`);
-        }
-        return Promise.resolve(true);
-      },
-      deleteEmailAddress(emailAddressId: string) {
-        const entry = findEmail(emailAddressId);
-        if (entry === undefined || entry.id === primaryEmailId || status === "unavailable") {
-          return Promise.resolve(false);
-        }
-        emailAddresses = emailAddresses.filter((item) => item.id !== emailAddressId);
-        emailOperations.push(`delete:${entry.email_address}`);
-        return Promise.resolve(true);
-      },
     },
+  };
+}
+
+function createFixtureSessionProvider(
+  meta: ReturnType<typeof createSessionMeta>,
+  emailStore: ReturnType<typeof createFixtureEmailStore>,
+  getStatus: () => FixtureSessionStatus,
+  setStatus: (next: FixtureSessionStatus) => void,
+) {
+  const { minted, revoked, methods } = createSessionMethods(meta, getStatus, setStatus);
+  const provider = {
+    ...methods,
+    user(id: string) {
+      return Promise.resolve(
+        id === meta.subject && getStatus() !== "unavailable" ? emailStore.buildUser() : undefined,
+      );
+    },
+    createEmailAddress: emailStore.createEmailAddress,
+    prepareEmailVerification: emailStore.prepareEmailVerification,
+    attemptEmailVerification: emailStore.attemptEmailVerification,
+    updateEmailAddress: emailStore.updateEmailAddress,
+    deleteEmailAddress: emailStore.deleteEmailAddress,
+  };
+  return { minted, revoked, provider };
+}
+
+/** The auth options every fixture session is verified with. */
+const fixtureOptions = (workspaceOrigin: string) => ({
+  issuer,
+  workspaceOrigin,
+  listPageSize: defaultLimits.sessionListPageSize,
+  listMaxPages: defaultLimits.sessionListMaxPages,
+  avatarOrigin: googleAvatarOrigin,
+});
+
+export function clerkFixture(...args: ClerkFixtureArgs) {
+  const meta = createSessionMeta(args);
+  let status: FixtureSessionStatus = meta.initialStatus;
+  const emailStore = createFixtureEmailStore(
+    meta.sessionName,
+    meta.subject,
+    () => status === "unavailable",
+    meta.userProfile,
+  );
+  const { minted, revoked, provider } = createFixtureSessionProvider(
+    meta,
+    emailStore,
+    () => status,
+    (next) => {
+      status = next;
+    },
+  );
+  return {
+    minted,
+    revoked,
+    emailOperations: emailStore.emailOperations,
+    exp: meta.exp,
+    iat: meta.iat,
+    createdAt: meta.createdAt,
+    now: meta.now,
+    sessionId: meta.session,
+    subject: meta.subject,
+    browserToken: meta.browserToken,
+    workspaceToken: meta.workspaceToken,
+    options: fixtureOptions(meta.workspaceOrigin),
+    setSessionStatus: (next: FixtureSessionStatus) => {
+      status = next;
+    },
+    setUserProfile: (next: FixtureUserProfile | undefined) => emailStore.setUserProfile(next),
+    provider,
   };
 }
 
@@ -273,7 +257,8 @@ export function clerkFixtureProvider(...sessions: ReturnType<typeof clerkFixture
       return session?.provider.verify(token);
     },
     async session(id: string) {
-      return findSession(id)?.provider.session(id);
+      const session = findSession(id);
+      return session === undefined ? null : session.provider.session(id);
     },
     async sessionsForUser(userId: string) {
       const data: { id: string; status: string; user_id: string }[] = [];
@@ -294,29 +279,6 @@ export function clerkFixtureProvider(...sessions: ReturnType<typeof clerkFixture
     async user(id: string) {
       return findUser(id)?.provider.user(id);
     },
-    async createEmailAddress(userId: string, emailAddress: string) {
-      const session = findUser(userId);
-      return session
-        ? session.provider.createEmailAddress(userId, emailAddress)
-        : { ok: false as const, reason: "unavailable" as const };
-    },
-    async prepareEmailVerification(emailAddressId: string) {
-      const session = findEmailSession(emailAddressId);
-      return session
-        ? session.provider.prepareEmailVerification(emailAddressId)
-        : { ok: false as const, reason: "unavailable" as const };
-    },
-    async attemptEmailVerification(emailAddressId: string, code: string) {
-      const session = findEmailSession(emailAddressId);
-      return session ? session.provider.attemptEmailVerification(emailAddressId, code) : "unavailable";
-    },
-    async updateEmailAddress(emailAddressId: string, params: { primary: boolean }) {
-      const session = findEmailSession(emailAddressId);
-      return session ? session.provider.updateEmailAddress(emailAddressId, params) : false;
-    },
-    async deleteEmailAddress(emailAddressId: string) {
-      const session = findEmailSession(emailAddressId);
-      return session ? session.provider.deleteEmailAddress(emailAddressId) : false;
-    },
+    ...combinedEmailHandlers(findUser, findEmailSession),
   };
 }

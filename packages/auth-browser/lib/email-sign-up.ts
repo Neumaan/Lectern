@@ -1,4 +1,4 @@
-import { cachedClient, deliver, verifyCode } from "./email-challenge.ts";
+import { cachedClient, deliver, endEarlierSession, verifyCode } from "./email-challenge.ts";
 import type { CodeAttempt, EmailChallenge, SessionClient } from "./email-challenge.ts";
 
 type SignUpAttempt = {
@@ -30,7 +30,9 @@ export function createEmailSignUp(load: () => Promise<EmailSignUpClient>): Email
   let attempt: SignUpAttempt | undefined;
   const sendCode = (current: SignUpAttempt) => current.prepareEmailAddressVerification({ strategy: "email_code" });
   const register = async (email: string) => {
-    const signUp = (await client()).client?.signUp;
+    const clerk = await client();
+    await endEarlierSession(clerk);
+    const signUp = clerk.client?.signUp;
     if (signUp === undefined) throw new Error("The sign-up client is not ready.");
     const created = await signUp.create({ emailAddress: email });
     await sendCode(created);

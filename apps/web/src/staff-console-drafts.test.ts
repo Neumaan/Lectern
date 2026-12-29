@@ -1,0 +1,45 @@
+// @vitest-environment jsdom
+import { defaultProductSettings } from "@acme/config";
+import { act, renderHook } from "@testing-library/react";
+import { expect, test } from "vitest";
+import { useActionDrafts } from "./staff-console-drafts.ts";
+import { twoVersionHistory } from "./tests/staff-fixtures.ts";
+
+function renderDrafts() {
+  let count = 0;
+  const createKey = () => `key-${(count += 1)}`;
+  return renderHook(() => useActionDrafts(twoVersionHistory(2), createKey)).result;
+}
+
+const review = (activeVersion: number) => ({
+  activeVersion,
+  currentSettings: defaultProductSettings,
+  candidate: defaultProductSettings,
+  changedFields: ["appName" as const],
+});
+
+test("starts from the active version, offers the other one for rollback and renews the key on each change", () => {
+  const drafts = renderDrafts();
+  expect([drafts.current.comparedVersion, drafts.current.rollbackVersion]).toEqual([2, "1"]);
+  const first = drafts.current.publishKey;
+  act(() => drafts.current.changePublishReason("Rename"));
+  const second = drafts.current.publishKey;
+  act(() => drafts.current.changeDraft("{}"));
+  expect(new Set([first, second, drafts.current.publishKey]).size).toBe(3);
+  expect([drafts.current.publishReason, drafts.current.draft]).toEqual(["Rename", "{}"]);
+});
+
+test("asks for a fresh review once the active version changed, and accepts the version it was compared with", () => {
+  const drafts = renderDrafts();
+  act(() => drafts.current.compareWith(review(2)));
+  act(() => drafts.current.activeVersionChanged());
+  expect([drafts.current.review, drafts.current.comparedVersion, drafts.current.reviewAgain]).toEqual([
+    undefined,
+    undefined,
+    true,
+  ]);
+  act(() => drafts.current.compareWith(review(3)));
+  expect([drafts.current.comparedVersion, drafts.current.reviewAgain]).toEqual([3, false]);
+  act(() => drafts.current.published(4));
+  expect([drafts.current.review, drafts.current.comparedVersion]).toEqual([undefined, 4]);
+});

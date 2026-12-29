@@ -1,4 +1,4 @@
-import { ADMIN_CONFIG_PATH, ADMIN_PATH, APP_ROUTES, applyAuthorshipTheme, publicThemeSchema } from "@acme/config";
+import { ADMIN_CONFIG_PATH, ADMIN_PATH, APP_ROUTES } from "@acme/config";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import {
   createRootRoute,
@@ -11,7 +11,8 @@ import {
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { applyThemePreference, parseThemeCookie } from "./theme-preference.ts";
-import { createWorkspaceAccountClient, workspaceClient } from "./workspace-client.ts";
+import { createWorkspaceAccountClient, preferencesQueryKey, workspaceClient } from "./workspace-client.ts";
+import { WorkspacePalette } from "./workspace-palette.tsx";
 import { useRuntimeShell, WorkspaceScreen } from "./workspace-screen.tsx";
 import "./styles.css";
 
@@ -81,28 +82,13 @@ function PageNotFound() {
   );
 }
 
-function WorkspacePalette() {
-  const palette = useQuery(workspaceClient.orpc.workspace.theme.queryOptions());
-  useEffect(() => {
-    const settings = publicThemeSchema.safeParse(palette.data, { jitless: true });
-    if (settings.success && settings.data.theme) {
-      applyAuthorshipTheme(settings.data.theme, document.documentElement.style);
-      const current = document.documentElement.dataset["theme"];
-      if (current === "light" || current === "dark") {
-        document.documentElement.style.removeProperty("color-scheme");
-      }
-    }
-  }, [palette.data]);
-  return null;
-}
-
 function WorkspaceThemeSync() {
   const shouldSync =
     parseThemeCookie(document.cookie) === undefined &&
     (window.location.pathname === APP_ROUTES.workspace ||
       window.location.pathname.startsWith(`${APP_ROUTES.workspace}/`));
   const preferences = useQuery({
-    queryKey: ["account", "preferences"],
+    queryKey: preferencesQueryKey,
     enabled: shouldSync && window.location.pathname !== APP_ROUTES.preferences,
     queryFn: () => createWorkspaceAccountClient().account.preferences.get({}),
   });

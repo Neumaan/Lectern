@@ -41,6 +41,7 @@ beforeEach(() => {
   vi.stubGlobal("__SIGN_IN_HANDOFF_DEADLINE_MS__", 2000);
   vi.stubGlobal("__SIGN_IN_CLERK_DEADLINE_MS__", 4000);
   vi.stubGlobal("__SHELL_DEADLINE_MS__", 10_000);
+  vi.stubGlobal("__THEME_COOKIE_MAX_AGE_SECONDS__", 600);
   document.body.innerHTML = '<div id="root"></div>';
   fetchHarness.install();
 });
@@ -62,6 +63,8 @@ async function openPage(path: string, ticket: string, firstHandoffStatus = 204) 
     "/rpc/workspace/content": { ...defaultPublicContent, signIn: copy },
     "/rpc/workspace/features": defaultFeatures,
     "/rpc/workspace/localization": defaultLocalization,
+    "/rpc/workspace/theme": {},
+    "/private/rpc/account/preferences/get": { theme: "system" },
     "/rpc/workspace/bootstrap": { appName: "Lectern", artifactTypes: [] },
   };
   fetchHarness.respondWith(async (input, init) => {

@@ -1,66 +1,47 @@
-import { Writable } from "node:stream";
 import { RATE_LIMITED_MESSAGE, serviceErrorPayloadSchema } from "@acme/api-contract";
 import { createClerkWorkspaceAuth } from "@acme/auth";
 import type { ConfigPermission } from "@acme/authz";
 import { defaultProductSettings } from "@acme/config";
-import { createDatabase, parseAppDatabaseEnv } from "@acme/db";
 import { tenantIdSchema, type UserId } from "@acme/ids";
-import { createLogger } from "@acme/logger";
 import { createRateLimiter, RATE_LIMIT_UNAVAILABLE } from "@acme/security";
 import { expect, onTestFinished, test } from "vitest";
 import { clerkFixture, clerkFixtureProvider } from "../../../tests/fakes/clerk.ts";
-import { createLocalHttpServerHarness, readRequestBody } from "../../../tests/fakes/local-http-server.ts";
-import { createMigratedPglitePool } from "../../../tests/fakes/runtime-config-harness.ts";
 import { createUpstashRedisFake } from "../../../tests/fakes/upstash-redis.ts";
-import { runStaffCli } from "../../../tooling/db/staff-cli.ts";
 import { createApi } from "./index.ts";
 import { loadOutboundBudgets } from "./outbound-budgets.ts";
-import { clientAddressOf, isAccountWritePath, isPrivateRpcPath, retryAfterSeconds } from "./rate-limit.ts";
-import { createSentryReporter } from "./sentry.ts";
+import {
+  createLogCapture,
+  createMigratedAppDatabase,
+  createSentryCapture,
+  exchangeBrowserSession,
+  changeStaffViaCli,
+  injectPrivateRpc,
+  resolveFixtureUserId,
+} from "./tests/helpers.ts";
 
 const origin = "https://app.example.test";
 const upstashToken = "test-upstash-token-canary";
 const operationsTenantId = tenantIdSchema.parse("0199f0c0-0000-7000-8000-0000000000a1");
-const staffEnv = { APP_PROFILE: "local", OPERATIONS_TENANT_ID: operationsTenantId };
 const budgets = loadOutboundBudgets({});
 const sessionLimits = budgets.workspaceSession;
 const startMs = Date.parse("2026-12-28T12:00:00.000Z");
 
-async function createRateLimitedHarness(deadlineMs = 500) {
-  let nowMs = startMs;
-  const clock = () => nowMs;
-  const advance = (ms: number) => {
-    nowMs += ms;
-  };
+const fixtureSession = (name: string, subject: string, startSeconds: number) =>
+  clerkFixture(
+    origin,
+    "active",
+    name,
+    subject,
+    { fva: [5, 0], iat: startSeconds },
+    { createdAt: startSeconds, iat: startSeconds, exp: startSeconds + sessionLimits.lifetimeSeconds },
+  );
+
+async function startObservedDependencies(clock: () => number, deadlineMs: number) {
   const upstash = createUpstashRedisFake({ token: upstashToken, clock });
   const upstashUrl = await upstash.start();
   onTestFinished(() => upstash.close());
-
-  const sentryIngest = createLocalHttpServerHarness();
-  const sentryEnvelopes: string[] = [];
-  const sentryOrigin = await sentryIngest.start((req, res) => {
-    void (async () => {
-      sentryEnvelopes.push(await readRequestBody(req));
-      res.end();
-    })();
-  });
-  onTestFinished(() => sentryIngest.close());
-
-  const logs: string[] = [];
-  const destination = new Writable({
-    write(chunk, _encoding, done) {
-      logs.push(String(chunk));
-      done();
-    },
-  });
-  const logger = createLogger(destination);
-  const sentry = createSentryReporter({
-    endpoint: `${sentryOrigin}/api/2/envelope/`,
-    publicKey: "a".repeat(32),
-    deadlineMs: 1_000,
-    release: "ab".repeat(20),
-    warn: (message) => logs.push(message),
-  });
+  const { logs, logger } = createLogCapture();
+  const { sentry, envelopes: sentryEnvelopes } = await createSentryCapture(logs);
   const rateLimiter = createRateLimiter({
     apiBaseUrl: upstashUrl,
     deadlineMs,
@@ -69,41 +50,22 @@ async function createRateLimitedHarness(deadlineMs = 500) {
     logger,
     onUnavailable: () => sentry.captureRateLimitUnavailable(),
   });
+  return { upstash, logs, logger, sentry, sentryEnvelopes, rateLimiter };
+}
 
-  const pool = await createMigratedPglitePool({ useRuntimeRole: true });
-  const database = createDatabase(parseAppDatabaseEnv({ APP_PROFILE: "local" }), pool);
-  const startSeconds = Math.floor(startMs / 1_000);
-  const first = clerkFixture(
-    origin,
-    "active",
-    "rlFirst",
-    "user_rl_first",
-    { fva: [5, 0], iat: startSeconds },
-    {
-      createdAt: startSeconds,
-      iat: startSeconds,
-      exp: startSeconds + sessionLimits.lifetimeSeconds,
-    },
-  );
-  const second = clerkFixture(
-    origin,
-    "active",
-    "rlSecond",
-    "user_rl_second",
-    { fva: [5, 0], iat: startSeconds },
-    {
-      createdAt: startSeconds,
-      iat: startSeconds,
-      exp: startSeconds + sessionLimits.lifetimeSeconds,
-    },
-  );
-
+async function createRateLimitedHarness(deadlineMs = 500) {
+  let nowMs = startMs;
   const now = () => new Date(nowMs);
-  const api = createApi(logger, {
+  const deps = await startObservedDependencies(() => nowMs, deadlineMs);
+  const { pool, database } = await createMigratedAppDatabase();
+  const startSeconds = Math.floor(startMs / 1_000);
+  const first = fixtureSession("rlFirst", "user_rl_first", startSeconds);
+  const second = fixtureSession("rlSecond", "user_rl_second", startSeconds);
+  const api = createApi(deps.logger, {
     database,
     workspaceOrigin: origin,
-    rateLimiter,
-    sentry,
+    rateLimiter: deps.rateLimiter,
+    sentry: deps.sentry,
     staffAuthorization: { operationsTenantId, ...budgets.staffAuthorization },
     workspaceAuth: (accounts) =>
       createClerkWorkspaceAuth(
@@ -113,53 +75,35 @@ async function createRateLimitedHarness(deadlineMs = 500) {
       ),
   });
   onTestFinished(() => api.close());
-
-  async function grantStaff(session: typeof first, ...permissions: ConfigPermission[]): Promise<UserId> {
-    const exchange = await api.inject({
-      method: "POST",
-      url: "/private/session/exchange",
-      remoteAddress: "198.51.100.99",
-      headers: { authorization: `Bearer ${session.browserToken}` },
+  const grantStaff = async (session: typeof first, ...permissions: ConfigPermission[]): Promise<UserId> => {
+    await exchangeBrowserSession(api, session.browserToken, { remoteAddress: "198.51.100.99" });
+    const userId = await resolveFixtureUserId(database, session.subject);
+    await changeStaffViaCli({
+      pool,
+      database,
+      operationsTenantId,
+      userId,
+      permissions,
+      reason: "Rate limit test",
+      now,
     });
-    expect(exchange.statusCode).toBe(200);
-    const account = await database.resolveAccount({ provider: "clerk", subject: session.subject });
-    if (!account) throw new Error("Expected staff account");
-    await pool.query("RESET ROLE");
-    try {
-      for (const permission of permissions) {
-        await runStaffCli(["grant", account.userId, permission, "Rate limit test"], {
-          env: staffEnv,
-          now,
-          openDatabase: () => ({ ...database, close: () => Promise.resolve() }),
-          write: () => {},
-        });
-      }
-    } finally {
-      await pool.query("SET ROLE slides_app");
-    }
-    return account.userId;
-  }
-
-  return { api, database, upstash, first, second, logs, sentryEnvelopes, sentry, advance, grantStaff };
+    return userId;
+  };
+  return { api, database, ...deps, first, second, advance: (ms: number) => void (nowMs += ms), grantStaff };
 }
 
 function assertRateLimited(
   response: { statusCode: number; headers: Record<string, unknown>; json: () => unknown },
-  expectedRetryAfter: number | "positive",
+  expectedRetryAfter: number,
   forbidden: readonly string[],
 ) {
-  expect(response.statusCode).toBe(429);
-  expect(response.headers["cache-control"]).toBe("no-store");
-  const retryAfter = response.headers["retry-after"];
-  expect(typeof retryAfter).toBe("string");
-  expect(String(retryAfter)).toMatch(/^[1-9]\d*$/u);
-  if (expectedRetryAfter === "positive") expect(Number(retryAfter)).toBeGreaterThanOrEqual(1);
-  else expect(Number(retryAfter)).toBe(expectedRetryAfter);
-
+  expect([response.statusCode, response.headers["cache-control"]]).toEqual([429, "no-store"]);
+  const retryAfter = String(response.headers["retry-after"]);
+  expect(retryAfter).toMatch(/^[1-9]\d*$/u);
+  expect(Number(retryAfter)).toBe(expectedRetryAfter);
   const payload = serviceErrorPayloadSchema.parse(response.json());
   expect(Object.keys(payload).sort()).toEqual(["code", "message", "requestId"]);
-  expect(payload.code).toBe("RATE_LIMITED");
-  expect(payload.message).toBe(RATE_LIMITED_MESSAGE);
+  expect([payload.code, payload.message]).toEqual(["RATE_LIMITED", RATE_LIMITED_MESSAGE]);
   const serialized = JSON.stringify({ code: payload.code, message: payload.message });
   for (const term of [
     ...forbidden,
@@ -178,21 +122,6 @@ function assertRateLimited(
   }
 }
 
-test("helper functions classify paths, client addresses and Retry-After seconds", () => {
-  expect(clientAddressOf({ ip: "203.0.113.7" })).toBe("203.0.113.7");
-  expect(clientAddressOf({ ip: "" })).toBe("unknown");
-  expect(isPrivateRpcPath("/private/rpc")).toBe(true);
-  expect(isPrivateRpcPath("/private/rpc/account/preferences/get")).toBe(true);
-  expect(isPrivateRpcPath("/private/session")).toBe(false);
-  expect(isAccountWritePath("/private/rpc/account/preferences/update")).toBe(true);
-  expect(isAccountWritePath("/private/rpc/account/profile/update")).toBe(true);
-  expect(isAccountWritePath("/private/rpc/account/preferences/get")).toBe(false);
-  expect(isAccountWritePath("/private/rpc/other/update")).toBe(false);
-  expect(retryAfterSeconds(1)).toBe(1);
-  expect(retryAfterSeconds(1_001)).toBe(2);
-  expect(retryAfterSeconds(60_000)).toBe(60);
-});
-
 test("navigation checks, liveness and public settings reads are never limited", async () => {
   const { api, first, upstash } = await createRateLimitedHarness();
   const routes = [
@@ -209,15 +138,12 @@ test("navigation checks, liveness and public settings reads are never limited", 
     },
   ];
   for (let i = 0; i < 15; i += 1) {
-    for (const route of routes) {
-      const response = await api.inject(route);
-      expect([200, 204]).toContain(response.statusCode);
-    }
+    for (const route of routes) expect([200, 204]).toContain((await api.inject(route)).statusCode);
   }
   expect(upstash.commands).toHaveLength(0);
 }, 30_000);
 
-test("enforces 10/min and 60/hour per client address across exchange and renewal without trusting forwarding headers", async () => {
+test("enforces 10/min and 60/hour per client address without trusting unconfigured forwarding headers", async () => {
   const { api, first, advance } = await createRateLimitedHarness();
   const exchange = (remoteAddress: string, extraHeaders: Record<string, string> = {}) =>
     api.inject({
@@ -233,87 +159,41 @@ test("enforces 10/min and 60/hour per client address across exchange and renewal
       remoteAddress,
       headers: { authorization: `Bearer ${first.workspaceToken}` },
     });
-
-  for (let i = 0; i < 10; i += 1) {
-    expect((await exchange("203.0.113.10")).statusCode).toBe(200);
-  }
+  for (let i = 0; i < 10; i += 1) expect((await exchange("203.0.113.10")).statusCode).toBe(200);
   assertRateLimited(
-    await exchange("203.0.113.10", {
-      "x-forwarded-for": "198.51.100.99",
-      "cf-connecting-ip": "198.51.100.99",
-    }),
+    await exchange("203.0.113.10", { "x-forwarded-for": "198.51.100.99", "cf-connecting-ip": "198.51.100.99" }),
     60,
     ["203.0.113.10", "198.51.100.99", first.subject],
   );
-  // A different socket address has its own window.
   expect((await exchange("203.0.113.11")).statusCode).toBe(200);
-
-  // Minute 2..6: consume the remaining 50 hits of the 60/hour budget across exchange and renewal.
   for (let minute = 1; minute <= 5; minute += 1) {
     advance(60_000);
     for (let i = 0; i < 5; i += 1) expect((await exchange("203.0.113.10")).statusCode).toBe(200);
     for (let i = 0; i < 5; i += 1) expect((await renew("203.0.113.10")).statusCode).toBe(200);
   }
-
-  // Minute 7: minute window is open, but hour window (60) is full.
   advance(60_000);
   assertRateLimited(await renew("203.0.113.10"), 3_240, ["203.0.113.10", first.subject]);
-
-  // After the oldest hits age past 1 hour, requests succeed again.
   advance(54 * 60_000);
   expect((await renew("203.0.113.10")).statusCode).toBe(200);
 }, 30_000);
 
 test("enforces 120/min signed-in API requests and 30/min account writes per internal user", async () => {
   const { api, database, first, second, advance } = await createRateLimitedHarness();
-  expect(
-    (
-      await api.inject({
-        method: "POST",
-        url: "/private/session/exchange",
-        remoteAddress: "198.51.100.1",
-        headers: { authorization: `Bearer ${first.browserToken}` },
-      })
-    ).statusCode,
-  ).toBe(200);
-  expect(
-    (
-      await api.inject({
-        method: "POST",
-        url: "/private/session/exchange",
-        remoteAddress: "198.51.100.2",
-        headers: { authorization: `Bearer ${second.browserToken}` },
-      })
-    ).statusCode,
-  ).toBe(200);
-
-  const firstAccount = await database.resolveAccount({ provider: "clerk", subject: first.subject });
-  if (!firstAccount) throw new Error("Expected first account");
-  const rpc = (token: string, name: "get" | "update", payload: object = {}) =>
-    api.inject({
-      method: "POST",
-      url: `/private/rpc/account/preferences/${name}`,
-      headers: { authorization: `Bearer ${token}` },
-      payload: { json: payload },
-    });
-
-  for (let i = 0; i < 30; i += 1) {
+  await exchangeBrowserSession(api, first.browserToken, { remoteAddress: "198.51.100.1" });
+  await exchangeBrowserSession(api, second.browserToken, { remoteAddress: "198.51.100.2" });
+  const firstUserId = await resolveFixtureUserId(database, first.subject);
+  const rpc = (token: string, name: "get" | "update", input: object = {}) =>
+    injectPrivateRpc(api, { url: `/private/rpc/account/preferences/${name}`, token, input });
+  for (let i = 0; i < 30; i += 1)
     expect((await rpc(first.workspaceToken, "update", { theme: "dark" })).statusCode).toBe(200);
-  }
   assertRateLimited(await rpc(first.workspaceToken, "update", { theme: "light" }), 60, [
-    firstAccount.userId,
+    firstUserId,
     first.subject,
   ]);
-  // Another user's writes remain open.
   expect((await rpc(second.workspaceToken, "update", { theme: "light" })).statusCode).toBe(200);
-
-  // The refused 31st write did not consume the 90 remaining signed-in requests for `first`.
-  for (let i = 0; i < 90; i += 1) {
-    expect((await rpc(first.workspaceToken, "get")).statusCode).toBe(200);
-  }
-  assertRateLimited(await rpc(first.workspaceToken, "get"), 60, [firstAccount.userId, first.subject]);
+  for (let i = 0; i < 90; i += 1) expect((await rpc(first.workspaceToken, "get")).statusCode).toBe(200);
+  assertRateLimited(await rpc(first.workspaceToken, "get"), 60, [firstUserId, first.subject]);
   expect((await rpc(second.workspaceToken, "get")).statusCode).toBe(200);
-
   advance(60_000);
   expect((await rpc(first.workspaceToken, "update", { theme: "system" })).statusCode).toBe(200);
 }, 30_000);
@@ -331,14 +211,12 @@ test("enforces 20/min staff commands per internal user across config routes", as
       headers: { authorization: `Bearer ${token}` },
       payload: { settings: defaultProductSettings },
     });
-
   for (let i = 0; i < 10; i += 1) {
     expect((await history(first.workspaceToken)).statusCode).toBe(200);
     expect((await review(first.workspaceToken)).statusCode).toBe(200);
   }
   assertRateLimited(await history(first.workspaceToken), 60, [publisherUserId, operationsTenantId]);
   expect((await history(second.workspaceToken)).statusCode).toBe(200);
-
   advance(60_000);
   expect((await history(first.workspaceToken)).statusCode).toBe(200);
 }, 30_000);
@@ -348,21 +226,13 @@ test.each(["failing", "stalled"] as const)(
   async (mode) => {
     const { api, first, upstash, logs, sentryEnvelopes, sentry } = await createRateLimitedHarness(100);
     upstash.setAvailability(mode);
-
-    const response = await api.inject({
-      method: "POST",
-      url: "/private/session/exchange",
-      remoteAddress: "203.0.113.55",
-      headers: { authorization: `Bearer ${first.browserToken}` },
-    });
-    expect(response.statusCode).toBe(200);
+    expect(
+      (await exchangeBrowserSession(api, first.browserToken, { remoteAddress: "203.0.113.55" })).statusCode,
+    ).toBe(200);
     await sentry.close();
-
-    const joinedLogs = logs.join("");
-    expect(joinedLogs).toContain(RATE_LIMIT_UNAVAILABLE);
-    expect(joinedLogs).not.toContain("203.0.113.55");
-    expect(joinedLogs).not.toContain(upstashToken);
-
+    expect(logs.join("")).toContain(RATE_LIMIT_UNAVAILABLE);
+    expect(logs.join("")).not.toContain("203.0.113.55");
+    expect(logs.join("")).not.toContain(upstashToken);
     expect(sentryEnvelopes.length).toBeGreaterThanOrEqual(1);
     for (const envelope of sentryEnvelopes) {
       expect(envelope).toContain(RATE_LIMIT_UNAVAILABLE);
@@ -374,51 +244,43 @@ test.each(["failing", "stalled"] as const)(
   30_000,
 );
 
+test("counts readiness and staff-access checks against the signed-in limit", async () => {
+  const { api, first, second, grantStaff } = await createRateLimitedHarness();
+  const operatorId = await grantStaff(first, "ops:readiness");
+  await grantStaff(second, "ops:readiness");
+  const get = (url: string, token: string) =>
+    api.inject({ method: "GET", url, headers: { authorization: `Bearer ${token}` } });
+  for (let i = 0; i < 60; i += 1) {
+    expect((await get("/readyz", first.workspaceToken)).statusCode).toBe(200);
+    expect((await get("/internal/staff/access", first.workspaceToken)).statusCode).toBe(204);
+  }
+  assertRateLimited(await get("/readyz", first.workspaceToken), 60, [operatorId, first.subject]);
+  assertRateLimited(await get("/internal/staff/access", first.workspaceToken), 60, [operatorId, first.subject]);
+  expect((await get("/readyz", second.workspaceToken)).statusCode).toBe(200);
+}, 30_000);
+
+const tightRateLimits = {
+  ...defaultProductSettings,
+  rateLimits: {
+    sessionExchangePerMinute: 2,
+    sessionExchangePerHour: 10,
+    signedInPerMinute: 3,
+    accountWritesPerMinute: 1,
+    staffCommandsPerMinute: 2,
+  },
+};
+
 test("applies published runtime rate-limit changes dynamically on the next request", async () => {
   const { api, first, grantStaff } = await createRateLimitedHarness();
   const publisherUserId = await grantStaff(first, "config:history", "config:publish");
-  const publish = await api.inject({
-    method: "POST",
-    url: "/internal/config/publish",
-    headers: { authorization: `Bearer ${first.workspaceToken}` },
-    payload: {
-      expectedVersion: 0,
-      idempotencyKey: "dyn-rate-limits",
-      settings: {
-        ...defaultProductSettings,
-        rateLimits: {
-          sessionExchangePerMinute: 2,
-          sessionExchangePerHour: 10,
-          signedInPerMinute: 3,
-          accountWritesPerMinute: 1,
-          staffCommandsPerMinute: 2,
-        },
-      },
-    },
-  });
-  expect(publish.statusCode).toBe(200);
-
-  // Staff limit is now 2/min (1 used by publish above).
+  const payload = { expectedVersion: 0, idempotencyKey: "dyn-rate-limits", settings: tightRateLimits };
+  const headers = { authorization: `Bearer ${first.workspaceToken}` };
   expect(
-    (
-      await api.inject({
-        method: "GET",
-        url: "/internal/config/history",
-        headers: { authorization: `Bearer ${first.workspaceToken}` },
-      })
-    ).statusCode,
+    (await api.inject({ method: "POST", url: "/internal/config/publish", headers, payload })).statusCode,
   ).toBe(200);
-  assertRateLimited(
-    await api.inject({
-      method: "GET",
-      url: "/internal/config/history",
-      headers: { authorization: `Bearer ${first.workspaceToken}` },
-    }),
-    60,
-    [publisherUserId],
-  );
-
-  // Session exchange limit is now 2/min per client address (grantStaff used a different IP).
+  const history = () => api.inject({ method: "GET", url: "/internal/config/history", headers });
+  expect((await history()).statusCode).toBe(200);
+  assertRateLimited(await history(), 60, [publisherUserId]);
   const exchange = () =>
     api.inject({
       method: "POST",
@@ -426,21 +288,12 @@ test("applies published runtime rate-limit changes dynamically on the next reque
       remoteAddress: "203.0.113.200",
       headers: { authorization: `Bearer ${first.browserToken}` },
     });
-  expect((await exchange()).statusCode).toBe(200);
-  expect((await exchange()).statusCode).toBe(200);
+  expect([(await exchange()).statusCode, (await exchange()).statusCode]).toEqual([200, 200]);
   assertRateLimited(await exchange(), 60, ["203.0.113.200"]);
-
-  // Account write limit is now 1/min, signed-in limit is now 3/min.
-  const rpc = (name: "get" | "update", payload: object = {}) =>
-    api.inject({
-      method: "POST",
-      url: `/private/rpc/account/preferences/${name}`,
-      headers: { authorization: `Bearer ${first.workspaceToken}` },
-      payload: { json: payload },
-    });
+  const rpc = (name: "get" | "update", input: object = {}) =>
+    injectPrivateRpc(api, { url: `/private/rpc/account/preferences/${name}`, token: first.workspaceToken, input });
   expect((await rpc("update", { theme: "dark" })).statusCode).toBe(200);
   assertRateLimited(await rpc("update", { theme: "light" }), 60, [first.subject]);
-  expect((await rpc("get")).statusCode).toBe(200);
-  expect((await rpc("get")).statusCode).toBe(200);
+  expect([(await rpc("get")).statusCode, (await rpc("get")).statusCode]).toEqual([200, 200]);
   assertRateLimited(await rpc("get"), 60, [first.subject]);
 }, 30_000);

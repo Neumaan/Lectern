@@ -1,34 +1,9 @@
-import { MigrationFailure, MigrationLockTimeoutFailure, type MigrationExecutor } from "@acme/db";
+import { MigrationFailure, MigrationLockTimeoutFailure } from "@acme/db";
 import { expect, onTestFinished, test, vi } from "vitest";
-import { createPgliteMigrationExecutor, createPglitePoolHarness } from "../../tests/fakes/pglite-pool.ts";
+import { createPgliteMigrationExecutor } from "../../tests/fakes/pglite-pool.ts";
 import { createStalledPostgres } from "../../tests/fakes/stalled-postgres.ts";
+import { noAttributes, parseLine, pgliteExecutor, productionEnv, runtimePool } from "./tests/cli-helpers.ts";
 import { describeCliFailure, runDatabaseCli, type CliDeps } from "./cli.ts";
-
-// PGlite sessions run as its built-in superuser, so the reported role is "postgres".
-function pgliteExecutor(onClose: () => void): MigrationExecutor {
-  const { executor } = createPgliteMigrationExecutor();
-  return {
-    ...executor,
-    async close() {
-      onClose();
-      await executor.close();
-    },
-  };
-}
-
-const parseLine = (line: string): unknown => JSON.parse(line);
-
-const productionEnv = {
-  APP_DATABASE_URL: "postgresql://u:p@db.internal/slides_production",
-  MIGRATION_DATABASE_URL: "postgresql://u:p@db.internal/slides_production",
-  DB_CONNECT_TIMEOUT_MS: "3000",
-  DB_IDLE_TIMEOUT_MS: "10000",
-  DB_STATEMENT_TIMEOUT_MS: "5000",
-  DB_MAX_CONNECTIONS: "4",
-  MIGRATION_LOCK_KEY: "424242",
-  MIGRATION_LOCK_TIMEOUT_MS: "15000",
-  MIGRATION_LOCK_RETRY_MS: "500",
-};
 
 test("applies local migrations via the workspace loader and closes the executor", async () => {
   const calls: string[] = [];
@@ -137,37 +112,6 @@ test("rejects reset outside local databases and unknown commands", async () => {
   expect(closed).toBe(2);
 }, 30_000);
 
-const noAttributes = {
-  superuser: false,
-  createRole: false,
-  createDb: false,
-  bypassRls: false,
-  replication: false,
-};
-
-async function runtimePool(role: "postgres" | "slides_app") {
-  const harness = createPglitePoolHarness();
-  await harness.query("CREATE SCHEMA app; CREATE TABLE app.schema_migrations (name text PRIMARY KEY)");
-  if (role === "slides_app") {
-    await harness.query("CREATE ROLE slides_app LOGIN; GRANT USAGE ON SCHEMA app TO slides_app");
-    await harness.query("REVOKE CREATE ON SCHEMA public FROM PUBLIC; SET ROLE slides_app");
-  }
-  const opened: string[] = [];
-  let ended = 0;
-  const deps: CliDeps = {
-    env: { APP_PROFILE: "local" },
-    createRuntimePool: (settings) => {
-      opened.push(new URL(settings.appUrl).username);
-      const end = async () => {
-        ended += 1;
-        await harness.close();
-      };
-      return { ...harness.pool, end };
-    },
-  };
-  return { deps, opened, ended: () => ended };
-}
-
 test("verifies the runtime role through the runtime settings and prints its sanitized report", async () => {
   const { deps, opened, ended } = await runtimePool("slides_app");
   const printed: string[] = [];
@@ -231,6 +175,7 @@ test("applies the workspace migrations of the profile when no runner is supplied
       "0008_account_preferences_locale.sql",
       "0009_account_preferences_instructions.sql",
       "0010_account_profile_display_name.sql",
+      "0011_account_profiles.sql",
     ],
     skipped: 0,
   });

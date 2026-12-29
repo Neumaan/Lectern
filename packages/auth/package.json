@@ -8,6 +8,7 @@
     ".": "./index.ts"
   },
   "dependencies": {
+    "@acme/errors": "workspace:*",
     "@acme/http": "workspace:*",
     "@acme/ids": "workspace:*",
     "@clerk/backend": "3.41.0",

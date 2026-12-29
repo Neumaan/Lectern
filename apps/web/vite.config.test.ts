@@ -59,6 +59,7 @@ test("builds the MPA configuration with the workspace history middleware and com
     __SIGN_IN_HANDOFF_DEADLINE_MS__: "5000",
     __SIGN_IN_CLERK_DEADLINE_MS__: "5000",
     __SHELL_DEADLINE_MS__: "3000",
+    __THEME_COOKIE_MAX_AGE_SECONDS__: "31536000",
   });
   expect(config.build?.rolldownOptions?.input).toEqual({
     workspace: resolve(import.meta.dirname, "index.html"),
@@ -85,6 +86,7 @@ test("passes only public origins to a staged browser build", () => {
   vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", stagingClerkKey);
   vi.stubEnv("APP_DATABASE_URL", "test-only-server-value");
   vi.stubEnv("VITE_UNRELATED_VALUE", "test-only-unused-value");
+  vi.stubEnv("WORKSPACE_PROXY_SECRET", "test-only-workspace-proxy-secret-0001");
   expect(() => loadConfig()).toThrow("Invalid RELEASE_IDENTITY");
   vi.stubEnv("RELEASE_IDENTITY", "5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e");
   expect(loadConfig()).toMatchObject({ envPrefix: [] });
@@ -95,6 +97,7 @@ test("passes only public origins to a staged browser build", () => {
     __SIGN_IN_HANDOFF_DEADLINE_MS__: "5000",
     __SIGN_IN_CLERK_DEADLINE_MS__: "5000",
     __SHELL_DEADLINE_MS__: "3000",
+    __THEME_COOKIE_MAX_AGE_SECONDS__: "31536000",
   });
   vi.stubEnv("VITE_API_ORIGIN", "http://api-staging.example.test");
   expect(() => loadConfig()).toThrow("Invalid VITE_API_ORIGIN");
@@ -111,6 +114,7 @@ test("normalizes a configured public site origin and adds the analyzer for analy
     __SIGN_IN_HANDOFF_DEADLINE_MS__: "5000",
     __SIGN_IN_CLERK_DEADLINE_MS__: "5000",
     __SHELL_DEADLINE_MS__: "3000",
+    __THEME_COOKIE_MAX_AGE_SECONDS__: "31536000",
   });
   expect(standard.plugins).toHaveLength(5);
   expect(standard.plugins?.[4]).toBe(false);
@@ -124,6 +128,7 @@ test("normalizes a configured public site origin and adds the analyzer for analy
     __SIGN_IN_HANDOFF_DEADLINE_MS__: "5000",
     __SIGN_IN_CLERK_DEADLINE_MS__: "5000",
     __SHELL_DEADLINE_MS__: "3000",
+    __THEME_COOKIE_MAX_AGE_SECONDS__: "31536000",
   });
   expect(analyze.plugins).toHaveLength(5);
   expect(Object.getOwnPropertyDescriptor(analyze.plugins?.[4], "name")?.value).toBe("visualizer");
@@ -187,9 +192,11 @@ test("gives the sign-in hand-off the deployment's workspace access deadline", ()
   vi.stubEnv("APP_PROFILE", "local");
   vi.stubEnv("SIGN_IN_SESSION_DEADLINE_MS", "7000");
   vi.stubEnv("SIGN_IN_SHELL_DEADLINE_MS", "4000");
+  vi.stubEnv("THEME_COOKIE_MAX_AGE_SECONDS", "86400");
   expect(loadConfig().define).toMatchObject({
     __SIGN_IN_HANDOFF_DEADLINE_MS__: "7000",
     __SHELL_DEADLINE_MS__: "4000",
+    __THEME_COOKIE_MAX_AGE_SECONDS__: "86400",
   });
   vi.stubEnv("SIGN_IN_SESSION_DEADLINE_MS", "60000");
   expect(() => loadConfig()).toThrow("Invalid SIGN_IN_SESSION_DEADLINE_MS. Supply an integer from 500 to 30000.");

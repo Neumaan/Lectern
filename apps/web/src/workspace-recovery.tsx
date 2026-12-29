@@ -19,16 +19,37 @@ export function isSessionExpiredError(error: unknown): boolean {
 
 export function isRateLimitedError(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
-  if (Reflect.get(error, "status") === 429 || Reflect.get(error, "code") === "RATE_LIMITED") return true;
+  const code: unknown = Reflect.get(error, "code");
+  if (Reflect.get(error, "status") === 429 || code === "RATE_LIMITED" || code === "TOO_MANY_REQUESTS") {
+    return true;
+  }
   const candidate: unknown = "data" in error ? (error.data ?? error) : error;
   const parsed = serviceErrorPayloadSchema.safeParse(candidate);
   return parsed.success && parsed.data.code === "RATE_LIMITED";
 }
 
-export function RateLimitNotice({ copy, onRetry }: { copy: PublicCopy; onRetry: () => void }) {
+export function ReferenceLine({ copy, requestId }: { copy: PublicCopy; requestId: string | undefined }) {
+  if (requestId === undefined) return null;
+  return (
+    <p className="mt-1 font-mono text-xs">
+      {copy.referenceLabel}: {requestId}
+    </p>
+  );
+}
+
+export function RateLimitNotice({
+  copy,
+  onRetry,
+  requestId,
+}: {
+  copy: PublicCopy;
+  onRetry: () => void;
+  requestId?: string | undefined;
+}) {
   return (
     <Alert className="mt-6" title={copy.rateLimitedHeading} variant="destructive">
       <p>{copy.rateLimitedBody}</p>
+      <ReferenceLine copy={copy} requestId={requestId} />
       <Button className="mt-4" onClick={onRetry} type="button">
         {copy.retryLabel}
       </Button>
@@ -44,6 +65,33 @@ export function SessionExpired({ copy }: { copy: PublicCopy }) {
         {copy.signInAgainLabel}
       </a>
     </Alert>
+  );
+}
+
+export function AccountErrorAlert({
+  error,
+  copy,
+  fallbackMessage,
+  onRetry,
+}: {
+  error: unknown;
+  copy: PublicCopy;
+  fallbackMessage: string;
+  onRetry?: () => void;
+}) {
+  if (isSessionExpiredError(error)) return <SessionExpired copy={copy} />;
+  if (isRateLimitedError(error)) return <RateLimitNotice copy={copy} onRetry={onRetry ?? reloadPage} />;
+  return (
+    <div className="mt-6 grid max-w-md gap-4">
+      <Alert title={fallbackMessage} variant="destructive" />
+      {onRetry !== undefined && (
+        <div>
+          <Button onClick={onRetry} type="button" variant="outline">
+            {copy.retryLabel}
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -75,11 +123,7 @@ export function SettingsRecovery({
   });
   return (
     <Alert className="mt-6" title={safe.message} variant="destructive">
-      {safe.requestId !== undefined && (
-        <p className="font-mono text-xs">
-          {copy.referenceLabel}: {safe.requestId}
-        </p>
-      )}
+      <ReferenceLine copy={copy} requestId={safe.requestId} />
       <Button className="mt-4" onClick={onRetry} type="button">
         {copy.retryLabel}
       </Button>

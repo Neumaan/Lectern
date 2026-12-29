@@ -1,4 +1,10 @@
-import { activate, providerError, type CodeAttempt, type SessionClient } from "./email-challenge.ts";
+import {
+  activate,
+  endEarlierSession,
+  providerError,
+  type CodeAttempt,
+  type SessionClient,
+} from "./email-challenge.ts";
 
 export type InvitationClient = SessionClient & {
   client?: { signUp?: { create(params: { strategy: "ticket"; ticket: string }): CodeAttempt } } | undefined;
@@ -19,6 +25,7 @@ const refusals = new Set([
 ]);
 
 async function redeem(clerk: InvitationClient, ticket: string) {
+  await endEarlierSession(clerk);
   const attempt = await clerk.client?.signUp?.create({ strategy: "ticket", ticket });
   return attempt?.status === "complete" ? attempt.createdSessionId : null;
 }

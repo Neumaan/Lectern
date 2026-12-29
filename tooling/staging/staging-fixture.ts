@@ -26,6 +26,9 @@ const synthetic: Record<string, string> = {
   PRODUCT_SETTINGS_JSON: JSON.stringify(defaultProductSettings),
   PUBLIC_SETTINGS_R2_ACCESS_KEY_ID: "settings-key",
   PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY: "settings-secret",
+  UPSTASH_API_BASE_URL: "https://quiet-owl-12.upstash.io",
+  UPSTASH_REDIS_REST_TOKEN: "upstash-rest-token-synthetic",
+  WORKSPACE_PROXY_SECRET: "synthetic-workspace-proxy-secret-0001",
   TENANT_OBJECTS_R2_ACCESS_KEY_ID: "objects-key",
   TENANT_OBJECTS_R2_SECRET_ACCESS_KEY: "objects-secret",
 };

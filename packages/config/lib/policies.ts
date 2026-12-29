@@ -1,6 +1,7 @@
 import { tenantIdSchema } from "@acme/ids";
 import { z } from "zod";
-import type { EnvRecord } from "./deployment-settings.ts";
+
+export type EnvRecord = Readonly<Record<string, string | undefined>>;
 
 export function parseOperationsTenantEnv(env: EnvRecord) {
   const tenant = tenantIdSchema.optional().safeParse(env["OPERATIONS_TENANT_ID"]);
@@ -31,17 +32,17 @@ const defaultRateLimits: Readonly<RateLimits> = rateLimitsSchema.parse({
   staffCommandsPerMinute: 20,
 });
 
+const pickRateLimit = <K extends keyof RateLimits>(overrides: RateLimitOverrides, key: K): RateLimits[K] =>
+  overrides[key] ?? defaultRateLimits[key];
+
 export function rateLimitsFor(settings: { rateLimits?: RateLimitOverrides | undefined }): RateLimits {
+  const overrides = settings.rateLimits ?? {};
   return {
-    sessionExchangePerMinute:
-      settings.rateLimits?.sessionExchangePerMinute ?? defaultRateLimits.sessionExchangePerMinute,
-    sessionExchangePerHour:
-      settings.rateLimits?.sessionExchangePerHour ?? defaultRateLimits.sessionExchangePerHour,
-    signedInPerMinute: settings.rateLimits?.signedInPerMinute ?? defaultRateLimits.signedInPerMinute,
-    accountWritesPerMinute:
-      settings.rateLimits?.accountWritesPerMinute ?? defaultRateLimits.accountWritesPerMinute,
-    staffCommandsPerMinute:
-      settings.rateLimits?.staffCommandsPerMinute ?? defaultRateLimits.staffCommandsPerMinute,
+    sessionExchangePerMinute: pickRateLimit(overrides, "sessionExchangePerMinute"),
+    sessionExchangePerHour: pickRateLimit(overrides, "sessionExchangePerHour"),
+    signedInPerMinute: pickRateLimit(overrides, "signedInPerMinute"),
+    accountWritesPerMinute: pickRateLimit(overrides, "accountWritesPerMinute"),
+    staffCommandsPerMinute: pickRateLimit(overrides, "staffCommandsPerMinute"),
   };
 }
 

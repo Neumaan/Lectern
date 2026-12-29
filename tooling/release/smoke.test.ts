@@ -198,6 +198,20 @@ test("reports a workspace that does not redirect to sign-in and a site page with
   ]);
 });
 
+test("reports an API that answers without the noindex header", async () => {
+  const stack = await startStack();
+  const transport: SmokeTransport = async (method, url) => {
+    const observed = await stack(method, url);
+    if (observed === undefined || url.origin !== hosted.api) return observed;
+    const headers = new Headers(observed.headers);
+    headers.delete("x-robots-tag");
+    return { ...observed, headers };
+  };
+  expect((await runReleaseSmoke(plan(), transport)).findings).toEqual([
+    { category: "indexing", surface: "api", method: "GET", path: "/healthz" },
+  ]);
+});
+
 test("treats every probe as unreachable once the transport's signal is aborted", async () => {
   const controller = new AbortController();
   controller.abort();

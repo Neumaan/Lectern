@@ -29,7 +29,7 @@ test("Cloudflare activates only a retained version tagged with the requested SHA
   const cloudflare = createCloudflareRelease({
     origin,
     token: "synthetic-token",
-    deadlineMs: 500,
+    budget: { deadlineMs: 500, maxAttempts: 1 },
     accountId: "a".repeat(32),
   });
   await expect(
@@ -57,7 +57,7 @@ test("Cloudflare accepts an active release only when its retained version has al
   const cloudflare = createCloudflareRelease({
     origin,
     token: "synthetic-token",
-    deadlineMs: 500,
+    budget: { deadlineMs: 500, maxAttempts: 1 },
     accountId: "a".repeat(32),
   });
   await expect(cloudflare.activeId("site", candidate, signal())).resolves.toBe(deployment);
@@ -96,7 +96,7 @@ test("Render rolls back by the retained deploy ID and waits for the exact revisi
   const render = createRenderRelease({
     origin,
     token: "synthetic-token",
-    deadlineMs: 500,
+    budget: { deadlineMs: 500, maxAttempts: 1 },
     serviceId: "srv-fixture",
   });
   await render.activate({ target: "api", release: candidate, signal: signal() });
@@ -122,7 +122,7 @@ test("Render refuses an unrelated deploy and leaves an already active release in
   const render = createRenderRelease({
     origin,
     token: "synthetic-token",
-    deadlineMs: 500,
+    budget: { deadlineMs: 500, maxAttempts: 1 },
     serviceId: "srv-fixture",
   });
   await expect(render.activeId(candidate, signal())).resolves.toBe("dep-active");
@@ -136,4 +136,29 @@ test("Render refuses an unrelated deploy and leaves an already active release in
   );
   await expect(render.deploy(candidate, signal())).rejects.toThrow("Render deploy named a different release.");
   expect(writes).toEqual(["/services/srv-fixture/deploys"]);
+});
+
+test("a provider read retries within the budget it is given, and a provider write never does", async () => {
+  const server = createLocalHttpServerHarness();
+  onTestFinished(() => server.close());
+  const requests: string[] = [];
+  const origin = await server.start((req, res) => {
+    requests.push(`${req.method ?? ""} ${req.url ?? ""}`);
+    res.setHeader("content-type", "application/json");
+    const firstRead = req.method === "GET" && requests.length === 1;
+    res.statusCode = firstRead || req.method === "POST" ? 503 : 200;
+    res.end(JSON.stringify({ name: "lectern-api-staging", branch: "stage", autoDeploy: "no" }));
+  });
+  const render = createRenderRelease({
+    origin,
+    token: "synthetic-token",
+    budget: { deadlineMs: 2_000, maxAttempts: 3, baseBackoffMs: 1, maxBackoffMs: 2 },
+    serviceId: "srv-fixture",
+  });
+  await expect(render.deploy(candidate, signal())).rejects.toThrow("Release provider call failed");
+  expect(requests).toEqual([
+    "GET /services/srv-fixture",
+    "GET /services/srv-fixture",
+    "POST /services/srv-fixture/deploys",
+  ]);
 });

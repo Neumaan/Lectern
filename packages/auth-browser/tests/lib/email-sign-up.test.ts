@@ -40,5 +40,7 @@ test("refuses every address the instance will not register, then registers the n
     `${attempt}/prepare_verification`,
     `${attempt}/attempt_verification`,
   ]);
+  // The browser still holds the new customer's session, so the provider would refuse any attempt until it ends.
   expect(await signUp.start(fake.newCustomer)).toBe("refused");
+  expect(api.calls.slice(-2)).toEqual(["POST /v1/client/sessions", "POST /v1/client/sign_ups"]);
 }, 30_000);

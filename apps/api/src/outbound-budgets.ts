@@ -4,7 +4,7 @@ import {
   type AccountDirectory,
   type StaffMembershipCheck,
 } from "@acme/auth";
-import { limitsFor, parseOutboundEnv } from "@acme/config";
+import { googleAvatarOrigin, limitsFor, parseOutboundEnv } from "@acme/config";
 import type { createLogger } from "@acme/logger";
 import type { loadApiEnv } from "./env.ts";
 
@@ -25,6 +25,7 @@ export function loadOutboundBudgets(env: NodeJS.ProcessEnv) {
     sentry: providers.sentry,
     upstash: providers.upstash,
     workspaceSession: limitsFor("workspaceSession", limits),
+    clerkWebhook: limitsFor("clerkWebhook", limits),
     emailChange: limitsFor("emailChange", limits),
     staffAuthorization: limitsFor("staffAuthorization", limits),
     settingsDelivery: limitsFor("settingsDelivery", limits),
@@ -44,9 +45,21 @@ export function configureWorkspaceAuth(
   const provider = createClerkSessionProvider({
     ...options,
     ...budgets.clerk,
+    listPageSize: budgets.workspaceSession.listPageSize,
     onInvalidToken: () => logger.debug("Clerk rejected the session token"),
     onProviderFailure: () => logger.warn("Clerk session service unavailable"),
   });
   return (accounts: AccountDirectory, isStaff?: StaffMembershipCheck) =>
-    createClerkWorkspaceAuth({ ...options, ...budgets.workspaceSession, isStaff }, provider, accounts);
+    createClerkWorkspaceAuth(
+      {
+        ...options,
+        ...budgets.workspaceSession,
+        ...budgets.staffAuthorization,
+        avatarOrigin: googleAvatarOrigin,
+        isStaff,
+        onEmailCleanupFailure: () => logger.warn("Clerk did not remove the previous sign-in email"),
+      },
+      provider,
+      accounts,
+    );
 }

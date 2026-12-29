@@ -5,6 +5,8 @@ import { screen } from "@testing-library/dom";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { SignInForm } from "./sign-in-form.tsx";
+import type { SessionHandoff } from "./sign-in-steps.tsx";
+import { recordSignIns, submitField } from "./tests/page-helpers.ts";
 
 afterEach(cleanup);
 
@@ -35,17 +37,6 @@ function scriptedChallenge(script: {
   return { challenge, calls };
 }
 
-async function submit(label: string, value: string) {
-  const field = screen.getByLabelText(label);
-  fireEvent.change(field, { target: { value } });
-  const form = field.closest("form");
-  if (form === null) throw new Error("The field is not inside a form.");
-  await act(() => {
-    fireEvent.submit(form);
-    return Promise.resolve();
-  });
-}
-
 async function click(name: string) {
   await act(() => {
     fireEvent.click(screen.getByRole("button", { name }));
@@ -64,14 +55,14 @@ test("rejects an unapproved email with an accessible error and keeps focus on th
       copy={copy}
       methods={bothMethods}
       challenge={challenge}
-      onSignedIn={() => Promise.resolve(true)}
+      onSignedIn={() => Promise.resolve("navigating")}
     />,
   );
   const email = screen.getByLabelText("Email address");
   expect(document.activeElement).toBe(email);
   expect(email.getAttribute("type")).toBe("email");
 
-  await submit("Email address", "  someone@lectern.test ");
+  await submitField("Email address", "  someone@lectern.test ");
   expect(problem()).toBe(
     "This email can't sign inOnly approved testers can sign in. Check the address or ask the owner for access.",
   );
@@ -81,7 +72,7 @@ test("rejects an unapproved email with an accessible error and keeps focus on th
   const offer = () => screen.queryByRole("link", { name: "New here? Create an account" });
   expect(offer()?.getAttribute("href")).toBe("/sign-up");
 
-  await submit("Email address", "tester@lectern.test");
+  await submitField("Email address", "tester@lectern.test");
   expect(problem()).toBe("Sign-in is unavailableTry again in a moment.");
   expect(offer()).toBeNull();
   expect(calls).toEqual(["start:someone@lectern.test", "start:tester@lectern.test"]);
@@ -89,28 +80,24 @@ test("rejects an unapproved email with an accessible error and keeps focus on th
 
 function renderSignIn(verify: EmailCodeVerification[]) {
   const scripted = scriptedChallenge({ verify });
-  const signedIn: string[] = [];
-  const onSignedIn = (token: string) => {
-    signedIn.push(token);
-    return Promise.resolve(true);
-  };
+  const { signedIn, onSignedIn } = recordSignIns();
   render(<SignInForm copy={copy} methods={bothMethods} challenge={scripted.challenge} onSignedIn={onSignedIn} />);
   return { calls: scripted.calls, signedIn };
 }
 
 test("moves through incorrect, expired and resent code states with focus on the next action", async () => {
   const { calls } = renderSignIn([{ kind: "incorrect" }, { kind: "expired" }]);
-  await submit("Email address", "tester@lectern.test");
+  await submitField("Email address", "tester@lectern.test");
   const code = screen.getByLabelText("Verification code");
   expect(screen.getByText("Enter the 6-digit code sent to tester@lectern.test.")).not.toBeNull();
   expect(document.activeElement).toBe(code);
   expect(code.getAttribute("autocomplete")).toBe("one-time-code");
 
-  await submit("Verification code", "000000");
+  await submitField("Verification code", "000000");
   expect(problem()).toBe("That code is incorrectCheck the code in your email and try again.");
   expect(document.activeElement).toBe(code);
 
-  await submit("Verification code", "111111");
+  await submitField("Verification code", "111111");
   expect(problem()).toBe("That code has expiredSend a new code to continue.");
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Send a new code" }));
 
@@ -122,8 +109,8 @@ test("moves through incorrect, expired and resent code states with focus on the 
 
 test("a verified code hands over the session and keeps the form locked while the workspace opens", async () => {
   const { calls, signedIn } = renderSignIn([{ kind: "signed-in", sessionToken: "browser-session" }]);
-  await submit("Email address", "tester@lectern.test");
-  await submit("Verification code", "424242");
+  await submitField("Email address", "tester@lectern.test");
+  await submitField("Verification code", "424242");
   expect(signedIn).toEqual(["browser-session"]);
   expect(screen.getByRole("button", { name: "Verifying…" }).hasAttribute("disabled")).toBe(true);
   expect(screen.getByLabelText("Verification code").hasAttribute("disabled")).toBe(true);
@@ -148,7 +135,7 @@ test("a repeated submission while a request is pending sends one challenge", asy
       copy={copy}
       methods={bothMethods}
       challenge={challenge}
-      onSignedIn={() => Promise.resolve(true)}
+      onSignedIn={() => Promise.resolve("navigating")}
     />,
   );
   fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "tester@lectern.test" } });
@@ -166,24 +153,32 @@ test("a repeated submission while a request is pending sends one challenge", asy
   expect(screen.getByLabelText("Verification code")).not.toBeNull();
 });
 
-test("a workspace session that cannot start reports sign-in as unavailable and allows a retry", async () => {
-  const { challenge } = scriptedChallenge({ verify: [{ kind: "signed-in", sessionToken: "browser-session" }] });
+test("a workspace session that cannot start says why and starts over with a new code", async () => {
+  const session = { kind: "signed-in", sessionToken: "browser-session" } as const;
+  const { challenge, calls } = scriptedChallenge({ verify: [session, session] });
+  const handoffs: SessionHandoff[] = ["rate-limited", "unavailable"];
   render(
     <SignInForm
       copy={copy}
       methods={bothMethods}
       challenge={challenge}
-      onSignedIn={() => Promise.resolve(false)}
+      onSignedIn={() => Promise.resolve(handoffs.shift() ?? "navigating")}
     />,
   );
-  await submit("Email address", "tester@lectern.test");
-  await submit("Verification code", "424242");
-  expect(problem()).toBe("Sign-in is unavailableTry again in a moment.");
-  expect(screen.getByRole("button", { name: "Verify code" }).hasAttribute("disabled")).toBe(false);
-
-  await click("Use a different email");
-  expect(screen.queryByRole("alert")).toBeNull();
+  await submitField("Email address", "tester@lectern.test");
+  await submitField("Verification code", "424242");
+  expect(problem()).toBe("Too many sign-in attemptsWait a moment, then try again.");
   expect(document.activeElement).toBe(screen.getByLabelText("Email address"));
+
+  await submitField("Email address", "tester@lectern.test");
+  await submitField("Verification code", "535353");
+  expect(problem()).toBe("Sign-in is unavailableTry again in a moment.");
+  expect(calls).toEqual([
+    "start:tester@lectern.test",
+    "verify:424242",
+    "start:tester@lectern.test",
+    "verify:535353",
+  ]);
 });
 
 const publishedCopy: SignInCopy = {
@@ -215,16 +210,16 @@ test("renders the published sign-in copy, with the code length and address in th
       methods={bothMethods}
       challenge={challenge}
       startGoogle={() => Promise.resolve("redirecting")}
-      onSignedIn={() => Promise.resolve(true)}
+      onSignedIn={() => Promise.resolve("navigating")}
     />,
   );
   expect(screen.getByRole("button", { name: "Use Google" })).not.toBeNull();
-  await submit("Work email", "someone@lectern.test");
+  await submitField("Work email", "someone@lectern.test");
   expect(problem()).toBe("Not on the listAsk the studio owner.");
 
   await click("Email me a code");
   expect(screen.getByText("Type the 6 digits we mailed to someone@lectern.test.").tagName).toBe("P");
-  await submit("One-time code", "000000");
+  await submitField("One-time code", "000000");
   expect(problem()).toBe("Wrong codeLook again.");
   expect(screen.getByRole("button", { name: "Check code" })).not.toBeNull();
   await click("Mail another code");
@@ -238,7 +233,7 @@ test("offers only the sign-in methods the published features enable", () => {
     copy,
     challenge,
     startGoogle: () => Promise.resolve("redirecting" as const),
-    onSignedIn: () => Promise.resolve(true),
+    onSignedIn: () => Promise.resolve("navigating" as const),
   };
   const googleOnly = { ...defaultFeatures, emailCodeSignIn: false };
   const { rerender } = render(<SignInForm {...props} methods={googleOnly} />);

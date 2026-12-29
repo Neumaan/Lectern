@@ -1,8 +1,14 @@
-import { privateAccessErrors, privateAccountContract, privateRpcPrefix } from "@acme/api-contract";
-import type { Principal, WorkspaceAuth } from "@acme/auth";
+import {
+  FIELD_ISSUE_MESSAGE,
+  privateAccessErrors,
+  privateAccountContract,
+  privateRpcPrefix,
+  type FieldIssueCode,
+} from "@acme/api-contract";
+import type { AccountProfile, Principal, WorkspaceAuth } from "@acme/auth";
 import {
   deckLanguagesFor,
-  defaultLimits,
+  defaultThemeModeFor,
   displayNameMaxLengthFor,
   isOfferedDeckLanguage,
   localeTagSchema,
@@ -39,23 +45,48 @@ type BrowserHints = {
   browserTimeZone?: string | undefined;
 };
 
+export type AccountPreferencesRoutesOptions = {
+  database: Database;
+  settingsStore: PublicSettingsStore;
+  auth?: WorkspaceAuth | undefined;
+  /** How recent the sign-in must be to change the sign-in email. Without it, the email cannot be changed. */
+  emailChangeSignInWindowSeconds: number | undefined;
+};
+
+type ProfileHandlerDeps = {
+  database: Database;
+  settingsStore: PublicSettingsStore;
+  auth: WorkspaceAuth | undefined;
+  windowSeconds: number | undefined;
+};
+
+type AccountBuilder = ReturnType<typeof implement<typeof privateAccountContract>>;
+
+function preferencesPolicy(settings: ProductSettings) {
+  return {
+    defaultTheme: defaultThemeModeFor(settings),
+    deckLanguages: deckLanguagesFor(settings),
+    localization: projectPublicLocalization(settings),
+    personalInstructionsMaxLength: personalInstructionsMaxLengthFor(settings),
+  };
+}
+
+type PreferencesPolicy = ReturnType<typeof preferencesPolicy>;
+
 function firstAcceptLanguage(header: string | string[] | undefined): string | undefined {
   if (typeof header !== "string") return undefined;
-  const candidate = header.split(",", 1)[0]?.split(";", 1)[0]?.trim();
-  const parsed = localeTagSchema.safeParse(candidate);
+  const parsed = localeTagSchema.safeParse(header.split(",", 1)[0]?.split(";", 1)[0]?.trim());
   return parsed.success ? parsed.data : undefined;
 }
 
 function resolveDefaults(
-  settings: ProductSettings,
+  { defaultTheme, deckLanguages, localization }: PreferencesPolicy,
   hints: BrowserHints = {},
   acceptLanguage?: string,
 ): AccountPreferences {
-  const deckLanguages = deckLanguagesFor(settings);
-  const localization = projectPublicLocalization(settings);
   const browserLanguage = hints.browserLanguage ?? hints.browserLocale ?? acceptLanguage;
   return {
-    theme: "system",
+    theme: defaultTheme,
     deckLanguage: resolveDeckLanguage(browserLanguage, deckLanguages),
     regionalLocale: hints.browserLocale ?? hints.browserLanguage ?? acceptLanguage ?? localization.locale,
     timeZone: hints.browserTimeZone ?? localization.timeZone,
@@ -63,21 +94,48 @@ function resolveDefaults(
   };
 }
 
+/** Refuses one field with a code. The page shows its published copy for that code. */
+function fieldError(field: string, code: FieldIssueCode, limit?: number): never {
+  const issue = { path: field, message: FIELD_ISSUE_MESSAGE, code, ...(limit === undefined ? {} : { limit }) };
+  throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: [field], issues: [issue] });
+}
+
 function validateDisplayName(displayName: string, maxLength: number): void {
-  if (displayName.length === 0) {
-    throw new ValidationFailure({
-      code: "VALIDATION_ERROR",
-      fields: ["displayName"],
-      issues: [{ path: "displayName", message: "Enter a display name." }],
-    });
+  if (displayName.length === 0) fieldError("displayName", "required");
+  if (displayName.length > maxLength) fieldError("displayName", "too_long", maxLength);
+}
+
+function validatePreferencesInput(
+  { deckLanguages, personalInstructionsMaxLength }: PreferencesPolicy,
+  input: { deckLanguage?: string | undefined; personalInstructions?: string | undefined },
+): void {
+  if (input.deckLanguage !== undefined && !isOfferedDeckLanguage(input.deckLanguage, deckLanguages)) {
+    fieldError("deckLanguage", "not_offered");
   }
-  if (displayName.length > maxLength) {
-    throw new ValidationFailure({
-      code: "VALIDATION_ERROR",
-      fields: ["displayName"],
-      issues: [{ path: "displayName", message: `Display name must be ${maxLength} characters or fewer.` }],
-    });
+  if (
+    input.personalInstructions !== undefined &&
+    input.personalInstructions.length > personalInstructionsMaxLength
+  ) {
+    fieldError("personalInstructions", "too_long", personalInstructionsMaxLength);
   }
+}
+
+const projectPreferencesResponse = (
+  stored: AccountPreferences,
+  { deckLanguages, personalInstructionsMaxLength }: PreferencesPolicy,
+) => ({ ...stored, deckLanguages, personalInstructionsMaxLength });
+
+const projectProfileResponse = (displayName: string, displayNameMaxLength: number, profile: AccountProfile) => ({
+  displayName,
+  displayNameMaxLength,
+  email: profile.email,
+  avatarUrl: profile.avatarUrl,
+  linkedMethods: [...profile.linkedMethods],
+});
+
+function requireAuth(auth: WorkspaceAuth | undefined): WorkspaceAuth {
+  if (auth === undefined) throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: true });
+  return auth;
 }
 
 async function readVerifiedProfile(auth: WorkspaceAuth | undefined, authorization: string | undefined) {
@@ -86,166 +144,115 @@ async function readVerifiedProfile(auth: WorkspaceAuth | undefined, authorizatio
   return profile;
 }
 
-function requireRecentFirstFactor(principal: Principal, windowSeconds: number): void {
+function requireRecentFirstFactor(principal: Principal, windowSeconds: number | undefined): void {
+  if (windowSeconds === undefined) throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: false });
   const age = principal.firstFactorAgeSeconds;
   if (age === undefined || !Number.isFinite(age) || age < 0 || age > windowSeconds) {
     throw new ReverificationRequiredFailure({ code: "REVERIFICATION_REQUIRED" });
   }
 }
 
+function createPreferencesHandlers(os: AccountBuilder, { database, settingsStore }: ProfileHandlerDeps) {
+  const builder = os.$context<PreferencesContext>();
+  return {
+    get: builder.account.preferences.get.handler(async ({ input, context: { principal, acceptLanguage } }) => {
+      const { settings } = await settingsStore.read();
+      const policy = preferencesPolicy(settings);
+      const defaults = resolveDefaults(policy, input, acceptLanguage);
+      const stored = await database.withTenant(principal.tenantId, (tx) =>
+        getAccountPreferences(tx, principal.userId, defaults),
+      );
+      return projectPreferencesResponse(stored, policy);
+    }),
+    update: builder.account.preferences.update.handler(
+      async ({ input, context: { principal, acceptLanguage } }) => {
+        const { settings } = await settingsStore.read();
+        const policy = preferencesPolicy(settings);
+        validatePreferencesInput(policy, input);
+        const defaults = resolveDefaults(policy, input, acceptLanguage);
+        const stored = await database.withTenant(principal.tenantId, (tx) =>
+          saveAccountPreferences(tx, principal.userId, input, defaults),
+        );
+        return projectPreferencesResponse(stored, policy);
+      },
+    ),
+  };
+}
+
+function createEmailChangeHandler(os: AccountBuilder, { auth, windowSeconds }: ProfileHandlerDeps) {
+  return os
+    .$context<PreferencesContext>()
+    .account.profile.email.change.handler(async ({ input, context: { principal, authorization } }) => {
+      requireRecentFirstFactor(principal, windowSeconds);
+      const result = await requireAuth(auth).startEmailChange(authorization, input.email);
+      if (result.kind === "rejected") fieldError("email", "rejected");
+      if (result.kind !== "verification-sent") {
+        throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: true });
+      }
+      return { status: "verification-sent" as const, email: result.email };
+    });
+}
+
+function createEmailVerifyHandler(os: AccountBuilder, deps: ProfileHandlerDeps) {
+  return os
+    .$context<PreferencesContext>()
+    .account.profile.email.verify.handler(async ({ input, context: { principal, authorization } }) => {
+      requireRecentFirstFactor(principal, deps.windowSeconds);
+      const result = await requireAuth(deps.auth).completeEmailChange(authorization, input.email, input.code);
+      if (result.kind === "incorrect") fieldError("code", "incorrect");
+      if (result.kind === "expired") fieldError("code", "expired");
+      if (result.kind !== "updated") throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: true });
+      const [{ settings }, displayName] = await Promise.all([
+        deps.settingsStore.read(),
+        deps.database.withTenant(principal.tenantId, (tx) => getDisplayName(tx, principal.userId)),
+      ]);
+      return projectProfileResponse(displayName, displayNameMaxLengthFor(settings), result.profile);
+    });
+}
+
+function createProfileHandlers(os: AccountBuilder, deps: ProfileHandlerDeps) {
+  const builder = os.$context<PreferencesContext>();
+  return {
+    get: builder.account.profile.get.handler(async ({ context: { principal, authorization } }) => {
+      const { settings } = await deps.settingsStore.read();
+      const [profile, displayName] = await Promise.all([
+        readVerifiedProfile(deps.auth, authorization),
+        deps.database.withTenant(principal.tenantId, (tx) => getDisplayName(tx, principal.userId)),
+      ]);
+      return projectProfileResponse(displayName, displayNameMaxLengthFor(settings), profile);
+    }),
+    update: builder.account.profile.update.handler(async ({ input, context: { principal, authorization } }) => {
+      const { settings } = await deps.settingsStore.read();
+      const maxLength = displayNameMaxLengthFor(settings);
+      validateDisplayName(input.displayName, maxLength);
+      const profile = await readVerifiedProfile(deps.auth, authorization);
+      const displayName = await deps.database.withTenant(principal.tenantId, (tx) =>
+        saveDisplayName(tx, principal.userId, input.displayName),
+      );
+      return projectProfileResponse(displayName, maxLength, profile);
+    }),
+    email: {
+      change: createEmailChangeHandler(os, deps),
+      verify: createEmailVerifyHandler(os, deps),
+    },
+  };
+}
+
 export function registerAccountPreferencesRoutes<TLogger extends FastifyBaseLogger>(
   api: FastifyInstance<RawServerDefault, FastifyRequest["raw"], FastifyReply["raw"], TLogger>,
-  database: Database,
-  settingsStore: PublicSettingsStore,
-  auth?: WorkspaceAuth,
-  emailChangeSignInWindowSeconds: number = defaultLimits.emailChangeSignInWindowSeconds,
+  options: AccountPreferencesRoutesOptions,
 ) {
-  const os = implement(privateAccountContract).$context<PreferencesContext>();
-  const router = os.router({
-    account: {
-      preferences: {
-        get: os.account.preferences.get.handler(async ({ input, context: { principal, acceptLanguage } }) => {
-          const { settings } = await settingsStore.read();
-          const defaults = resolveDefaults(settings, input, acceptLanguage);
-          const stored = await database.withTenant(principal.tenantId, (tx) =>
-            getAccountPreferences(tx, principal.userId, defaults),
-          );
-          return {
-            ...stored,
-            personalInstructionsMaxLength: personalInstructionsMaxLengthFor(settings),
-          };
-        }),
-        update: os.account.preferences.update.handler(
-          async ({ input, context: { principal, acceptLanguage } }) => {
-            const { settings } = await settingsStore.read();
-            const deckLanguages = deckLanguagesFor(settings);
-            if (input.deckLanguage !== undefined && !isOfferedDeckLanguage(input.deckLanguage, deckLanguages)) {
-              throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["deckLanguage"] });
-            }
-            const maxLength = personalInstructionsMaxLengthFor(settings);
-            if (input.personalInstructions !== undefined && input.personalInstructions.length > maxLength) {
-              throw new ValidationFailure({
-                code: "VALIDATION_ERROR",
-                fields: ["personalInstructions"],
-                issues: [
-                  {
-                    path: "personalInstructions",
-                    message: `Personal instructions must be ${maxLength} characters or fewer.`,
-                  },
-                ],
-              });
-            }
-            const defaults = resolveDefaults(settings, {}, acceptLanguage);
-            const stored = await database.withTenant(principal.tenantId, (tx) =>
-              saveAccountPreferences(tx, principal.userId, input, defaults),
-            );
-            return {
-              ...stored,
-              personalInstructionsMaxLength: maxLength,
-            };
-          },
-        ),
-      },
-      profile: {
-        get: os.account.profile.get.handler(async ({ context: { principal, authorization } }) => {
-          const { settings } = await settingsStore.read();
-          const [profile, displayName] = await Promise.all([
-            readVerifiedProfile(auth, authorization),
-            database.withTenant(principal.tenantId, (tx) => getDisplayName(tx, principal.userId)),
-          ]);
-          return {
-            displayName,
-            displayNameMaxLength: displayNameMaxLengthFor(settings),
-            email: profile.email,
-            avatarUrl: profile.avatarUrl,
-            linkedMethods: [...profile.linkedMethods],
-          };
-        }),
-        update: os.account.profile.update.handler(async ({ input, context: { principal, authorization } }) => {
-          const { settings } = await settingsStore.read();
-          const maxLength = displayNameMaxLengthFor(settings);
-          validateDisplayName(input.displayName, maxLength);
-          const profile = await readVerifiedProfile(auth, authorization);
-          const displayName = await database.withTenant(principal.tenantId, (tx) =>
-            saveDisplayName(tx, principal.userId, input.displayName),
-          );
-          return {
-            displayName,
-            displayNameMaxLength: maxLength,
-            email: profile.email,
-            avatarUrl: profile.avatarUrl,
-            linkedMethods: [...profile.linkedMethods],
-          };
-        }),
-        email: {
-          change: os.account.profile.email.change.handler(
-            async ({ input, context: { principal, authorization } }) => {
-              requireRecentFirstFactor(principal, emailChangeSignInWindowSeconds);
-              if (auth === undefined) {
-                throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: true });
-              }
-              const result = await auth.startEmailChange(authorization, input.email);
-              if (result.kind === "rejected") {
-                throw new ValidationFailure({
-                  code: "VALIDATION_ERROR",
-                  fields: ["email"],
-                  issues: [
-                    {
-                      path: "email",
-                      message: "We couldn’t update your sign-in email. Check the address and try again.",
-                    },
-                  ],
-                });
-              }
-              if (result.kind !== "verification-sent") {
-                throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: true });
-              }
-              return { status: "verification-sent" as const, email: result.email };
-            },
-          ),
-          verify: os.account.profile.email.verify.handler(
-            async ({ input, context: { principal, authorization } }) => {
-              requireRecentFirstFactor(principal, emailChangeSignInWindowSeconds);
-              if (auth === undefined) {
-                throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: true });
-              }
-              const result = await auth.completeEmailChange(authorization, input.email, input.code);
-              if (result.kind === "incorrect") {
-                throw new ValidationFailure({
-                  code: "VALIDATION_ERROR",
-                  fields: ["code"],
-                  issues: [{ path: "code", message: "That code is incorrect. Check the code and try again." }],
-                });
-              }
-              if (result.kind === "expired") {
-                throw new ValidationFailure({
-                  code: "VALIDATION_ERROR",
-                  fields: ["code"],
-                  issues: [{ path: "code", message: "That code has expired. Request a new code to try again." }],
-                });
-              }
-              if (result.kind !== "updated") {
-                throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: true });
-              }
-              const [{ settings }, displayName] = await Promise.all([
-                settingsStore.read(),
-                database.withTenant(principal.tenantId, (tx) => getDisplayName(tx, principal.userId)),
-              ]);
-              return {
-                displayName,
-                displayNameMaxLength: displayNameMaxLengthFor(settings),
-                email: result.profile.email,
-                avatarUrl: result.profile.avatarUrl,
-                linkedMethods: [...result.profile.linkedMethods],
-              };
-            },
-          ),
-        },
-      },
-    },
+  const os = implement(privateAccountContract);
+  const deps: ProfileHandlerDeps = {
+    database: options.database,
+    settingsStore: options.settingsStore,
+    auth: options.auth,
+    windowSeconds: options.emailChangeSignInWindowSeconds,
+  };
+  const router = os.$context<PreferencesContext>().router({
+    account: { preferences: createPreferencesHandlers(os, deps), profile: createProfileHandlers(os, deps) },
   });
   const handler = new RPCHandler<PreferencesContext>(router, { interceptors: [sanitizeRpcError] });
-
   api.post(`${privateRpcPrefix}/*`, async (request, reply) => {
     const { principal } = request;
     if (principal === null) return reply.code(401).send(privateAccessErrors.unauthorized);

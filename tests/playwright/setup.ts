@@ -8,8 +8,10 @@ import { defaultLimits, defaultProductSettings, limitsFor } from "@acme/config";
 import { tenantIdSchema } from "@acme/ids";
 import { localStack } from "@acme/local-stack";
 import { createClerkWorkspaceAuth } from "@acme/auth";
+import { listStaffPermissions } from "@acme/db";
 import { clerkFixture, clerkFixtureProvider } from "../fakes/clerk.ts";
 import { newCustomerSession } from "../fakes/clerk-sign-up.ts";
+import { createStaffReverificationFixture } from "../fakes/clerk-staff-reverify.ts";
 import { createApi } from "../../apps/api/src/index.ts";
 import { initializePublicCopy } from "../../apps/api/src/public-settings-store.ts";
 import { runStaffCli } from "../../tooling/db/staff-cli.ts";
@@ -56,20 +58,70 @@ function browserClerk(workspaceOrigin: string) {
   const tester = clerkFixture(workspaceOrigin);
   const { name, subject } = newCustomerSession;
   const customer = clerkFixture(workspaceOrigin, "active", name, subject);
-  const staff = clerkFixture(workspaceOrigin, "active", "staff", "user_staff", {
-    fva: [0, 0],
-    iat: Math.floor(Date.now() / 1_000),
-  });
-  const staffNoHistory = clerkFixture(workspaceOrigin, "active", "staff-no-history", "user_staff_no_history", {
-    fva: [0, 0],
-    iat: Math.floor(Date.now() / 1_000),
-  });
+  const reverification = createStaffReverificationFixture(workspaceOrigin);
+  const recentFactor = { fva: [0, 0], iat: reverification.now().getTime() / 1_000 };
+  const timing = { iat: recentFactor.iat, now: reverification.now };
+  const staff = clerkFixture(workspaceOrigin, "active", "staff", "user_staff", recentFactor, timing);
+  const staffNoHistory = clerkFixture(
+    workspaceOrigin,
+    "active",
+    "staffnohistory",
+    "user_staff_no_history",
+    recentFactor,
+    timing,
+  );
+  const provider = clerkFixtureProvider(tester, customer, staff, staffNoHistory, reverification.session);
   return {
     ...tester,
     staff,
     staffNoHistory,
-    provider: clerkFixtureProvider(tester, customer, staff, staffNoHistory),
+    now: reverification.now,
+    provider: {
+      ...provider,
+      verify: (token: string) =>
+        reverification.acceptsToken(token) ? reverification.verify(token) : provider.verify(token),
+      mint: (id: string, lifetime: number) =>
+        id === reverification.session.sessionId ? reverification.mint(lifetime) : provider.mint(id, lifetime),
+    },
   };
+}
+
+function registerSessionFixtureRoute(
+  api: ReturnType<typeof createApi>,
+  token: string,
+  setSessionStatus: (next: "active" | "revoked" | "unavailable") => void,
+) {
+  const sessionStatus = z.enum(["active", "revoked", "unavailable"]);
+  api.post("/__fixture/clerk/session", async (request, reply) => {
+    if (request.headers.authorization !== `Bearer ${token}`) return reply.code(404).send();
+    const status = sessionStatus.safeParse(request.body);
+    if (!status.success) return reply.code(400).send();
+    setSessionStatus(status.data);
+    return reply.code(204).send();
+  });
+}
+
+async function grantBrowserStaffPermissions(
+  api: ReturnType<typeof createApi>,
+  database: Awaited<ReturnType<typeof createMigratedPgliteDatabase>>,
+  fixture: { browserToken: string; subject: string },
+  permissions: readonly (typeof staffPermissions)[number][],
+) {
+  const exchange = await api.inject({
+    method: "POST",
+    url: privateSessionExchangePath,
+    headers: { authorization: `Bearer ${fixture.browserToken}` },
+  });
+  if (exchange.statusCode !== 200) throw new Error(`Could not sign in browser fixture ${fixture.subject}.`);
+  const account = await database.resolveAccount({ provider: "clerk", subject: fixture.subject });
+  if (account === undefined) throw new Error(`Browser fixture account ${fixture.subject} was not provisioned.`);
+  const env = { APP_PROFILE: "local", OPERATIONS_TENANT_ID: operationsTenantId };
+  const openDatabase = () => ({ ...database, close: () => Promise.resolve() });
+  const write = () => {};
+  for (const permission of permissions) {
+    const args = ["grant", account.userId, permission, "Playwright browser setup"];
+    await runStaffCli(args, { env, openDatabase, write });
+  }
 }
 
 async function createBrowserApi(path: string, token: string) {
@@ -78,59 +130,27 @@ async function createBrowserApi(path: string, token: string) {
   const database = await createMigratedPgliteDatabase();
   const workspaceOrigin = `http://${localStack.workspaceHost}:${ports.web}`;
   const clerk = browserClerk(workspaceOrigin);
-  const session = { ...clerk.options, ...limitsFor("workspaceSession", defaultLimits) };
+  const staffAuthorization = { operationsTenantId, ...limitsFor("staffAuthorization", defaultLimits) };
+  const session = {
+    ...clerk.options,
+    ...limitsFor("workspaceSession", defaultLimits),
+    now: clerk.now,
+    staffSecondFactorMaxAgeSeconds: staffAuthorization.staffSecondFactorMaxAgeSeconds,
+    isStaff: (userId: Parameters<typeof listStaffPermissions>[1]) =>
+      database.withTenant(operationsTenantId, async (tx) => (await listStaffPermissions(tx, userId)).length > 0),
+  };
   const api = createApi(undefined, {
     workspaceOrigin,
     workspaceAuth: (accounts) => createClerkWorkspaceAuth(session, clerk.provider, accounts),
     siteOrigin: `http://${host}:${ports.site}`,
     publicSettingsCopyFile: path,
     settingsDelivery: limitsFor("settingsDelivery", defaultLimits),
-    staffAuthorization: { operationsTenantId, ...limitsFor("staffAuthorization", defaultLimits) },
+    staffAuthorization,
     database,
   });
-  const sessionStatus = z.enum(["active", "revoked", "unavailable"]);
-  api.post("/__fixture/clerk/session", async (request, reply) => {
-    if (request.headers.authorization !== `Bearer ${token}`) return reply.code(404).send();
-    const status = sessionStatus.safeParse(request.body);
-    if (!status.success) return reply.code(400).send();
-    clerk.setSessionStatus(status.data);
-    return reply.code(204).send();
-  });
-  const exchange = await api.inject({
-    method: "POST",
-    url: privateSessionExchangePath,
-    headers: { authorization: `Bearer ${clerk.staff.browserToken}` },
-  });
-  if (exchange.statusCode !== 200) throw new Error("Could not sign in the browser staff fixture.");
-  const account = await database.resolveAccount({ provider: "clerk", subject: clerk.staff.subject });
-  if (account === undefined) throw new Error("The browser staff fixture account was not provisioned.");
-  for (const permission of staffPermissions) {
-    await runStaffCli(["grant", account.userId, permission, "Playwright browser setup"], {
-      env: { APP_PROFILE: "local", OPERATIONS_TENANT_ID: operationsTenantId },
-      openDatabase: () => ({ ...database, close: () => Promise.resolve() }),
-      write: () => {},
-    });
-  }
-  const exchangeNoHistory = await api.inject({
-    method: "POST",
-    url: privateSessionExchangePath,
-    headers: { authorization: `Bearer ${clerk.staffNoHistory.browserToken}` },
-  });
-  if (exchangeNoHistory.statusCode !== 200) {
-    throw new Error("Could not sign in the browser staff-without-history fixture.");
-  }
-  const accountNoHistory = await database.resolveAccount({
-    provider: "clerk",
-    subject: clerk.staffNoHistory.subject,
-  });
-  if (accountNoHistory === undefined) {
-    throw new Error("The browser staff-without-history fixture account was not provisioned.");
-  }
-  await runStaffCli(["grant", accountNoHistory.userId, "config:publish", "Playwright browser setup"], {
-    env: { APP_PROFILE: "local", OPERATIONS_TENANT_ID: operationsTenantId },
-    openDatabase: () => ({ ...database, close: () => Promise.resolve() }),
-    write: () => {},
-  });
+  registerSessionFixtureRoute(api, token, clerk.setSessionStatus);
+  await grantBrowserStaffPermissions(api, database, clerk.staff, staffPermissions);
+  await grantBrowserStaffPermissions(api, database, clerk.staffNoHistory, ["config:publish"]);
   return {
     api,
     staffToken: clerk.staff.workspaceToken,

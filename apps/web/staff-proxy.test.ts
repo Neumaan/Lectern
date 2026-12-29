@@ -1,11 +1,11 @@
 import { workspaceSessionCookie } from "@acme/auth";
 import { afterEach, expect, test } from "vitest";
 import { createFetchHarness } from "../../tests/fakes/fetch-harness.ts";
-import { forwardStaffRequest, MAX_STAFF_PROXY_BODY_BYTES } from "./staff-proxy.ts";
+import { forwardStaffRequest } from "./staff-proxy.ts";
 
 const apiOrigin = "http://127.0.0.1:3999";
 const workspace = "http://workspace.localhost:5173";
-const target = { apiOrigin, deadlineMs: 400 };
+const target = { apiOrigin, deadlineMs: 400, maxRequestBytes: 2048 };
 const fetchHarness = createFetchHarness();
 
 afterEach(() => {
@@ -54,6 +54,19 @@ const sameOriginPost = {
   "content-type": "application/json",
 };
 
+function expectedGetCall(path: string, requestId: string | null): CapturedCall {
+  return {
+    method: "GET",
+    path,
+    authorization: "Bearer staff-token",
+    cookie: null,
+    origin: null,
+    contentType: null,
+    requestId,
+    body: "",
+  };
+}
+
 test("forwards same-origin GET /internal/config/history and /readyz with cookie as bearer only", async () => {
   const calls = stubApi(() =>
     Response.json({ activeVersion: 1, versions: [], audit: [] }, { headers: { "x-request-id": "req-1" } }),
@@ -65,53 +78,21 @@ test("forwards same-origin GET /internal/config/history and /readyz with cookie 
       headers: { origin: workspace, ...sameOriginGet, "x-request-id": "req-1" },
     }),
   );
-  expect(withOrigin.status).toBe(200);
-  expect(withOrigin.headers.get("x-request-id")).toBe("req-1");
+  expect([withOrigin.status, withOrigin.headers.get("x-request-id")]).toEqual([200, "req-1"]);
   expect(await withOrigin.json()).toEqual({ activeVersion: 1, versions: [], audit: [] });
-
   const browserGet = await forwardStaffRequest(
     target,
     new Request(`${workspace}/internal/config/history`, { method: "GET", headers: sameOriginGet }),
   );
-  expect(browserGet.status).toBe(200);
-
   const readyz = await forwardStaffRequest(
     target,
     new Request(`${workspace}/readyz`, { method: "GET", headers: sameOriginGet }),
   );
-  expect(readyz.status).toBe(200);
-
+  expect([browserGet.status, readyz.status]).toEqual([200, 200]);
   expect(calls).toEqual([
-    {
-      method: "GET",
-      path: "/internal/config/history",
-      authorization: "Bearer staff-token",
-      cookie: null,
-      origin: null,
-      contentType: null,
-      requestId: "req-1",
-      body: "",
-    },
-    {
-      method: "GET",
-      path: "/internal/config/history",
-      authorization: "Bearer staff-token",
-      cookie: null,
-      origin: null,
-      contentType: null,
-      requestId: null,
-      body: "",
-    },
-    {
-      method: "GET",
-      path: "/readyz",
-      authorization: "Bearer staff-token",
-      cookie: null,
-      origin: null,
-      contentType: null,
-      requestId: null,
-      body: "",
-    },
+    expectedGetCall("/internal/config/history", "req-1"),
+    expectedGetCall("/internal/config/history", null),
+    expectedGetCall("/readyz", null),
   ]);
 });
 
@@ -141,7 +122,7 @@ test("forwards POST config commands with body and rejects oversized payloads", a
     new Request(`${workspace}/internal/config/publish`, {
       method: "POST",
       headers: sameOriginPost,
-      body: "x".repeat(MAX_STAFF_PROXY_BODY_BYTES + 1),
+      body: "x".repeat(target.maxRequestBytes + 1),
     }),
   );
   expect(tooLarge.status).toBe(413);

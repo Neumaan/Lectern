@@ -12,25 +12,27 @@ export const staffPermissions = [
 ] as const;
 export type ConfigPermission = (typeof staffPermissions)[number];
 
-const secondFactorRequirement: Record<ConfigPermission, "present" | "recent"> = {
-  "config:history": "present",
-  "config:publish": "recent",
-  "config:rollback": "recent",
-  "config:repair": "recent",
-  "ops:readiness": "present",
-};
+function hasSecondFactor(age: number | undefined): age is number {
+  return age !== undefined && Number.isFinite(age) && age >= 0;
+}
+
+/** The console opens for any grant. Its actions ask for the second factor, so staff without one can supply it. */
+export function canOpenStaffConsole(permissions: readonly ConfigPermission[]): boolean {
+  return permissions.length > 0;
+}
 
 export function evaluateStaffAccess(input: {
   permissions: readonly ConfigPermission[];
   permission: ConfigPermission;
+  /** Reading needs a second factor on the session. Changing settings needs a recent one. */
+  effect: "read" | "change";
   secondFactorAgeSeconds: number | undefined;
   staffSecondFactorMaxAgeSeconds: number;
 }): "allowed" | "unavailable" | "reverification_required" {
   if (!input.permissions.includes(input.permission)) return "unavailable";
   const age = input.secondFactorAgeSeconds;
-  if (age === undefined || !Number.isFinite(age) || age < 0) return "reverification_required";
-  const hasRequiredFactor =
-    secondFactorRequirement[input.permission] === "present" || age <= input.staffSecondFactorMaxAgeSeconds;
+  if (!hasSecondFactor(age)) return "reverification_required";
+  const hasRequiredFactor = input.effect === "read" || age <= input.staffSecondFactorMaxAgeSeconds;
   return hasRequiredFactor ? "allowed" : "reverification_required";
 }
 

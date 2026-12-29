@@ -115,6 +115,11 @@ function readUpstash(env: EnvRecord): ProvidersConfig["upstash"] {
   return env[name] === undefined ? budget : { ...budget, apiBaseUrl: readEndpoint(env, name) };
 }
 
+/** The keep-awake ping's own budget. Its Worker reads no other provider, so it bundles no other provider's names. */
+export function parseKeepAwakeBudget(env: EnvRecord): ProvidersConfig["keepAwake"] {
+  return providersSchema.shape.keepAwake.parse(readBudget(env, "keepAwake"));
+}
+
 /** Non-secret provider settings for one environment. Credentials stay in each app's env module or operator shell. */
 export function parseProvidersEnv(env: EnvRecord): ProvidersConfig {
   return {
@@ -124,7 +129,7 @@ export function parseProvidersEnv(env: EnvRecord): ProvidersConfig {
     render: readService(env, "render"),
     cloudflare: readService(env, "cloudflare"),
     infisical: readService(env, "infisical"),
-    keepAwake: providersSchema.shape.keepAwake.parse(readBudget(env, "keepAwake")),
+    keepAwake: parseKeepAwakeBudget(env),
     upstash: readUpstash(env),
   };
 }

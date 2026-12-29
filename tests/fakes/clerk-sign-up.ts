@@ -35,6 +35,8 @@ export type SignUpHost = {
   client(): object;
   /** The address of the Google account whose sign-in Clerk can transfer to a sign-up, if there is one. */
   transferable(): string | undefined;
+  /** Whether this browser already holds a session, which Clerk refuses to sign up over. */
+  hasSession(): boolean;
   /** Makes the new customer's session active. */
   signIn(): void;
 };
@@ -56,28 +58,34 @@ function invitationError(host: SignUpHost, ticket: string | null) {
   return host.users.find(newCustomer) === undefined ? undefined : "invitation_already_accepted";
 }
 
+function buildSignUpStep(
+  host: SignUpHost,
+  complete: boolean,
+  strategy: "email_code" | "ticket" = "email_code",
+): Reply {
+  const attempt = {
+    ...signUpAttempt,
+    status: complete ? "complete" : "missing_requirements",
+    unverified_fields: complete ? [] : ["email_address"],
+    verifications: { email_address: host.verification(complete ? "verified" : "unverified", strategy) },
+    created_session_id: complete ? `sess_${newCustomerSession.name}` : null,
+    created_user_id: complete ? newCustomerSession.subject : null,
+  };
+  return { status: 200, json: { response: attempt, client: { ...host.client(), sign_up: attempt } } };
+}
+
 /** Clerk's sign-up attempts on a restricted instance, as Frontend API routes keyed by method and path. */
 export function signUpRoutes(host: SignUpHost) {
   let pending = false;
-  const step = (complete: boolean, strategy: "email_code" | "ticket" = "email_code"): Reply => {
-    const attempt = {
-      ...signUpAttempt,
-      status: complete ? "complete" : "missing_requirements",
-      unverified_fields: complete ? [] : ["email_address"],
-      verifications: { email_address: host.verification(complete ? "verified" : "unverified", strategy) },
-      created_session_id: complete ? `sess_${newCustomerSession.name}` : null,
-      created_user_id: complete ? newCustomerSession.subject : null,
-    };
-    return { status: 200, json: { response: attempt, client: { ...host.client(), sign_up: attempt } } };
-  };
   const finish = (strategy?: "ticket") => {
     pending = false;
     host.users.register();
     host.signIn();
-    return step(true, strategy);
+    return buildSignUpStep(host, true, strategy);
   };
   return {
     [signUps]: ({ form }: { form: URLSearchParams }) => {
+      if (host.hasSession()) return host.refuse(400, "session_exists");
       if (form.get("strategy") === "ticket") {
         const refusal = invitationError(host, form.get("ticket"));
         return refusal === undefined ? finish("ticket") : host.refuse(400, refusal);
@@ -89,9 +97,9 @@ export function signUpRoutes(host: SignUpHost) {
       );
       if (refusal) return refusal;
       pending = !transfer;
-      return transfer ? finish() : step(false);
+      return transfer ? finish() : buildSignUpStep(host, false);
     },
-    [`${signUps}/sua_fixture/prepare_verification`]: () => step(false),
+    [`${signUps}/sua_fixture/prepare_verification`]: () => buildSignUpStep(host, false),
     [`${signUps}/sua_fixture/attempt_verification`]: ({ form }: { form: URLSearchParams }) => {
       const code = form.get("code");
       if (code === host.codes.expired) return host.refuse(422, "verification_expired");

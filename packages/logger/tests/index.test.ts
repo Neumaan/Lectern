@@ -52,6 +52,7 @@ const recorded = {
       cookie: "lectern_session=recorded-cookie; __session=recorded-clerk-cookie",
       "x-webhook-signature": "sha256=recorded-signature",
       "svix-signature": "v1,recorded-clerk-signature",
+      "x-workspace-proxy-secret": "recorded-proxy-header",
       "x-request-id": "req-1",
     },
   },
@@ -63,6 +64,7 @@ const recorded = {
   clerk: { secretKey: "recorded-secret-key", jwtKey: "recorded-jwt-key", issuer: "https://clerk.test" },
   webhook: { provider: "local", signingSecret: "recorded-signing-secret" },
   readinessToken: "recorded-readiness",
+  workspaceProxySecret: "recorded-proxy-secret",
   credentials: { accessKeyId: "recorded-key-id", secretAccessKey: "recorded-access-key" },
   database: { appUrl: "postgres://app:recorded@db/app", migrationUrl: "postgres://m:recorded@db/app" },
 };

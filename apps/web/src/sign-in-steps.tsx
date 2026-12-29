@@ -6,6 +6,9 @@ import { Alert, Button, Input, Label } from "@acme/ui";
 import { useEffect, useState } from "react";
 import type { RefObject, SubmitEvent } from "react";
 
+/** What came of handing the verified session to the workspace: the page is leaving, or the visitor must retry. */
+export type SessionHandoff = "navigating" | "rate-limited" | "unavailable";
+
 type SecondFactorStepProps = {
   copy: SignInCopy;
   secondFactor: SecondFactorChallenge;
@@ -17,7 +20,7 @@ type SecondFactorStepProps = {
   };
   field: RefObject<HTMLInputElement | null>;
   fieldError: { "aria-describedby"?: string; "aria-invalid"?: boolean };
-  onSignedIn: (sessionToken: string) => Promise<boolean>;
+  onSignedIn: (sessionToken: string) => Promise<SessionHandoff>;
 };
 
 const incorrect = { authenticator: "authenticator-incorrect", "backup-code": "backup-code-incorrect" } as const;
@@ -47,7 +50,7 @@ function verifyWith(props: SecondFactorStepProps, method: SecondFactorMethod) {
     void props.requests.run("verify", async () => {
       const result = await props.secondFactor.verify(method, code);
       if (result.kind !== "signed-in") return result.kind === "incorrect" ? incorrect[method] : "unavailable";
-      return (await props.onSignedIn(result.sessionToken)) ? "navigating" : "unavailable";
+      return props.onSignedIn(result.sessionToken);
     });
   };
 }

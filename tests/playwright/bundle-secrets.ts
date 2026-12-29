@@ -19,6 +19,14 @@ export function serverOnlyNames() {
 }
 
 /**
+ * The names no file the workspace host serves to a browser may hold. The workspace Worker reads its own secrets by
+ * name, so its bundle holds those names, but the static build beside it must not.
+ */
+export function browserForbiddenNames() {
+  return [...new Set([...serverOnlyNames(), ...stagingDeclaration.secrets.workspace])].toSorted();
+}
+
+/**
  * Values shaped like a server credential. A Clerk publishable key (`pk_test_`, `pk_live_`) and a plain origin
  * match none of them, so they are the only Clerk and address values a bundle may carry.
  */

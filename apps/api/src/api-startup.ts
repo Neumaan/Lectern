@@ -1,7 +1,8 @@
+import { parseWorkspaceProxySecretEnv, resolveEnvironment } from "@acme/config";
 import { createLogger } from "@acme/logger";
-import { resolveEnvironment } from "@acme/config";
 import { createRateLimiter } from "@acme/security";
 import {
+  isHosted,
   loadApiEnv,
   loadClerkWebhookEnv,
   loadPublicSettingsEnv,
@@ -9,8 +10,53 @@ import {
   loadSettingsBucketEnv,
   loadUpstashEnv,
 } from "./env.ts";
-import { configureWorkspaceAuth, loadOutboundBudgets } from "./outbound-budgets.ts";
-import { createSentryReporter } from "./sentry.ts";
+import { configureWorkspaceAuth, loadOutboundBudgets, type OutboundBudgets } from "./outbound-budgets.ts";
+import { createSentryReporter, type SentryReporter } from "./sentry.ts";
+
+function buildSentryReporter(
+  env: NodeJS.ProcessEnv,
+  release: string | undefined,
+  budgets: OutboundBudgets,
+  logger: ReturnType<typeof createLogger>,
+): SentryReporter | undefined {
+  const sentryConfig = loadSentryEnv(env);
+  if (sentryConfig === undefined || release === undefined) return undefined;
+  return createSentryReporter({
+    ...sentryConfig,
+    ...budgets.sentry,
+    release,
+    environment: resolveEnvironment(env),
+    warn: (message) => logger.warn(message),
+  });
+}
+
+function buildRateLimiter(
+  env: NodeJS.ProcessEnv,
+  budgets: OutboundBudgets,
+  logger: ReturnType<typeof createLogger>,
+  sentry: SentryReporter | undefined,
+) {
+  const upstash = loadUpstashEnv(env, budgets.upstash.apiBaseUrl);
+  if (upstash === undefined) return undefined;
+  return createRateLimiter({
+    apiBaseUrl: upstash.apiBaseUrl,
+    deadlineMs: budgets.upstash.deadlineMs,
+    token: upstash.token,
+    clock: () => Date.now(),
+    logger,
+    ...(sentry === undefined ? {} : { onUnavailable: () => sentry.captureRateLimitUnavailable() }),
+  });
+}
+
+/** Names each protection a hosted API runs without. The settings are optional so that a first deploy can start. */
+function warnMissingProtections(
+  protections: Readonly<Record<string, unknown>>,
+  logger: ReturnType<typeof createLogger>,
+) {
+  for (const [name, setting] of Object.entries(protections)) {
+    if (setting === undefined) logger.warn(`${name} is not configured. The hosted API runs without it.`);
+  }
+}
 
 /**
  * Everything `start` reads from the environment, read once: where to listen, the database settings and the
@@ -20,30 +66,17 @@ export function loadApiStartup(env: NodeJS.ProcessEnv, logger: ReturnType<typeof
   const settings = loadApiEnv(env);
   const publicSettings = loadPublicSettingsEnv(env);
   const budgets = loadOutboundBudgets(env);
-  const settingsBucket = loadSettingsBucketEnv(env);
-  const sentryConfig = loadSentryEnv(env);
-  const upstash = loadUpstashEnv(env);
-  const sentry =
-    sentryConfig === undefined || settings.release === undefined
-      ? undefined
-      : createSentryReporter({
-          ...sentryConfig,
-          ...budgets.sentry,
-          release: settings.release,
-          environment: resolveEnvironment(env),
-          warn: (message) => logger.warn(message),
-        });
-  const rateLimiter =
-    upstash === undefined
-      ? undefined
-      : createRateLimiter({
-          apiBaseUrl: upstash.apiBaseUrl,
-          deadlineMs: budgets.upstash.deadlineMs,
-          token: upstash.token,
-          clock: () => Date.now(),
-          logger,
-          ...(sentry === undefined ? {} : { onUnavailable: () => sentry.captureRateLimitUnavailable() }),
-        });
+  const settingsBucket = loadSettingsBucketEnv(env, isHosted(env));
+  const sentry = buildSentryReporter(env, settings.release, budgets, logger);
+  const rateLimiter = buildRateLimiter(env, budgets, logger, sentry);
+  const webhook = loadClerkWebhookEnv(env);
+  const workspaceProxySecret = parseWorkspaceProxySecretEnv(env);
+  const protections = {
+    "Rate limiting": rateLimiter,
+    "The Clerk webhook": webhook,
+    "The workspace proxy secret": workspaceProxySecret,
+  };
+  if (isHosted(env)) warnMissingProtections(protections, logger);
   return {
     listen: { host: settings.api.host, port: settings.api.port },
     database: settings.database,
@@ -58,9 +91,11 @@ export function loadApiStartup(env: NodeJS.ProcessEnv, logger: ReturnType<typeof
       emailChangeSignInWindowSeconds: budgets.emailChange.emailChangeSignInWindowSeconds,
       staffAuthorization: { operationsTenantId: settings.operationsTenantId, ...budgets.staffAuthorization },
       release: settings.release,
-      clerkWebhook: loadClerkWebhookEnv(env),
+      trustProxy: settings.trustProxy,
+      clerkWebhook: webhook && { ...webhook, ...budgets.clerkWebhook },
       workspaceAuth: configureWorkspaceAuth(settings, budgets, logger),
       rateLimiter,
+      workspaceProxySecret,
       sentry,
     },
   };

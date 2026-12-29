@@ -27,6 +27,7 @@ const buildDefines = {
   __SIGN_IN_HANDOFF_DEADLINE_MS__: 2000,
   __SIGN_IN_CLERK_DEADLINE_MS__: 4000,
   __SHELL_DEADLINE_MS__: 10_000,
+  __THEME_COOKIE_MAX_AGE_SECONDS__: 600,
 };
 
 beforeEach(() => {
@@ -52,6 +53,8 @@ function shell(path: string) {
     "/rpc/workspace/content": defaultPublicContent,
     "/rpc/workspace/features": defaultFeatures,
     "/rpc/workspace/localization": defaultLocalization,
+    "/rpc/workspace/theme": {},
+    "/private/rpc/account/preferences/get": { theme: "system" },
     "/rpc/workspace/bootstrap": { appName: "Lectern", artifactTypes: [] },
   };
   const payload = published[path];

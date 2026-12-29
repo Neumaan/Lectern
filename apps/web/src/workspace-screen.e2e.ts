@@ -24,3 +24,10 @@ test("fits a phone viewport and exposes its links to keyboard users", async ({ p
   await expect(help).toBeFocused();
   await expect(help).toHaveCSS("outline-style", "solid");
 });
+
+test("shows UI kit components with the kit's own sizes", async ({ page }) => {
+  await page.goto("/app");
+  const signOut = page.getByRole("button", { name: "Sign out", exact: true });
+  await expect(signOut).toHaveCSS("height", "32px");
+  await expect(signOut).toHaveCSS("padding-inline-start", "12px");
+});

@@ -75,3 +75,11 @@ test.each([
   );
   expect(fake.commands).toEqual([]);
 });
+
+test("sends a sliding-window script that checks ZSCORE before ZADD to survive clock rollbacks", async () => {
+  const { limiter } = limiterAt(await fake.start());
+  expect(await limiter.check(exchange, client)).toEqual({ allowed: true });
+  const script = fake.commands[0]?.[1] ?? "";
+  expect(script).toContain("ZSCORE");
+  expect(script.indexOf("ZSCORE")).toBeLessThan(script.indexOf("ZADD"));
+});

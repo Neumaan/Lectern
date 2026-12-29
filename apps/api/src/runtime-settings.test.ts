@@ -1,9 +1,9 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SETTINGS_SCHEMA_VERSION, defaultLimits, limitsFor } from "@acme/config";
 import { createDatabase, parseAppDatabaseEnv } from "@acme/db";
-import { expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { z } from "zod";
 import { createApi } from "./index.ts";
 import { initializePublicCopy } from "./public-settings-store.ts";
@@ -57,9 +57,23 @@ const revisedEnvelope = {
   publishedAt: "2026-12-23T11:05:00.000Z",
 };
 
+// Initialize and sync the real copy once. Each reader gets a private file so corruption
+// and replacement in one test cannot affect another reader or a restarted API.
+let initialCopy: string;
+beforeAll(async () => {
+  const folder = await mkdtemp(join(tmpdir(), "slides-settings-seed-"));
+  const path = join(folder, "public-copy.json");
+  try {
+    await initializePublicCopy(path, updatedProduct, "2026-12-23T11:00:00.000Z");
+    initialCopy = await readFile(path, "utf8");
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
 test("serves branding, bootstrap, and content from durable copy with no-store headers", async () => {
   await withDurableApi(async ({ api, path, site }) => {
-    await initializePublicCopy(path, updatedProduct, "2026-12-23T11:00:00.000Z");
+    await writeFile(path, initialCopy);
     const bootstrap = await api.inject("/rpc/workspace/bootstrap");
     expect(bootstrap.json()).toEqual({
       json: { appName: "Updated", artifactTypes: [{ key: "slides", label: "Decks" }] },
@@ -87,7 +101,7 @@ test("serves branding, bootstrap, and content from durable copy with no-store he
 
 test("serves features and localization from durable copy with no-store and CORS headers", async () => {
   await withDurableApi(async ({ api, path, site }) => {
-    await initializePublicCopy(path, updatedProduct, "2026-12-23T11:00:00.000Z");
+    await writeFile(path, initialCopy);
     const features = await api.inject({ url: "/public/features", headers: { origin: site } });
     expect([
       features.statusCode,
@@ -144,7 +158,7 @@ test("recovers initialized durable public settings after API restart with Postgr
       connectTimeoutMs: 250,
     });
   try {
-    await initializePublicCopy(path, updatedProduct, "2026-12-23T11:00:00.000Z");
+    await writeFile(path, initialCopy);
     const copy = { publicSettingsCopyFile: path, settingsDelivery };
     const first = createApi(undefined, { ...copy, database: absentDb() });
     await first.ready();

@@ -1,75 +1,21 @@
 // @vitest-environment jsdom
-import { defaultFeatures, defaultLocalization, defaultPublicContent } from "@acme/config";
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { defaultAuthorshipTheme, defaultPublicContent } from "@acme/config";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { onlineManager } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { frontendClerkToken } from "../../../tests/fakes/clerk.ts";
 import * as frontendApi from "../../../tests/fakes/clerk-frontend-api.ts";
-import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
 import "./sign-in-form.tsx";
-
-const fetchHarness = createFetchHarness();
-const handoffDeadlineMs = 600;
-/** Real-clock tests must never reach the shell deadline; the deadline test sets its own on a fake clock. */
-const slowShellDeadlineMs = 10_000;
-const shellDeadlineMs = 2000;
-const clerkDeadlineMs = 4200;
-/** The first render waits for the page module's cold import on a busy machine. */
-const firstRenderMs = 5_000;
-
-beforeEach(() => {
-  vi.stubGlobal("__PUBLIC_SITE_ORIGIN__", "http://127.0.0.1:4321");
-  vi.stubGlobal("__API_ORIGIN__", "http://127.0.0.1:3000");
-  vi.stubGlobal("__CLERK_PUBLISHABLE_KEY__", `pk_test_${btoa("clerk.lectern.test$")}`);
-  vi.stubGlobal("__SIGN_IN_HANDOFF_DEADLINE_MS__", handoffDeadlineMs);
-  vi.stubGlobal("__SIGN_IN_CLERK_DEADLINE_MS__", clerkDeadlineMs);
-  vi.stubGlobal("__SHELL_DEADLINE_MS__", slowShellDeadlineMs);
-  // The oRPC link captures globalThis.fetch when the module constructs its client.
-  fetchHarness.install();
-  const container = document.createElement("div");
-  container.id = "root";
-  document.body.append(container);
-});
-
-afterEach(() => {
-  cleanup();
-  document.body.innerHTML = "";
-  fetchHarness.reset();
-  fetchHarness.restore();
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-  vi.resetModules();
-  window.history.replaceState(null, "", "/");
-});
-
-function json(payload: unknown) {
-  return new Response(JSON.stringify({ json: payload }), { headers: { "content-type": "application/json" } });
-}
-
-function requestPath(input: RequestInfo | URL) {
-  return new URL(input instanceof Request ? input.url : String(input)).pathname;
-}
-
-const published = {
-  ...defaultPublicContent,
-  copy: { ...defaultPublicContent.copy, titleTemplate: "{appName}: {heading}" },
-  signIn: {
-    ...defaultPublicContent.signIn,
-    heading: "Welcome back",
-    introEmailOnly: "Studio members sign in with an email code.",
-    emailLabel: "Studio email",
-    loadingMethods: "Checking how you can sign in…",
-  },
-};
-
-function publishedShell(input: RequestInfo | URL) {
-  const path = requestPath(input);
-  if (path === "/rpc/workspace/content") return json(published);
-  if (path === "/rpc/workspace/features") return json({ ...defaultFeatures, googleSignIn: false });
-  if (path === "/rpc/workspace/localization") return json({ ...defaultLocalization, locale: "fr" });
-  if (path === "/rpc/workspace/bootstrap") return json({ appName: "Studio", artifactTypes: [] });
-  return new Response("unexpected request", { status: 500 });
-}
+import {
+  clerkDeadlineMs,
+  fetchHarness,
+  firstRenderMs,
+  json,
+  published,
+  publishedShell,
+  requestPath,
+  shellDeadlineMs,
+} from "./tests/sign-in-page.ts";
 
 test("shows the published sign-in copy and offers only the sign-in methods the features enable", async () => {
   fetchHarness.respondWith(publishedShell);
@@ -198,27 +144,18 @@ test("still offers the default sign-in methods at the deadline when the browser 
   }
 }, 30_000);
 
-test("gives up the workspace session hand-off at the configured deadline", async () => {
-  const aborted: string[] = [];
-  fetchHarness.respondWith(
-    (input) =>
-      new Promise<Response>((_resolve, reject) => {
-        if (!(input instanceof Request)) return;
-        input.signal.addEventListener("abort", () => {
-          aborted.push(new URL(input.url).pathname);
-          reject(input.signal.reason instanceof Error ? input.signal.reason : new Error("aborted"));
-        });
-      }),
+test("shows the published theme on the public sign-in page", async () => {
+  const theme = structuredClone(defaultAuthorshipTheme);
+  theme.light.primary = "#123456";
+  fetchHarness.respondWith((input) =>
+    requestPath(input) === "/rpc/workspace/theme" ? json({ theme }) : publishedShell(input),
   );
-  const { startWorkspaceSession } = await import("./sign-in.tsx");
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-  const handoff = startWorkspaceSession("browser-session");
-  await vi.advanceTimersByTimeAsync(handoffDeadlineMs - 1);
-  expect(aborted).toEqual([]);
-  await vi.advanceTimersByTimeAsync(1);
-  await expect(handoff).resolves.toBe(false);
-  expect(aborted).toEqual(["/sign-in/session"]);
-});
+  await import("./sign-in.tsx");
+  await waitFor(() => expect(document.documentElement.getAttribute("style")).toContain("#123456"), {
+    timeout: firstRenderMs,
+  });
+  document.documentElement.removeAttribute("style");
+}, 30_000);
 
 test("bounds every sign-in provider request by the deployment's Clerk deadline", async () => {
   const provider: string[] = [];

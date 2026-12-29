@@ -36,6 +36,8 @@ services:
         sync: false
       - key: PUBLIC_SETTINGS_R2_ENDPOINT
         sync: false
+      - key: API_TRUST_PROXY
+        sync: false
       - key: OPERATIONS_TENANT_ID
         sync: false
       - key: APP_DATABASE_URL
@@ -53,4 +55,10 @@ services:
       - key: PUBLIC_SETTINGS_R2_ACCESS_KEY_ID
         sync: false
       - key: PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: UPSTASH_API_BASE_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      - key: WORKSPACE_PROXY_SECRET
         sync: false

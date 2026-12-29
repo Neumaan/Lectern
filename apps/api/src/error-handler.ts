@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
 import {
+  FIELD_ISSUE_MESSAGE,
   FORBIDDEN_ACTION_MESSAGE,
   INTERNAL_ERROR_MESSAGE,
   RECORD_NOT_FOUND_MESSAGE,
@@ -59,10 +60,7 @@ function extractPublicIssues(cause: unknown): PublicFieldIssue[] | undefined {
     );
     return {
       path,
-      message:
-        path === "form"
-          ? "Check the submitted values and try again."
-          : "Check this field and enter a valid value.",
+      message: path === "form" ? "Check the submitted values and try again." : FIELD_ISSUE_MESSAGE,
     };
   });
   return issues.length > 0 ? issues : undefined;

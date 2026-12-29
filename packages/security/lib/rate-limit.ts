@@ -29,13 +29,20 @@ export type RateLimiterOptions = {
 
 // A sliding-window log in one sorted set per limit and subject: drop hits at or before `now - window`, then record
 // this hit if there is room, or answer when the oldest hit leaves. A refused hit is not recorded.
+// Probing ZSCORE avoids overwriting an existing member if the clock rolls back to a previously used millisecond.
 const slidingWindowScript = `
 local now = tonumber(ARGV[1])
 local window = tonumber(ARGV[2])
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window)
 local count = redis.call('ZCARD', KEYS[1])
 if count < tonumber(ARGV[3]) then
-  redis.call('ZADD', KEYS[1], ARGV[1], ARGV[1] .. ':' .. count)
+  local seq = count
+  local member = ARGV[1] .. ':' .. seq
+  while redis.call('ZSCORE', KEYS[1], member) do
+    seq = seq + 1
+    member = ARGV[1] .. ':' .. seq
+  end
+  redis.call('ZADD', KEYS[1], ARGV[1], member)
   redis.call('PEXPIRE', KEYS[1], window)
   return {1, 0}
 end

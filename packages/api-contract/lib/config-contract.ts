@@ -1,4 +1,14 @@
-import { productSettingsSchema, publishedSettingsEnvelopeSchema } from "@acme/config";
+import {
+  CONFIG_HISTORY_PATH,
+  CONFIG_PUBLISH_PATH,
+  CONFIG_REPAIR_PATH,
+  CONFIG_REVIEW_PATH,
+  CONFIG_ROLLBACK_PATH,
+  auditReasonSchema,
+  configIdempotencyKeySchema,
+  productSettingsSchema,
+  publishedSettingsEnvelopeSchema,
+} from "@acme/config";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
@@ -10,15 +20,12 @@ import {
   serviceErrorPayloadSchema,
 } from "./errors.ts";
 
-const idempotencyKeySchema = z.string().trim().min(1).max(128);
-const reasonSchema = z.string().trim().min(1).max(500);
-
 export const configPublishRequestSchema = z
   .object({
     expectedVersion: z.number().int().min(0),
-    idempotencyKey: idempotencyKeySchema,
+    idempotencyKey: configIdempotencyKeySchema,
     settings: productSettingsSchema,
-    reason: reasonSchema.optional(),
+    reason: auditReasonSchema.optional(),
   })
   .strict();
 
@@ -26,8 +33,8 @@ export const configRollbackRequestSchema = z
   .object({
     expectedVersion: z.number().int().min(0),
     sourceVersion: z.number().int().min(1),
-    idempotencyKey: idempotencyKeySchema,
-    reason: reasonSchema,
+    idempotencyKey: configIdempotencyKeySchema,
+    reason: auditReasonSchema,
   })
   .strict();
 
@@ -100,6 +107,15 @@ export const configHistoryResponseSchema = z
   })
   .strict();
 
+export type ConfigPublishRequest = z.infer<typeof configPublishRequestSchema>;
+export type ConfigRollbackRequest = z.infer<typeof configRollbackRequestSchema>;
+export type ConfigReviewRequest = z.infer<typeof configReviewRequestSchema>;
+export type ConfigRepairDeliveryRequest = z.infer<typeof configRepairDeliveryRequestSchema>;
+export type ConfigCommandOutcome = z.infer<typeof configCommandOutcomeSchema>;
+export type ConfigRepairOutcome = z.infer<typeof configRepairOutcomeSchema>;
+export type ConfigReviewResponse = z.infer<typeof configReviewResponseSchema>;
+export type ConfigHistory = z.infer<typeof configHistoryResponseSchema>;
+
 export const serviceContractErrors = {
   BAD_REQUEST: { status: 400, message: VALIDATION_ERROR_MESSAGE, data: serviceErrorPayloadSchema },
   FORBIDDEN: {
@@ -128,18 +144,18 @@ export const serviceContractErrors = {
 export const operatorConfigContract = {
   config: {
     history: oc
-      .route({ method: "GET", path: "/internal/config/history", summary: "List settings history and audit" })
+      .route({ method: "GET", path: CONFIG_HISTORY_PATH, summary: "List settings history and audit" })
       .errors(serviceContractErrors)
       .output(configHistoryResponseSchema),
     review: oc
-      .route({ method: "POST", path: "/internal/config/review", summary: "Review candidate settings diff" })
+      .route({ method: "POST", path: CONFIG_REVIEW_PATH, summary: "Review candidate settings diff" })
       .errors(serviceContractErrors)
       .input(configReviewRequestSchema)
       .output(configReviewResponseSchema),
     publish: oc
       .route({
         method: "POST",
-        path: "/internal/config/publish",
+        path: CONFIG_PUBLISH_PATH,
         summary: "Publish runtime settings version",
         description: "Returns HTTP 200 when delivered or HTTP 202 when public copy delivery is pending.",
       })
@@ -149,7 +165,7 @@ export const operatorConfigContract = {
     rollback: oc
       .route({
         method: "POST",
-        path: "/internal/config/rollback",
+        path: CONFIG_ROLLBACK_PATH,
         summary: "Roll back runtime settings",
         description: "Returns HTTP 200 when delivered or HTTP 202 when public copy delivery is pending.",
       })
@@ -159,7 +175,7 @@ export const operatorConfigContract = {
     repairDelivery: oc
       .route({
         method: "POST",
-        path: "/internal/config/repair-delivery",
+        path: CONFIG_REPAIR_PATH,
         summary: "Repair pending public settings delivery",
         description: "Returns HTTP 200 when delivered or HTTP 202 when public copy delivery is pending.",
       })

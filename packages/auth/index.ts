@@ -1,6 +1,7 @@
 export {
   createWorkspaceAuth,
   linkedMethodSchema,
+  providerSubjectSchema,
   workspaceCookieAuthorization,
   workspaceSessionCookie,
   workspaceSessionTiming,
@@ -15,6 +16,7 @@ export {
   type WorkspaceAuth,
   type WorkspaceSessionGrant,
   type WorkspaceSessionRenewGrant,
+  type WorkspaceSessionRenewResult,
 } from "./lib/workspace-session.ts";
 export { createClerkSessionProvider, createClerkWorkspaceAuth } from "./lib/clerk.ts";
 export {

@@ -1,16 +1,20 @@
 import {
   FORBIDDEN_ORIGIN_MESSAGE,
+  isPrivateRpcPath,
   privateAccessErrors,
   privateSessionExchangePath,
   privateSessionPath,
+  privateSessionRenewFailureHeader,
   privateSessionRenewPath,
+  privateSessionReverifyInputSchema,
+  privateSessionReverifyPath,
   privateSessionRevokeAllPath,
   privateSessionRevokePath,
   publicErrorPayloadSchema,
 } from "@acme/api-contract";
-import type { Principal, WorkspaceAuth } from "@acme/auth";
+import type { Principal, WorkspaceAuth, WorkspaceSessionGrant, WorkspaceSessionRenewResult } from "@acme/auth";
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest, RawServerDefault } from "fastify";
-import { isPrivateRpcPath, requestPath, type ApiRateLimits } from "./rate-limit.ts";
+import { requestPath, type ApiRateLimits } from "./rate-limit.ts";
 
 export function applyCors(
   request: FastifyRequest,
@@ -47,9 +51,96 @@ declare module "fastify" {
 }
 
 const privatePrefix = "/private/";
+const sessionPaths = new Set([
+  privateSessionPath,
+  privateSessionExchangePath,
+  privateSessionRenewPath,
+  privateSessionReverifyPath,
+  privateSessionRevokePath,
+  privateSessionRevokeAllPath,
+]);
 
 export function isPrivateRequest(path: string): boolean {
   return path === "/private" || path.startsWith(privatePrefix);
+}
+
+const sendUnavailable = async (_request: FastifyRequest, reply: FastifyReply) =>
+  reply.code(404).send(privateAccessErrors.unavailable);
+
+function serverOnlySessionRoute(
+  auth: WorkspaceAuth | undefined,
+  action: (authorization: string | undefined, request: FastifyRequest, reply: FastifyReply) => Promise<unknown>,
+  rateLimits?: ApiRateLimits,
+) {
+  return async (request: FastifyRequest, reply: FastifyReply) => {
+    if (rateLimits && !(await rateLimits.limitSessionExchange(request, reply))) return reply;
+    const authorization = request.headers.authorization;
+    // The workspace server alone creates, renews or ends workspace sessions for the host cookie.
+    if (request.headers.origin !== undefined) {
+      return (await auth?.check(authorization))
+        ? sendUnavailable(request, reply)
+        : reply.code(401).send(privateAccessErrors.unauthorized);
+    }
+    return action(authorization, request, reply);
+  };
+}
+
+function sendBooleanSessionResult(reply: FastifyReply, ok: boolean | undefined) {
+  return ok ? reply.code(204).send() : reply.code(401).send(privateAccessErrors.unauthorized);
+}
+
+function sendGrantResult(reply: FastifyReply, grant: WorkspaceSessionGrant | undefined) {
+  return grant ? reply.send(grant) : reply.code(401).send(privateAccessErrors.unauthorized);
+}
+
+function sendRenewResult(reply: FastifyReply, result: WorkspaceSessionRenewResult) {
+  if (result !== undefined && "failure" in result) {
+    reply.header(privateSessionRenewFailureHeader, result.failure);
+    return sendGrantResult(reply, undefined);
+  }
+  return sendGrantResult(reply, result);
+}
+
+function reverifySessionRoute(auth: WorkspaceAuth | undefined, rateLimits: ApiRateLimits | undefined) {
+  return serverOnlySessionRoute(
+    auth,
+    async (authorization, request, reply) => {
+      const parsed = privateSessionReverifyInputSchema.safeParse(request.body);
+      const grant = parsed.success ? await auth?.reverify(authorization, parsed.data.token) : undefined;
+      return sendGrantResult(reply, grant);
+    },
+    rateLimits,
+  );
+}
+
+function registerSessionRoutes<TLogger extends FastifyBaseLogger>(
+  api: FastifyInstance<RawServerDefault, FastifyRequest["raw"], FastifyReply["raw"], TLogger>,
+  auth?: WorkspaceAuth,
+  rateLimits?: ApiRateLimits,
+) {
+  api.get(privateSessionPath, async (request, reply) =>
+    sendBooleanSessionResult(reply, await auth?.check(request.headers.authorization)),
+  );
+  const boolRoute = (run: (authorization: string | undefined) => Promise<boolean> | undefined) =>
+    serverOnlySessionRoute(auth, async (authorization, _req, reply) =>
+      sendBooleanSessionResult(reply, await run(authorization)),
+    );
+
+  const exchange = async (authorization: string | undefined, _request: FastifyRequest, reply: FastifyReply) =>
+    sendGrantResult(reply, await auth?.exchange(authorization));
+  const renew = async (authorization: string | undefined, _request: FastifyRequest, reply: FastifyReply) =>
+    sendRenewResult(reply, await auth?.renew(authorization));
+  api.post(privateSessionExchangePath, serverOnlySessionRoute(auth, exchange, rateLimits));
+  api.post(privateSessionRenewPath, serverOnlySessionRoute(auth, renew, rateLimits));
+  api.post(privateSessionReverifyPath, reverifySessionRoute(auth, rateLimits));
+  api.post(
+    privateSessionRevokePath,
+    boolRoute((h) => auth?.revoke(h)),
+  );
+  api.post(
+    privateSessionRevokeAllPath,
+    boolRoute((h) => auth?.revokeAll(h)),
+  );
 }
 
 export function registerPrivateRoutes<TLogger extends FastifyBaseLogger>(
@@ -60,84 +151,16 @@ export function registerPrivateRoutes<TLogger extends FastifyBaseLogger>(
   api.decorateRequest("principal", null);
   api.addHook("onRequest", async (request, reply) => {
     const path = request.routeOptions.url ?? "";
-    if (
-      !isPrivateRequest(path) ||
-      path === privateSessionPath ||
-      path === privateSessionExchangePath ||
-      path === privateSessionRenewPath ||
-      path === privateSessionRevokePath ||
-      path === privateSessionRevokeAllPath
-    )
-      return;
-
+    if (!isPrivateRequest(path) || sessionPaths.has(path)) return;
     const principal = await auth?.verify(request.headers.authorization);
     if (principal === undefined) return reply.code(401).send(privateAccessErrors.unauthorized);
     request.principal = principal;
     const rawPath = requestPath(request);
-    if (
-      rateLimits &&
-      isPrivateRpcPath(rawPath) &&
-      !(await rateLimits.limitPrivateRpc(request, reply, principal, rawPath))
-    ) {
-      return reply;
+    if (rateLimits && isPrivateRpcPath(rawPath)) {
+      if (!(await rateLimits.limitPrivateRpc(request, reply, principal, rawPath))) return reply;
     }
   });
-
-  api.get(privateSessionPath, async (request, reply) =>
-    (await auth?.check(request.headers.authorization))
-      ? reply.code(204).send()
-      : reply.code(401).send(privateAccessErrors.unauthorized),
-  );
-  const missing = async (_request: FastifyRequest, reply: FastifyReply) =>
-    reply.code(404).send(privateAccessErrors.unavailable);
-  api.post(privateSessionExchangePath, async (request, reply) => {
-    if (rateLimits && !(await rateLimits.limitSessionExchange(request, reply))) return reply;
-    const authorization = request.headers.authorization;
-    // The workspace server alone receives the workspace session grant.
-    if (request.headers.origin !== undefined) {
-      return (await auth?.check(authorization))
-        ? missing(request, reply)
-        : reply.code(401).send(privateAccessErrors.unauthorized);
-    }
-    const grant = await auth?.exchange(authorization);
-    return grant ? reply.send(grant) : reply.code(401).send(privateAccessErrors.unauthorized);
-  });
-  api.post(privateSessionRenewPath, async (request, reply) => {
-    if (rateLimits && !(await rateLimits.limitSessionExchange(request, reply))) return reply;
-    const authorization = request.headers.authorization;
-    // The workspace server alone renews the workspace session for the host cookie.
-    if (request.headers.origin !== undefined) {
-      return (await auth?.check(authorization))
-        ? missing(request, reply)
-        : reply.code(401).send(privateAccessErrors.unauthorized);
-    }
-    const grant = await auth?.renew(authorization);
-    return grant ? reply.send(grant) : reply.code(401).send(privateAccessErrors.unauthorized);
-  });
-  api.post(privateSessionRevokePath, async (request, reply) => {
-    const authorization = request.headers.authorization;
-    // The workspace server alone ends the session on behalf of the browser cookie.
-    if (request.headers.origin !== undefined) {
-      return (await auth?.check(authorization))
-        ? missing(request, reply)
-        : reply.code(401).send(privateAccessErrors.unauthorized);
-    }
-    return (await auth?.revoke(authorization))
-      ? reply.code(204).send()
-      : reply.code(401).send(privateAccessErrors.unauthorized);
-  });
-  api.post(privateSessionRevokeAllPath, async (request, reply) => {
-    const authorization = request.headers.authorization;
-    // The workspace server alone revokes all sessions on behalf of the browser cookie.
-    if (request.headers.origin !== undefined) {
-      return (await auth?.check(authorization))
-        ? missing(request, reply)
-        : reply.code(401).send(privateAccessErrors.unauthorized);
-    }
-    return (await auth?.revokeAll(authorization))
-      ? reply.code(204).send()
-      : reply.code(401).send(privateAccessErrors.unauthorized);
-  });
-  api.all("/private", missing);
-  api.all(`${privatePrefix}*`, missing);
+  registerSessionRoutes(api, auth, rateLimits);
+  api.all("/private", sendUnavailable);
+  api.all(`${privatePrefix}*`, sendUnavailable);
 }

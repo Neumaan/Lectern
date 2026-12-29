@@ -2,7 +2,6 @@ import { z } from "zod";
 import { providerSubjectSchema } from "./workspace-session.ts";
 
 const secretPrefix = "whsec_";
-const svixToleranceSeconds = 300;
 const base64 = z.base64().min(4);
 export const clerkWebhookSigningSecretSchema = z
   .string()
@@ -19,13 +18,12 @@ const svixHeaders = z.object({
 export async function verifyClerkWebhook(
   body: Uint8Array,
   headers: unknown,
-  signingSecret: string,
-  nowMs: number,
+  { signingSecret, toleranceSeconds, nowMs }: { signingSecret: string; toleranceSeconds: number; nowMs: number },
 ) {
   const parsed = svixHeaders.safeParse(headers);
   if (!parsed.success) return undefined;
   const { "svix-id": id, "svix-timestamp": timestamp, "svix-signature": signatures } = parsed.data;
-  if (Math.abs(Math.floor(nowMs / 1_000) - Number(timestamp)) > svixToleranceSeconds) return undefined;
+  if (Math.abs(Math.floor(nowMs / 1_000) - Number(timestamp)) > toleranceSeconds) return undefined;
 
   const signed = Buffer.concat([Buffer.from(`${id}.${timestamp}.`), body]);
   const keyBytes = Buffer.from(signingSecret.slice(secretPrefix.length), "base64");

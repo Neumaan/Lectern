@@ -63,19 +63,37 @@ function requireRepairAccess(actor: ConfigActor | undefined): ConfigActor {
   return actor;
 }
 
-function buildOutcome(result: ConfigMutationResult, delivery: DeliveryResult): ConfigCommandOutcome {
-  const activeVersion = delivery.status === "delivered" ? delivery.activeVersion : result.resultingVersion;
-  const skippedAsStale = delivery.status === "delivered" ? delivery.skippedAsStale : false;
+type NewestDelivery = { status: DeliveryResult["status"]; activeVersion: number; skippedAsStale: boolean };
+
+function buildOutcome(result: ConfigMutationResult, delivery: NewestDelivery): ConfigCommandOutcome {
   return {
     status: delivery.status,
-    activeVersion,
+    activeVersion: delivery.activeVersion,
     previousVersion: result.previousVersion,
     resultingVersion: result.resultingVersion,
     sourceVersion: result.sourceVersion,
     replayed: result.replayed,
-    skippedAsStale,
+    skippedAsStale: delivery.skippedAsStale,
     envelope: result.envelope,
   };
+}
+
+/**
+ * Delivers the active version when it is newer than the requested one. A lost public copy accepts any version, so
+ * an older one would otherwise replace the settings that are active in Postgres.
+ */
+async function deliverNewest(deps: ServiceDeps, tenantId: TenantId, requested: PublishedSettingsEnvelope) {
+  const active = await deps.database.withTenant(tenantId, (tx) => getActiveConfigEnvelope(tx, tenantId));
+  const superseded = active !== undefined && active.settingsVersion > requested.settingsVersion;
+  const newest = superseded ? active : requested;
+  const delivery = await deps.publicCopy.deliver(newest);
+  if (delivery.status !== "delivered") {
+    return { status: delivery.status, activeVersion: newest.settingsVersion, skippedAsStale: false };
+  }
+  await deps.database.withTenant(tenantId, (tx) =>
+    markConfigReceiptsDelivered(tx, tenantId, delivery.activeVersion),
+  );
+  return { ...delivery, skippedAsStale: superseded || delivery.skippedAsStale };
 }
 
 async function finalizeDelivery(
@@ -83,13 +101,7 @@ async function finalizeDelivery(
   tenantId: TenantId,
   result: ConfigMutationResult,
 ): Promise<ConfigCommandOutcome> {
-  const delivery = await deps.publicCopy.deliver(result.envelope);
-  if (delivery.status === "delivered") {
-    await deps.database.withTenant(tenantId, (tx) =>
-      markConfigReceiptsDelivered(tx, tenantId, delivery.activeVersion),
-    );
-  }
-  return buildOutcome(result, delivery);
+  return buildOutcome(result, await deliverNewest(deps, tenantId, result.envelope));
 }
 
 async function runWithReconcile(
@@ -177,17 +189,12 @@ async function executeRepair(deps: ServiceDeps, actor: ConfigActor | undefined, 
       : getConfigVersion(tx, authorized.tenantId, target),
   );
   if (!envelope) throw new NotFoundFailure({ code: "NOT_FOUND" });
-  const delivery = await deps.publicCopy.deliver(envelope);
-  if (delivery.status === "delivered") {
-    await deps.database.withTenant(authorized.tenantId, (tx) =>
-      markConfigReceiptsDelivered(tx, authorized.tenantId, delivery.activeVersion),
-    );
-  }
+  const delivery = await deliverNewest(deps, authorized.tenantId, envelope);
   return {
     status: delivery.status,
     targetVersion: envelope.settingsVersion,
     activeVersion: delivery.status === "delivered" ? delivery.activeVersion : undefined,
-    skippedAsStale: delivery.status === "delivered" ? delivery.skippedAsStale : false,
+    skippedAsStale: delivery.skippedAsStale,
   };
 }
 

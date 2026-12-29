@@ -8,6 +8,7 @@ const credentialHeaders = [
   "svix-signature",
   "x-sentry-auth",
   "x-webhook-signature",
+  "x-workspace-proxy-secret",
 ];
 
 /** Settings, grants and provider replies that hold a credential, by the field names the code gives them. */
@@ -18,6 +19,7 @@ const credentialFields = [
   "jwtKey",
   "signingSecret",
   "readinessToken",
+  "workspaceProxySecret",
   "accessKeyId",
   "secretAccessKey",
   "appUrl",

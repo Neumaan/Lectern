@@ -1,63 +1,21 @@
 import { emailCodeLength as codeLength } from "@acme/auth-browser";
-import type { EmailChallenge, GoogleSignIn, GoogleSignInProblem, SecondFactorChallenge } from "@acme/auth-browser";
+import type { EmailChallenge, GoogleSignIn, SecondFactorChallenge } from "@acme/auth-browser";
 import { APP_ROUTES, formatCopy } from "@acme/config";
 import type { PublicFeatures, SignInCopy, SignInProblem } from "@acme/config";
 import { Alert, Button, Input, Label } from "@acme/ui";
 import { useEffect, useRef, useState } from "react";
 import type { RefObject, SubmitEvent } from "react";
-import { ProblemAlert, SecondFactorStep, textField } from "./sign-in-steps.tsx";
+import { useSignInRequests, type Pending, type Requests } from "./sign-in-requests.ts";
+import { ProblemAlert, SecondFactorStep, textField, type SessionHandoff } from "./sign-in-steps.tsx";
 
 type SignInMethods = Pick<PublicFeatures, "emailCodeSignIn" | "googleSignIn">;
-type Pending = "send" | "verify" | "resend" | "google";
 type Step =
   | { name: "email" }
   | { name: "code"; email: string }
   | { name: "second-factor"; secondFactor: SecondFactorChallenge };
 
-type Outcome = SignInProblem | "navigating" | undefined;
 type FieldError = { "aria-describedby"?: string; "aria-invalid"?: boolean };
 
-function useSignInRequests(initialProblem: SignInProblem | undefined) {
-  const [pending, setPending] = useState<Pending>();
-  const [feedback, setFeedback] = useState<{ request: Pending; problem: SignInProblem } | undefined>(
-    initialProblem === undefined ? undefined : { request: "google", problem: initialProblem },
-  );
-  const [resent, setResent] = useState(false);
-  const inFlight = useRef(false);
-  const reset = () => {
-    setFeedback(undefined);
-    setResent(false);
-  };
-
-  async function run(kind: Pending, task: () => Promise<Outcome>) {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setPending(kind);
-    reset();
-    let outcome: Outcome = "unavailable";
-    try {
-      outcome = await task();
-    } finally {
-      // Keep the form locked while the browser changes pages.
-      if (outcome !== "navigating") {
-        inFlight.current = false;
-        setPending(undefined);
-        setFeedback(outcome === undefined ? undefined : { request: kind, problem: outcome });
-      }
-    }
-  }
-  return {
-    pending,
-    problem: feedback?.problem,
-    googleProblem: feedback?.request === "google",
-    resent,
-    setResent,
-    run,
-    reset,
-  };
-}
-
-type Requests = ReturnType<typeof useSignInRequests>;
 type StepProps = {
   copy: SignInCopy;
   busy: boolean;
@@ -205,26 +163,35 @@ type SignInFormProps = {
   methods: SignInMethods;
   challenge: EmailChallenge;
   startGoogle?: GoogleSignIn["start"];
-  initialProblem?: GoogleSignInProblem;
+  /** A problem from a returning Google sign-in, shown at the Google button. */
+  initialProblem?: SignInProblem;
   notice?: string;
   /** The second-factor step of a staff Google sign-in, shown in place of the email step. */
   secondFactor?: SecondFactorChallenge;
-  onSignedIn: (sessionToken: string) => Promise<boolean>;
+  onSignedIn: (sessionToken: string) => Promise<SessionHandoff>;
 };
 
+function problemField(requests: Requests): FieldError {
+  if (requests.problem === undefined || requests.googleProblem) return {};
+  return { "aria-describedby": "sign-in-problem", "aria-invalid": true };
+}
+
 export function SignInForm(props: SignInFormProps) {
-  const { copy, methods, challenge, startGoogle, initialProblem, onSignedIn, secondFactor } = props;
+  const { copy, methods, challenge, startGoogle, initialProblem, secondFactor } = props;
   const [step, setStep] = useState<Step>(
     secondFactor ? { name: "second-factor", secondFactor } : { name: "email" },
   );
   const requests = useSignInRequests(initialProblem);
   const focus = useSignInFocus(step, requests);
+  const onSignedIn = async (sessionToken: string) => {
+    const handoff = await props.onSignedIn(sessionToken);
+    // The provider spent this code, so a retry starts over from the first step.
+    if (handoff !== "navigating") setStep({ name: "email" });
+    return handoff;
+  };
   const handlers = signInHandlers({ challenge, onSignedIn, requests, setStep });
   const busy = requests.pending !== undefined;
-  const fieldError: FieldError =
-    requests.problem === undefined || requests.googleProblem
-      ? {}
-      : { "aria-describedby": "sign-in-problem", "aria-invalid": true };
+  const fieldError = problemField(requests);
   const shared = { copy, busy, problem: requests.problem, fieldError, notice: props.notice };
 
   if (step.name === "second-factor") {
@@ -240,12 +207,9 @@ export function SignInForm(props: SignInFormProps) {
         ) : (
           <ProblemAlert copy={copy} problem={requests.problem} />
         )}
-        <GoogleAction
-          button={focus.google}
-          copy={copy}
-          requests={requests}
-          start={methods.googleSignIn ? startGoogle : undefined}
-        />
+        {methods.googleSignIn && (
+          <GoogleAction {...{ copy, requests, start: startGoogle }} button={focus.google} />
+        )}
       </>
     );
   }
@@ -277,7 +241,7 @@ function signInHandlers({ challenge, onSignedIn, requests, setStep }: SignInCont
         const result = await challenge.verify(code);
         if (result.kind === "second-factor") setStep({ name: "second-factor", secondFactor: result.secondFactor });
         if (result.kind !== "signed-in") return result.kind === "second-factor" ? undefined : result.kind;
-        return (await onSignedIn(result.sessionToken)) ? "navigating" : "unavailable";
+        return onSignedIn(result.sessionToken);
       });
     },
     resendCode: () => {

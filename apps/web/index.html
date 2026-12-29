@@ -6,8 +6,8 @@
     <meta name="robots" content="noindex" />
     <script>
       (() => {
-        const match = document.cookie.match(/(?:^|;\s*)app_theme=(light|dark|system)\s*(?:;|$)/);
-        document.documentElement.dataset.theme = match ? match[1] : "system";
+        const match = document.cookie.match(/(?:^|;\s*)%SHELL_THEME_COOKIE%=(light|dark|system)\s*(?:;|$)/);
+        document.documentElement.dataset.theme = match ? match[1] : "%SHELL_THEME_MODE%";
       })();
     </script>
     <title>%SHELL_WORKSPACE_TITLE%</title>

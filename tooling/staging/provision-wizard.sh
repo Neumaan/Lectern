@@ -52,7 +52,7 @@ if [[ ! -f packages/config/defaults/staging.json ]]; then
   exit 1
 fi
 
-TOTAL_STAGES=11
+TOTAL_STAGES=12
 
 banner "Lectern staging provisioning"
 
@@ -149,6 +149,23 @@ step "Account Settings → API Keys → create a key for the sync. Store it in t
 step "Copy the service ID (srv-…) from the service URL."
 ask RENDER_SERVICE_ID "Render service ID:"
 write_env RENDER_SERVICE_ID "$RENDER_SERVICE_ID"
+ask STAGING_API_TRUST_PROXY "Verified Render ingress proxy IPs/CIDRs (comma-separated, or false when unverified):"
+write_env STAGING_API_TRUST_PROXY "$STAGING_API_TRUST_PROXY"
+
+stage "Operations tenant and workspace proxy secret"
+say "Staff grants, the settings history and webhook receipts live in one operations tenant."
+step "Reuse the operations tenant ID recorded for staging. For a new staging database, generate one:"
+step "  node -e 'console.log(crypto.randomUUID())'"
+ask STAGING_OPERATIONS_TENANT_ID "Operations tenant ID (a UUID):"
+write_env STAGING_OPERATIONS_TENANT_ID "$STAGING_OPERATIONS_TENANT_ID"
+say "The workspace Worker and the API share one secret, so the API can trust a forwarded visitor address."
+step "Generate it in a private terminal, and store it in the password manager:"
+step "  node -e 'console.log(crypto.randomBytes(32).toString(\"base64url\"))'"
+infisical_add WORKSPACE_PROXY_SECRET "that value"
+step "After the first Worker deploy, give the Worker the same value. Paste it only into Wrangler's prompt:"
+step "  pnpm staging:wrangler secret put WORKSPACE_PROXY_SECRET --name $(declared workers.workspace.name)"
+note "The Worker keeps the secret across deploys. Until both sides have it, all visitors share one sign-in limit."
+pause
 
 stage "Infisical: remaining staging values"
 open_url "https://app.infisical.com"
@@ -162,7 +179,9 @@ open_url "https://sentry.io"
 step "Confirm you can open the Sentry organization and create or open a project for the staging API."
 note "Ticket 16 wires the DSN and verifies a sanitized event."
 open_url "https://console.upstash.com"
-step "Confirm you can sign in to Upstash. Phase 6 creates the database and the rate-limit adapter."
+step "Create a Redis database on the Free plan for staging rate limiting."
+infisical_add UPSTASH_API_BASE_URL "the REST URL of the staging Redis database (https://….upstash.io)"
+infisical_add UPSTASH_REDIS_REST_TOKEN "the REST token of the staging Redis database"
 pause
 
 stage "Check the definitions and run a dry secret sync"

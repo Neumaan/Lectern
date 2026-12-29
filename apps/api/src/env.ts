@@ -3,10 +3,11 @@ import { parseAppDatabaseEnv, type AppDatabaseSettings } from "@acme/db";
 import {
   httpOriginSchema,
   parseApiEnv,
+  parseApiTrustProxyEnv,
   parseOperationsTenantEnv,
-  parseProvidersEnv,
   parseReleaseIdentity,
   type ApiEnv,
+  type ApiTrustProxy,
 } from "@acme/config";
 import type { TenantId } from "@acme/ids";
 import { objectBucketBindingSchema, type ObjectBucketBinding } from "@acme/storage";
@@ -85,6 +86,7 @@ export function loadSettingsBucketEnv(env: NodeJS.ProcessEnv, required = false):
 
 export function loadApiEnv(env: NodeJS.ProcessEnv = process.env): {
   api: ApiEnv;
+  trustProxy: ApiTrustProxy;
   database: AppDatabaseSettings;
   operationsTenantId: TenantId | undefined;
   release: string | undefined;
@@ -96,6 +98,7 @@ export function loadApiEnv(env: NodeJS.ProcessEnv = process.env): {
   const database = parseAppDatabaseEnv(env, api.profile);
   return {
     api,
+    trustProxy: parseApiTrustProxyEnv(env),
     database,
     operationsTenantId: parseOperationsTenantEnv(env),
     release,
@@ -117,20 +120,11 @@ function loadClerkEnv(env: NodeJS.ProcessEnv) {
   return { jwtKey: config.CLERK_JWT_KEY, secretKey: config.CLERK_SECRET_KEY, issuer: config.CLERK_ISSUER };
 }
 
-export function loadUpstashEnv(env: NodeJS.ProcessEnv): { apiBaseUrl: string; token: string } | undefined {
-  const urlSet = env["UPSTASH_API_BASE_URL"] !== undefined;
-  const tokenSet = env["UPSTASH_REDIS_REST_TOKEN"] !== undefined;
-  if (!urlSet && !tokenSet) return undefined;
-  if (!urlSet) throw new Error("Invalid configuration. Fields: UPSTASH_API_BASE_URL");
-  const { token } = readEnv(
-    z.object({ UPSTASH_REDIS_REST_TOKEN: z.string().min(1) }).transform((value) => ({
-      token: value.UPSTASH_REDIS_REST_TOKEN,
-    })),
-    env,
-  );
-  const { apiBaseUrl } = parseProvidersEnv(env).upstash;
+export function loadUpstashEnv(env: NodeJS.ProcessEnv, apiBaseUrl: string | undefined) {
+  if (apiBaseUrl === undefined && env["UPSTASH_REDIS_REST_TOKEN"] === undefined) return undefined;
   if (apiBaseUrl === undefined) throw new Error("Invalid configuration. Fields: UPSTASH_API_BASE_URL");
-  return { apiBaseUrl, token };
+  const credentials = readEnv(z.object({ UPSTASH_REDIS_REST_TOKEN: z.string().min(1) }), env);
+  return { apiBaseUrl, token: credentials.UPSTASH_REDIS_REST_TOKEN };
 }
 
 export function loadClerkWebhookEnv(env: NodeJS.ProcessEnv) {

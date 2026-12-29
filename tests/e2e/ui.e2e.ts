@@ -4,7 +4,7 @@ import { writeFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 import { defaultLocalization, defaultProductSettings } from "@acme/config";
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test } from "../playwright/workspace.ts";
+import { expect, test, workspaceHeaderActions } from "../playwright/workspace.ts";
 import { appOrigin, uiRoutes } from "../../config/ui-routes.ts";
 
 test.use({ deviceScaleFactor: 1 });
@@ -52,7 +52,7 @@ function themeSelect(page: Page) {
 function actions(page: Page, route: Route, width: number): Locator[] {
   const header = page.getByRole("banner");
   const common = [link(page, "Skip to content"), link(header, productName)];
-  if (route.id === "workspace") return [...common, link(header, "Public site"), link(header, "Help")];
+  if (route.id === "workspace") return [...common, ...workspaceHeaderActions(page)];
   if (width >= 800) common.push(themeSelect(page));
   const navigation = page.getByRole("navigation", { name: "Site navigation" });
   if (route.id === "home") {
@@ -284,8 +284,8 @@ test("an interrupted workspace download presents an accessible restart control",
   await page.goto(`${appOrigin("web")}/app`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Workspace unavailable");
   await auditAxe(page);
-  for (const name of ["Skip to content", productName, "Public site", "Help"]) {
-    await tabTo(page, link(page, name));
+  for (const action of [link(page, "Skip to content"), link(page, productName), ...workspaceHeaderActions(page)]) {
+    await tabTo(page, action);
   }
   const reload = page.getByRole("button", { name: "Reload workspace" });
   await expect(reload).toBeEnabled();

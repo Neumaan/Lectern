@@ -87,6 +87,10 @@ _Avoid_: Clerk user
 An **Internal user**'s deck language, regional formatting and personal instructions, applied to new **Chats**.
 _Avoid_: settings, user settings
 
+**Account profile**
+
+The display name, verified sign-in email, linked sign-in methods and available avatar shown to an **Account owner**.
+
 **Account owner**
 
 The individual who holds a launch account's subscription and owns its **Decks**.

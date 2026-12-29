@@ -1,46 +1,43 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Connect } from "vite";
+import { joinBodyChunks } from "./proxy-headers.ts";
 import { guardHeaders, guardRequest, type WorkspaceGuard } from "./workspace-guard.ts";
 
 // Methods the Fetch API refuses to build a request for. They get the 405 the guard gives any other non-GET.
 const unsupportedMethods = /^(?:CONNECT|TRACE|TRACK)$/iu;
-const maxForwardedBodyBytes = 1_048_576;
 
-async function readBody(request: IncomingMessage): Promise<Uint8Array<ArrayBuffer> | undefined> {
+async function readBody(request: IncomingMessage, maxBytes: number): Promise<Uint8Array<ArrayBuffer> | undefined> {
   if (request.headers["content-length"] === "0" || request.readableEnded) return undefined;
   const chunks: Uint8Array[] = [];
   let total = 0;
   for await (const chunk of request) {
     const bytes = chunk instanceof Uint8Array ? chunk : Buffer.from(String(chunk));
     total += bytes.byteLength;
-    if (total > maxForwardedBodyBytes) throw new RangeError("Request body too large.");
+    if (total > maxBytes) throw new RangeError("Request body too large.");
     chunks.push(bytes);
   }
-  if (total === 0) return undefined;
-  const body = new Uint8Array(new ArrayBuffer(total));
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return body;
+  return total === 0 ? undefined : joinBodyChunks(chunks, total);
 }
 
-async function fetchRequest(request: IncomingMessage, url: URL) {
+async function fetchRequest(request: IncomingMessage, url: URL, maxBytes: number) {
   const headers = new Headers();
   for (const [name, value] of Object.entries(request.headers)) {
     if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(", ") : value);
   }
   const method = request.method ?? "GET";
-  const body = method === "GET" || method === "HEAD" ? undefined : await readBody(request);
+  const body = method === "GET" || method === "HEAD" ? undefined : await readBody(request, maxBytes);
   return new Request(url, { method, headers, ...(body === undefined ? {} : { body }) });
+}
+
+function applyHeaders(response: ServerResponse, headers: Headers) {
+  for (const [name, value] of headers) if (name !== "set-cookie") response.setHeader(name, value);
+  const cookies = headers.getSetCookie();
+  if (cookies.length > 0) response.setHeader("set-cookie", cookies);
 }
 
 async function send(response: ServerResponse, reply: Response) {
   response.statusCode = reply.status;
-  for (const [name, value] of reply.headers) if (name !== "set-cookie") response.setHeader(name, value);
-  const cookies = reply.headers.getSetCookie();
-  if (cookies.length > 0) response.setHeader("set-cookie", cookies);
+  applyHeaders(response, reply.headers);
   response.end(reply.body === null ? undefined : new Uint8Array(await reply.arrayBuffer()));
 }
 
@@ -68,15 +65,13 @@ async function handle(
   if (unsupportedMethods.test(request.method ?? "")) return refuse(guard, response, 405, { allow: "GET, HEAD" });
   let incoming: Request;
   try {
-    incoming = await fetchRequest(request, url);
+    incoming = await fetchRequest(request, url, guard.limits.maxRequestBytes);
   } catch (error) {
     if (error instanceof RangeError) return refuse(guard, response, 413);
     throw error;
   }
-  const { decision, headers } = await guardRequest(guard, incoming);
-  for (const [name, value] of headers) if (name !== "set-cookie") response.setHeader(name, value);
-  const cookies = headers.getSetCookie();
-  if (cookies.length > 0) response.setHeader("set-cookie", cookies);
+  const { decision, headers } = await guardRequest(guard, incoming, request.socket.remoteAddress);
+  applyHeaders(response, headers);
   if (decision.kind === "asset") return next();
   if (decision.kind === "document") {
     request.url = decision.path;

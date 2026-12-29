@@ -2,8 +2,7 @@ import { productSettingsSchema, type ProductSettings } from "@acme/config";
 import { ValidationFailure } from "@acme/errors";
 import { tenantIdSchema, userIdSchema, type TenantId, type UserId } from "@acme/ids";
 import { z } from "zod";
-import type { TenantTransaction } from "./database.ts";
-import type { DatabasePool } from "./pool.d.ts";
+import type { DatabasePool, TenantTransaction } from "./pool.d.ts";
 
 /** A verified identity at a provider that has an adapter. The subject never leaves the directory. */
 export type ProviderIdentity = { readonly provider: "clerk"; readonly subject: string };
