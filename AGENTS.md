@@ -134,6 +134,7 @@ Track each phase under `.scratch/phase-<number>-<slug>/`. Keep these records in 
 - Save each ticket as `issues/<NN>-<slug>.md`, starting at `01`.
 - Put a `Status:` line near the top of each ticket. Use the values in [Triage labels](#triage-labels).
 - Append discussion under `## Comments`.
+- In the pull request that finishes a ticket, tick its boxes and set it to `done`. `pnpm quality` refuses a status that disagrees with the boxes.
 - When a skill asks to publish a spec or issue, create its local Markdown file. To fetch a ticket, read the file for the supplied path or feature and number.
 
 ## Triage labels
@@ -146,5 +147,5 @@ Use these strings as ticket `Status:` values.
 | `needs-info` | `needs-info` | Awaiting more information |
 | `ready-for-agent` | `ready-for-agent` | Fully specified and ready for an agent |
 | `ready-for-human` | `ready-for-human` | Requires human implementation |
-| `done` | `done` | Merged into `stage` and verified |
+| `done` | `done` | Every box is ticked, with the evidence under `## Comments` |
 | `wontfix` | `wontfix` | Closed without planned work |

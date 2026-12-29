@@ -2,6 +2,7 @@ gitleaks git --staged --redact=100 --verbose --timeout=120 . || exit $?
 lint-staged --hide-unstaged --relative || exit $?
 node tooling/policy/complexity.ts || exit $?
 node tooling/policy/test-policy.ts || exit $?
+node tooling/policy/tickets.ts || exit $?
 
 scan_dir=$(mktemp -d) || exit $?
 trap 'rm -f "$scan_dir/pnpm-lock.yaml"; rmdir "$scan_dir"' EXIT

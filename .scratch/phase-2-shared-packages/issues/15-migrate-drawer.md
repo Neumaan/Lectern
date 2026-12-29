@@ -1,6 +1,6 @@
 # 15. Edit beside a small drawer
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — On a phone, an account owner can rest a drawer at several heights and keep using the page while it is small.
 

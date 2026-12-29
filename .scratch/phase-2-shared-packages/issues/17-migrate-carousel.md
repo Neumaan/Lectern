@@ -1,6 +1,6 @@
 # 17. Move through slides with thumbnails
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — A person can swipe, scroll or use the keyboard to move through a set of slides, and a thumbnail strip stays in step with the main view.
 

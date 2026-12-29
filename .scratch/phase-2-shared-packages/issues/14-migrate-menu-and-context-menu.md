@@ -1,6 +1,6 @@
 # 14. Open menus as a proper sheet on phones
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — On a phone, a menu opens as a finished Lectern sheet. On a desktop, it stays a small popover beside its button. Right-click and long-press menus use the same parts.
 

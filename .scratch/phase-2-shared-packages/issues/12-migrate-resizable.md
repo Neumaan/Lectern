@@ -1,6 +1,6 @@
 # 12. Resize, collapse and remember panels
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — An account owner can resize panels by pointer, touch or keyboard, collapse one, reset it, and find the layout as they left it.
 

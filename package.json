@@ -30,7 +30,7 @@
     "security:check": "gitleaks dir --redact=100 --verbose --timeout=120 . && osv-scanner scan source --lockfile pnpm-lock.yaml",
     "workflows:check": "actionlint && zizmor --offline --strict-collection --collect=workflows --collect=dependabot -- .github",
     "test:security": "node --test tooling/security/security.e2e.ts",
-    "quality": "node tooling/policy/complexity.ts && node tooling/policy/test-policy.ts && ast-grep scan apps packages tooling tests config playwright.config.ts && node config/ui-routes.ts",
+    "quality": "node tooling/policy/complexity.ts && node tooling/policy/test-policy.ts && node tooling/policy/tickets.ts && ast-grep scan apps packages tooling tests config playwright.config.ts && node config/ui-routes.ts",
     "quality:complexity": "node tooling/policy/complexity.ts",
     "test:quality": "vitest run --maxWorkers=4 --exclude=**/.stryker-tmp/** && ast-grep test --skip-snapshot-tests",
     "test:coverage": "vitest run --maxWorkers=4 --exclude=**/.stryker-tmp/** --exclude=apps/site/astro.config.test.mjs --exclude=apps/site/src/components/RuntimeHead.test.mjs --exclude=apps/site/src/content-loaders.test.mjs --exclude=apps/site/src/guest-worker.test.mjs --coverage --coverage.reporter=json --coverage.include={tooling,apps,packages,config}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs} --coverage.include=playwright.config.ts --coverage.include=tests/playwright/setup.ts --coverage.exclude=**/*.{test,spec,e2e}.* --coverage.exclude=**/{node_modules,dist,coverage,vendor,.astro,.turbo}/** --coverage.exclude=**/*.d.{ts,mts,cts}",
