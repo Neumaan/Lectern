@@ -8,7 +8,7 @@
 2. Build durable job and provider attempt state in Postgres and orchestrate work in-process with Mastra. Choose the applicable model and image adapters and capture confirmed usage and provider outcomes.
 3. Use A2UI for clarification, an editable outline and template or brand conflict resolution. Keep clarification, source research and outline drafting within plan limits. Require approval of the estimate before slide writing and preserve planned slide IDs.
 4. Use the Vercel AI SDK stream for actual stages and slide previews. Implement cancel, reconnect and restart recovery. Reuse the recorded configuration version and reconcile ambiguous attempts before retrying.
-5. Resolve the two open settlement branches before enabling their job paths. Apply the approved rules from Phase 7 and add applicable job notices through the transactional email boundary.
+5. Mark each step as started before its provider call and report every job outcome to `@acme/billing`. Apply the approved [settlement rules](../phase-7-billing-and-credits/spec.md#estimates-holds-and-settlement) from Phase 7 and add applicable job notices through the transactional email boundary.
 6. Before reserving credits, enforce AI availability during provider outages or after reaching a spend limit. Verify that in-flight jobs settle and that healthy deck features stay available under their access rules. [Job execution](decisions.md#consequences-1)
 
 ## Spec 10. AI workflow and job recovery

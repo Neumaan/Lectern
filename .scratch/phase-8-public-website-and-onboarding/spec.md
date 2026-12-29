@@ -82,7 +82,7 @@ Check the session before resolving private workspace paths. Redirect signed-out 
 | Account data | `/app/settings/data` | Explain and start support-handled account export and deletion requests. **Proposed** |
 | Billing overview | `/app/billing` | View the active plan, billing term and access cutoff, return to checkout, or manage and cancel the subscription. **V1** |
 | Credits and usage | `/app/billing/credits` | See available and expiring credits, estimate and final charges per action, and buy a credit pack. **V1** |
-| Invoices and receipts | `/app/billing/invoices` | Find purchase records and receipts. Decide whether this is an app page or a link to the provider. **Proposed** |
+| Invoices and receipts | `/app/billing/invoices` | Find payments and refunds and download invoices. [Phase 7 Q28](../phase-7-billing-and-credits/decisions.md#screens-email-and-operations) **V1** |
 
 ### Artifact routes
 

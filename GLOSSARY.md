@@ -105,15 +105,55 @@ A reserved future grouping identifier above **Tenant** defined in `@acme/ids` fo
 
 **Subscription terms**
 
-The agreed price, billing currency and monthly credit allowance for an **Account owner's** paid subscription term.
+The **Plan**, price, billing currency and monthly **Credits** an **Account owner** agreed to for one paid term. They stay fixed until that term ends.
+
+**Plan**
+
+A paid subscription offer with a price per billing interval and a monthly amount of **Credits**. All plans share the same features.
+_Avoid_: tier, package
+
+**Billing catalog**
+
+The **Plans** and **Credit packs** currently offered, with their prices. It is a **Runtime setting**.
+
+**Paid access**
+
+An **Account owner's** right to create, edit, export, publish and use AI while a subscription is paid or in its **Grace period**. Without it, the owner can only view, delete and revoke.
+_Avoid_: premium, active account
+
+**Grace period**
+
+The days after a failed renewal during which **Paid access** continues but no new monthly **Credits** arrive.
+
+**Credit**
+
+The unit that pays for billable AI work. An owner sees one balance.
+_Avoid_: token
+
+**Credit grant**
+
+A batch of **Credits** from one source, such as a month of a **Plan** or a **Credit pack**, with its own expiry. The balance is the sum of the grants.
+
+**Credit month**
+
+The monthly period, counted from the purchase day, for which a **Plan** grants **Credits**. Annual subscriptions have twelve in a term.
+
+**Credit ledger**
+
+The permanent record of every **Credit** granted, held, charged, released, expired or corrected. Entries are never changed.
+
+**Estimate**
+
+The **Credits** Lectern expects an AI action to cost, shown before approval.
 
 **Credit pack**
 
-A separately purchased quantity of credits for billable AI work.
+A separately purchased quantity of **Credits** with its own expiry, counted from the purchase date.
 
 **Credit reservation**
 
-Credits temporarily held for an approved AI action. Reserved credits are unavailable for other actions until they are charged or released.
+**Credits** held for an approved AI action: the **Estimate** plus a margin. It is the most the action can charge. The unused part returns when the action is settled.
+_Avoid_: hold, in customer copy
 
 **Billable model usage**
 
