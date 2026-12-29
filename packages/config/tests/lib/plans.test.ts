@@ -1,20 +1,14 @@
 import { expect, test } from "vitest";
-import {
-  billingCatalogFor,
-  defaultProductSettings,
-  productSettingsSchema,
-  projectPublicBranding,
-  projectPublicContent,
-  projectPublicFeatures,
-  projectPublicLocalization,
-  projectPublicSettings,
-  projectPublicTheme,
-} from "../../index.ts";
+import * as config from "../../index.ts";
 
-const settings = defaultProductSettings;
-const billing = billingCatalogFor(settings);
+const settings = config.defaultProductSettings;
 
 test("legacy settings use the draft USD catalog until a complete catalog replaces it", () => {
+  expect(() => config.billingCatalogFor(settings)).not.toThrow();
+  const billing = config.billingCatalogFor(settings);
+  expect(config.retainsBillingKeys(billing, { ...billing, plans: billing.plans.slice(1) })).toBe(false);
+  expect(config.retainsBillingKeys(billing, { ...billing, packs: [] })).toBe(false);
+  expect(config.retainsBillingKeys(billing, billing)).toBe(true);
   expect(billing.plans.map((p) => [p.key, p.monthlyCredits, p.prices.map((price) => price.usdCents)])).toEqual([
     ["starter", 300, [1500, 14400]],
     ["plus", 750, [3000, 28800]],
@@ -26,21 +20,24 @@ test("legacy settings use the draft USD catalog until a complete catalog replace
     [1500, 8000, 365],
   ]);
   const custom = { ...billing, plans: [], packs: [], providerCostMicrosPerCredit: 5000 };
-  expect(billingCatalogFor(productSettingsSchema.parse({ ...settings, billing: custom }))).toEqual(custom);
+  expect(config.billingCatalogFor(config.productSettingsSchema.parse({ ...settings, billing: custom }))).toEqual(
+    custom,
+  );
 });
 
 const price = { intervalMonths: 1, usdCents: 100, taxIncluded: true, dodoProductId: "pdt_monthly" };
 const annual = { ...price, intervalMonths: 12, usdCents: 1199, dodoProductId: "pdt_annual" };
-const plan = { ...billing.plans[0], prices: [annual, price] };
-const pack = { ...billing.packs[0], usdCents: 50, dodoProductId: "pdt_pack" };
-const custom = { ...billing, plans: [plan], packs: [pack] };
-const valid = (edit: unknown) => productSettingsSchema.safeParse({ ...settings, billing: edit }).success;
-
 test("accepts the price floors and checks every interval and offer", () => {
+  const billing = config.billingCatalogFor(settings);
+  const plan = { ...billing.plans[0], prices: [annual, price] };
+  const pack = { ...billing.packs[0], usdCents: 50, dodoProductId: "pdt_pack" };
+  const custom = { ...billing, plans: [plan], packs: [pack] };
+  const valid = (edit: unknown) => config.productSettingsSchema.safeParse({ ...settings, billing: edit }).success;
   expect(valid(custom)).toBe(true);
   expect(valid({ ...custom, plans: [{ ...plan, prices: [{ ...price, intervalMonths: 3 }] }] })).toBe(true);
   for (const prices of [
     [price, price],
+    [price, { ...annual, usdCents: 1201 }],
     [{ ...price, usdCents: 99 }],
     [{ ...price, usdCents: 100.1 }],
     [{ ...annual, usdCents: 1200 }, price],
@@ -54,6 +51,8 @@ test("accepts the price floors and checks every interval and offer", () => {
     { packs: [{ ...pack, usdCents: 49 }] },
     { packs: [{ ...pack, credits: 1.5 }] },
     { plans: [{ ...plan, monthlyCredits: 0 }] },
+    { packs: [{ ...pack, key: " " }] },
+    { dailyRunUtc: "03:00:00" },
     { keptActions: ["edit"] },
     { lowCreditPercent: 101 },
     { estimateMarginPercent: -1 },
@@ -65,17 +64,20 @@ test("accepts the price floors and checks every interval and offer", () => {
 });
 
 test("public projections reveal no private catalog data", () => {
-  const published = productSettingsSchema.parse({
+  const custom = config.billingCatalogFor(settings);
+  custom.plans = custom.plans.map((plan) => ({ ...plan, prices: [price, annual] }));
+  custom.packs = custom.packs.map((pack) => ({ ...pack, dodoProductId: "pdt_pack" }));
+  const published = config.productSettingsSchema.parse({
     ...settings,
     billing: { ...custom, estimateMarginPercent: 37, providerCostMicrosPerCredit: 4213 },
   });
   for (const project of [
-    projectPublicSettings,
-    projectPublicTheme,
-    projectPublicContent,
-    projectPublicFeatures,
-    projectPublicLocalization,
-    projectPublicBranding,
+    config.projectPublicSettings,
+    config.projectPublicTheme,
+    config.projectPublicContent,
+    config.projectPublicFeatures,
+    config.projectPublicLocalization,
+    config.projectPublicBranding,
   ]) {
     expect(project(published)).toEqual(project(settings));
   }
