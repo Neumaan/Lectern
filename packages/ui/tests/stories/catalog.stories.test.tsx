@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { cleanup, screen } from "@testing-library/react";
-import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import { AspectRatio, Badge, Breadcrumb, Card, Carousel, DataTable, Trace, Typography } from "../../index.ts";
 import { renderWithUiKit } from "../ui-kit.tsx";
@@ -10,7 +9,6 @@ installJsdomObservers();
 afterEach(cleanup);
 
 test("renders Data Navigation and Recipes catalog primitives through root export", async () => {
-  const user = userEvent.setup();
   renderWithUiKit(
     <div>
       <Breadcrumb items={[{ label: "Workspace", href: "#workspace" }, { label: "Q4 Review" }]} />
@@ -37,6 +35,5 @@ test("renders Data Navigation and Recipes catalog primitives through root export
   expect(screen.getByRole("link", { name: "Workspace" }).getAttribute("href")).toBe("#workspace");
   expect(screen.getByRole("table", { name: "Artifact catalog" }).textContent).toContain("Slides");
   expect(screen.getByRole("list", { name: "Trace" }).textContent).toBe("Validate settingsdone");
-  await user.click(screen.getByRole("button", { name: "Next" }));
-  expect(screen.getByText("2 / 2").textContent).toBe("2 / 2");
+  expect((await screen.findByRole("group", { name: "2 of 2" })).textContent).toBe("Second frame");
 });

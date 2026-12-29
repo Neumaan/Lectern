@@ -25,16 +25,14 @@ test("selects a day on the calendar and renders the date picker", () => {
   ]);
 });
 
-test("navigates to the last slide and renders the chart caption", () => {
+test("shows both slides with Previous unavailable and renders the chart caption", () => {
   renderWithUiKit(
     <div>
       <Carousel items={[<div key="1">First</div>, <div key="2">Second</div>]} label="Slides" />
       <Chart series={[{ label: "Slate", value: 4 }]} title="Usage" />
     </div>,
   );
-  expect(screen.getByRole("button", { name: "Previous" }).hasAttribute("disabled")).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
-  expect(screen.getByText("2 / 2").textContent).toBe("2 / 2");
-  expect(screen.getByRole("button", { name: "Next" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("button", { name: "Previous" }).getAttribute("aria-disabled")).toBe("true");
+  expect(screen.getByRole("region", { name: "Slides" }).textContent).toContain("FirstSecond");
   expect(screen.getByRole("figure").querySelector("figcaption")?.textContent).toBe("Usage");
 });

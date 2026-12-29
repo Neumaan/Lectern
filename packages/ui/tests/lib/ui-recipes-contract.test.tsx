@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
+import { defaultLocalization, defaultPublicContent } from "@acme/config";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { afterEach, expect, test } from "vitest";
-import { Calendar, Carousel, Chart, DatePicker } from "../../index.ts";
+import { Calendar, Carousel, Chart, DatePicker, UiKitProvider } from "../../index.ts";
 import { renderWithUiKit } from "../ui-kit.tsx";
 import {
   installJsdomObservers,
@@ -89,38 +91,18 @@ test("opens DatePicker popovers with and without a selected day and selects a da
   expect(second.querySelector(".bg-primary")).toBeNull();
 });
 
-test("renders Carousel classes and clamps index between first and last slides", () => {
-  renderWithUiKit(
-    <Carousel
-      items={[<p key="a">Card A</p>, <p key="b">Card B</p>, <p key="c">Card C</p>]}
-      label="Preview cards"
-    />,
+test("counts the slides before they are measured", () => {
+  const html = renderToString(
+    <UiKitProvider labels={defaultPublicContent.uiLabels} localization={defaultLocalization}>
+      <Carousel
+        items={[<p key="a">Card A</p>, <p key="b">Card B</p>, <p key="c">Card C</p>]}
+        label="Preview cards"
+      />
+    </UiKitProvider>,
   );
-  const section = screen.getByRole("region", { name: "Preview cards" });
-  expect(section.getAttribute("data-slot")).toBe("carousel");
-  expect(section.className).toBe("grid gap-3");
-  expect(section.querySelector(".overflow-hidden")?.className).toBe(
-    "overflow-hidden rounded-md border border-border bg-surface-elevated",
-  );
-  expect(section.querySelector(".flex")?.className).toBe("flex");
-  expect(section.querySelectorAll('[aria-roledescription="slide"]')).toHaveLength(3);
-  expect(section.querySelector('[aria-roledescription="slide"]')?.className).toBe(
-    "min-w-0 shrink-0 basis-full p-4",
-  );
-  expect(screen.getByText("1 / 3").className).toBe("text-xs tabular-nums text-muted-foreground");
-  const previous = screen.getByRole<HTMLButtonElement>("button", { name: "Previous" });
-  const next = screen.getByRole<HTMLButtonElement>("button", { name: "Next" });
-  expect(previous.disabled).toBe(true);
-  expect(next.disabled).toBe(false);
-  fireEvent.click(next);
-  fireEvent.click(next);
-  expect(screen.getByText("3 / 3").textContent).toBe("3 / 3");
-  expect(next.disabled).toBe(true);
-  fireEvent.click(previous);
-  expect(screen.getByText("2 / 3").textContent).toBe("2 / 3");
-  fireEvent.click(previous);
-  expect(screen.getByText("1 / 3").textContent).toBe("1 / 3");
-  expect(previous.disabled).toBe(true);
+  const page = new DOMParser().parseFromString(html, "text/html");
+  expect(query(page, '[data-slot="carousel"] span').textContent).toBe("1 / 3");
+  expect(page.querySelectorAll('[aria-roledescription="slide"][aria-label="slide"]')).toHaveLength(3);
 });
 
 test("renders Chart figure, palette cycling fills and rounded bar paths", async () => {

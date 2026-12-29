@@ -1,35 +1,44 @@
-import useEmblaCarousel, { type UseEmblaCarouselType } from "embla-carousel-react";
+import { formatCopy, formatNumber } from "@acme/config";
+import {
+  Carousel as CarouselPrimitive,
+  CarouselContent as CarouselContentPrimitive,
+  CarouselItem as CarouselItemPrimitive,
+  CarouselNext as CarouselNextPrimitive,
+  CarouselPrevious as CarouselPreviousPrimitive,
+  CarouselViewport as CarouselViewportPrimitive,
+  createCarouselController,
+  type CarouselOptions,
+} from "@ui-sdk/react/carousel";
+import type { VariantProps } from "class-variance-authority";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
-  useRef,
   useState,
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { Button, type ButtonProps } from "./button.tsx";
-import { useUiLabels } from "./ui-kit.tsx";
-import { cn } from "./utils.ts";
+import { buttonVariants } from "./button.tsx";
+import { useUiLabels, useUiLocalization } from "./ui-kit.tsx";
+import { cn, focusRingClass } from "./utils.ts";
 
-type CarouselOrientation = "horizontal" | "vertical";
-type CarouselViewportRef = UseEmblaCarouselType[0];
-
-type CarouselContextValue = {
-  carouselRef: CarouselViewportRef;
+type CarouselState = {
+  /** The current page, from 0. `total` counts pages, so it equals the slide count at one slide per page. */
   index: number;
   total: number;
-  orientation: CarouselOrientation;
+  orientation: "horizontal" | "vertical";
   canScrollPrev: boolean;
   canScrollNext: boolean;
   scrollPrev: () => void;
   scrollNext: () => void;
 };
 
+type CarouselContextValue = CarouselState & { slideCount: number; registerSlide: () => () => void };
+
 const CarouselContext = createContext<CarouselContextValue | null>(null);
 
-export function useCarousel(): CarouselContextValue {
+function useCarouselContext(): CarouselContextValue {
   const context = useContext(CarouselContext);
   if (context === null) {
     throw new Error("useCarousel must be used within a <Carousel />");
@@ -37,85 +46,29 @@ export function useCarousel(): CarouselContextValue {
   return context;
 }
 
-function useEmblaSync(
-  emblaApi: UseEmblaCarouselType[1],
-  setIndex: (index: number) => void,
-  setEmblaSnaps: (count: number) => void,
-) {
-  useEffect(() => {
-    if (emblaApi === undefined) return;
-    const sync = () => {
-      setIndex(emblaApi.selectedScrollSnap());
-      const snaps = emblaApi.scrollSnapList().length;
-      if (snaps > 0) setEmblaSnaps(snaps);
-    };
-    sync();
-    emblaApi.on("select", sync);
-    emblaApi.on("reInit", sync);
-    return () => {
-      emblaApi.off("select", sync);
-      emblaApi.off("reInit", sync);
-    };
-  }, [emblaApi, setEmblaSnaps, setIndex]);
-}
+export const useCarousel: () => CarouselState = useCarouselContext;
 
-function useCarouselState(total: number, orientation: CarouselOrientation) {
-  const [carouselRef, emblaApi] = useEmblaCarousel({
-    loop: false,
-    axis: orientation === "vertical" ? "y" : "x",
-  });
-  const [index, setIndex] = useState(0);
-  const [emblaSnaps, setEmblaSnaps] = useState(0);
-  const slideCount = total > 0 ? total : emblaSnaps;
-  useEmblaSync(emblaApi, setIndex, setEmblaSnaps);
-
-  const scrollPrev = useCallback(() => {
-    emblaApi?.scrollPrev();
-    setIndex((prev) => Math.max(0, prev - 1));
-  }, [emblaApi]);
-
-  const scrollNext = useCallback(() => {
-    emblaApi?.scrollNext();
-    setIndex((prev) => Math.max(0, Math.min(Math.max(1, slideCount) - 1, prev + 1)));
-  }, [emblaApi, slideCount]);
-
-  return {
-    carouselRef,
-    index,
-    total: slideCount,
-    canScrollPrev: index > 0,
-    canScrollNext: index < slideCount - 1,
-    scrollPrev,
-    scrollNext,
-  };
-}
-
-export type CarouselProps = {
+/** `page`, `defaultPage` and `onPageChange` count from 1. */
+export type CarouselProps = Pick<
+  CarouselOptions,
+  | "align"
+  | "controller"
+  | "defaultPage"
+  | "dragFree"
+  | "loop"
+  | "onPageChange"
+  | "orientation"
+  | "page"
+  | "slidesPerPage"
+> & {
   items?: readonly ReactNode[];
   label: string;
-  orientation?: CarouselOrientation;
   className?: string;
   children?: ReactNode;
 };
 
-function handleCarouselKeyDown(
-  event: KeyboardEvent,
-  orientation: CarouselOrientation,
-  scrollPrev: () => void,
-  scrollNext: () => void,
-) {
-  const prevKey = orientation === "vertical" ? "ArrowUp" : "ArrowLeft";
-  const nextKey = orientation === "vertical" ? "ArrowDown" : "ArrowRight";
-  if (event.key === prevKey) {
-    event.preventDefault();
-    scrollPrev();
-  } else if (event.key === nextKey) {
-    event.preventDefault();
-    scrollNext();
-  }
-}
-
-function CarouselLegacyItems({ items, index }: { items: readonly ReactNode[]; index: number }) {
+function CarouselLegacyItems({ items }: { items: readonly ReactNode[] }) {
+  const { index, total } = useCarousel();
   return (
     <>
       <CarouselContent>
@@ -126,7 +79,7 @@ function CarouselLegacyItems({ items, index }: { items: readonly ReactNode[]; in
       <div className="flex items-center justify-between">
         <CarouselPrevious />
         <span className="text-xs tabular-nums text-muted-foreground">
-          {index + 1} / {items.length}
+          {index + 1} / {total}
         </span>
         <CarouselNext />
       </div>
@@ -134,98 +87,108 @@ function CarouselLegacyItems({ items, index }: { items: readonly ReactNode[]; in
   );
 }
 
-// Source: https://ui.shadcn.com/docs/components/base/carousel#api-reference
-export function Carousel({ items, label, orientation = "horizontal", className, children }: CarouselProps) {
-  const state = useCarouselState(items?.length ?? 0, orientation);
-  const regionRef = useRef<HTMLElement>(null);
-  const { scrollPrev, scrollNext } = state;
+// Source: https://ui-sdk.dev/docs/react/components/carousel#api-reference
+export function Carousel({ items, label, className, controller, children, ...props }: CarouselProps) {
   const labels = useUiLabels();
-
-  useEffect(() => {
-    const element = regionRef.current;
-    if (element === null) return;
-    const onKeyDown = (event: KeyboardEvent) => handleCarouselKeyDown(event, orientation, scrollPrev, scrollNext);
-    element.addEventListener("keydown", onKeyDown);
-    return () => element.removeEventListener("keydown", onKeyDown);
-  }, [orientation, scrollPrev, scrollNext]);
+  const [ownController] = useState(createCarouselController);
+  const { next, previous } = controller ?? ownController;
+  const [slideCount, setSlideCount] = useState(0);
+  const registerSlide = useCallback(() => {
+    setSlideCount((count) => count + 1);
+    return () => setSlideCount((count) => count - 1);
+  }, []);
 
   return (
-    <CarouselContext.Provider value={{ ...state, orientation }}>
-      <section
-        ref={regionRef}
-        aria-label={label}
-        aria-roledescription={labels.carousel}
-        className={cn("grid gap-3", className)}
-        data-orientation={orientation}
-        data-slot="carousel"
-      >
-        {items !== undefined ? <CarouselLegacyItems index={state.index} items={items} /> : children}
-      </section>
-    </CarouselContext.Provider>
+    <CarouselPrimitive
+      aria-label={label}
+      aria-roledescription={labels.carousel}
+      className={cn("grid gap-3", className)}
+      controller={controller ?? ownController}
+      {...props}
+    >
+      {({ page, pageCount, orientation, canPrevious, canNext }) => (
+        <CarouselContext.Provider
+          value={{
+            index: page - 1,
+            total: pageCount ?? items?.length ?? 0,
+            orientation,
+            canScrollPrev: canPrevious,
+            canScrollNext: canNext,
+            scrollPrev: () => previous(),
+            scrollNext: () => next(),
+            slideCount,
+            registerSlide,
+          }}
+        >
+          {items === undefined ? children : <CarouselLegacyItems items={items} />}
+        </CarouselContext.Provider>
+      )}
+    </CarouselPrimitive>
   );
 }
 
-export function CarouselContent({ className, children, ...props }: ComponentProps<"div">) {
-  const { carouselRef, orientation } = useCarousel();
+/** A vertical carousel is as tall as its current page. Set a height in `viewportClassName` to show more. */
+export function CarouselContent({
+  className,
+  viewportClassName,
+  ...props
+}: ComponentProps<typeof CarouselContentPrimitive> & { viewportClassName?: string }) {
   return (
-    <div ref={carouselRef} className="overflow-hidden rounded-md border border-border bg-surface-elevated">
-      <div
-        className={cn("flex", orientation === "vertical" && "flex-col", className)}
-        data-slot="carousel-content"
-        {...props}
-      >
-        {children}
-      </div>
-    </div>
+    <CarouselViewportPrimitive
+      className={cn(
+        "rounded-md border border-border bg-surface-elevated [scrollbar-width:none]",
+        "data-[orientation=vertical]:h-(--carousel-page-height)",
+        focusRingClass,
+        viewportClassName,
+      )}
+    >
+      <CarouselContentPrimitive className={cn("flex", className)} {...props} />
+    </CarouselViewportPrimitive>
   );
 }
 
-export function CarouselItem({ className, ...props }: ComponentProps<"div">) {
+export function CarouselItem({
+  className,
+  ...props
+}: Omit<ComponentProps<typeof CarouselItemPrimitive>, "render">) {
+  const { slideCount, registerSlide } = useCarouselContext();
   const labels = useUiLabels();
+  const localization = useUiLocalization();
+  useEffect(registerSlide, [registerSlide]);
+  const position = (index: number) =>
+    formatCopy(labels.slidePosition, {
+      position: formatNumber(index + 1, localization),
+      total: formatNumber(slideCount, localization),
+    });
   return (
-    <div
+    <CarouselItemPrimitive
       aria-roledescription={labels.slide}
       className={cn("min-w-0 shrink-0 basis-full p-4", className)}
-      data-slot="carousel-item"
+      // UI SDK names an unlabelled slide in English, so the name is there from the first render.
+      render={(itemProps, { index }) => (
+        <div aria-label={index < 0 ? labels.slide : position(index)} {...itemProps} />
+      )}
       {...props}
     />
   );
 }
 
-function CarouselStepButton({ direction, props }: { direction: "prev" | "next"; props: ButtonProps }) {
-  const { canScrollPrev, canScrollNext, scrollPrev, scrollNext } = useCarousel();
+type CarouselStepProps = ComponentProps<typeof CarouselNextPrimitive> & VariantProps<typeof buttonVariants>;
+
+export function CarouselPrevious({ variant = "outline", size = "sm", className, ...props }: CarouselStepProps) {
   const labels = useUiLabels();
-  const isPrev = direction === "prev";
-  const {
-    variant = "outline",
-    size = "sm",
-    children = isPrev ? labels.previous : labels.next,
-    onClick,
-    ...rest
-  } = props;
   return (
-    <Button
-      data-slot={isPrev ? "carousel-previous" : "carousel-next"}
-      disabled={isPrev ? !canScrollPrev : !canScrollNext}
-      onClick={(event) => {
-        if (isPrev) scrollPrev();
-        else scrollNext();
-        onClick?.(event);
-      }}
-      size={size}
-      type="button"
-      variant={variant}
-      {...rest}
-    >
-      {children}
-    </Button>
+    <CarouselPreviousPrimitive className={cn(buttonVariants({ variant, size }), className)} {...props}>
+      {props.children ?? labels.previous}
+    </CarouselPreviousPrimitive>
   );
 }
 
-export function CarouselPrevious(props: ButtonProps) {
-  return <CarouselStepButton direction="prev" props={props} />;
-}
-
-export function CarouselNext(props: ButtonProps) {
-  return <CarouselStepButton direction="next" props={props} />;
+export function CarouselNext({ variant = "outline", size = "sm", className, ...props }: CarouselStepProps) {
+  const labels = useUiLabels();
+  return (
+    <CarouselNextPrimitive className={cn(buttonVariants({ variant, size }), className)} {...props}>
+      {props.children ?? labels.next}
+    </CarouselNextPrimitive>
+  );
 }
