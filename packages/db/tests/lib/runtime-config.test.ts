@@ -24,15 +24,16 @@ async function setupDb(): Promise<Database> {
   return db;
 }
 
+const author = { tenantId: tenantA, actorId: actor };
+const catalog = billingCatalogFor(baseSettings);
 const publish = (db: Database, expectedVersion: number, idempotencyKey: string, settings = baseSettings) =>
   db.withTenant(tenantA, (tx) =>
-    publishConfigVersion(tx, { tenantId: tenantA, actorId: actor, expectedVersion, idempotencyKey, settings }),
+    publishConfigVersion(tx, { ...author, expectedVersion, idempotencyKey, settings }, catalog),
   );
 
 test("hiding offers preserves their keys across publication and rollback", async () => {
   const db = await setupDb();
   await publish(db, 0, "initial");
-  const catalog = billingCatalogFor(baseSettings);
   const plans = catalog.plans.map((plan) => ({ ...plan, visible: false }));
   const packs = catalog.packs.map((pack) => ({ ...pack, visible: false }));
   const [first] = packs;
@@ -44,18 +45,16 @@ test("hiding offers preserves their keys across publication and rollback", async
       ValidationFailure,
     );
   }
-  await expect(
-    db.withTenant(tenantA, (tx) =>
-      rollbackConfigVersion(tx, {
-        tenantId: tenantA,
-        actorId: actor,
-        expectedVersion: 2,
-        sourceVersion: 1,
-        idempotencyKey: "restore",
-        reason: "Restore original offers",
-      }),
-    ),
-  ).rejects.toBeInstanceOf(ValidationFailure);
+  const restore = {
+    ...author,
+    expectedVersion: 2,
+    sourceVersion: 1,
+    idempotencyKey: "restore",
+    reason: "Restore offers",
+  };
+  await expect(db.withTenant(tenantA, (tx) => rollbackConfigVersion(tx, restore, catalog))).rejects.toBeInstanceOf(
+    ValidationFailure,
+  );
   const history = await db.withTenant(tenantA, (tx) => listConfigHistory(tx, tenantA));
   expect(history.versions[0]?.settings.billing).toEqual(billing);
   expect([history.activeVersion, history.audit.length]).toEqual([2, 2]);
@@ -98,8 +97,8 @@ test("rolls back as a new immutable version while preserving pinned versions", a
     idempotencyKey: "rb-1",
     reason: "Restore initial branding",
   };
-  const v3 = await db.withTenant(tenantA, (tx) => rollbackConfigVersion(tx, rbInput));
-  const v3Replay = await db.withTenant(tenantA, (tx) => rollbackConfigVersion(tx, rbInput));
+  const v3 = await db.withTenant(tenantA, (tx) => rollbackConfigVersion(tx, rbInput, catalog));
+  const v3Replay = await db.withTenant(tenantA, (tx) => rollbackConfigVersion(tx, rbInput, catalog));
   expect([v3.resultingVersion, v3.sourceVersion, v3.envelope.settings.appName]).toEqual([3, 1, "Lectern"]);
   expect([v3Replay.replayed, v3Replay.resultingVersion]).toEqual([true, 3]);
   expect((await db.withTenant(tenantA, (tx) => getConfigVersion(tx, tenantA, 2)))?.settings.appName).toBe(

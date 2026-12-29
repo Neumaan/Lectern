@@ -186,6 +186,10 @@ test("staff publishes and rolls back settings from /admin/config", async ({ brow
     ["publish", "E2E publish check"],
   ];
   const finalHistory = await readHistory(request, staffToken);
+  expect(finalHistory.versions[1]?.settings.billing?.newSalesAllowed).toBe(
+    !(baseline.billing ?? initialHistory.billingDefaults)?.newSalesAllowed,
+  );
+  expect(finalHistory.versions[0]?.settings.billing).toEqual(baseline.billing);
   expect(finalHistory.audit.slice(0, expectedAudit.length).map((entry) => [entry.action, entry.reason])).toEqual(
     expectedAudit,
   );

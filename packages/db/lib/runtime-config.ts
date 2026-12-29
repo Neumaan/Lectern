@@ -4,6 +4,7 @@ import {
   configIdempotencyKeySchema,
   productSettingsSchema,
   retainsBillingKeys,
+  type BillingCatalog,
   type PublishedSettingsEnvelope,
 } from "@acme/config";
 import { NotFoundFailure, ValidationFailure } from "@acme/errors";
@@ -136,11 +137,12 @@ async function insertAuditAndReceipt(tx: TenantTransaction, input: CommitConfigI
 async function commitConfigMutation(
   tx: TenantTransaction,
   input: CommitConfigInput,
+  defaults: BillingCatalog,
 ): Promise<ConfigMutationResult> {
   if (input.previousVersion !== null) {
     const active = await getConfigVersion(tx, input.tenantId, input.previousVersion);
     if (!active) throw new NotFoundFailure({ code: "NOT_FOUND" });
-    if (!retainsBillingKeys(active.settings, input.settings)) {
+    if (!retainsBillingKeys(active.settings.billing ?? defaults, input.settings.billing ?? defaults)) {
       throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["billing"] });
     }
   }
@@ -196,6 +198,7 @@ async function prepareMutation(
 export async function publishConfigVersion(
   tx: TenantTransaction,
   input: PublishConfigInput,
+  defaults: BillingCatalog,
 ): Promise<ConfigMutationResult> {
   const tenantId = await assertTenantContext(tx, input.tenantId);
   const base = validateMutationBase(input);
@@ -219,7 +222,7 @@ export async function publishConfigVersion(
     expectedVersion: input.expectedVersion,
   });
   if ("replay" in prep) return prep.replay;
-  return commitConfigMutation(tx, {
+  const mutation: CommitConfigInput = {
     tenantId,
     operation: "publish",
     requestHash,
@@ -229,12 +232,14 @@ export async function publishConfigVersion(
     reason: normalizedReason,
     settings: settings.data,
     ...base,
-  });
+  };
+  return commitConfigMutation(tx, mutation, defaults);
 }
 
 export async function rollbackConfigVersion(
   tx: TenantTransaction,
   input: RollbackConfigInput,
+  defaults: BillingCatalog,
 ): Promise<ConfigMutationResult> {
   const tenantId = await assertTenantContext(tx, input.tenantId);
   const base = validateMutationBase(input);
@@ -258,7 +263,7 @@ export async function rollbackConfigVersion(
   if ("replay" in prep) return prep.replay;
   const source = await getConfigVersion(tx, tenantId, input.sourceVersion);
   if (!source) throw new NotFoundFailure({ code: "NOT_FOUND" });
-  return commitConfigMutation(tx, {
+  const mutation: CommitConfigInput = {
     tenantId,
     operation: "rollback",
     requestHash,
@@ -268,5 +273,6 @@ export async function rollbackConfigVersion(
     reason: reason.data,
     settings: source.settings,
     ...base,
-  });
+  };
+  return commitConfigMutation(tx, mutation, defaults);
 }

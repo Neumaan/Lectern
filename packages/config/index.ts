@@ -1,4 +1,4 @@
-export { billingCatalogFor, retainsBillingKeys } from "./lib/plans.ts";
+export { billingCatalogFor, retainsBillingKeys, type BillingCatalog } from "./lib/plans.ts";
 export {
   copyOverridesSchema,
   defaultPublicContent,

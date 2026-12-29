@@ -1,12 +1,13 @@
 import { z } from "zod";
+import { keptActionSchema } from "./policies.ts";
 import { safeTextSchema, templateTextSchema, copyTokenPattern } from "./content-copy.ts";
 import defaults from "../defaults/plans.json" with { type: "json" };
 
 const positive = z.int().positive();
 const text = z.string().trim().min(1);
 const offer = { key: text, label: safeTextSchema(120), visible: z.boolean(), order: z.int().nonnegative() };
-const price = { dodoProductId: text.optional(), taxIncluded: z.boolean() };
-const intervalPrice = z.strictObject({ ...price, intervalMonths: positive, usdCents: z.int().min(100) });
+const priceMetadata = { dodoProductId: text.optional(), taxIncluded: z.boolean() };
+const intervalPrice = z.strictObject({ ...priceMetadata, intervalMonths: positive, usdCents: z.int().min(100) });
 const unique = (values: readonly unknown[]) => new Set(values).size === values.length;
 const prices = z
   .array(intervalPrice)
@@ -20,7 +21,7 @@ const prices = z
 const plan = z.strictObject({ ...offer, monthlyCredits: positive, prices });
 const pack = z.strictObject({
   ...offer,
-  ...price,
+  ...priceMetadata,
   credits: positive,
   validDays: positive,
   usdCents: z.int().min(50),
@@ -49,7 +50,7 @@ export const billingCatalogSchema = z
     packReminderDays: z.array(positive).refine(unique),
     newSalesAllowed: z.boolean(),
     dailyRunUtc: z.iso.time({ precision: -1 }),
-    keptActions: z.array(z.enum(["view", "delete", "revoke"])).refine(unique),
+    keptActions: z.array(keptActionSchema).refine(unique),
     notices: z.strictObject({
       lowCredits: notice("credits"),
       packExpiring: notice("credits", "expiryDate"),
@@ -62,16 +63,14 @@ export const billingCatalogSchema = z
     "Plan and pack keys must be unique.",
   );
 
-type BillingCatalog = z.infer<typeof billingCatalogSchema>;
+export type BillingCatalog = z.infer<typeof billingCatalogSchema>;
 
 type CatalogSettings = { billing?: BillingCatalog | undefined };
 export function billingCatalogFor(settings: CatalogSettings): BillingCatalog {
   return settings.billing ?? billingCatalogSchema.parse(defaults, { jitless: true });
 }
 
-export function retainsBillingKeys(active: CatalogSettings, candidate: CatalogSettings): boolean {
-  const current = billingCatalogFor(active);
-  const next = billingCatalogFor(candidate);
+export function retainsBillingKeys(current: BillingCatalog, next: BillingCatalog): boolean {
   return (["plans", "packs"] as const).every((kind) => {
     const keys = new Set(next[kind].map((item) => item.key));
     return current[kind].every((item) => keys.has(item.key));

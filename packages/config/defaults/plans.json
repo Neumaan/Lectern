@@ -7,16 +7,8 @@
       "order": 1,
       "monthlyCredits": 300,
       "prices": [
-        {
-          "intervalMonths": 1,
-          "usdCents": 1500,
-          "taxIncluded": false
-        },
-        {
-          "intervalMonths": 12,
-          "usdCents": 14400,
-          "taxIncluded": false
-        }
+        { "intervalMonths": 1, "usdCents": 1500, "taxIncluded": false },
+        { "intervalMonths": 12, "usdCents": 14400, "taxIncluded": false }
       ]
     },
     {
@@ -26,16 +18,8 @@
       "order": 2,
       "monthlyCredits": 750,
       "prices": [
-        {
-          "intervalMonths": 1,
-          "usdCents": 3000,
-          "taxIncluded": false
-        },
-        {
-          "intervalMonths": 12,
-          "usdCents": 28800,
-          "taxIncluded": false
-        }
+        { "intervalMonths": 1, "usdCents": 3000, "taxIncluded": false },
+        { "intervalMonths": 12, "usdCents": 28800, "taxIncluded": false }
       ]
     },
     {
@@ -45,16 +29,8 @@
       "order": 3,
       "monthlyCredits": 1800,
       "prices": [
-        {
-          "intervalMonths": 1,
-          "usdCents": 6000,
-          "taxIncluded": false
-        },
-        {
-          "intervalMonths": 12,
-          "usdCents": 57600,
-          "taxIncluded": false
-        }
+        { "intervalMonths": 1, "usdCents": 6000, "taxIncluded": false },
+        { "intervalMonths": 12, "usdCents": 57600, "taxIncluded": false }
       ]
     }
   ],

@@ -24,6 +24,7 @@ import type { TenantId } from "@acme/ids";
 import type { DeliveryResult, PublicSettingsStore } from "./public-settings-store.ts";
 
 const publishRequestSchema = configPublishRequestSchema;
+const billingDefaults = billingCatalogFor({});
 const rollbackRequestSchema = configRollbackRequestSchema;
 const reviewRequestSchema = configReviewRequestSchema;
 const repairDeliveryRequestSchema = configRepairDeliveryRequestSchema;
@@ -145,13 +146,12 @@ async function executePublish(deps: ServiceDeps, actor: ConfigActor | undefined,
     settings: input.settings,
     reason: input.reason ?? null,
   });
+  const command = { tenantId: authorized.tenantId, actorId: authorized.userId, ...input };
   const committed = await runWithReconcile(
     deps,
     { tenantId: authorized.tenantId, operation: "publish", idempotencyKey: input.idempotencyKey, requestHash },
     () =>
-      deps.database.withTenant(authorized.tenantId, (tx) =>
-        publishConfigVersion(tx, { tenantId: authorized.tenantId, actorId: authorized.userId, ...input }),
-      ),
+      deps.database.withTenant(authorized.tenantId, (tx) => publishConfigVersion(tx, command, billingDefaults)),
   );
   return finalizeDelivery(deps, authorized.tenantId, committed);
 }
@@ -167,13 +167,12 @@ async function executeRollback(deps: ServiceDeps, actor: ConfigActor | undefined
     sourceVersion: input.sourceVersion,
     reason: input.reason,
   });
+  const command = { tenantId: authorized.tenantId, actorId: authorized.userId, ...input };
   const committed = await runWithReconcile(
     deps,
     { tenantId: authorized.tenantId, operation: "rollback", idempotencyKey: input.idempotencyKey, requestHash },
     () =>
-      deps.database.withTenant(authorized.tenantId, (tx) =>
-        rollbackConfigVersion(tx, { tenantId: authorized.tenantId, actorId: authorized.userId, ...input }),
-      ),
+      deps.database.withTenant(authorized.tenantId, (tx) => rollbackConfigVersion(tx, command, billingDefaults)),
   );
   return finalizeDelivery(deps, authorized.tenantId, committed);
 }
@@ -204,7 +203,7 @@ export function createRuntimeSettingsService(deps: ServiceDeps) {
       const authorized = requireConfigAction(actor, "history");
       return deps.database.withTenant(authorized.tenantId, async (tx) => ({
         ...(await listConfigHistory(tx, authorized.tenantId)),
-        billingDefaults: billingCatalogFor({}),
+        billingDefaults,
       }));
     },
     review: (actor: ConfigActor | undefined, raw: unknown) => executeReview(deps, actor, raw),
