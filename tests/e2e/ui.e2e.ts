@@ -3,18 +3,13 @@ import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 import { defaultLocalization, defaultProductSettings } from "@acme/config";
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, workspaceHeaderActions } from "../playwright/workspace.ts";
 import { appOrigin, uiRoutes } from "../../config/ui-routes.ts";
+import { auditAxe, fitViewport, viewports } from "./accessibility.ts";
 
 test.use({ deviceScaleFactor: 1 });
 
 type Route = (typeof uiRoutes)[number];
-const viewports = [
-  { width: 360, height: 800 },
-  { width: 768, height: 1024 },
-  { width: 1440, height: 900 },
-] as const;
 const firstParty = new Set([appOrigin("site"), appOrigin("web"), appOrigin("api")]);
 const productName = defaultProductSettings.appName;
 /** The font swap alone cost the help page 0.14 on Linux. */
@@ -26,19 +21,6 @@ async function openRoute(page: Page, route: Route) {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(route.heading);
   await expect(page).toHaveTitle(`${route.heading} | ${productName}`);
   await expect(page.getByRole("main")).toBeVisible();
-}
-
-async function auditAxe(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"])
-    .analyze();
-  expect(
-    violations.map(({ id, impact, nodes }) => ({
-      id,
-      impact,
-      nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
-    })),
-  ).toEqual([]);
 }
 
 function link(page: Page | Locator, name: string) {
@@ -83,14 +65,6 @@ async function tabTo(page: Page, action: Locator) {
     return parseFloat(style.outlineWidth) > 0 || style.boxShadow !== "none";
   });
   expect(focusIndicator).toBe(true);
-}
-
-async function fitViewport(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-  await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
 }
 
 async function screenshot(page: Page, testInfo: TestInfo, name: string) {

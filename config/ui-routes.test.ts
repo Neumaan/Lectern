@@ -3,7 +3,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, test } from "vitest";
-import { appOrigin, publishedRoutes, uiRoutes, validateUiRoutes, type UiRoute } from "./ui-routes.ts";
+import { APP_ROUTES } from "@acme/config";
+import {
+  accountPages,
+  appOrigin,
+  publishedRoutes,
+  uiRoutes,
+  validateAccountPages,
+  validateUiRoutes,
+  workspacePages,
+  type UiRoute,
+} from "./ui-routes.ts";
 
 test("the audit registry includes the published help content and workspace entry", () => {
   expect(() => validateUiRoutes(uiRoutes)).not.toThrow();
@@ -34,6 +44,33 @@ test("rejects a registry with either the help or workspace entry removed", () =>
 test("validates regardless of site route ordering and ignores unrelated app routes", () => {
   const reversed: UiRoute[] = [...uiRoutes].reverse();
   expect(() => validateUiRoutes(reversed)).not.toThrow();
+});
+
+test("the accessibility audit covers every workspace page as the visitor who sees it", () => {
+  expect(() => validateAccountPages(accountPages)).not.toThrow();
+  expect(accountPages.map(({ path, visitor }) => `${visitor} ${path}`)).toEqual([
+    "guest /sign-in",
+    "guest /sign-up",
+    "customer /app/settings/preferences",
+    "customer /app/settings/profile",
+    "customer /app/settings/security",
+    "staff /admin",
+    "staff /admin/config",
+  ]);
+});
+
+test("fails when a workspace page is added without an audit entry, or an entry has no page", () => {
+  const withBilling = workspacePages({ ...APP_ROUTES, billing: "/app/settings/billing" });
+  expect(withBilling).toContain("/app/settings/billing");
+  expect(() => validateAccountPages(accountPages, withBilling)).toThrow(
+    "Every workspace page must appear in the accessibility audit.",
+  );
+  expect(() => validateAccountPages(accountPages.slice(1))).toThrow(
+    "Every workspace page must appear in the accessibility audit.",
+  );
+  expect(() =>
+    validateAccountPages([...accountPages, { path: "/app/gone", visitor: "customer", heading: "Gone" }]),
+  ).toThrow("Every workspace page must appear in the accessibility audit.");
 });
 
 function routesForFiles(files: readonly string[]) {

@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
+import {
+  ADMIN_CONFIG_PATH,
+  ADMIN_PATH,
+  APP_ROUTES,
+  defaultPublicContent,
+  publicSiteRouteSchema,
+} from "@acme/config";
 import { localStack as local } from "@acme/local-stack";
 
 export const uiRoutes = [
@@ -7,6 +14,21 @@ export const uiRoutes = [
   { id: "help", app: "site", path: "/help", heading: "Help", javascriptKiB: 100 },
   { id: "workspace", app: "web", path: "/app", heading: "Workspace", javascriptKiB: 250 },
 ] as const;
+
+export type AccountPage = { path: string; visitor: "guest" | "customer" | "staff"; heading: string };
+
+const { copy, signIn } = defaultPublicContent;
+
+/** Workspace pages outside `uiRoutes`: `tests/e2e/accessibility.e2e.ts` audits them as the visitor who sees them. */
+export const accountPages: readonly AccountPage[] = [
+  { path: APP_ROUTES.signIn, visitor: "guest", heading: signIn.heading },
+  { path: APP_ROUTES.signUp, visitor: "guest", heading: signIn.signUpHeading },
+  { path: APP_ROUTES.preferences, visitor: "customer", heading: copy.preferencesHeading },
+  { path: APP_ROUTES.profile, visitor: "customer", heading: copy.profileHeading },
+  { path: APP_ROUTES.security, visitor: "customer", heading: copy.securityHeading },
+  { path: ADMIN_PATH, visitor: "staff", heading: copy.staffConsoleHeading },
+  { path: ADMIN_CONFIG_PATH, visitor: "staff", heading: copy.staffConsoleHeading },
+];
 
 export function appOrigin(app: keyof typeof local.ports) {
   return `http://${app === "web" ? local.workspaceHost : local.host}:${local.ports[app]}`;
@@ -37,9 +59,23 @@ export function validateUiRoutes(routes: readonly UiRoute[]) {
   assert.deepEqual(audited, published, "Every public content route must appear in the UI audit.");
   assert.deepEqual(
     routes.filter(({ app }) => app === "web").map(({ path }) => path),
-    ["/app"],
+    [APP_ROUTES.workspace],
     "The workspace entry route must appear in the UI audit.",
   );
 }
 
-if (import.meta.main) validateUiRoutes(uiRoutes);
+/** Every page the workspace host serves: the shared routes that the public site does not own, and the staff console. */
+export function workspacePages(routes: Readonly<Record<string, string>> = APP_ROUTES) {
+  const shared = Object.values(routes).filter((path) => !publicSiteRouteSchema.safeParse(path).success);
+  return [...shared, ADMIN_PATH, ADMIN_CONFIG_PATH].sort();
+}
+
+export function validateAccountPages(pages: readonly AccountPage[], expected = workspacePages()) {
+  const audited = [...uiRoutes.filter(({ app }) => app === "web"), ...pages].map(({ path }) => path).sort();
+  assert.deepEqual(audited, expected, "Every workspace page must appear in the accessibility audit.");
+}
+
+if (import.meta.main) {
+  validateUiRoutes(uiRoutes);
+  validateAccountPages(accountPages);
+}
