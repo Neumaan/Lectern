@@ -109,9 +109,10 @@ test("names the dialog and sheet close buttons with the published label", () => 
   expect(screen.getAllByRole("button", { name: "close: Close", hidden: true })).toHaveLength(2);
 });
 
-test("describes the carousel, its slides and its steps with the published labels", () => {
+test("describes the carousel, its slides and its steps with the published labels", async () => {
   renderWithUiKit(<Carousel items={[<p key="1">First frame</p>, <p key="2">Second frame</p>]} label="Frames" />, {
     labels: markedLabels,
+    localization: publishedLocalization({ locale: "hi-IN-u-nu-deva" }),
   });
   expect(screen.getByRole("region", { name: "Frames" }).getAttribute("aria-roledescription")).toBe(
     "carousel: carousel",
@@ -121,6 +122,8 @@ test("describes the carousel, its slides and its steps with the published labels
     "slide: slide",
     "slide: slide",
   ]);
+  const second = await screen.findByRole("group", { name: "slidePosition: २ of २" });
+  expect(second.textContent).toBe("Second frame");
   expect(screen.getByRole("button", { name: "previous: Previous" }).getAttribute("data-slot")).toBe(
     "carousel-previous",
   );

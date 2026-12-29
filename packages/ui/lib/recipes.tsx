@@ -5,6 +5,8 @@ export {
   CarouselItem,
   CarouselNext,
   CarouselPrevious,
+  CarouselThumbnail,
+  createCarouselController,
   useCarousel,
   type CarouselProps,
 } from "./carousel.tsx";

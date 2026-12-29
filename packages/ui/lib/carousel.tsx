@@ -7,6 +7,7 @@ import {
   CarouselPrevious as CarouselPreviousPrimitive,
   CarouselViewport as CarouselViewportPrimitive,
   createCarouselController,
+  type CarouselController,
   type CarouselOptions,
 } from "@ui-sdk/react/carousel";
 import type { VariantProps } from "class-variance-authority";
@@ -15,13 +16,17 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
 } from "react";
 import { buttonVariants } from "./button.tsx";
 import { useUiLabels, useUiLocalization } from "./ui-kit.tsx";
 import { cn, focusRingClass } from "./utils.ts";
+
+export { createCarouselController };
 
 type CarouselState = {
   /** The current page, from 0. `total` counts pages, so it equals the slide count at one slide per page. */
@@ -190,5 +195,50 @@ export function CarouselNext({ variant = "outline", size = "sm", className, ...p
     <CarouselNextPrimitive className={cn(buttonVariants({ variant, size }), className)} {...props}>
       {props.children ?? labels.next}
     </CarouselNextPrimitive>
+  );
+}
+
+/** Scrolls only the strip. `scrollIntoView` would also move the page around it. */
+function revealInStrip(thumbnail: HTMLElement) {
+  const viewport = thumbnail.closest('[data-slot="carousel-viewport"]');
+  if (viewport === null) return;
+  const box = thumbnail.getBoundingClientRect();
+  const view = viewport.getBoundingClientRect();
+  viewport.scrollLeft += Math.min(0, box.left - view.left) + Math.max(0, box.right - view.right);
+  viewport.scrollTop += Math.min(0, box.top - view.top) + Math.max(0, box.bottom - view.bottom);
+}
+
+type CarouselThumbnailProps = Omit<ComponentProps<"button">, "onClick" | "ref"> & {
+  /** The controller of the carousel this thumbnail pages. */
+  controller: CarouselController;
+  /** The page it shows, from 1. */
+  page: number;
+};
+
+// Source: https://ui-sdk.dev/docs/react/components/carousel#thumbnails
+export function CarouselThumbnail({ controller, page, className, ...props }: CarouselThumbnailProps) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const isCurrent = useSyncExternalStore(
+    controller.subscribe,
+    () => controller.getPage() === page,
+    () => false,
+  );
+  useEffect(() => {
+    if (isCurrent && ref.current !== null) revealInStrip(ref.current);
+  }, [isCurrent]);
+  return (
+    <button
+      aria-pressed={isCurrent}
+      className={cn(
+        "block w-full overflow-hidden rounded-sm border-2 border-border text-foreground transition-colors aria-pressed:border-primary",
+        focusRingClass,
+        className,
+      )}
+      data-slot="carousel-thumbnail"
+      onClick={() => controller.setPage(page)}
+      ref={ref}
+      type="button"
+      {...props}
+    />
   );
 }
