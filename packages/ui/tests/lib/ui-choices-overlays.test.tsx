@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, configure, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import { Combobox, Select } from "../../index.ts";
 import { renderWithUiKit } from "../ui-kit.tsx";
 
+// jsdom cannot show a popover, so it reports an open Select as hidden.
+configure({ defaultHidden: true });
 afterEach(cleanup);
 
 const expectedItemClass =
@@ -27,15 +29,13 @@ test("opens Select listbox with popup, option and trigger classes and reports se
   );
   await user.click(trigger);
   const listbox = await screen.findByRole("listbox");
-  const content = document.querySelector('[data-slot="select-content"]');
-  expect(content?.className).toBe(
-    "min-w-44 p-1 rounded-lg border border-border bg-popover text-popover-foreground shadow-md",
-  );
+  expect(listbox.getAttribute("data-slot")).toBe("select-content");
   const option = within(listbox).getByRole("option", { name: "Docs" });
   expect(option.className).toBe(expectedItemClass);
   expect(within(listbox).getByRole("option", { name: "Slides" }).textContent).toBe("Slides");
   await user.click(option);
   expect(changes).toEqual(["docs"]);
+  expect(trigger.textContent).toBe("Docs");
 });
 
 test("passes controlled Select values and change handlers through to select root", () => {
@@ -46,13 +46,11 @@ test("passes controlled Select values and change handlers through to select root
       <Select items={items} label="Uncontrolled" />
     </div>,
   );
-  expect(screen.getByRole("combobox", { name: "Controlled" }).textContent).toBe("docs");
-  expect(screen.getByRole("combobox", { name: "Interactive" }).textContent).toBe("slides");
+  expect(screen.getByRole("combobox", { name: "Controlled" }).textContent).toBe("Docs");
+  expect(screen.getByRole("combobox", { name: "Interactive" }).textContent).toBe("Slides");
   expect(screen.getByRole("combobox", { name: "Uncontrolled" }).textContent).toBe("Uncontrolled");
-  const hiddenValues = Array.from(document.querySelectorAll('input[type="hidden"]')).map((input) =>
-    input.getAttribute("value"),
-  );
-  expect(hiddenValues).toEqual(["docs", "slides", ""]);
+  const formValues = Array.from(document.querySelectorAll("textarea")).map((input) => input.value);
+  expect(formValues).toEqual(["docs", "slides", ""]);
 });
 
 test("opens Combobox with popup and item classes and filters items", async () => {

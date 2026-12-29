@@ -18,7 +18,7 @@ export const phoneSheetClass = cn(
 
 /** A row. On touch, only a pressed row is tinted, so the row focused on opening does not look chosen. */
 export const phoneSheetRowClass = cn(
-  "min-h-11 gap-3 rounded-md px-3 py-2.5 text-base [&>svg]:size-5 [&>svg]:shrink-0 active:bg-accent",
+  "min-h-11 gap-3 rounded-md px-3 py-2.5 text-base [&>svg]:size-5 [&>svg]:shrink-0 active:bg-accent data-[disabled]:bg-transparent",
   "pointer-coarse:in-data-[modality=pointer]:data-[highlighted]:not-active:bg-popover!",
 );
 
@@ -30,7 +30,9 @@ export const phoneSheetBackRowClass =
 export function PhoneSheetBody({ children }: { children: ReactNode }) {
   return (
     <PhoneSheetContext.Provider value={true}>
-      <div className="min-h-0 overflow-y-auto px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">{children}</div>
+      <div className="scroll-pb-9 overflow-y-auto px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        {children}
+      </div>
     </PhoneSheetContext.Provider>
   );
 }
