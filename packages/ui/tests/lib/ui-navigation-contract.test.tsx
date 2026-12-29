@@ -58,9 +58,9 @@ test("renders Accordion trigger and panel classes and content", () => {
   expect(trigger.getAttribute("data-slot")).toBe("accordion-trigger");
   expect(trigger.className).toContain("flex w-full flex-1 items-center justify-between");
   expect(trigger.className).toContain("py-3 text-start text-sm font-medium text-foreground");
-  const panel = screen.getByText("Answer");
+  const panel = screen.getByRole("region", { name: "Question" });
   expect(panel.getAttribute("data-slot")).toBe("accordion-panel");
-  expect(panel.className).toContain("pb-3 text-sm text-muted-foreground");
+  expect(panel.className).toContain("overflow-hidden text-sm text-muted-foreground");
   fireEvent.click(trigger);
   expect(screen.queryByText("Answer")).toBeNull();
 });

@@ -1,6 +1,7 @@
 import * as Parts from "@ui-sdk/react/command";
-import { ChevronRight, Loader2, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Search } from "lucide-react";
 import { useMemo, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { Button } from "./button.tsx";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./dialog.tsx";
 import { useUiLabels } from "./ui-kit.tsx";
 import { cn, focusRingClass, menuItemClass, overlaySurfaceClass } from "./utils.ts";
@@ -18,7 +19,7 @@ export type CommandItem = {
 } & ({ onSelect: () => unknown; items?: never } | { items: readonly CommandItem[]; onSelect?: never });
 
 const commandInputClass = cn(
-  "mb-2 flex h-9 w-full rounded-md border border-border bg-surface-elevated px-3 py-1 text-sm",
+  "mb-2 flex h-9 w-full rounded-md border border-border bg-surface-elevated px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base",
   "text-foreground placeholder:text-muted-foreground",
   focusRingClass,
 );
@@ -177,6 +178,36 @@ function DataEntry({ items, ...command }: Parts.CommandDataItem) {
   );
 }
 
+/** The way back for someone without a keyboard, and the name of the page they are on. */
+function PageHeader({ onBack, title }: { onBack: () => void; title: string }) {
+  const labels = useUiLabels();
+  return (
+    <div className="relative mb-2 flex min-h-8 items-center justify-center px-20 pointer-coarse:min-h-11">
+      <Button className="absolute start-0 pointer-coarse:h-11" onClick={onBack} size="sm" variant="ghost">
+        <ChevronLeft aria-hidden="true" className="rtl:-scale-x-100" />
+        {labels.back}
+      </Button>
+      <span className="truncate text-sm font-medium">{title}</span>
+    </div>
+  );
+}
+
+/** Runs the chosen item, then calls `onDone` once any promise it returned settles. */
+function useItemRunner(items: readonly CommandItem[], onDone: (() => void) | undefined) {
+  const root = useRef<HTMLDivElement>(null);
+  const finishAfter = async (work: Promise<unknown>) => {
+    await work;
+    // The palette may have been closed, and even opened again, while the command ran.
+    if (root.current) onDone?.();
+  };
+  const runItem = (id: string) => {
+    const chosen = withPages(items).find((item) => item.id === id);
+    const result = chosen?.onSelect?.();
+    return result instanceof Promise ? finishAfter(result) : onDone?.();
+  };
+  return { root, runItem };
+}
+
 export function Command({
   label,
   items,
@@ -190,20 +221,21 @@ export function Command({
 }) {
   const labels = useUiLabels();
   const prompt = placeholder ?? labels.searchCommands;
-  const root = useRef<HTMLDivElement>(null);
+  const { root, runItem } = useItemRunner(items, onDone);
+  const [controller] = useState(Parts.createCommandController);
+  const [pages, setPages] = useState<string[]>([]);
+  const page = withPages(items).find((item) => item.id === pages.at(-1));
   const data = useMemo(() => items.map(toCommandData), [items]);
-  const finishAfter = async (work: Promise<unknown>) => {
-    await work;
-    // The palette may have been closed, and even opened again, while the command ran.
-    if (root.current) onDone?.();
-  };
-  const runItem = (id: string) => {
-    const chosen = withPages(items).find((item) => item.id === id);
-    const result = chosen?.onSelect?.();
-    return result instanceof Promise ? finishAfter(result) : onDone?.();
-  };
   return (
-    <CommandRoot items={data} label={label} onAction={runItem} ref={root}>
+    <CommandRoot
+      controller={controller}
+      items={data}
+      label={label}
+      onAction={runItem}
+      onPagesChange={setPages}
+      ref={root}
+    >
+      {page && <PageHeader onBack={() => controller.pop() && controller.focus()} title={page.label} />}
       <Parts.CommandInput aria-label={prompt} className={commandInputClass} placeholder={prompt} />
       <CommandEmpty>{labels.noCommands}</CommandEmpty>
       <CommandList>
