@@ -64,6 +64,12 @@ Q11 was asked on a wrong premise and is replaced by Q17.
 
 - **Q38.** Enforce the guest share route limit from Q33, 120 requests per minute per client address, in the API's guest procedures when Phase 13 adds them, and add its **Runtime setting** with that consumer. In Phase 6 the route renders only the unavailable state, calls no API and has nothing to protect. Ticket 26 closes as `wontfix` for Phase 6. [Phase 13 link controls](../phase-13-exports-publishing-and-comments/spec.md#link-controls)
 
+### Delivery decision
+
+- **Grade:** C — confirmed by the owner on 2026-12-29
+
+- **Q39.** Merge the remaining Phase 5 and Phase 6 work into `stage` in one pull request, as a one-time exception to the 400-line limit. Its parts depend on each other, so splitting them now would take more than 70 pull requests. [Phases 1–4](../phase-5-environments-ci-and-staging/decisions.md#round-1-decisions) had the same exception. The limit applies again from Phase 7. [Branch and merge policy](../phase-1-monorepo-and-quality-baseline/spec.md#branch-and-merge-policy)
+
 ## D-024 — Authentication adapter
 
 - **Grade:** C — confirmed in the techstack grilling round
