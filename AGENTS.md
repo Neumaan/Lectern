@@ -1,5 +1,7 @@
 # Rules for AI agents and contributors
 
+Start each session in its own git worktree and branch from `origin/stage`.
+
 Read this file before changing anything. Each app and package may add its own `AGENTS.md` with stricter rules. The closest file to the code you edit wins.
 
 ## Commands
