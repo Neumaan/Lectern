@@ -1,0 +1,15 @@
+# 25. Correct an account's credits by command
+
+Status: ready-for-agent
+
+**What to build** — The project owner can fix a credit mistake with a permanent record of who and why.
+
+**Blocked by** — [06 Renew plans and grant credits every month](06-renew-and-grant-monthly.md)
+
+[Phase 7 · Owner commands](../spec.md#owner-commands) · [Decisions](../decisions.md#screens-email-and-operations) Q20
+
+- [ ] The command takes an account, a positive or negative amount, a reason, and an expiry for added credits. It runs only with the owner's direct database credentials.
+- [ ] It adds a ledger entry with the operator, time and reason. Repeating the same key changes nothing.
+- [ ] Removing more than the unused credits is refused with the available amount.
+
+## Comments
