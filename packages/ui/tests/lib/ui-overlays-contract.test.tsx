@@ -35,6 +35,7 @@ import {
   TooltipTrigger,
 } from "../../index.ts";
 import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 
 installJsdomObservers();
 afterEach(cleanup);
@@ -104,7 +105,7 @@ test("renders Sheet start and end sides with shared overlay scrim backdrops", ()
 });
 
 test("renders DropdownMenu and ContextMenu popup and item classes", () => {
-  render(
+  renderWithUiKit(
     <div>
       <DropdownMenu open>
         <DropdownMenuTrigger>Menu trigger</DropdownMenuTrigger>
@@ -121,7 +122,7 @@ test("renders DropdownMenu and ContextMenu popup and item classes", () => {
     </div>,
   );
   expect(document.querySelector('[data-slot="dropdown-menu-content"]')?.className).toBe(
-    `min-w-44 p-1 ${surfaceClass}`,
+    `min-w-44 p-1 ${surfaceClass} max-h-(--available-height) outline-none`,
   );
   expect(document.querySelector('[data-slot="context-menu-content"]')?.className).toBe(
     `min-w-44 p-1 ${surfaceClass}`,

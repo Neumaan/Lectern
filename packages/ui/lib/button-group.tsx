@@ -6,15 +6,16 @@ import type { ComponentProps } from "react";
 import { cn } from "./utils.ts";
 
 // Source: https://ui.shadcn.com/docs/components/base/button-group#api-reference
+// An open menu is drawn beside its trigger as a `[popover]`, so it is a child here but not one of the joined buttons.
 export const buttonGroupVariants = cva(
-  "flex w-fit items-stretch has-[>[data-slot=button-group]]:gap-2 [&>*]:focus-visible:relative [&>*]:focus-visible:z-10",
+  "flex w-fit items-stretch has-[>[data-slot=button-group]]:gap-2 [&>*:not([popover])]:focus-visible:relative [&>*:not([popover])]:focus-visible:z-10",
   {
     variants: {
       orientation: {
         horizontal:
-          "[&>*:not(:first-child)]:rounded-s-none [&>*:not(:first-child)]:border-s-0 [&>*:not(:last-child)]:rounded-e-none",
+          "[&>*:not([popover],:first-child)]:rounded-s-none [&>*:not([popover],:first-child)]:border-s-0 [&>*:not([popover]):has(~:not([popover]))]:rounded-e-none",
         vertical:
-          "flex-col [&>*:not(:first-child)]:rounded-t-none [&>*:not(:first-child)]:border-t-0 [&>*:not(:last-child)]:rounded-b-none",
+          "flex-col [&>*:not([popover],:first-child)]:rounded-t-none [&>*:not([popover],:first-child)]:border-t-0 [&>*:not([popover]):has(~:not([popover]))]:rounded-b-none",
       },
     },
     defaultVariants: {

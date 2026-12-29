@@ -1,103 +1,194 @@
-import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import { ChevronRight } from "lucide-react";
-import type { ComponentProps } from "react";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuContent,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuItemIndicator,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuSub,
+  MenuSubTrigger,
+  MenuTrigger,
+} from "@ui-sdk/react/menu";
+import { renderElement, type RenderProp } from "@ui-sdk/react/primitive";
+import type { ClassValue } from "clsx";
+import { Check, ChevronRight, Circle, Loader2 } from "lucide-react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 import {
   MenuShortcut,
-  SharedMenuCheckboxItem,
-  SharedMenuItem,
-  SharedMenuRadioItem,
   type MenuItemExtraProps,
-  type PopupPlacementProps,
   type SubTriggerExtraProps,
+  menuChoiceItemClass,
   menuContentClass,
+  menuIndicatorClass,
+  menuItemClassName,
   menuLabelClass,
   menuSeparatorClass,
-  menuSubTriggerClassName,
 } from "./overlay-shared.tsx";
+import { useUiLabels } from "./ui-kit.tsx";
 import { cn, overlaySurfaceClass } from "./utils.ts";
 
-// Source: https://ui.shadcn.com/docs/components/base/dropdown-menu#api-reference
-export const DropdownMenu = MenuPrimitive.Root;
-export const DropdownMenuTrigger = MenuPrimitive.Trigger;
-export const DropdownMenuGroup = MenuPrimitive.Group;
-export const DropdownMenuRadioGroup = MenuPrimitive.RadioGroup;
-export const DropdownMenuSub = MenuPrimitive.SubmenuRoot;
+type PartProps<P> = Omit<P, "children"> & { children?: ReactNode; "data-slot"?: string };
+type PartStyle<S> = {
+  className: string | ((state: S) => string | undefined) | undefined;
+  render: RenderProp<S> | undefined;
+};
 
-function DropdownPopup({
-  dataSlot,
-  className,
-  side,
-  align,
-  sideOffset,
-  ...props
-}: ComponentProps<typeof MenuPrimitive.Popup> & PopupPlacementProps & { dataSlot: string }) {
-  return (
-    <MenuPrimitive.Portal>
-      <MenuPrimitive.Positioner align={align} side={side} sideOffset={sideOffset}>
-        <MenuPrimitive.Popup
-          className={cn(menuContentClass, overlaySurfaceClass, className)}
-          data-slot={dataSlot}
-          {...props}
-        />
-      </MenuPrimitive.Positioner>
-    </MenuPrimitive.Portal>
-  );
+/** Merges the caller's class, and names the slot at render time because UI SDK overrides a `data-slot` prop. */
+function styled<S>(slot: string, { className, render }: PartStyle<S>, base: (state: S) => ClassValue) {
+  return {
+    className: (state: S) => cn(base(state), typeof className === "function" ? className(state) : className),
+    render: (props: Record<string, unknown>, state: S) =>
+      renderElement("div", { ...props, "data-slot": slot }, render, state),
+  };
 }
+
+// Source: https://ui-sdk.dev/docs/react/components/menu#api-reference
+export function DropdownMenu(props: ComponentProps<typeof Menu>) {
+  const labels = useUiLabels();
+  return <Menu pendingAnnouncement={labels.loading} {...props} />;
+}
+
+export const DropdownMenuTrigger = MenuTrigger;
+export const DropdownMenuGroup = MenuGroup;
+export const DropdownMenuRadioGroup = MenuRadioGroup;
+export const DropdownMenuSub = MenuSub;
 
 export function DropdownMenuContent({
+  align = "center",
+  className,
+  children,
+  "data-slot": slot = "dropdown-menu-content",
+  onKeyDown,
+  render,
   sideOffset = 6,
   ...props
-}: ComponentProps<typeof MenuPrimitive.Popup> & PopupPlacementProps) {
-  return <DropdownPopup dataSlot="dropdown-menu-content" sideOffset={sideOffset} {...props} />;
-}
-
-export function DropdownMenuSubContent({
-  side = "right",
-  align = "start",
-  sideOffset = 2,
-  ...props
-}: ComponentProps<typeof MenuPrimitive.Popup> & PopupPlacementProps) {
+}: PartProps<ComponentProps<typeof MenuContent>>) {
   return (
-    <DropdownPopup
+    <MenuContent
+      {...styled(slot, { className, render }, () => [
+        menuContentClass,
+        overlaySurfaceClass,
+        "max-h-(--available-height) outline-none",
+      ])}
       align={align}
-      dataSlot="dropdown-menu-sub-content"
-      side={side}
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        // A Base UI dialog around the menu would close on the same Escape.
+        if (event.key === "Escape") event.stopPropagation();
+      }}
       sideOffset={sideOffset}
       {...props}
-    />
+    >
+      {children}
+    </MenuContent>
   );
 }
 
-export function DropdownMenuLabel({ className, ...props }: ComponentProps<typeof MenuPrimitive.GroupLabel>) {
+export function DropdownMenuSubContent(props: ComponentProps<typeof DropdownMenuContent>) {
   return (
-    <MenuPrimitive.GroupLabel
-      className={cn(menuLabelClass, className)}
-      data-slot="dropdown-menu-label"
+    <DropdownMenuContent
+      align="start"
+      alignOffset={0}
+      data-slot="dropdown-menu-sub-content"
+      sideOffset={2}
       {...props}
     />
   );
 }
 
-export function DropdownMenuItem(props: ComponentProps<typeof MenuPrimitive.Item> & MenuItemExtraProps) {
-  return <SharedMenuItem dataSlot="dropdown-menu-item" {...props} />;
+export function DropdownMenuLabel({
+  className,
+  "data-slot": slot = "dropdown-menu-label",
+  render,
+  ...props
+}: PartProps<ComponentProps<typeof MenuGroupLabel>>) {
+  return <MenuGroupLabel {...styled(slot, { className, render }, () => menuLabelClass)} {...props} />;
 }
 
-export function DropdownMenuCheckboxItem(props: ComponentProps<typeof MenuPrimitive.CheckboxItem>) {
-  return <SharedMenuCheckboxItem dataSlot="dropdown-menu-checkbox-item" {...props} />;
-}
-
-export function DropdownMenuRadioItem(props: ComponentProps<typeof MenuPrimitive.RadioItem>) {
-  return <SharedMenuRadioItem dataSlot="dropdown-menu-radio-item" {...props} />;
-}
-
-export function DropdownMenuSeparator({ className, ...props }: ComponentProps<typeof MenuPrimitive.Separator>) {
+export function DropdownMenuItem({
+  className,
+  children,
+  "data-slot": slot = "dropdown-menu-item",
+  inset = false,
+  render,
+  variant = "default",
+  ...props
+}: PartProps<ComponentProps<typeof MenuItem>> & MenuItemExtraProps) {
   return (
-    <MenuPrimitive.Separator
-      className={cn(menuSeparatorClass, className)}
-      data-slot="dropdown-menu-separator"
+    <MenuItem
+      {...styled(slot, { className, render }, ({ pending }) => [
+        menuItemClassName(variant, inset),
+        pending && "cursor-progress text-muted-foreground",
+      ])}
+      data-inset={inset ? "" : undefined}
+      data-variant={variant}
       {...props}
-    />
+    >
+      {({ pending }) => (
+        <>
+          {children}
+          {pending && <Loader2 aria-hidden="true" className="ms-auto size-4 animate-spin" />}
+        </>
+      )}
+    </MenuItem>
   );
+}
+
+function ChoiceIndicator({ children }: { children: ReactNode }) {
+  return <MenuItemIndicator className={menuIndicatorClass}>{children}</MenuItemIndicator>;
+}
+
+export function DropdownMenuCheckboxItem({
+  className,
+  children,
+  "data-slot": slot = "dropdown-menu-checkbox-item",
+  render,
+  value,
+  ...props
+}: PartProps<Omit<ComponentProps<typeof MenuCheckboxItem>, "value">> & { value?: string }) {
+  const id = useId();
+  return (
+    <MenuCheckboxItem
+      {...styled(slot, { className, render }, () => menuChoiceItemClass)}
+      value={value ?? id}
+      {...props}
+    >
+      <ChoiceIndicator>
+        <Check aria-hidden="true" className="size-3.5" />
+      </ChoiceIndicator>
+      {children}
+    </MenuCheckboxItem>
+  );
+}
+
+export function DropdownMenuRadioItem({
+  className,
+  children,
+  "data-slot": slot = "dropdown-menu-radio-item",
+  render,
+  ...props
+}: PartProps<ComponentProps<typeof MenuRadioItem>>) {
+  return (
+    <MenuRadioItem {...styled(slot, { className, render }, () => menuChoiceItemClass)} {...props}>
+      <ChoiceIndicator>
+        <Circle aria-hidden="true" className="size-2 fill-current" />
+      </ChoiceIndicator>
+      {children}
+    </MenuRadioItem>
+  );
+}
+
+export function DropdownMenuSeparator({
+  className,
+  "data-slot": slot = "dropdown-menu-separator",
+  render,
+  ...props
+}: PartProps<ComponentProps<typeof MenuSeparator>>) {
+  return <MenuSeparator {...styled(slot, { className, render }, () => menuSeparatorClass)} {...props} />;
 }
 
 export function DropdownMenuShortcut(props: ComponentProps<"span">) {
@@ -106,19 +197,20 @@ export function DropdownMenuShortcut(props: ComponentProps<"span">) {
 
 export function DropdownMenuSubTrigger({
   className,
-  inset = false,
   children,
+  "data-slot": slot = "dropdown-menu-sub-trigger",
+  inset = false,
+  render,
   ...props
-}: ComponentProps<typeof MenuPrimitive.SubmenuTrigger> & SubTriggerExtraProps) {
+}: PartProps<ComponentProps<typeof MenuSubTrigger>> & SubTriggerExtraProps) {
   return (
-    <MenuPrimitive.SubmenuTrigger
-      className={menuSubTriggerClassName(inset, className)}
+    <MenuSubTrigger
+      {...styled(slot, { className, render }, () => menuItemClassName("default", inset))}
       data-inset={inset ? "" : undefined}
-      data-slot="dropdown-menu-sub-trigger"
       {...props}
     >
       {children}
       <ChevronRight aria-hidden="true" className="ms-auto size-4 text-muted-foreground rtl:-scale-x-100" />
-    </MenuPrimitive.SubmenuTrigger>
+    </MenuSubTrigger>
   );
 }
