@@ -31,6 +31,8 @@ permissions:
     skills: false
   "@tanstack/react-table":
     skills: false
+  "@ui-sdk/core":
+    skills: false
 patchedDependencies:
   "@clerk/clerk-js@6.50.6": patches/@clerk__clerk-js@6.50.6.patch
   "@clerk/shared@4.55.0": patches/@clerk__shared@4.55.0.patch

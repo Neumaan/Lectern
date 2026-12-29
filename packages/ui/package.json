@@ -8,6 +8,7 @@
   ],
   "exports": {
     ".": "./index.ts",
+    "./layer.css": "./layer.css",
     "./tokens.css": "./tokens.css",
     "./theme.css": "./theme.css"
   },
@@ -23,6 +24,8 @@
     "@fontsource-variable/geist-mono": "5.3.1",
     "@fontsource-variable/noto-sans-devanagari": "5.3.2",
     "@tanstack/react-table": "9.3.1",
+    "@ui-sdk/core": "0.1.0-beta.26",
+    "@ui-sdk/react": "0.1.0-beta.26",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "cmdk": "1.1.1",
