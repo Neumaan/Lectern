@@ -5,7 +5,6 @@ import {
   createPgMigrationExecutor,
   createPgPool,
   loadWorkspaceMigrations,
-  parseDatabaseEnv,
   provisionAccount,
   resetDevelopmentDatabase,
   resolveAccount,
@@ -14,8 +13,9 @@ import {
   type MigrationExecutor,
 } from "@acme/db";
 import * as fc from "fast-check";
+import { disposableSettings } from "./disposable-postgres.ts";
 
-const settings = { ...parseDatabaseEnv(process.env, "local"), maxConnections: 8 };
+const settings = { ...disposableSettings(process.env), maxConnections: 8 };
 const now = new Date("2026-12-01T09:30:00.000Z");
 const provision = (pool: DatabasePool, subject: string) =>
   provisionAccount(pool, { provider: "clerk", subject, settings: { termsVersion: "2027-01" }, now });

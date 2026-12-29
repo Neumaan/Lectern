@@ -5,7 +5,7 @@ This directory configures the disposable local Postgres 18 database used for Pha
 ## Prerequisites
 
 - Docker Desktop (or another Docker engine) running locally.
-- Development credentials only. `localDatabase` in `@acme/local-stack` owns the database name, port, roles and passwords, and `localDatabaseUrl` builds the local URLs that `@acme/db` falls back to. `compose.yaml` and `init-db.sql` cannot import it, so `compose.test.ts` fails when they drift from it. It is a separate export from `localStack`, which app bundles import, so no app bundle carries the passwords:
+- Development credentials only. `localDatabase` in `@acme/local-stack` owns the image, database name, port, roles and passwords, and `localDatabaseUrl` builds the local URLs that `@acme/db` falls back to. `compose.yaml` and `init-db.sql` cannot import it, so `compose.test.ts` fails when they drift from it. It is a separate export from `localStack`, which app bundles import, so no app bundle carries the passwords:
   - Migration role: `slides_migrator` (`MIGRATION_DATABASE_URL`)
   - Limited application role: `slides_app` (`APP_DATABASE_URL`)
 
@@ -38,20 +38,8 @@ Invalid values fail fast with `VALIDATION_ERROR` and the setting name without pr
 
 ## Real Postgres 18 evidence suite
 
-With `pnpm db:up` running:
-
 ```bash
-APP_PROFILE=local \
-APP_DATABASE_URL="postgresql://slides_app:local-app-password@127.0.0.1:5432/slides_local" \
-MIGRATION_DATABASE_URL="postgresql://slides_migrator:local-migrator-password@127.0.0.1:5432/slides_local" \
 pnpm db:verify:pg
 ```
 
-On Windows PowerShell:
-
-```powershell
-$env:APP_PROFILE = "local"
-$env:APP_DATABASE_URL = "postgresql://slides_app:local-app-password@127.0.0.1:5432/slides_local"
-$env:MIGRATION_DATABASE_URL = "postgresql://slides_migrator:local-migrator-password@127.0.0.1:5432/slides_local"
-pnpm db:verify:pg
-```
+The suite erases the database it connects to. `disposable-postgres.ts` therefore starts an empty Postgres 18 on a free port, points the suite at it and deletes the container afterwards. It needs Docker running, but not `pnpm db:up`. It overrides `APP_DATABASE_URL` and `MIGRATION_DATABASE_URL`, and an evidence file run on its own refuses port 5432, so your `slides_local` data stays.

@@ -6,7 +6,6 @@ import {
   createPgMigrationExecutor,
   createPgPool,
   loadWorkspaceMigrations,
-  parseDatabaseEnv,
   resetDevelopmentDatabase,
   runMigrations,
   StaleWriteFailure,
@@ -14,10 +13,11 @@ import {
   type DatabaseSettings,
   type MigrationExecutor,
 } from "@acme/db";
+import { disposableSettings } from "./disposable-postgres.ts";
 
 function requireSettings(): DatabaseSettings {
   return {
-    ...parseDatabaseEnv(process.env, "local"),
+    ...disposableSettings(process.env),
     maxConnections: 2,
   };
 }

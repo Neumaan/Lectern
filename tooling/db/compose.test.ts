@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8");
-const { port, name, roles } = localDatabase;
+const { image, port, name, roles } = localDatabase;
 
-test("starts the compose database with the name, port and admin role that local-stack owns", () => {
+test("starts the compose database with the image, name, port and admin role that local-stack owns", () => {
   const compose = read("./compose.yaml");
   const setting = (key: string) => new RegExp(`^\\s+${key}: (.+)$`, "mu").exec(compose)?.[1];
   expect([setting("POSTGRES_DB"), setting("POSTGRES_USER"), setting("POSTGRES_PASSWORD")]).toEqual([
@@ -13,6 +13,7 @@ test("starts the compose database with the name, port and admin role that local-
     roles.admin.user,
     roles.admin.password,
   ]);
+  expect(setting("image")).toBe(image);
   expect(compose).toContain(`- "${localStack.host}:${port}:5432"`);
   expect(compose).toContain(`pg_isready -U ${roles.admin.user} -d ${name}`);
 });

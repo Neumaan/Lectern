@@ -16,7 +16,7 @@
     "dev": "node tooling/stack/stack.ts dev",
     "start": "node tooling/stack/stack.ts start",
     "settings:init": "node tooling/settings/cli.ts",
-    "test:e2e": "pnpm build:local && playwright test tests/e2e/smoke.e2e.ts tests/e2e/workspace-settings.e2e.ts tests/e2e/authorship-theme.e2e.ts tests/e2e/playwright-config.e2e.ts tests/e2e/playwright-setup.e2e.ts tests/e2e/bundle-secrets.e2e.ts apps/web",
+    "test:e2e": "pnpm build:local && playwright test tests/e2e/smoke.e2e.ts tests/e2e/workspace-settings.e2e.ts tests/e2e/authorship-theme.e2e.ts tests/e2e/playwright-config.e2e.ts tests/e2e/playwright-setup.e2e.ts tests/e2e/bundle-secrets.e2e.ts tests/e2e/accessibility.e2e.ts apps/web",
     "test:ui": "pnpm build:local && playwright test tests/e2e/ui.e2e.ts tests/e2e/lighthouse.e2e.ts --update-snapshots=none",
     "format": "oxfmt --write tooling apps packages config tests .github playwright.config.ts .dependency-cruiser.* .oxfmtrc.json .oxlintrc.json .syncpackrc.json tsconfig*.json knip.json package.json pnpm-workspace.yaml turbo.json sgconfig.yml",
     "format:check": "oxfmt --check tooling apps packages config tests .github playwright.config.ts .dependency-cruiser.* .oxfmtrc.json .oxlintrc.json .syncpackrc.json tsconfig*.json knip.json package.json pnpm-workspace.yaml turbo.json sgconfig.yml",
@@ -49,7 +49,7 @@
     "db:migrate": "node tooling/db/cli.ts migrate",
     "db:reset": "node tooling/db/cli.ts reset",
     "db:squawk": "squawk check packages/db/migrations packages/db/tests/fixtures/migrations",
-    "db:verify:pg": "node --test --test-concurrency=1 tooling/db/tenant-boundary.evidence.e2e.ts tooling/db/migration-lock.evidence.e2e.ts tooling/db/runtime-role.evidence.e2e.ts tooling/db/accounts.evidence.e2e.ts",
+    "db:verify:pg": "node --test --test-concurrency=1 --test-global-setup=tooling/db/disposable-postgres.ts tooling/db/tenant-boundary.evidence.e2e.ts tooling/db/migration-lock.evidence.e2e.ts tooling/db/runtime-role.evidence.e2e.ts tooling/db/accounts.evidence.e2e.ts",
     "db:verify:runtime": "node tooling/db/cli.ts runtime-role"
   },
   "lint-staged": {

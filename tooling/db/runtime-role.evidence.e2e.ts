@@ -5,13 +5,13 @@ import { fileURLToPath } from "node:url";
 import {
   createPgMigrationExecutor,
   loadWorkspaceMigrations,
-  parseDatabaseEnv,
   resetDevelopmentDatabase,
   runMigrations,
 } from "@acme/db";
 import { z } from "zod";
+import { disposableSettings } from "./disposable-postgres.ts";
 
-const settings = parseDatabaseEnv(process.env, "local");
+const settings = disposableSettings(process.env);
 const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
 
 function runtimeRole(appUrl: string) {

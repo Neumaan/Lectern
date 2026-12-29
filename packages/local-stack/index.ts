@@ -13,6 +13,7 @@ export const localStack = {
  * which app bundles import, so that only `@acme/db`, `tooling/db` and tests ever carry the passwords.
  */
 export const localDatabase = {
+  image: "postgres:18",
   port: 5432,
   name: "slides_local",
   roles: {
@@ -22,9 +23,9 @@ export const localDatabase = {
   },
 } as const;
 
-/** The connection URL of a local database role. */
-export function localDatabaseUrl(role: "app" | "migrator"): string {
-  const { port, name, roles } = localDatabase;
+/** The connection URL of a local database role. A throwaway copy of the database listens on another port. */
+export function localDatabaseUrl(role: "app" | "migrator", port: number = localDatabase.port): string {
+  const { name, roles } = localDatabase;
   const { user, password } = roles[role];
   return `postgresql://${user}:${password}@${localStack.host}:${port}/${name}`;
 }

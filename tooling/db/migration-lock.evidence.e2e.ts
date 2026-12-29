@@ -9,15 +9,15 @@ import {
   createPgMigrationExecutor,
   loadWorkspaceMigrations,
   MigrationLockTimeoutFailure,
-  parseDatabaseEnv,
   resetDevelopmentDatabase,
   runMigrations,
   type Migration,
   type MigrationExecutor,
 } from "@acme/db";
 import { z } from "zod";
+import { disposableSettings } from "./disposable-postgres.ts";
 
-const settings = parseDatabaseEnv(process.env, "local");
+const settings = disposableSettings(process.env);
 const migratedReport = z.object({ role: z.string(), applied: z.array(z.string()), skipped: z.number() });
 const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
 const migratorRole = new URL(settings.migrationUrl).username;
