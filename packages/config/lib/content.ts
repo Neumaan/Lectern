@@ -90,6 +90,7 @@ export const signInCopySchema = z
 export const uiLabelsSchema = z
   .object({
     close: label,
+    back: label,
     loading: label,
     selectDate: label,
     previous: label,

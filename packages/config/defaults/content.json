@@ -238,6 +238,7 @@
   },
   "uiLabels": {
     "close": "Close",
+    "back": "Back",
     "loading": "Loading",
     "selectDate": "Select date",
     "previous": "Previous",
