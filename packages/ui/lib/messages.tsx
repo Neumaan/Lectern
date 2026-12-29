@@ -18,7 +18,6 @@ export function Attachment({ name, meta, onRemove }: { name: string; meta?: stri
       {onRemove !== undefined && (
         <Button
           aria-label={formatCopy(labels.removeItem, { name })}
-          className="size-5 rounded-sm p-0"
           onClick={onRemove}
           size="icon-xs"
           type="button"
