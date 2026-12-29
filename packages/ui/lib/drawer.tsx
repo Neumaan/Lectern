@@ -3,12 +3,14 @@ import type { SnapPoint } from "@ui-sdk/react/drawer";
 import {
   createContext,
   useContext,
+  useId,
   type ComponentProps,
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
 import { OverlayFooter, OverlayHeader, modalDescriptionClass, modalTitleClass } from "./overlay-shared.tsx";
+import { PopupLayer } from "./popup-layer.tsx";
 import { useUiLabels } from "./ui-kit.tsx";
 import { cn, focusRingClass, modalBackdropClass } from "./utils.ts";
 
@@ -31,19 +33,39 @@ const contentClassMap: Record<DrawerDirection, string> = {
     "h-full w-80 max-w-full rounded-l-lg border-l pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-[1.5rem_0_var(--popover),var(--shadow-lg)]",
 };
 
-type DrawerLayout = { direction: DrawerDirection; dimsPage: boolean; snapPoints: readonly SnapPoint[] };
+type DrawerLayout = {
+  direction: DrawerDirection;
+  dimsPage: boolean;
+  popupLayerId: string;
+  snapPoints: readonly SnapPoint[];
+};
 
-const DrawerLayoutContext = createContext<DrawerLayout>({ direction: "bottom", dimsPage: true, snapPoints: [] });
+const DrawerLayoutContext = createContext<DrawerLayout>({
+  direction: "bottom",
+  dimsPage: true,
+  popupLayerId: "",
+  snapPoints: [],
+});
 
 export function Drawer({
   direction = "bottom",
+  persistentElements = [],
   ...props
-}: Omit<ComponentProps<typeof DrawerPrimitive.Drawer>, "side"> & { direction?: DrawerDirection }) {
+}: Omit<ComponentProps<typeof DrawerPrimitive.Drawer>, "persistentElements" | "side"> & {
+  direction?: DrawerDirection;
+  persistentElements?: (Element | string)[];
+}) {
   const { loading } = useUiLabels();
   const { modal = true, snapPoints = [] } = props;
+  const popupLayerId = useId();
   return (
-    <DrawerLayoutContext.Provider value={{ direction, dimsPage: modal === true, snapPoints }}>
-      <DrawerPrimitive.Drawer pendingAnnouncement={loading} side={direction} {...props} />
+    <DrawerLayoutContext.Provider value={{ direction, dimsPage: modal === true, popupLayerId, snapPoints }}>
+      <DrawerPrimitive.Drawer
+        pendingAnnouncement={loading}
+        persistentElements={[`[id="${popupLayerId}"]`, ...persistentElements]}
+        side={direction}
+        {...props}
+      />
     </DrawerLayoutContext.Provider>
   );
 }
@@ -126,7 +148,8 @@ function DrawerGrip({ edge }: { edge: "bottom" | "top" }) {
   const { resizeDrawer } = useUiLabels();
   if (direction !== edge) return null;
   const spacing = edge === "top" ? "mt-4" : "mb-4";
-  if (snapPoints.length < 2) return <div aria-hidden="true" className={cn(barClass, "bg-muted", spacing)} />;
+  if (snapPoints.length < 2)
+    return <div aria-hidden="true" className={cn(barClass, "bg-border-strong", spacing)} />;
   return (
     <DrawerPrimitive.DrawerHandle
       aria-label={resizeDrawer}
@@ -143,9 +166,9 @@ export function DrawerContent({
   onKeyDown,
   ...props
 }: Omit<ComponentProps<typeof DrawerPrimitive.DrawerContent>, "render">) {
-  const { direction, dimsPage, snapPoints } = useContext(DrawerLayoutContext);
+  const { direction, dimsPage, popupLayerId, snapPoints } = useContext(DrawerLayoutContext);
   return (
-    <>
+    <PopupLayer id={popupLayerId}>
       {dimsPage && <DrawerOverlay />}
       <DrawerPrimitive.DrawerContent
         className={cn(sheetClass, contentClassMap[direction], className)}
@@ -163,6 +186,6 @@ export function DrawerContent({
           </>
         )}
       </DrawerPrimitive.DrawerContent>
-    </>
+    </PopupLayer>
   );
 }

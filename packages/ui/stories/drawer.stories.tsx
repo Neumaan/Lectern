@@ -1,7 +1,27 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState, type ComponentProps } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
-import { Button, Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger, Slider } from "../index.ts";
+import {
+  Button,
+  DatePicker,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerTitle,
+  DrawerTrigger,
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+  Slider,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "../index.ts";
 
 const slideTitles = ["Q4 review", "Revenue by region", "Customer wins", "Hiring plan", "Risks", "Next steps"];
 
@@ -51,7 +71,7 @@ export const EditBesideSlide: Story = {
     const canvas = within(canvasElement);
     const nextSlide = canvas.getByRole("button", { name: "Next slide" });
     await userEvent.click(canvas.getByRole("button", { name: "Edit slide" }));
-    const drawer = await canvas.findByRole("dialog", { name: "Slide settings" });
+    const drawer = await canvas.findByRole("dialog", { name: "Slide settings" }, { timeout: 5000 });
     const expectRest = (share: number, pageTakesPresses: boolean) =>
       waitFor(async () => {
         await expect(drawer.getBoundingClientRect().top / window.innerHeight).toBeCloseTo(1 - share, 2);
@@ -65,5 +85,58 @@ export const EditBesideSlide: Story = {
     await expectRest(0.5, false);
     await userEvent.keyboard("{Home}");
     await expectRest(0.25, true);
+  },
+};
+
+function PopupTriggers() {
+  const [day, setDay] = useState(18);
+  return (
+    <div className="mb-4 flex flex-wrap gap-2">
+      <Popover>
+        <PopoverTrigger render={<Button variant="outline">Theme</Button>} />
+        <PopoverContent>
+          <PopoverTitle>Slide theme</PopoverTitle>
+          <Button className="mt-3" variant="outline">
+            Use Lectern Default
+          </Button>
+        </PopoverContent>
+      </Popover>
+      <Dialog>
+        <DialogTrigger render={<Button variant="outline">Delete slide</Button>} />
+        <DialogContent showCloseButton>
+          <DialogTitle>Delete this slide?</DialogTitle>
+        </DialogContent>
+      </Dialog>
+      <Tooltip>
+        <TooltipTrigger render={<Button variant="outline">Help</Button>} />
+        <TooltipContent>Changes save as you make them.</TooltipContent>
+      </Tooltip>
+      <DatePicker month={12} onSelectDay={setDay} selectedDay={day} year={2026} />
+    </div>
+  );
+}
+
+export const PopupsInside: Story = {
+  args: { children: <PopupTriggers /> },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Edit slide" }));
+    const drawer = await canvas.findByRole("dialog", { name: "Slide settings" }, { timeout: 5000 });
+    await userEvent.click(within(drawer).getByRole("button", { name: "Theme" }));
+    const choice = await canvas.findByRole("button", { name: "Use Lectern Default" });
+    await waitFor(async () => {
+      const { left, top } = choice.getBoundingClientRect();
+      await expect(choice.contains(document.elementFromPoint(left + 8, top + 8))).toBe(true);
+    });
+    await userEvent.click(choice);
+    await expect(drawer).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(choice).not.toBeInTheDocument());
+    await expect(drawer).toBeVisible();
+    await userEvent.click(within(drawer).getByRole("button", { name: "Dec 18, 2026" }));
+    const calendar = await canvas.findByRole("grid");
+    await waitFor(() => expect(calendar.getBoundingClientRect().width).toBeGreaterThan(220));
+    await userEvent.click(within(calendar).getByRole("button", { name: "Dec 10, 2026" }));
+    await expect(await within(drawer).findByRole("button", { name: "Dec 10, 2026" })).toBeVisible();
   },
 };

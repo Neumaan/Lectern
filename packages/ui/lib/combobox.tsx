@@ -1,6 +1,7 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { Check } from "lucide-react";
 import type { ComponentProps } from "react";
+import { layeredPortal } from "./popup-layer.tsx";
 import { useUiLabels } from "./ui-kit.tsx";
 import { cn, controlBorderClass, focusRingClass, menuItemClass, overlaySurfaceClass } from "./utils.ts";
 
@@ -23,6 +24,8 @@ export function ComboboxInput({ className, ...props }: ComponentProps<typeof Com
   );
 }
 
+const ComboboxPortal = layeredPortal(ComboboxPrimitive.Portal);
+
 export function ComboboxContent({
   className,
   children,
@@ -33,7 +36,7 @@ export function ComboboxContent({
 }: ComponentProps<typeof ComboboxPrimitive.Popup> &
   Pick<ComponentProps<typeof ComboboxPrimitive.Positioner>, "sideOffset" | "align" | "side">) {
   return (
-    <ComboboxPrimitive.Portal>
+    <ComboboxPortal>
       <ComboboxPrimitive.Positioner align={align} side={side} sideOffset={sideOffset}>
         <ComboboxPrimitive.Popup
           className={cn("w-56 p-1", overlaySurfaceClass, className)}
@@ -43,7 +46,7 @@ export function ComboboxContent({
           {children}
         </ComboboxPrimitive.Popup>
       </ComboboxPrimitive.Positioner>
-    </ComboboxPrimitive.Portal>
+    </ComboboxPortal>
   );
 }
 

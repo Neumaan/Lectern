@@ -3,6 +3,7 @@ import { cva } from "class-variance-authority";
 import { ChevronDown } from "lucide-react";
 import type { ComponentProps } from "react";
 import type { PopupPlacementProps } from "./overlay-shared.tsx";
+import { layeredPortal } from "./popup-layer.tsx";
 import { cn, focusRingClass, overlaySurfaceClass } from "./utils.ts";
 
 // Source: https://ui.shadcn.com/docs/components/base/navigation-menu#api-reference
@@ -117,6 +118,8 @@ export function NavigationMenuIndicator({
   );
 }
 
+const NavigationMenuPortal = layeredPortal(NavigationMenuPrimitive.Portal);
+
 export function NavigationMenuViewport({
   className,
   align = "start",
@@ -125,7 +128,7 @@ export function NavigationMenuViewport({
   ...props
 }: ComponentProps<typeof NavigationMenuPrimitive.Viewport> & PopupPlacementProps) {
   return (
-    <NavigationMenuPrimitive.Portal>
+    <NavigationMenuPortal>
       <NavigationMenuPrimitive.Positioner align={align} side={side} sideOffset={sideOffset}>
         <NavigationMenuPrimitive.Popup
           className={cn(
@@ -143,6 +146,6 @@ export function NavigationMenuViewport({
           />
         </NavigationMenuPrimitive.Popup>
       </NavigationMenuPrimitive.Positioner>
-    </NavigationMenuPrimitive.Portal>
+    </NavigationMenuPortal>
   );
 }
