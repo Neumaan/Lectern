@@ -25,6 +25,29 @@ export function installSynchronousAnimationFrame(): void {
   });
 }
 
+/** jsdom has no Web Animations. This one never finishes, so nothing may wait for it. */
+export function installElementAnimate(): void {
+  Object.defineProperty(Element.prototype, "animate", {
+    value: () => ({ cancel() {}, pause() {} }),
+    configurable: true,
+    writable: true,
+  });
+}
+
+const phoneMedia = new Set(["(max-width: 640px)", "(pointer: coarse)", "(any-pointer: coarse)", "(hover: none)"]);
+
+/** Answers media queries as a small touch screen does. Call the result to go back to a desktop. */
+export function installPhoneMedia(): () => void {
+  const desktop = window.matchMedia;
+  window.matchMedia = (query) =>
+    Object.defineProperty(desktop(query), "matches", {
+      value: query.split(" and ").every((part) => phoneMedia.has(part)),
+    });
+  return () => {
+    window.matchMedia = desktop;
+  };
+}
+
 export function installJsdomObservers(): void {
   if (typeof globalThis.ResizeObserver === "undefined") {
     Object.defineProperty(globalThis, "ResizeObserver", {

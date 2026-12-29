@@ -5,7 +5,7 @@ import { mergeProps, PartAttributesProvider } from "@ui-sdk/react/primitive";
 import * as SelectPrimitive from "@ui-sdk/react/select";
 import { Check, ChevronDown } from "lucide-react";
 import { useState, type ComponentProps, type ElementType, type FocusEvent, type ReactNode } from "react";
-import { menuLabelClass, menuSeparatorClass } from "./overlay-shared.tsx";
+import { keepEscapeInside, menuLabelClass, menuSeparatorClass } from "./overlay-shared.tsx";
 import { PhoneSheetBody, phoneSheetClass, phoneSheetRowClass, useInPhoneSheet } from "./phone-sheet.tsx";
 import { cn, controlBorderClass, focusRingClass, menuItemClass, overlaySurfaceClass } from "./utils.ts";
 
@@ -126,11 +126,7 @@ export function SelectContent({
       className={({ presentation }) =>
         cn(presentation === "sheet" ? phoneSheetClass : [popoverClass, overlaySurfaceClass], className)
       }
-      onKeyDown={(event) => {
-        onKeyDown?.(event);
-        // A Base UI dialog around the list would close on the same Escape.
-        if (event.key === "Escape") event.stopPropagation();
-      }}
+      onKeyDown={(event) => keepEscapeInside(event, onKeyDown)}
       sideOffset={sideOffset}
       {...props}
     >

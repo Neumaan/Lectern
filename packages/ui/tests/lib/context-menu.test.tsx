@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, configure, screen } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import {
   ContextMenu,
   ContextMenuCheckboxItem,
@@ -79,17 +79,53 @@ test("toggles ContextMenuCheckboxItem and opens submenu via keyboard/hover", asy
   expect(toggled).toBe(true);
 });
 
-test("opens on a right-click and reports the chosen action", async () => {
-  const user = userEvent.setup();
-  let chosen = "";
-  renderWithUiKit(
-    <ContextMenu onAction={(value) => (chosen = value)}>
-      <ContextMenuTrigger>Slide 3</ContextMenuTrigger>
+function SlideMenu({ onAction }: { onAction?: (value: string) => void }) {
+  return (
+    <ContextMenu {...(onAction && { onAction })}>
+      <ContextMenuTrigger tabIndex={0}>Slide 3</ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem value="duplicate">Duplicate slide</ContextMenuItem>
       </ContextMenuContent>
-    </ContextMenu>,
+    </ContextMenu>
   );
+}
+
+test("opens on a long press, but not on a short one", () => {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  const wait = (ms: number) =>
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  renderWithUiKit(<SlideMenu />);
+  const slide = screen.getByText("Slide 3");
+  const finger = { button: 0, isPrimary: true, pointerId: 1, pointerType: "touch" };
+  fireEvent.pointerDown(slide, finger);
+  wait(300);
+  fireEvent.pointerUp(slide, finger);
+  wait(1000);
+  expect(screen.queryByRole("menu")).toBeNull();
+  fireEvent.pointerDown(slide, finger);
+  wait(1000);
+  expect(screen.getByRole("menu").dataset["presentation"]).toBe("popover");
+});
+
+test("opens from the keyboard and returns focus to the slide on Escape", async () => {
+  const user = userEvent.setup();
+  renderWithUiKit(<SlideMenu />);
+  await user.tab();
+  // A browser sends this event for Shift+F10 and the menu key. The testing library does not.
+  fireEvent.contextMenu(screen.getByText("Slide 3"), { button: 0 });
+  expect(await screen.findByRole("menuitem", { name: "Duplicate slide" })).not.toBeNull();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByText("Slide 3"));
+});
+
+test("opens on a right-click and reports the chosen action", async () => {
+  const user = userEvent.setup();
+  let chosen = "";
+  renderWithUiKit(<SlideMenu onAction={(value) => (chosen = value)} />);
   await user.click(screen.getByText("Slide 3"));
   expect(screen.queryByRole("menu")).toBeNull();
   await user.pointer({ keys: "[MouseRight]", target: screen.getByText("Slide 3") });

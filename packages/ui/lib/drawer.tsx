@@ -1,15 +1,13 @@
 import * as DrawerPrimitive from "@ui-sdk/react/drawer";
 import type { SnapPoint } from "@ui-sdk/react/drawer";
+import { createContext, useContext, useId, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import {
-  createContext,
-  useContext,
-  useId,
-  type ComponentProps,
-  type CSSProperties,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
-import { OverlayFooter, OverlayHeader, modalDescriptionClass, modalTitleClass } from "./overlay-shared.tsx";
+  OverlayFooter,
+  OverlayHeader,
+  keepEscapeInside,
+  modalDescriptionClass,
+  modalTitleClass,
+} from "./overlay-shared.tsx";
 import { PopupLayer } from "./popup-layer.tsx";
 import { useUiLabels } from "./ui-kit.tsx";
 import { cn, focusRingClass, modalBackdropClass } from "./utils.ts";
@@ -118,26 +116,19 @@ function snapHeightStyle(snapPoints: readonly SnapPoint[]): CSSProperties & { "-
   return { "--drawer-height": `max(${snapPoints.map(snapLength).join(", ")})` };
 }
 
-/** UI SDK still slides the sheet between heights under reduced motion, so this ends each slide at once. */
-function skipSlides(sheet: HTMLElement | null) {
+/** UI SDK still moves the sheet between heights under reduced motion, so this ends each movement at once. */
+function finishMovement(sheet: HTMLElement | null) {
   if (!sheet) return undefined;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const observer = new MutationObserver(() => {
     for (const animation of reducedMotion.matches ? sheet.getAnimations() : []) {
       const frames = animation.effect instanceof KeyframeEffect ? animation.effect.getKeyframes() : [];
-      const slides = frames.some((frame) => "translate" in frame);
-      if (slides && animation.playState === "running") animation.finish();
+      const moves = frames.some((frame) => "translate" in frame);
+      if (moves && animation.playState === "running") animation.finish();
     }
   });
   observer.observe(sheet, { attributeFilter: ["style"] });
   return () => observer.disconnect();
-}
-
-/** A Base UI dialog around the drawer would take the same Escape and close too. */
-function keepEscapeInside(event: KeyboardEvent<HTMLDivElement>, onKeyDown?: ComponentProps<"div">["onKeyDown"]) {
-  onKeyDown?.(event);
-  const inside = event.target instanceof Node && event.currentTarget.contains(event.target);
-  if (event.key === "Escape" && inside) event.stopPropagation();
 }
 
 const barClass = "mx-auto h-1.5 w-12 shrink-0 rounded-full";
@@ -176,7 +167,7 @@ export function DrawerContent({
         onKeyDown={(event) => keepEscapeInside(event, onKeyDown)}
         {...props}
         // UI SDK merges this element's ref and style with the ones a caller passes.
-        render={<div ref={skipSlides} style={snapHeightStyle(snapPoints)} />}
+        render={<div ref={finishMovement} style={snapHeightStyle(snapPoints)} />}
       >
         {(state) => (
           <>

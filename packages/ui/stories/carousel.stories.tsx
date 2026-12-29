@@ -93,6 +93,53 @@ async function pressInSlides(canvasElement: HTMLElement, key: string) {
   await userEvent.keyboard(`{${key}}`);
 }
 
+/** Drags the slides with a mouse, by a share of their width. Past half turns the page at any speed. */
+async function dragSlides(canvasElement: HTMLElement, share: number) {
+  const viewport = within(canvasElement)
+    .getByRole("region", { name: "Slides" })
+    .querySelector('[data-slot="carousel-viewport"]');
+  if (viewport === null) throw new Error("The carousel has no viewport to drag.");
+  // UI SDK turns snapping back on at rest. Before that, it springs a drag back to the page it came from.
+  await waitFor(() => expect(getComputedStyle(viewport).scrollSnapType).toBe("x mandatory"));
+  const { left, top, width, height } = viewport.getBoundingClientRect();
+  const send = (type: string, step: number) =>
+    viewport.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        buttons: type === "pointerup" ? 0 : 1,
+        clientX: left + width / 2 + (width * share * step) / 8,
+        clientY: top + height / 2,
+        isPrimary: true,
+        pointerId: 1,
+        pointerType: "mouse",
+      }),
+    );
+  send("pointerdown", 0);
+  for (let step = 1; step <= 8; step += 1) {
+    await new Promise(requestAnimationFrame);
+    send("pointermove", step);
+  }
+  send("pointerup", 8);
+}
+
+export const ButtonsAndSwipe: Story = {
+  play: async ({ canvasElement }) => {
+    const button = (name: string) => within(canvasElement).getByRole("button", { name });
+    await expectPage(canvasElement, "Page 1 of 12");
+    await userEvent.click(button("Next"));
+    await expectPage(canvasElement, "Page 2 of 12");
+    await userEvent.click(button("Next"));
+    await expectPage(canvasElement, "Page 3 of 12");
+    await userEvent.click(button("Previous"));
+    await expectPage(canvasElement, "Page 2 of 12");
+    await dragSlides(canvasElement, -0.6);
+    await expectPage(canvasElement, "Page 3 of 12");
+    await dragSlides(canvasElement, 0.6);
+    await expectPage(canvasElement, "Page 2 of 12");
+    await expect(await within(canvasElement).findByRole("group", { name: "2 of 12" })).toBeVisible();
+  },
+};
+
 export const ThumbnailStrip: Story = {
   render: () => <DeckWithThumbnails />,
   play: async ({ canvasElement }) => {

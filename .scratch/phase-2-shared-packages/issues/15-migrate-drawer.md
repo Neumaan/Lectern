@@ -34,6 +34,7 @@ Changed props and parts:
 
 What a caller should know:
 
+- `Slider` keeps its own drags. Any other control with its own drag needs `data-drawer-no-drag`.
 - Base UI popups opened inside a drawer draw into a layer above it, so they stay usable and do not close it. A popup built straight on Base UI needs `layeredPortal` for this.
 - Toasts are still hidden behind an open modal drawer.
 - A drawer opened from inside a Base UI dialog works. Escape closes only the drawer.

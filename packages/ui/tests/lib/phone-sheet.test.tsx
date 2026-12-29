@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, configure, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, onTestFinished, test } from "vitest";
 import {
   Dialog,
   DialogContent,
@@ -13,15 +13,44 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  Select,
 } from "../../index.ts";
-import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
+import {
+  installElementAnimate,
+  installJsdomObservers,
+  installPhoneMedia,
+} from "../../../../tests/fakes/jsdom-observers.ts";
 import { markedLabels, renderWithUiKit } from "../ui-kit.tsx";
 
 installJsdomObservers();
-// jsdom cannot show a popover, so it reports the sheet as hidden. It has no Web Animations either.
+// jsdom cannot show a popover, so it reports the sheet as hidden.
 configure({ defaultHidden: true });
-Object.defineProperty(Element.prototype, "animate", { value: () => ({ cancel() {}, pause() {} }) });
+installElementAnimate();
 afterEach(cleanup);
+
+test.each([
+  ["sheet", "phone"],
+  ["popover", "desktop"],
+])("opens a menu and a select as a %s on a %s", async (presentation, device) => {
+  if (device === "phone") onTestFinished(installPhoneMedia());
+  const user = userEvent.setup();
+  renderWithUiKit(
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger>Deck actions</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem>Rename</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Select items={[{ value: "pdf", label: "PDF" }]} label="Export format" />
+    </>,
+  );
+  await user.click(screen.getByRole("button", { name: "Deck actions" }));
+  expect((await screen.findByRole("menu")).dataset["presentation"]).toBe(presentation);
+  await user.click(screen.getByRole("menuitem", { name: "Rename" }));
+  await user.click(screen.getByRole("combobox", { name: "Export format" }));
+  expect((await screen.findByRole("listbox")).dataset["presentation"]).toBe(presentation);
+});
 
 function DeckMenu() {
   return (
