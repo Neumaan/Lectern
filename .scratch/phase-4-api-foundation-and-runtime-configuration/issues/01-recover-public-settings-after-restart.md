@@ -1,6 +1,6 @@
 # 01. Recover public settings after restart
 
-Status: ready-for-agent
+Status: done
 
 ## What to build
 
@@ -20,6 +20,10 @@ Built workspace and public Fastify HTTP.
 
 ## Acceptance criteria
 
-- [ ] Initialize a fresh installation explicitly from valid deployment settings. Reject invalid initialization input without creating a usable copy.
-- [ ] Start the built stack, stop Postgres, restart Fastify, and assert that the public bootstrap returns the initialized name and available keys and labels. Verify `/healthz` still reports process liveness and neither request contacts Postgres.
-- [ ] On a previously initialized installation, remove or corrupt the durable copy and assert a typed public settings error with a request ID. Confirm liveness still succeeds and the public read does not silently restore deployment settings.
+- [x] Initialize a fresh installation explicitly from valid deployment settings. Reject invalid initialization input without creating a usable copy.
+- [x] Start the built stack, stop Postgres, restart Fastify, and assert that the public bootstrap returns the initialized name and available keys and labels. Verify `/healthz` still reports process liveness and neither request contacts Postgres.
+- [x] On a previously initialized installation, remove or corrupt the durable copy and assert a typed public settings error with a request ID. Confirm liveness still succeeds and the public read does not silently restore deployment settings.
+
+## Comments
+
+- 2026-12-30: Audited against `stage` at `ace3657`. Evidence: the [Phase 4 result](../../../docs/roadmap.md#phase-4-api-foundation-and-runtime-configuration) and `apps/api/src/runtime-settings.test.ts` and `apps/api/src/initialize-public-settings.test.ts`.
