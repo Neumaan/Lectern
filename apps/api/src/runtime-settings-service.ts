@@ -5,7 +5,7 @@ import {
   configRollbackRequestSchema,
 } from "@acme/api-contract";
 import { canRepairConfigDelivery, evaluateConfigAccess, type ConfigAction, type ConfigActor } from "@acme/authz";
-import { changedSettingsFields, type PublishedSettingsEnvelope } from "@acme/config";
+import { billingCatalogFor, changedSettingsFields, type PublishedSettingsEnvelope } from "@acme/config";
 import {
   UnknownCommitOutcomeFailure,
   computeConfigRequestHash,
@@ -202,7 +202,10 @@ export function createRuntimeSettingsService(deps: ServiceDeps) {
   return {
     getHistory(actor: ConfigActor | undefined) {
       const authorized = requireConfigAction(actor, "history");
-      return deps.database.withTenant(authorized.tenantId, (tx) => listConfigHistory(tx, authorized.tenantId));
+      return deps.database.withTenant(authorized.tenantId, async (tx) => ({
+        ...(await listConfigHistory(tx, authorized.tenantId)),
+        billingDefaults: billingCatalogFor({}),
+      }));
     },
     review: (actor: ConfigActor | undefined, raw: unknown) => executeReview(deps, actor, raw),
     publish: (actor: ConfigActor | undefined, raw: unknown) => executePublish(deps, actor, raw),

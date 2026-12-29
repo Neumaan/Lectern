@@ -1,4 +1,5 @@
-import { defaultProductSettings as baseSettings } from "@acme/config";
+import { billingCatalogFor, defaultProductSettings as baseSettings } from "@acme/config";
+import { ValidationFailure } from "@acme/errors";
 import { tenantIdSchema, userIdSchema } from "@acme/ids";
 import { expect, onTestFinished, test } from "vitest";
 import { createMigratedPgliteDatabase } from "../../../../tests/fakes/runtime-config-harness.ts";
@@ -27,6 +28,38 @@ const publish = (db: Database, expectedVersion: number, idempotencyKey: string, 
   db.withTenant(tenantA, (tx) =>
     publishConfigVersion(tx, { tenantId: tenantA, actorId: actor, expectedVersion, idempotencyKey, settings }),
   );
+
+test("hiding offers preserves their keys across publication and rollback", async () => {
+  const db = await setupDb();
+  await publish(db, 0, "initial");
+  const catalog = billingCatalogFor(baseSettings);
+  const plans = catalog.plans.map((plan) => ({ ...plan, visible: false }));
+  const packs = catalog.packs.map((pack) => ({ ...pack, visible: false }));
+  const [first] = packs;
+  if (!first) throw new Error("Expected a draft pack");
+  const billing = { ...catalog, plans, packs: [...packs, { ...first, key: "extra", visible: true }] };
+  await publish(db, 1, "hide", { ...baseSettings, billing });
+  for (const edit of [{ ...billing, plans: [] }, { ...billing, packs }, undefined]) {
+    await expect(publish(db, 2, "drop", { ...baseSettings, billing: edit })).rejects.toBeInstanceOf(
+      ValidationFailure,
+    );
+  }
+  await expect(
+    db.withTenant(tenantA, (tx) =>
+      rollbackConfigVersion(tx, {
+        tenantId: tenantA,
+        actorId: actor,
+        expectedVersion: 2,
+        sourceVersion: 1,
+        idempotencyKey: "restore",
+        reason: "Restore original offers",
+      }),
+    ),
+  ).rejects.toBeInstanceOf(ValidationFailure);
+  const history = await db.withTenant(tenantA, (tx) => listConfigHistory(tx, tenantA));
+  expect(history.versions[0]?.settings.billing).toEqual(billing);
+  expect([history.activeVersion, history.audit.length]).toEqual([2, 2]);
+}, 30000);
 
 test("publishes atomically and handles replay, conflicts, concurrent duplicates, and stale writes", async () => {
   const db = await setupDb();

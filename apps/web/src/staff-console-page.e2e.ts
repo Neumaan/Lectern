@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { configHistoryResponseSchema, configPublishRequestSchema } from "@acme/api-contract";
 import { workspaceSessionCookie } from "@acme/auth";
-import { CONFIG_INTERNAL_PREFIX, defaultProductSettings, publicSettingsSchema } from "@acme/config";
+import {
+  CONFIG_INTERNAL_PREFIX,
+  defaultProductSettings,
+  publicSettingsSchema,
+  productSettingsSchema,
+} from "@acme/config";
 import { localStack as local } from "@acme/local-stack";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { z } from "zod";
@@ -114,12 +119,15 @@ async function runPublishAndRollback(
 ) {
   const updatedAppName = "Lectern E2E Publish";
   await page.goto(`${workspace}/admin/config`);
-  await page
-    .getByLabel("Settings JSON")
-    .fill(JSON.stringify({ ...baselineSettings, appName: updatedAppName }, null, 2));
+  const draft = page.getByLabel("Settings JSON");
+  const { billing } = productSettingsSchema.parse(JSON.parse(await draft.inputValue()));
+  if (!billing) throw new Error("Missing billing catalog in staff settings");
+  billing.newSalesAllowed = !billing.newSalesAllowed;
+  await draft.fill(JSON.stringify({ ...baselineSettings, billing, appName: updatedAppName }, null, 2));
   await page.locator("#staff-publish-reason").fill("E2E publish check");
   await page.getByRole("button", { name: "Review changes" }).click();
   await expect(page.getByText("appName", { exact: true })).toBeVisible();
+  await expect(page.getByText("billing", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Publish version" }).click();
   await expect(page.getByText(/Published version v\d+\./u)).toBeVisible();
   expect(

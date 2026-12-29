@@ -3,6 +3,7 @@ import {
   auditReasonSchema,
   configIdempotencyKeySchema,
   productSettingsSchema,
+  retainsBillingKeys,
   type PublishedSettingsEnvelope,
 } from "@acme/config";
 import { NotFoundFailure, ValidationFailure } from "@acme/errors";
@@ -136,6 +137,13 @@ async function commitConfigMutation(
   tx: TenantTransaction,
   input: CommitConfigInput,
 ): Promise<ConfigMutationResult> {
+  if (input.previousVersion !== null) {
+    const active = await getConfigVersion(tx, input.tenantId, input.previousVersion);
+    if (!active) throw new NotFoundFailure({ code: "NOT_FOUND" });
+    if (!retainsBillingKeys(active.settings, input.settings)) {
+      throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["billing"] });
+    }
+  }
   const inserted = await insertVersionAndState(tx, input);
   await insertAuditAndReceipt(tx, input);
   return {

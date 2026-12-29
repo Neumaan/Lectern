@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { changedSettingsFields, defaultProductSettings, type ProductSettings } from "../../index.ts";
+import {
+  billingCatalogFor,
+  changedSettingsFields,
+  defaultProductSettings,
+  type ProductSettings,
+} from "../../index.ts";
 
 const current = defaultProductSettings;
 
@@ -21,6 +26,7 @@ const edits: { [K in keyof Required<ProductSettings>]: ProductSettings[K] } = {
   rateLimits: { signedInPerMinute: 90 },
   branding: { faviconUrl: "/brand/icon.svg" },
   termsVersion: "2027-01",
+  billing: { ...billingCatalogFor(current), newSalesAllowed: false },
 };
 
 test("reports exactly the settings field an edit changes", () => {
