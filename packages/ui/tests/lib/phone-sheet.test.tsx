@@ -28,11 +28,8 @@ configure({ defaultHidden: true });
 installElementAnimate();
 afterEach(cleanup);
 
-test.each([
-  ["sheet", "phone"],
-  ["popover", "desktop"],
-])("opens a menu and a select as a %s on a %s", async (presentation, device) => {
-  if (device === "phone") onTestFinished(installPhoneMedia());
+test.each(["sheet", "popover"])("opens a menu and a select as a %s on its own device", async (presentation) => {
+  if (presentation === "sheet") onTestFinished(installPhoneMedia());
   const user = userEvent.setup();
   renderWithUiKit(
     <>

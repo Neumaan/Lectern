@@ -48,11 +48,16 @@ const meta = { title: "Drawer/States", component: SlideEditor } satisfies Meta<t
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Moves one finger down the screen from the middle of an element, fast enough to count as a swipe. */
-async function swipeDown(target: Element) {
+/** Moves one finger down from the middle of an element, by most of the drawer so it closes at any speed. */
+async function swipeDown(target: Element, drawer: HTMLElement) {
   const { left, top, width, height } = target.getBoundingClientRect();
   const touchAt = (step: number) =>
-    new Touch({ identifier: 1, target, clientX: left + width / 2, clientY: top + height / 2 + step * 20 });
+    new Touch({
+      identifier: 1,
+      target,
+      clientX: left + width / 2,
+      clientY: top + height / 2 + drawer.offsetHeight * step * 0.1,
+    });
   const send = (type: string, touch: Touch, touches: Touch[]) =>
     target.dispatchEvent(
       new TouchEvent(type, { bubbles: true, cancelable: true, changedTouches: [touch], touches }),
@@ -77,9 +82,9 @@ export const SwipeToClose: Story = {
     await waitFor(() => expect(bottomGap()).toBe(0));
     const control = drawer.querySelector('[data-slot="slider"] > *');
     if (control === null) throw new Error("The drawer has no slider to swipe on.");
-    await swipeDown(control);
+    await swipeDown(control, drawer);
     await expect(bottomGap()).toBe(0);
-    await swipeDown(within(drawer).getByRole("heading", { name: "Slide settings" }));
+    await swipeDown(within(drawer).getByRole("heading", { name: "Slide settings" }), drawer);
     await waitFor(() => expect(drawer).not.toBeInTheDocument());
     await expect(trigger).toHaveFocus();
   },

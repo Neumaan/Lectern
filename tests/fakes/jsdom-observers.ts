@@ -25,7 +25,7 @@ export function installSynchronousAnimationFrame(): void {
   });
 }
 
-/** jsdom has no Web Animations. This one never finishes, so nothing may wait for it. */
+/** jsdom has no Web Animations. This one never calls `onfinish`. */
 export function installElementAnimate(): void {
   Object.defineProperty(Element.prototype, "animate", {
     value: () => ({ cancel() {}, pause() {} }),

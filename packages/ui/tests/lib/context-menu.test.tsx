@@ -18,7 +18,7 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "../../index.ts";
-import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
+import { installJsdomObservers, installPhoneMedia } from "../../../../tests/fakes/jsdom-observers.ts";
 import { renderWithUiKit } from "../ui-kit.tsx";
 
 installJsdomObservers();
@@ -90,9 +90,10 @@ function SlideMenu({ onAction }: { onAction?: (value: string) => void }) {
   );
 }
 
-test("opens on a long press, but not on a short one", () => {
+test("opens as a popover on a long press on a phone, but not on a short one", () => {
   vi.useFakeTimers();
   onTestFinished(() => void vi.useRealTimers());
+  onTestFinished(installPhoneMedia());
   const wait = (ms: number) =>
     act(() => {
       vi.advanceTimersByTime(ms);

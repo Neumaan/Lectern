@@ -29,4 +29,4 @@ Changes to the public surface:
 
 Paging needs a layout, so the browser stories under `Carousel` and `Catalog/Data Navigation and Recipes` cover it, not jsdom.
 
-Known limit: with a mouse, a drag back to the previous page springs forward again if it starts before the last drag has settled, about half a second. UI SDK `0.1.0-beta.26` compares the drag with the last page it rested on, so it reports no change. Touch swipes use the browser's own scrolling, not this code. Check it again when the version changes.
+Known limit: with a mouse, a drag back to the last page springs forward again if it starts while the slides are still moving, for about half a second after a drag, a button or a key. UI SDK `0.1.0-beta.26` compares the drag with the last page it rested on, so it reports no change. Touch swipes use the browser's own scrolling, not this code. Check it again when the version changes.

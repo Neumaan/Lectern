@@ -37,7 +37,7 @@ Status: ready-for-agent
 
 **Changes to the Base UI overlays**
 
-- They draw into the layer above an open drawer. [Ticket 15](15-migrate-drawer.md) explains why.
+- Those that can open inside a drawer draw into a layer above it. Toasts and the phone Sidebar do not. [Ticket 15](15-migrate-drawer.md) explains why.
 - Menubar and Combobox share their row style with these menus, so their rows are 44 pixels tall on touch screens too.
 
 **Checked in Chromium, with an emulated phone (390 by 844, touch) and a desktop**
