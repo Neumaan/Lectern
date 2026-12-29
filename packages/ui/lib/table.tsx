@@ -4,7 +4,11 @@ import { cn } from "./utils.ts";
 // Source: https://ui.shadcn.com/docs/components/base/table#api-reference
 export function Table({ className, ...props }: ComponentProps<"table">) {
   return (
-    <div className="w-full overflow-x-auto rounded-md border border-border">
+    <div
+      className="w-full overflow-x-auto rounded-md border border-border"
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users scroll a wide table by focusing it. https://github.com/Neumaan/Lectern/blob/stage/.scratch/phase-6-accounts-and-access/issues/33-keyboard-scroll-areas.md
+      tabIndex={0}
+    >
       <table className={cn("w-full border-collapse text-start text-sm", className)} data-slot="table" {...props} />
     </div>
   );

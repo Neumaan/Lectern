@@ -45,3 +45,18 @@ test("renders composable Table sections with semantic tags and slots", () => {
   expect(screen.getByRole("columnheader", { name: "Metric" }).getAttribute("scope")).toBe("col");
   expect(screen.getByText("Slides").getAttribute("data-slot")).toBe("table-cell");
 });
+
+test("lets a keyboard user focus the scroll area of a wide table", () => {
+  render(
+    <Table>
+      <TableBody>
+        <TableRow>
+          <TableCell>Wide</TableCell>
+        </TableRow>
+      </TableBody>
+    </Table>,
+  );
+  const scrollArea = screen.getByRole("table").parentElement;
+  scrollArea?.focus();
+  expect(document.activeElement).toBe(scrollArea);
+});
