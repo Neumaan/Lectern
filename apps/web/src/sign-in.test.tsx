@@ -185,10 +185,13 @@ test("signs up on /sign-up after the terms notice, whatever destination the link
   window.history.replaceState(null, "", "/sign-up?redirect_url=https%3A%2F%2Fevil.example&returnTo=%2Fapp%2Fx");
   const api = frontendApi.createClerkFrontendApi(window.location.origin);
   const handoffs: string[] = [];
+  const themeReads: string[] = [];
   fetchHarness.respondWith((input, init) => {
     const request = new Request(input, init);
     if (new URL(request.url).origin === frontendApi.clerkFrontendApiOrigin) return api.respond(request);
-    if (requestPath(input) !== "/sign-in/session") return publishedShell(input);
+    const path = requestPath(input);
+    if (path === "/private/rpc/account/preferences/get") themeReads.push(path);
+    if (path !== "/sign-in/session") return publishedShell(input);
     handoffs.push(request.headers.get("authorization") ?? "none");
     return new Response(null, { status: 204 });
   });
@@ -210,6 +213,8 @@ test("signs up on /sign-up after the terms notice, whatever destination the link
   const { name, subject } = frontendApi.newCustomerSession;
   const session = `Bearer ${frontendClerkToken(window.location.origin, name, subject)}`;
   await waitFor(() => expect(handoffs).toEqual([session]), { timeout: firstRenderMs });
+  // The page reads the account theme after the handoff. Unawaited, that request reaches the next test.
+  await waitFor(() => expect(themeReads).toHaveLength(1), { timeout: firstRenderMs });
   expect(api.calls.filter((call) => call.includes("sign_ups"))).toHaveLength(4);
 }, 30_000);
 
