@@ -176,8 +176,8 @@ The pre-push hook blocks pushes to `main`. `tooling/ci/push-scope.ts` then picks
 
 - **Only Markdown** under `docs/`, `.scratch/` or the repository root, on a branch the remote already has: nothing.
 - **A push to `stage`**: `pnpm check`, because CI runs on pull requests only.
-- **Work it cannot compare**: `pnpm check`. Examples are a branch that just merged `stage`, and a branch that is not checked out.
-- **Any other branch**: `pnpm check:changed` against the last pushed commit, `pnpm typecheck` and `pnpm deps:check`. It runs only the tests that import a changed file. A test that reads a migration, a hook, a workflow or the lockfile runs in CI, which runs every test on the pull request.
+- **Work it cannot compare**, such as a branch that is not checked out: `pnpm check`.
+- **Any other branch**: `pnpm check:changed` against the closest commit already on the remote, `pnpm typecheck` and `pnpm deps:check`. It runs only the tests that import a changed file. A test that reads a migration, a hook, a workflow or the lockfile runs in CI, which runs every test on the pull request.
 
 All but the first also run `pnpm knip` and `pnpm dup`.
 

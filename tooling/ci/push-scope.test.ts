@@ -49,7 +49,7 @@ test("pushScope checks nothing for docs, the new work on a branch, and everythin
   expect(pushScope(branch("b", "a") + update("d", "c"), code, base)).toBe("full");
 });
 
-test("pushScope checks everything when the new work has no single starting point", () => {
+test("pushScope compares a merge with its closest starting point and checks everything when it has none", () => {
   const branch = `refs/heads/x b refs/heads/x ${zero}\n`;
   const seen: string[][] = [];
   const none = (commits: string[]) => {
@@ -58,7 +58,9 @@ test("pushScope checks everything when the new work has no single starting point
   };
   expect(pushScope(`${branch}refs/heads/y c refs/heads/y ${zero}\n`, undefined, none)).toBe("full");
   expect(seen).toEqual([["b", "c"]]);
-  expect(pushScope(branch, undefined, () => ["one", "two"])).toBe("full");
+  const sizes: Record<string, string[]> = { old: ["a.ts", "b.ts", "c.ts"], stage: ["a.ts"] };
+  const diff = (from: string) => sizes[from];
+  expect(pushScope(branch, diff, () => ["gone", "old", "stage"])).toBe("stage");
   expect(
     pushScope(
       "",

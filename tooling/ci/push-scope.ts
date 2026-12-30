@@ -64,8 +64,12 @@ export function pushScope(updates: string, diff: Diff = gitDiff, boundary: Bound
   const refs = updates.split(/\r?\n/u).map((line) => line.trim().split(/\s+/u));
   const commits = refs.flatMap(([, local]) => (local === undefined || absent.test(local) ? [] : [local]));
   if (commits.length === 0 || refs.some(([, , remote]) => sharedBranch.test(remote ?? ""))) return "full";
-  const [base, ...others] = boundary(commits);
-  return base === undefined || others.length > 0 ? "full" : base;
+  // A merge has several starting points. Each is already checked, so take the one with the least to check.
+  const size = (base: string) => diff(base, "HEAD")?.length ?? Number.POSITIVE_INFINITY;
+  const [closest] = boundary(commits)
+    .map((base) => ({ base, changed: size(base) }))
+    .sort((a, b) => a.changed - b.changed);
+  return closest?.base ?? "full";
 }
 
 if (import.meta.main) process.stdout.write(`${pushScope(readFileSync(0).toString())}\n`);
