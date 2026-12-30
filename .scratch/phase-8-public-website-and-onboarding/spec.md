@@ -46,7 +46,7 @@ Start with 04, 11, 20, 21 and 22. They need neither the design nor Phase 7. The 
 | [04 Show Open workspace to signed-in customers](issues/04-signed-in-flag.md) | ready-for-agent | None |
 | [05 Follow a pending payment to its result](issues/05-pending-payment.md) | ready-for-agent | Phase 7 · 32 |
 | [06 Recover from a failed or abandoned checkout](issues/06-failed-checkout.md) | ready-for-agent | 05 |
-| [07 Write a brief on the creation screen](issues/07-compose-brief.md) | ready-for-agent | Phase 7 ? 05, 07 and 09 |
+| [07 Write a brief on the creation screen](issues/07-compose-brief.md) | ready-for-agent | Phase 7 tickets 05, 07 and 09 |
 | [08 Keep an unfinished brief for seven days](issues/08-save-brief.md) | ready-for-agent | 07 |
 | [09 Open creation after the first payment](issues/09-first-run.md) | ready-for-agent | 05, 07 |
 | [10 Start work from the dashboard](issues/10-dashboard.md) | ready-for-agent | 02, 07 |
