@@ -1,6 +1,6 @@
 # 13. Search, open and run commands
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — An account owner can find a command by name or related word, open a page of choices, run a command, and return to their work.
 

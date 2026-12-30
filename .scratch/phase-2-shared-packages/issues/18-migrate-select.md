@@ -1,6 +1,6 @@
 # 18. Choose from a list on any device
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — An account owner picks an option from a popover on a desktop and from the shared phone sheet on a phone.
 

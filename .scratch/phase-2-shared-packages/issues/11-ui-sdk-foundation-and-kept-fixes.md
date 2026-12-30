@@ -1,6 +1,6 @@
 # 11. Load UI SDK and slide sections open
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — UI SDK is ready to use inside the shared kit, sections slide open and closed, and a progress bar with no known end no longer looks finished.
 

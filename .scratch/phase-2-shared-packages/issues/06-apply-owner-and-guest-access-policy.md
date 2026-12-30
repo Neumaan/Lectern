@@ -8,10 +8,12 @@ Status: done
 
 ## Acceptance criteria
 
-- [ ] Start with a failing public policy test. Verify paid owner editing, expired owner viewing and revocation, cross-tenant denial and denial when required context is missing.
-- [ ] Verify Guest view, comment and download decisions for the corresponding Share grants. Reject expired and revoked grants.
-- [ ] Assert typed internal denial reasons. Require the same public unavailable response for private and missing Artifacts when the policy is integrated with product routes.
+- [x] Start with a failing public policy test. Verify paid owner editing, expired owner viewing and revocation, cross-tenant denial and denial when required context is missing.
+- [x] Verify Guest view, comment and download decisions for the corresponding Share grants. Reject expired and revoked grants.
+- [x] Assert typed internal denial reasons. Require the same public unavailable response for private and missing Artifacts when the policy is integrated with product routes.
 
 [Phase 2 spec](../spec.md#phase-2-shared-packages)
 
 ## Comments
+
+- 2026-12-30: Audited against `stage` at `ace3657`. Evidence: `packages/authz/tests/index.test.ts` and `packages/authz/tests/lib/policy.test.ts`.
