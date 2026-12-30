@@ -32,6 +32,8 @@ test("validates the default operational limits", () => {
     emailChangeSignInWindowSeconds: 600,
     staffSecondFactorMaxAgeSeconds: 900,
     settingsDeliveryMaxAttempts: 3,
+    catalogCheckDeadlineMs: 2000,
+    catalogCheckMaxParallel: 10,
     eventReplayHistory: 10,
     renderMonthlyInstanceHours: 750,
     renderIdleSuspendMinutes: 15,

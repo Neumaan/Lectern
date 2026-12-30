@@ -43,6 +43,7 @@ test("hands each authorization, delivery and storage consumer its budget", () =>
   expect(limitsFor("emailChange", defaultLimits)).toEqual({ emailChangeSignInWindowSeconds: 600 });
   expect(limitsFor("staffAuthorization", defaultLimits)).toEqual({ staffSecondFactorMaxAgeSeconds: 900 });
   expect(limitsFor("settingsDelivery", defaultLimits)).toEqual({ maxAttempts: 3 });
+  expect(limitsFor("catalogCheck", defaultLimits)).toEqual({ deadlineMs: 2000, maxParallel: 10 });
   expect(limitsFor("eventStream", defaultLimits)).toEqual({ maxHistory: 10 });
   expect(limitsFor("renderBudget", defaultLimits)).toEqual({ monthlyInstanceHours: 750, idleSuspendMinutes: 15 });
   expect(limitsFor("database", defaultLimits)).toEqual({
@@ -135,6 +136,7 @@ test.each([
   ["THEME_COOKIE_MAX_AGE_SECONDS", "themeCookieMaxAgeSeconds", 86_400, 34_560_000],
   ["SESSION_LIST_PAGE_SIZE", "sessionListPageSize", 10, 500],
   ["SESSION_LIST_MAX_PAGES", "sessionListMaxPages", 1, 20],
+  ["CATALOG_CHECK_MAX_PARALLEL", "catalogCheckMaxParallel", 1, 20],
   ["CLERK_WEBHOOK_TOLERANCE_SECONDS", "clerkWebhookToleranceSeconds", 60, 600],
 ] as const)("bounds %s", (name, key, min, max) => {
   for (const value of [min, max]) expect(parseLimitsEnv({ [name]: String(value) })[key]).toBe(value);
@@ -187,6 +189,9 @@ test("rejects combinations of limits that cannot work together", () => {
   );
   expect(() => parseLimitsEnv({ SESSION_EXCHANGE_DEADLINE_MS: "6000" })).toThrow(
     "sessionExchangeDeadlineMs must be shorter than signInSessionDeadlineMs, which includes it.",
+  );
+  expect(() => parseLimitsEnv({ CATALOG_CHECK_DEADLINE_MS: "3000" })).toThrow(
+    "catalogCheckDeadlineMs must be shorter than sessionExchangeDeadlineMs, the workspace server's wait for the API.",
   );
 });
 

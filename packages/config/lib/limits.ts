@@ -36,6 +36,9 @@ export const limitsBounds = {
   emailChangeSignInWindowSeconds: { min: 300, max: 3_600 },
   staffSecondFactorMaxAgeSeconds: { min: 300, max: 3_600 },
   settingsDeliveryMaxAttempts: { min: 1, max: 10 },
+  catalogCheckDeadlineMs: { min: 200, max: 10_000 },
+  // Dodo allows a business 40 requests a second, and every other billing call shares that allowance.
+  catalogCheckMaxParallel: { min: 1, max: 20 },
   eventReplayHistory: { min: 1, max: 1_000 },
   renderMonthlyInstanceHours: { min: 1, max: 10_000 },
   renderIdleSuspendMinutes: { min: 1, max: 1_440 },
@@ -76,6 +79,8 @@ const limitsObjectSchema = z
     emailChangeSignInWindowSeconds: boundedLimit(limitsBounds.emailChangeSignInWindowSeconds),
     staffSecondFactorMaxAgeSeconds: boundedLimit(limitsBounds.staffSecondFactorMaxAgeSeconds),
     settingsDeliveryMaxAttempts: boundedLimit(limitsBounds.settingsDeliveryMaxAttempts),
+    catalogCheckDeadlineMs: boundedLimit(limitsBounds.catalogCheckDeadlineMs),
+    catalogCheckMaxParallel: boundedLimit(limitsBounds.catalogCheckMaxParallel),
     eventReplayHistory: boundedLimit(limitsBounds.eventReplayHistory),
     renderMonthlyInstanceHours: boundedLimit(limitsBounds.renderMonthlyInstanceHours),
     renderIdleSuspendMinutes: boundedLimit(limitsBounds.renderIdleSuspendMinutes),
@@ -90,6 +95,10 @@ export const limitsSchema = limitsObjectSchema
   .refine(
     (value) => value.sessionExchangeDeadlineMs < value.signInSessionDeadlineMs,
     "sessionExchangeDeadlineMs must be shorter than signInSessionDeadlineMs, which includes it.",
+  )
+  .refine(
+    (value) => value.catalogCheckDeadlineMs < value.sessionExchangeDeadlineMs,
+    "catalogCheckDeadlineMs must be shorter than sessionExchangeDeadlineMs, the workspace server's wait for the API.",
   );
 
 export type LimitsConfig = z.infer<typeof limitsSchema>;
@@ -183,6 +192,8 @@ export type ConsumerLimits = {
   emailChange: { emailChangeSignInWindowSeconds: number };
   staffAuthorization: { staffSecondFactorMaxAgeSeconds: number };
   settingsDelivery: { maxAttempts: number };
+  /** One deadline for every Dodo product read of a settings change, and how many reads run at once. */
+  catalogCheck: { deadlineMs: number; maxParallel: number };
   eventStream: { maxHistory: number };
   /** The Render workspace allowance the API draws on, and how long Render waits before suspending it. */
   renderBudget: { monthlyInstanceHours: number; idleSuspendMinutes: number };
@@ -238,6 +249,10 @@ const consumerOptions: { readonly [C in LimitConsumer]: (read: ReadLimit) => Con
   emailChange: (read) => ({ emailChangeSignInWindowSeconds: read("emailChangeSignInWindowSeconds") }),
   staffAuthorization: (read) => ({ staffSecondFactorMaxAgeSeconds: read("staffSecondFactorMaxAgeSeconds") }),
   settingsDelivery: (read) => ({ maxAttempts: read("settingsDeliveryMaxAttempts") }),
+  catalogCheck: (read) => ({
+    deadlineMs: read("catalogCheckDeadlineMs"),
+    maxParallel: read("catalogCheckMaxParallel"),
+  }),
   eventStream: (read) => ({ maxHistory: read("eventReplayHistory") }),
   renderBudget: (read) => ({
     monthlyInstanceHours: read("renderMonthlyInstanceHours"),
@@ -256,6 +271,7 @@ export const limitConsumers: readonly LimitConsumer[] = [
   "emailChange",
   "staffAuthorization",
   "settingsDelivery",
+  "catalogCheck",
   "eventStream",
   "renderBudget",
 ];
