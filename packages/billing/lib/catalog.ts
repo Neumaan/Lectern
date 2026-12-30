@@ -7,6 +7,8 @@ export type BillingSettings = {
   catalogCheck: { deadlineMs: number; maxParallel: number };
   /** How long a customer has to pay after choosing an offer. */
   checkout: { sessionMinutes: number };
+  /** One deadline for all Dodo reads of a single purchase sync. */
+  purchaseSync: { deadlineMs: number };
 };
 
 /** Why a catalog change is refused: Dodo charges something else for the named offer, or gave no usable answer. */
