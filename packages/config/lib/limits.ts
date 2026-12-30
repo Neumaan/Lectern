@@ -42,6 +42,10 @@ export const limitsBounds = {
   // Dodo accepts 15 minutes to 24 hours. An hour less keeps every retry inside the 24 hours it remembers a key.
   // Source: https://docs.dodopayments.com/api-reference/checkout-sessions/create.md
   checkoutSessionMinutes: { min: 15, max: 1_380 },
+  // Dodo gives up on a webhook after 30 seconds. The rest of that time belongs to the database.
+  // Source: https://docs.dodopayments.com/developer-resources/webhooks.md
+  purchaseSyncDeadlineMs: { min: 1_000, max: 20_000 },
+  dodoWebhookToleranceSeconds: { min: 60, max: 600 },
   emailMaxAttempts: { min: 1, max: 20 },
   emailBaseRetryMs: { min: 1_000, max: 3_600_000 },
   emailMaxRetryMs: { min: 1_000, max: 86_400_000 },
@@ -90,6 +94,8 @@ const limitsObjectSchema = z
     catalogCheckDeadlineMs: boundedLimit(limitsBounds.catalogCheckDeadlineMs),
     catalogCheckMaxParallel: boundedLimit(limitsBounds.catalogCheckMaxParallel),
     checkoutSessionMinutes: boundedLimit(limitsBounds.checkoutSessionMinutes),
+    purchaseSyncDeadlineMs: boundedLimit(limitsBounds.purchaseSyncDeadlineMs),
+    dodoWebhookToleranceSeconds: boundedLimit(limitsBounds.dodoWebhookToleranceSeconds),
     emailMaxAttempts: boundedLimit(limitsBounds.emailMaxAttempts),
     emailBaseRetryMs: boundedLimit(limitsBounds.emailBaseRetryMs),
     emailMaxRetryMs: boundedLimit(limitsBounds.emailMaxRetryMs),

@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { billingCatalogFor, defaultLimits, defaultProviders, limitsFor } from "@acme/config";
 import { createDodoCheckout } from "./dodo-checkout.ts";
 import { refuse, type DodoAnswer } from "./dodo-idempotency.ts";
+import { createDodoRecords } from "./dodo-records.ts";
 import { createLocalHttpServerHarness, readRequestBody } from "./local-http-server.ts";
 
 type Price = { type: string } & Record<string, unknown>;
@@ -110,23 +111,38 @@ function createProducts() {
   return { shown: { products, overrides, failures, requests, hold }, read, release };
 }
 
+function routeGet(
+  url: URL,
+  read: (id: string) => Promise<DodoAnswer>,
+  checkout: ReturnType<typeof createDodoCheckout>,
+  records: ReturnType<typeof createDodoRecords>,
+): Promise<DodoAnswer> {
+  const { pathname, searchParams } = url;
+  if (pathname === "/customers") return Promise.resolve(checkout.listCustomers(searchParams));
+  if (pathname === "/payments") return records.listPayments(searchParams);
+  const subId = /^\/subscriptions\/([\w-]+)$/u.exec(pathname)?.[1];
+  if (subId !== undefined) return records.readSubscription(subId);
+  const payId = /^\/payments\/([\w-]+)$/u.exec(pathname)?.[1];
+  if (payId !== undefined) return records.readPayment(payId);
+  const id = /^\/products\/([\w-]+)$/u.exec(pathname)?.[1];
+  return id === undefined ? Promise.resolve(refuse(404, "NOT_FOUND", "Item not found")) : read(id);
+}
+
 export async function startDodo() {
   const { shown, read, release } = createProducts();
   const checkout = createDodoCheckout(defaultProviders.dodo.checkoutOrigin, (id) => shown.products.has(id));
+  const records = createDodoRecords();
   const apiKey = "offline-dodo";
   const server = createLocalHttpServerHarness();
   const answer = async (req: IncomingMessage): Promise<DodoAnswer> => {
-    const { pathname, searchParams } = new URL(req.url ?? "/", "http://dodo.test");
+    const url = new URL(req.url ?? "/", "http://dodo.test");
     const text = await readRequestBody(req);
     if (req.headers.authorization !== `Bearer ${apiKey}`) return refuse(401, "UNAUTHORIZED", "Unauthorized");
-    const missing = refuse(404, "NOT_FOUND", "Item not found");
     if (req.method === "POST") {
-      const key = req.headers["idempotency-key"];
-      return (await checkout.change(pathname, typeof key === "string" ? key : undefined, text)) ?? missing;
+      const key = typeof req.headers["idempotency-key"] === "string" ? req.headers["idempotency-key"] : undefined;
+      return (await checkout.change(url.pathname, key, text)) ?? refuse(404, "NOT_FOUND", "Item not found");
     }
-    if (pathname === "/customers") return checkout.listCustomers(searchParams);
-    const id = /^\/products\/([\w-]+)$/u.exec(pathname)?.[1];
-    return id === undefined ? missing : read(id);
+    return routeGet(url, read, checkout, records);
   };
   const apiBaseUrl = await server.start((req, res) => void answer(req).then((reply) => send(res, reply)));
   const options = { ...limitsFor("http", defaultLimits), ...defaultProviders.dodo, apiBaseUrl, apiKey };
@@ -134,10 +150,11 @@ export async function startDodo() {
     dodo: options,
     catalogCheck: limitsFor("catalogCheck", defaultLimits),
     checkout: limitsFor("checkout", defaultLimits),
+    purchaseSync: limitsFor("purchaseSync", defaultLimits),
   };
   const close = () => {
     release();
     return server.close();
   };
-  return { ...shown, options, billing, checkout, close };
+  return { ...shown, options, billing, checkout, records, close };
 }

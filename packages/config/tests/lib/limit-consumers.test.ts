@@ -37,6 +37,8 @@ test("hands each authorization, delivery and storage consumer its budget", () =>
   expect(limitsFor("settingsDelivery", defaultLimits)).toEqual({ maxAttempts: 3 });
   expect(limitsFor("catalogCheck", defaultLimits)).toEqual({ deadlineMs: 2000, maxParallel: 10 });
   expect(limitsFor("checkout", defaultLimits)).toEqual({ sessionMinutes: 1380 });
+  expect(limitsFor("purchaseSync", defaultLimits)).toEqual({ deadlineMs: 15_000 });
+  expect(limitsFor("dodoWebhook", defaultLimits)).toEqual({ toleranceSeconds: 300 });
   expect(limitsFor("emailDelivery", defaultLimits)).toEqual({
     maxAttempts: 12,
     baseRetryMs: 60_000,

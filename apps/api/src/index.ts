@@ -18,6 +18,7 @@ import { bindShutdown, loadApiStartup, type SignalHost } from "./api-startup.ts"
 import { createBillingRouter } from "./billing-routes.ts";
 import { registerClerkWebhookRoutes, type ClerkWebhookOptions } from "./clerk-webhook-routes.ts";
 import { registerConfigRoutes } from "./config-routes.ts";
+import { registerDodoWebhookRoutes, type DodoWebhookOptions } from "./dodo-webhook-routes.ts";
 import { resolveRequestId, sendSanitizedFastifyError } from "./error-handler.ts";
 import type { EventStateSource } from "./event-stream.ts";
 import { registerEventStreamRoutes } from "./event-stream-routes.ts";
@@ -75,6 +76,7 @@ export type ApiOptions = PublicSettingsCopyOptions & {
   trustProxy?: ApiTrustProxy | undefined;
   webhookHarness?: LocalWebhookHarness;
   clerkWebhook?: ClerkWebhookOptions | undefined;
+  dodoWebhook?: DodoWebhookOptions | undefined;
   eventStreamSource?: EventStateSource<unknown>;
   workspaceAuth?: ((accounts: AccountDirectory, isStaff?: StaffMembershipCheck) => WorkspaceAuth) | undefined;
   rateLimiter?: RateLimiter | undefined;
@@ -140,6 +142,18 @@ function createStaffMembershipCheck(
     (await database.withTenant(operationsTenantId, (tx) => listStaffPermissions(tx, userId))).length > 0;
 }
 
+function registerWebhooks<TLogger extends FastifyBaseLogger>(
+  api: ApiFastify<TLogger>,
+  database: Database,
+  options: ApiOptions,
+) {
+  if (options.webhookHarness?.enabled) registerWebhookRoutes(api, database, options.webhookHarness);
+  if (options.clerkWebhook) registerClerkWebhookRoutes(api, database, options.clerkWebhook);
+  if (options.dodoWebhook && options.billing) {
+    registerDodoWebhookRoutes(api, database, options.dodoWebhook, options.billing);
+  }
+}
+
 function registerOptionalRoutes<TLogger extends FastifyBaseLogger>(
   api: ApiFastify<TLogger>,
   context: {
@@ -160,10 +174,7 @@ function registerOptionalRoutes<TLogger extends FastifyBaseLogger>(
       rateLimits,
     );
   }
-  if (options.webhookHarness?.enabled && database) {
-    registerWebhookRoutes(api, database, options.webhookHarness);
-  }
-  if (options.clerkWebhook && database) registerClerkWebhookRoutes(api, database, options.clerkWebhook);
+  if (database) registerWebhooks(api, database, options);
   if (options.eventStreamSource) registerEventStreamRoutes(api, options.eventStreamSource);
 }
 

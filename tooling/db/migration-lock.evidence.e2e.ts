@@ -160,6 +160,7 @@ const retryApplied = [
   "0012_credit_ledger.sql",
   "0013_email_messages.sql",
   "0014_billing_orders.sql",
+  "0015_subscriptions.sql",
 ];
 
 /** Fails the release on a conflicting table, retries after removing it, and returns the final ledger. */

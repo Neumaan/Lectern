@@ -1,0 +1,125 @@
+import { UpstreamFailure } from "@acme/errors";
+import { z } from "zod";
+import { readDodo, requestDodo, type DodoSettings } from "./dodo-client.ts";
+
+const metadataSchema = z.record(z.string(), z.unknown()).default({});
+
+const orderReferenceSchema = z.object({
+  order_id: z.uuid(),
+  tenant_id: z.uuid(),
+});
+
+export type OrderReference = { orderId: string; tenantId: string };
+
+/** Extracts only validated `{ order_id, tenant_id }` references from Dodo metadata. Never reads email. */
+export function parseOrderReference(metadata: Record<string, unknown>): OrderReference | undefined {
+  const parsed = orderReferenceSchema.safeParse(metadata);
+  if (!parsed.success) return undefined;
+  return { orderId: parsed.data.order_id, tenantId: parsed.data.tenant_id };
+}
+
+const refundSchema = z.object({
+  status: z.string(),
+  is_partial: z.boolean().optional(),
+});
+
+const disputeSchema = z.object({
+  dispute_status: z.string(),
+});
+
+// Source: https://docs.dodopayments.com/api-reference/payments/get-payments.md
+export const dodoPaymentSchema = z
+  .object({
+    payment_id: z.string().min(1).max(200),
+    subscription_id: z.string().min(1).max(200).nullish(),
+    total_amount: z.int().min(0),
+    tax: z.int().min(0).nullish(),
+    currency: z.string().length(3),
+    status: z.string().min(1).max(64).nullable(),
+    created_at: z.iso.datetime({ offset: true }),
+    metadata: metadataSchema,
+    refunds: z.array(refundSchema).optional(),
+    disputes: z.array(disputeSchema).optional(),
+  })
+  .transform((payment) => ({
+    paymentId: payment.payment_id,
+    subscriptionId: payment.subscription_id ?? undefined,
+    totalCents: payment.total_amount,
+    taxCents: payment.tax ?? null,
+    currency: payment.currency.toUpperCase(),
+    status: payment.status ?? "unknown",
+    chargedAt: new Date(payment.created_at),
+    reference: parseOrderReference(payment.metadata),
+    refunds: payment.refunds ?? [],
+    disputes: payment.disputes ?? [],
+  }));
+
+export type DodoPayment = z.infer<typeof dodoPaymentSchema>;
+
+// Source: https://docs.dodopayments.com/api-reference/subscriptions/get-subscriptions.md
+export const dodoSubscriptionSchema = z
+  .object({
+    subscription_id: z.string().min(1).max(200),
+    product_id: z.string().min(1).max(255),
+    status: z.string().min(1).max(64),
+    cancel_at_next_billing_date: z.boolean(),
+    previous_billing_date: z.iso.datetime({ offset: true }).nullish(),
+    next_billing_date: z.iso.datetime({ offset: true }).nullish(),
+    created_at: z.iso.datetime({ offset: true }),
+    metadata: metadataSchema,
+  })
+  .transform((sub) => ({
+    subscriptionId: sub.subscription_id,
+    productId: sub.product_id,
+    status: sub.status,
+    cancelAtPeriodEnd: sub.cancel_at_next_billing_date,
+    periodStart: sub.previous_billing_date ? new Date(sub.previous_billing_date) : undefined,
+    periodEnd: sub.next_billing_date ? new Date(sub.next_billing_date) : undefined,
+    createdAt: new Date(sub.created_at),
+    reference: parseOrderReference(sub.metadata),
+  }));
+
+export type DodoSubscription = z.infer<typeof dodoSubscriptionSchema>;
+
+const paymentListSchema = z.object({
+  items: z.array(dodoPaymentSchema),
+});
+
+const safeId = (id: string) => /^[\w-]+$/u.test(id);
+
+async function readOrMissing<T>(
+  dodo: DodoSettings,
+  path: `/${string}`,
+  schema: Pick<z.ZodType<T>, "safeParse">,
+  signal: AbortSignal,
+): Promise<T | undefined> {
+  const result = await requestDodo(dodo, { path, schema, signal });
+  if (result.isOk()) return result.value;
+  if (result.error.code === "UPSTREAM_ERROR" && result.error.status === 404) return undefined;
+  throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: true });
+}
+
+export function readDodoPayment(dodo: DodoSettings, paymentId: string, signal: AbortSignal) {
+  if (!safeId(paymentId)) return Promise.resolve(undefined);
+  return readOrMissing(dodo, `/payments/${paymentId}`, dodoPaymentSchema, signal);
+}
+
+export function readDodoSubscription(dodo: DodoSettings, subscriptionId: string, signal: AbortSignal) {
+  if (!safeId(subscriptionId)) return Promise.resolve(undefined);
+  return readOrMissing(dodo, `/subscriptions/${subscriptionId}`, dodoSubscriptionSchema, signal);
+}
+
+export async function readSubscriptionPayments(
+  dodo: DodoSettings,
+  subscriptionId: string,
+  signal: AbortSignal,
+): Promise<DodoPayment[]> {
+  if (!safeId(subscriptionId)) return [];
+  const query = encodeURIComponent(subscriptionId);
+  const page = await readDodo(dodo, {
+    path: `/payments?subscription_id=${query}`,
+    schema: paymentListSchema,
+    signal,
+  });
+  return page.items;
+}

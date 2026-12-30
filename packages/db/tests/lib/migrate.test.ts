@@ -40,6 +40,7 @@ const localMigrations = [
   "0012_credit_ledger.sql",
   "0013_email_messages.sql",
   "0014_billing_orders.sql",
+  "0015_subscriptions.sql",
 ];
 const productionMigrations = [
   "0001_app_schema.sql",
@@ -56,6 +57,7 @@ const productionMigrations = [
   "0012_credit_ledger.sql",
   "0013_email_messages.sql",
   "0014_billing_orders.sql",
+  "0015_subscriptions.sql",
 ];
 
 test("applies compatible checked-in migrations to an empty database and reruns safely", async () => {

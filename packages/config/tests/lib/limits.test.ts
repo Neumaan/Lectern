@@ -34,6 +34,8 @@ const reviewedDefaults = {
   catalogCheckDeadlineMs: 2000,
   catalogCheckMaxParallel: 10,
   checkoutSessionMinutes: 1380,
+  purchaseSyncDeadlineMs: 15000,
+  dodoWebhookToleranceSeconds: 300,
   emailMaxAttempts: 12,
   emailBaseRetryMs: 60000,
   emailMaxRetryMs: 21600000,

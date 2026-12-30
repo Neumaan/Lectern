@@ -1,4 +1,4 @@
-import { clerkWebhookSigningSecretSchema } from "@acme/auth";
+import { clerkWebhookSigningSecretSchema, webhookSigningSecretSchema } from "@acme/auth";
 import { parseAppDatabaseEnv, type AppDatabaseSettings } from "@acme/db";
 import {
   httpOriginSchema,
@@ -153,6 +153,17 @@ export function loadUpstashEnv(env: NodeJS.ProcessEnv, apiBaseUrl: string | unde
 export function loadClerkWebhookEnv(env: NodeJS.ProcessEnv) {
   const { CLERK_WEBHOOK_SIGNING_SECRET: signingSecret } = readEnv(
     z.object({ CLERK_WEBHOOK_SIGNING_SECRET: clerkWebhookSigningSecretSchema.optional() }),
+    env,
+  );
+  if (signingSecret === undefined) return undefined;
+  const tenantId = parseOperationsTenantEnv(env);
+  if (tenantId === undefined) throw new Error("Invalid configuration. Fields: OPERATIONS_TENANT_ID");
+  return { signingSecret, tenantId };
+}
+
+export function loadDodoWebhookEnv(env: NodeJS.ProcessEnv) {
+  const { DODO_WEBHOOK_SIGNING_SECRET: signingSecret } = readEnv(
+    z.object({ DODO_WEBHOOK_SIGNING_SECRET: webhookSigningSecretSchema.optional() }),
     env,
   );
   if (signingSecret === undefined) return undefined;

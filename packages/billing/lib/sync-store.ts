@@ -1,0 +1,160 @@
+import { recordWebhookEventOnce, type Database, type TenantTransaction } from "@acme/db";
+import type { TenantId } from "@acme/ids";
+import { z } from "zod";
+import { creditMonthEnd, creditMonthKey } from "./access.ts";
+import type { DodoPayment, DodoSubscription } from "./dodo-records.ts";
+import { grantCredits } from "./ledger.ts";
+import { bigintSchema } from "./pricing.ts";
+
+export type SyncTarget = { kind: "payment" | "subscription"; id: string };
+
+export type WebhookRecord = {
+  eventId: string;
+  eventType: string;
+  payloadHash: string;
+};
+
+export const orderTermsSchema = z.object({
+  id: z.string(),
+  kind: z.enum(["plan", "pack", "upgrade"]),
+  offer_key: z.string(),
+  interval_months: bigintSchema.nullable(),
+  usd_cents: bigintSchema,
+  tax_included: z.boolean(),
+  credits: bigintSchema,
+  dodo_product_id: z.string(),
+  settings_version: bigintSchema,
+});
+export type OrderTerms = z.infer<typeof orderTermsSchema>;
+
+export const idSchema = z.object({ id: z.string() });
+export const liveSubSchema = z.object({ id: z.string(), dodo_subscription_id: z.string() });
+export const lastReadSchema = z.object({ last_read_started_at: z.date().nullable() });
+
+function refundStatusOf(payment: DodoPayment): "partial" | "full" | null {
+  const succeeded = payment.refunds.filter((r) => r.status === "succeeded");
+  if (succeeded.length === 0) return null;
+  return succeeded.some((r) => r.is_partial !== true) ? "full" : "partial";
+}
+
+function disputeStatusOf(payment: DodoPayment): string | null {
+  return payment.disputes.at(-1)?.dispute_status ?? null;
+}
+
+export async function recordMismatch(
+  database: Pick<Database, "withTenant">,
+  operationsTenantId: TenantId,
+  mismatch: { kind: string; reference: string; accountTenantId?: TenantId },
+  context: { webhook?: WebhookRecord | undefined; now: Date },
+): Promise<void> {
+  await database.withTenant(operationsTenantId, async (tx) => {
+    await tx.execute(
+      `INSERT INTO app.billing_mismatches (tenant_id, kind, dodo_reference, account_tenant_id, found_at)
+        VALUES (app.current_tenant_id(), $1, $2, $3, $4)
+        ON CONFLICT (tenant_id, kind, dodo_reference) DO NOTHING`,
+      [mismatch.kind, mismatch.reference, mismatch.accountTenantId ?? null, context.now],
+    );
+    if (context.webhook !== undefined) {
+      await recordWebhookEventOnce(tx, {
+        tenantId: operationsTenantId,
+        provider: "dodo",
+        eventId: context.webhook.eventId,
+        eventType: context.webhook.eventType,
+        payloadHash: context.webhook.payloadHash,
+        payload: { kind: mismatch.kind },
+      });
+    }
+  });
+}
+
+export async function upsertPayment(tx: TenantTransaction, orderId: string, payment: DodoPayment): Promise<void> {
+  await tx.execute(
+    `INSERT INTO app.payments (tenant_id, dodo_payment_id, order_id, dodo_subscription_id, total_cents, tax_cents,
+        currency, status, refund_status, dispute_status, charged_at)
+      VALUES (app.current_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      ON CONFLICT (dodo_payment_id) DO UPDATE SET
+        total_cents = EXCLUDED.total_cents,
+        tax_cents = EXCLUDED.tax_cents,
+        status = EXCLUDED.status,
+        refund_status = EXCLUDED.refund_status,
+        dispute_status = EXCLUDED.dispute_status`,
+    [
+      payment.paymentId,
+      orderId,
+      payment.subscriptionId ?? null,
+      payment.totalCents,
+      payment.taxCents,
+      payment.currency,
+      payment.status,
+      refundStatusOf(payment),
+      disputeStatusOf(payment),
+      payment.chargedAt,
+    ],
+  );
+}
+
+export async function markOrderPaid(tx: TenantTransaction, orderId: string, now: Date): Promise<void> {
+  await tx.execute(
+    `UPDATE app.billing_orders SET status = 'paid', settled_at = COALESCE(settled_at, $2)
+      WHERE tenant_id = app.current_tenant_id() AND id = $1`,
+    [orderId, now],
+  );
+}
+
+export async function upsertSubscription(
+  tx: TenantTransaction,
+  orderId: string,
+  sub: DodoSubscription,
+): Promise<string> {
+  const [row] = await tx.execute(
+    `INSERT INTO app.subscriptions (tenant_id, order_id, dodo_subscription_id, dodo_status,
+        cancel_at_period_end, created_at)
+      VALUES (app.current_tenant_id(), $1, $2, $3, $4, $5)
+      ON CONFLICT (dodo_subscription_id) DO UPDATE SET
+        dodo_status = EXCLUDED.dodo_status,
+        cancel_at_period_end = EXCLUDED.cancel_at_period_end
+      RETURNING id`,
+    [orderId, sub.subscriptionId, sub.status, sub.cancelAtPeriodEnd, sub.createdAt],
+  );
+  return idSchema.parse(row).id;
+}
+
+export async function applyPlanGrant(
+  tx: TenantTransaction,
+  input: { order: OrderTerms; subId: string; sub: DodoSubscription; payment: DodoPayment },
+  now: Date,
+): Promise<void> {
+  const { order, subId, sub, payment } = input;
+  const { periodStart, periodEnd } = sub;
+  if (periodStart === undefined || periodEnd === undefined || periodEnd <= periodStart) return;
+  if (order.interval_months === null) return;
+  await tx.execute(
+    `INSERT INTO app.subscription_terms (tenant_id, subscription_id, dodo_payment_id, plan_key, interval_months,
+        usd_cents, tax_included, monthly_credits, dodo_product_id, settings_version, starts_at, ends_at, created_at)
+      VALUES (app.current_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      ON CONFLICT (tenant_id, dodo_payment_id) DO NOTHING`,
+    [
+      subId,
+      payment.paymentId,
+      order.offer_key,
+      order.interval_months,
+      order.usd_cents,
+      order.tax_included,
+      order.credits,
+      order.dodo_product_id,
+      order.settings_version,
+      periodStart,
+      periodEnd,
+      now,
+    ],
+  );
+  const grant = {
+    source: "plan" as const,
+    key: `${subId}:${creditMonthKey(periodStart)}`,
+    credits: order.credits,
+    startsAt: periodStart,
+    expiresAt: creditMonthEnd(periodStart, 0, periodEnd),
+    paymentId: payment.paymentId,
+  };
+  await grantCredits(tx, grant, now);
+}
