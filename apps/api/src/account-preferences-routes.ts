@@ -33,6 +33,7 @@ import type { BillingRouter } from "./billing-routes.ts";
 import type { ApiRequestContext } from "./error-handler.ts";
 import type { PublicSettingsStore } from "./public-settings-store.ts";
 import { sanitizeRpcError } from "./rpc-routes.ts";
+import { readVerifiedProfile } from "./verified-profile.ts";
 
 type PreferencesContext = ApiRequestContext & {
   principal: Principal;
@@ -138,12 +139,6 @@ const projectProfileResponse = (displayName: string, displayNameMaxLength: numbe
 function requireAuth(auth: WorkspaceAuth | undefined): WorkspaceAuth {
   if (auth === undefined) throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: true });
   return auth;
-}
-
-async function readVerifiedProfile(auth: WorkspaceAuth | undefined, authorization: string | undefined) {
-  const profile = await auth?.profile(authorization);
-  if (profile === undefined) throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: true });
-  return profile;
 }
 
 function requireRecentFirstFactor(principal: Principal, windowSeconds: number | undefined): void {

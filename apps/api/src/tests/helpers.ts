@@ -1,6 +1,7 @@
 import { Writable } from "node:stream";
 import { privateSessionExchangePath } from "@acme/api-contract";
 import type { ConfigPermission } from "@acme/authz";
+import type { BillingSettings } from "@acme/billing";
 import { changeStaffGrant, createDatabase, parseAppDatabaseEnv, type Database, type DatabasePool } from "@acme/db";
 import type { TenantId, UserId } from "@acme/ids";
 import { createLogger } from "@acme/logger";
@@ -34,6 +35,7 @@ export async function createTwoAccountRpcApi(params: {
   second: ReturnType<typeof clerkFixture>;
   productSettings: ProductSettings;
   operationsTenantId?: TenantId;
+  billing?: BillingSettings;
   logger?: ReturnType<typeof createLogger>;
   sentry?: SentryReporter | undefined;
 }) {
@@ -42,6 +44,7 @@ export async function createTwoAccountRpcApi(params: {
   const api = createApi(params.logger, {
     database,
     productSettings: params.productSettings,
+    billing: params.billing,
     staffAuthorization: params.operationsTenantId && {
       operationsTenantId: params.operationsTenantId,
       ...loadOutboundBudgets({}).staffAuthorization,

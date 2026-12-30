@@ -6,7 +6,7 @@ export {
   type AccountProfileLinkedMethod,
   type PrivateAccountClient,
 } from "./lib/account-preferences.ts";
-export { billingContract } from "./lib/billing.ts";
+export { billingContract, type CheckoutRefusal } from "./lib/billing.ts";
 export {
   FORBIDDEN_ACTION_MESSAGE,
   FORBIDDEN_ORIGIN_MESSAGE,

@@ -1,5 +1,6 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
+import { serviceContractErrors } from "./config-contract.ts";
 import { contractErrors } from "./errors.ts";
 import { privateRpcPrefix } from "./private-rpc-paths.ts";
 
@@ -14,6 +15,7 @@ const planPriceSchema = z.strictObject({
   intervalMonths: z.int().positive(),
   usdCents: z.int().positive(),
   taxIncluded: z.boolean(),
+  forSale: z.boolean(),
 });
 const visiblePlanSchema = z.strictObject({
   key: z.string().min(1),
@@ -22,10 +24,31 @@ const visiblePlanSchema = z.strictObject({
   prices: z.array(planPriceSchema).min(1),
 });
 
+const planCheckoutInputSchema = z.strictObject({
+  /** The browser makes one key per purchase and repeats it after a failure, so a retry opens the same checkout. */
+  requestKey: z.uuid(),
+  planKey: z.string().min(1).max(255),
+  intervalMonths: z.int().positive(),
+});
+/** `checkout_closed` means that this request key is used up. The next attempt needs a new one. */
+const checkoutRefusalSchema = z.enum(["sales_closed", "not_for_sale", "checkout_closed"]);
+export type CheckoutRefusal = z.infer<typeof checkoutRefusalSchema>;
+const checkoutOutputSchema = z.discriminatedUnion("status", [
+  z.strictObject({ status: z.literal("open"), url: z.url({ protocol: /^https$/u }) }),
+  z.strictObject({ status: z.literal("refused"), reason: checkoutRefusalSchema }),
+]);
+
 export const billingContract = {
   overview: oc
     .route({ method: "POST", path: overviewPath, summary: "Read billing overview" })
     .errors(contractErrors)
     .input(z.strictObject({}).optional())
-    .output(z.strictObject({ plans: z.array(visiblePlanSchema) })),
+    .output(z.strictObject({ salesOpen: z.boolean(), plans: z.array(visiblePlanSchema) })),
+  checkout: {
+    plan: oc
+      .route({ method: "POST", path: `${billingPath}/checkout/plan`, summary: "Start checkout for a plan" })
+      .errors(serviceContractErrors)
+      .input(planCheckoutInputSchema)
+      .output(checkoutOutputSchema),
+  },
 };

@@ -36,7 +36,7 @@ test("a committed visibility change takes effect even while public settings deli
     ),
   );
   const response = await injectPrivateRpc(api, { url, token: second.workspaceToken });
-  expect(response.json()).toEqual({ json: { plans: [] } });
+  expect(response.json()).toEqual({ json: { salesOpen: false, plans: [] } });
 }, 30_000);
 
 const monthly = { intervalMonths: 1, usdCents: 1701, taxIncluded: true };
@@ -73,9 +73,18 @@ test("owners see only visible plans in configured order, without provider or int
     "no-store",
     {
       json: {
+        salesOpen: false,
         plans: [
-          { key: "first", label: "First", monthlyCredits: 333, prices: [monthly, annual] },
-          { key: "last", label: "Last", monthlyCredits: 333, prices: [annual] },
+          {
+            key: "first",
+            label: "First",
+            monthlyCredits: 333,
+            prices: [
+              { ...monthly, forSale: true },
+              { ...annual, forSale: false },
+            ],
+          },
+          { key: "last", label: "Last", monthlyCredits: 333, prices: [{ ...annual, forSale: false }] },
         ],
       },
     },
