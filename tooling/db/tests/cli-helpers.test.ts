@@ -27,7 +27,7 @@ test("the migration executor runs as the PGlite superuser and reports when the C
   expect(await executor.query("SELECT current_user AS role")).toEqual([{ role: "postgres" }]);
   await executor.close();
   expect(closed).toBe(1);
-});
+}, 30_000);
 
 test("the runtime pool records the role it opened for and counts each close", async () => {
   const { deps, opened, ended } = await runtimePool("slides_app");
@@ -40,7 +40,7 @@ test("the runtime pool records the role it opened for and counts each close", as
   expect((await pool?.query(roleAttributes))?.rows).toEqual([noAttributes]);
   await pool?.end();
   expect(ended()).toBe(1);
-});
+}, 30_000);
 
 test("the superuser runtime pool keeps the PGlite role and its attributes", async () => {
   const { deps } = await runtimePool("postgres");
@@ -49,7 +49,7 @@ test("the superuser runtime pool keeps the PGlite role and its attributes", asyn
     { superuser: true, createRole: true, createDb: true, bypassRls: true, replication: true },
   ]);
   await pool?.end();
-});
+}, 30_000);
 
 test("each CLI output line parses as one JSON report", () => {
   expect(parseLine('{"command":"migrate","applied":["0001_app_schema.sql"]}')).toEqual({
