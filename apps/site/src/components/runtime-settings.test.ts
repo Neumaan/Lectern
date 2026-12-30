@@ -23,10 +23,10 @@ const published: Readonly<Record<string, unknown>> = {
 };
 
 /** Starts the fake API. It publishes the paths in `answered` and fails every other read with a 503. */
-async function readAgainst(answered: readonly string[]) {
+async function readAgainst(answered: readonly string[], replies = published) {
   const apiOrigin = await server.start((req, res) =>
     answered.includes(req.url ?? "")
-      ? res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(published[req.url ?? ""]))
+      ? res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(replies[req.url ?? ""]))
       : res.writeHead(503).end(),
   );
   const reports: string[] = [];
@@ -47,6 +47,18 @@ test("reads each published setting and reports nothing when every read succeeds"
     features: published[publicFeaturesPath],
     localization: published[publicLocalizationPath],
   });
+  expect(reports).toEqual([]);
+});
+
+test("applies the published copy when a newer API sends a label this build does not know", async () => {
+  const content = projectPublicContent({ ...defaultProductSettings, copy: { homeLead: "Published lead" } });
+  const newer = { ...content, uiLabels: { ...content.uiLabels, dockPanel: "Dock panel" } };
+  const { read, reports } = await readAgainst(Object.keys(published), {
+    ...published,
+    [publicContentPath]: newer,
+  });
+
+  expect(read.content).toEqual(content);
   expect(reports).toEqual([]);
 });
 

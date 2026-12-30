@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { createTestFetch, jsonResponse } from "./tests/page-helpers.ts";
+import { commandOutcome, twoVersionHistory } from "./tests/staff-fixtures.ts";
+import { defaultProductSettings } from "@acme/config";
 import type * as StaffClient from "./staff-console-client.ts";
 
 const fetchHarness = createTestFetch();
@@ -57,4 +59,30 @@ test("validates /readyz responses with api-contract Zod schemas and reuses commo
 
   fetchHarness.respondWith(() => new Response(null, { status: 403 }));
   expect(await client.checkReadiness()).toEqual({ kind: "not-found" });
+});
+
+const newerSettings = { ...defaultProductSettings, uiLabels: { close: "Shut", dockPanel: "Dock panel" } };
+
+test("loads history from a newer API and keeps the settings this build does not know", async () => {
+  const history = twoVersionHistory(2);
+  const versions = history.versions.map((entry) => ({ ...entry, settings: newerSettings }));
+  fetchHarness.respondWith(() => jsonResponse({ ...history, versions }));
+  const result = await client.fetchConfigHistory();
+  expect(result).toEqual({ kind: "ok", data: { ...history, versions } });
+});
+
+test("reads review, publish and repair replies that carry fields this build does not know", async () => {
+  const review = { activeVersion: 2, currentSettings: null, changedFields: ["uiLabels"] };
+  fetchHarness.respondWith(() => jsonResponse({ ...review, candidate: newerSettings }));
+  expect(await client.reviewConfig({ settings: defaultProductSettings })).toEqual({
+    kind: "ok",
+    data: { ...review, candidate: { ...defaultProductSettings, uiLabels: { close: "Shut" } } },
+  });
+  const outcome = commandOutcome({ resultingVersion: 3 });
+  fetchHarness.respondWith(() => jsonResponse({ ...outcome, region: "eu" }));
+  const publish = { expectedVersion: 2, idempotencyKey: "k", settings: defaultProductSettings };
+  expect(await client.publishConfig(publish)).toEqual({ kind: "ok", data: outcome });
+  const repair = { status: "delivered", targetVersion: 3, skippedAsStale: false };
+  fetchHarness.respondWith(() => jsonResponse({ ...repair, region: "eu" }));
+  expect(await client.repairConfigDelivery()).toEqual({ kind: "ok", data: repair });
 });

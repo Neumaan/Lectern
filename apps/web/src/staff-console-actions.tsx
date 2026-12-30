@@ -57,10 +57,10 @@ function QuickOpsHeader({
 function runReviewDraft(
   runner: ReturnType<typeof useStaffActionRunner>,
   copy: PublicCopy,
-  draft: string,
+  { draft, history }: { draft: string; history: ConfigHistory | undefined },
   onReviewed: (review: ConfigReviewResponse) => void,
 ) {
-  const settings = parseDraftSettings(draft);
+  const settings = parseDraftSettings(draft, history);
   if (settings === undefined) {
     return runner.setFeedback({ variant: "destructive", title: copy.staffConsoleInvalidDraftMessage });
   }
@@ -70,10 +70,16 @@ function runReviewDraft(
 function runPublishDraft(
   runner: ReturnType<typeof useStaffActionRunner>,
   copy: PublicCopy,
-  params: { draft: string; expectedVersion: number; idempotencyKey: string; reason: string },
+  params: {
+    draft: string;
+    history: ConfigHistory | undefined;
+    expectedVersion: number;
+    idempotencyKey: string;
+    reason: string;
+  },
   onSuccess: (version: number) => void,
 ) {
-  const settings = parseDraftSettings(params.draft);
+  const settings = parseDraftSettings(params.draft, params.history);
   if (settings === undefined) {
     return runner.setFeedback({ variant: "destructive", title: copy.staffConsoleInvalidDraftMessage });
   }
@@ -100,13 +106,14 @@ type ActionCardsProps = {
   onHistoryInvalidated: () => void;
 };
 
-function PublishActionCard({ copy, drafts, runner, onHistoryInvalidated }: ActionCardsProps) {
+function PublishActionCard({ copy, history, drafts, runner, onHistoryInvalidated }: ActionCardsProps) {
   const expectedVersion = drafts.comparedVersion;
   const onSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (expectedVersion === undefined) return;
     const params = {
       draft: drafts.draft,
+      history,
       expectedVersion,
       idempotencyKey: drafts.publishKey,
       reason: drafts.publishReason,
@@ -123,7 +130,7 @@ function PublishActionCard({ copy, drafts, runner, onHistoryInvalidated }: Actio
       draft={drafts.draft}
       onDraftChange={drafts.changeDraft}
       onReasonChange={drafts.changePublishReason}
-      onReview={() => runReviewDraft(runner, copy, drafts.draft, drafts.compareWith)}
+      onReview={() => runReviewDraft(runner, copy, { draft: drafts.draft, history }, drafts.compareWith)}
       onSubmit={onSubmit}
       publishKey={drafts.publishKey}
       publishEnabled={expectedVersion !== undefined}

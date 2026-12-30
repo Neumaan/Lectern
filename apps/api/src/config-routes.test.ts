@@ -34,6 +34,18 @@ test("hides publish from callers without the grant and rejects invalid payloads 
   expect(invalid.json()).toMatchObject({ code: "VALIDATION_ERROR", requestId: "req-bad" });
 }, 30_000);
 
+test("refuses to publish a setting it does not know and stores nothing", async () => {
+  const publisher = staffClerk("publisher");
+  const h = await createConfigTestHarness(publisher);
+  await h.grant(await h.signIn(publisher), "config:history", "config:publish");
+  const token = publisher.workspaceToken;
+  const settings = { ...base, uiLabels: { dockPanel: "Dock panel" } };
+  const refused = await publish(h, token, { expectedVersion: 0, idempotencyKey: "k-u", settings }, "req-unknown");
+  expect([refused.statusCode, refused.json()]).toMatchObject([400, { requestId: "req-unknown" }]);
+  const history = await h.send({ method: "GET", url: "/internal/config/history", token });
+  expect(history.json()).toEqual({ activeVersion: 0, versions: [], audit: [] });
+}, 30_000);
+
 test("publishes over HTTP, rejects stale writes, and serves history to reviewers", async () => {
   const [reviewer, publisher] = [staffClerk("reviewer"), staffClerk("publisher")];
   const h = await createConfigTestHarness(reviewer, publisher);

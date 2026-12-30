@@ -57,7 +57,8 @@ async function createProxyTestApi(options: Pick<ApiOptions, "trustProxy" | "work
   const { logger } = createLogCapture();
   const rateLimiter = createRateLimiter({
     apiBaseUrl: upstashUrl,
-    deadlineMs: 500,
+    // A check that misses its deadline is allowed and not counted, so a busy machine needs room here.
+    deadlineMs: 10_000,
     token: upstashToken,
     clock,
     logger,

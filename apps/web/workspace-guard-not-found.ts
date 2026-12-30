@@ -4,6 +4,7 @@ import {
   defaultProductSettings,
   defaultPublicContent,
   formatCopy,
+  ignoreUnknownFields,
   publicBrandingPath,
   publicBrandingSchema,
   publicContentPath,
@@ -35,9 +36,18 @@ function fallback<T>(deps: NotFoundDeps, what: string, error: HttpError, value: 
 export async function renderNotFoundResponse(deps: NotFoundDeps, request: Request): Promise<Response> {
   const budget = { maxAttempts: 1, deadlineMs: deps.checkDeadlineMs } as const;
   const [content, localization, branding] = await Promise.all([
-    safeFetch(`${deps.apiOrigin}${publicContentPath}`, { ...budget, schema: publicContentSchema }),
-    safeFetch(`${deps.apiOrigin}${publicLocalizationPath}`, { ...budget, schema: publicLocalizationSchema }),
-    safeFetch(`${deps.apiOrigin}${publicBrandingPath}`, { ...budget, schema: publicBrandingSchema }),
+    safeFetch(`${deps.apiOrigin}${publicContentPath}`, {
+      ...budget,
+      schema: ignoreUnknownFields(publicContentSchema),
+    }),
+    safeFetch(`${deps.apiOrigin}${publicLocalizationPath}`, {
+      ...budget,
+      schema: ignoreUnknownFields(publicLocalizationSchema),
+    }),
+    safeFetch(`${deps.apiOrigin}${publicBrandingPath}`, {
+      ...budget,
+      schema: ignoreUnknownFields(publicBrandingSchema),
+    }),
   ]);
   const { copy } = content.isOk() ? content.value : fallback(deps, "content", content.error, defaultPublicContent);
   const { locale, direction } = localization.isOk()

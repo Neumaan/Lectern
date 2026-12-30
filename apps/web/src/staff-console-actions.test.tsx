@@ -3,6 +3,7 @@ import { configPublishRequestSchema, staffConsoleAccessPath } from "@acme/api-co
 import { defaultProductSettings, defaultPublicContent } from "@acme/config";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
+import { z } from "zod";
 import type { ReverifySecondFactor } from "./staff-console-actions.tsx";
 import {
   renderStaffConsole,
@@ -23,6 +24,7 @@ import {
 } from "./tests/staff-fixtures.ts";
 
 const harness = setupStaffConsoleHarness();
+const configPublishBody = z.object({ settings: z.unknown() });
 const renderConsole = (
   handler: ConsoleHandler,
   options: { onReverify?: ReverifySecondFactor; createIdempotencyKey?: () => string } = {},
@@ -72,6 +74,33 @@ test("reviews changed fields, publishes with reason and idempotency key, and rel
     settings: { ...defaultProductSettings, appName: "Lectern Next" },
     reason: "Launch updated name",
   });
+});
+
+test("publishes settings from a newer API without losing one it does not know, and refuses a mistyped one", async () => {
+  const { copy } = defaultPublicContent;
+  const newerSettings = { ...defaultProductSettings, uiLabels: { dockPanel: "Dock panel" } };
+  const history = twoVersionHistory(2);
+  const versions = history.versions.map((entry) => ({ ...entry, settings: newerSettings }));
+  const published: unknown[] = [];
+  await renderConsole((path, _method, body) => {
+    if (path === historyPath) return jsonResponse({ ...history, versions });
+    if (path !== publishPath) return new Response(null, { status: 404 });
+    published.push(configPublishBody.parse(body).settings);
+    return jsonResponse(commandOutcome({ resultingVersion: 3 }));
+  });
+  const draft = await screen.findByLabelText(copy.staffConsoleDraftLabel);
+  const publish = (settings: object) => {
+    fireEvent.change(draft, { target: { value: JSON.stringify(settings) } });
+    fireEvent.click(screen.getByRole("button", { name: copy.staffConsolePublishSubmitAction }));
+  };
+  publish({ ...newerSettings, apName: "Typo" });
+  expect((await screen.findByText(copy.staffConsoleInvalidDraftMessage)).textContent).toBe(
+    copy.staffConsoleInvalidDraftMessage,
+  );
+  expect(published).toEqual([]);
+  publish({ ...newerSettings, appName: "Lectern Next" });
+  await screen.findByText("Published version v3.");
+  expect(published).toEqual([{ ...newerSettings, appName: "Lectern Next" }]);
 });
 
 test("rolls back with required reason and idempotency key", async () => {

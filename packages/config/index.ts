@@ -200,3 +200,4 @@ export {
   type AuthorshipTheme,
   type ThemeMode,
 } from "./lib/ui.ts";
+export { ignoreUnknownFields, keepUnknownFields, unknownFieldPaths } from "./lib/unknown-fields.ts";
