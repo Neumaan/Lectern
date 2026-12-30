@@ -41,6 +41,11 @@ const securityRoute = createRoute({
   path: APP_ROUTES.security,
   errorComponent: workspaceErrorComponent,
 }).lazy(async () => (await import("./security-page.tsx")).securityPage);
+const billingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: APP_ROUTES.billing,
+  errorComponent: workspaceErrorComponent,
+}).lazy(async () => (await import("./billing-page.tsx")).billingPage);
 const staffAdminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: ADMIN_PATH,
@@ -58,6 +63,7 @@ export const router = createRouter({
     preferencesRoute,
     profileRoute,
     securityRoute,
+    billingRoute,
     staffAdminRoute,
     staffConfigRoute,
   ]),

@@ -19,6 +19,7 @@ export const publicNavigationSchema = z
     preferencesLabel: safeTextSchema(60),
     profileLabel: safeTextSchema(60),
     securityLabel: safeTextSchema(60),
+    billingLabel: safeTextSchema(60),
     signOutLabel: safeTextSchema(60),
   })
   .strict();

@@ -4,6 +4,7 @@ export const APP_ROUTES = {
   home: "/",
   help: "/help",
   workspace: "/app",
+  billing: "/app/billing",
   preferences: "/app/settings/preferences",
   profile: "/app/settings/profile",
   security: "/app/settings/security",
@@ -11,6 +12,8 @@ export const APP_ROUTES = {
   signUp: "/sign-up",
 } as const;
 
+/** Sign-in that returns to the billing page. The marker is fixed, so no address in a link is ever followed. */
+export const BILLING_SIGN_IN_PATH = `${APP_ROUTES.signIn}#billing`;
 export const GOOGLE_SIGN_IN_CALLBACK_PATH = "/sign-in/google";
 /** The workspace server route that turns a verified sign-in into a workspace session cookie. */
 export const SIGN_IN_SESSION_PATH = "/sign-in/session";

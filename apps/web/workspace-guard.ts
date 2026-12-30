@@ -4,6 +4,7 @@ import {
   ADMIN_CONFIG_PATH,
   ADMIN_PATH,
   APP_ROUTES,
+  BILLING_SIGN_IN_PATH,
   GOOGLE_SIGN_IN_CALLBACK_PATH,
   SIGN_IN_SESSION_PATH,
   SIGN_IN_SESSION_REVERIFY_PATH,
@@ -71,6 +72,7 @@ const workspacePaths = new Set<string>([
   APP_ROUTES.preferences,
   APP_ROUTES.profile,
   APP_ROUTES.security,
+  APP_ROUTES.billing,
 ]);
 const adminPaths = new Set<string>([ADMIN_PATH, `${ADMIN_PATH}/`, ADMIN_CONFIG_PATH, `${ADMIN_CONFIG_PATH}/`]);
 /** The Content-Security-Policy applied to workspace HTML documents, allowing only Google's avatar host for images. */
@@ -211,7 +213,8 @@ async function navigate(guard: RequestGuard, request: Request, path: string, hea
   if (signInPaths.has(path)) {
     return signedIn ? redirect(APP_ROUTES.workspace) : serveDocument(shellDocuments.signIn);
   }
-  return signedIn ? resolveProtectedDocument(guard, request, path) : redirect(APP_ROUTES.signIn);
+  if (signedIn) return resolveProtectedDocument(guard, request, path);
+  return redirect(path === APP_ROUTES.billing ? BILLING_SIGN_IN_PATH : APP_ROUTES.signIn);
 }
 
 /** The headers the guard adds to its answers. A pass to the assets carries only the release identity. */

@@ -15,6 +15,7 @@ import Fastify, {
 import { createAccountDirectory } from "./account-directory.ts";
 import { registerAccountPreferencesRoutes } from "./account-preferences-routes.ts";
 import { bindShutdown, loadApiStartup, type SignalHost } from "./api-startup.ts";
+import { createBillingRouter } from "./billing-routes.ts";
 import { registerClerkWebhookRoutes, type ClerkWebhookOptions } from "./clerk-webhook-routes.ts";
 import { registerConfigRoutes } from "./config-routes.ts";
 import { resolveRequestId, sendSanitizedFastifyError } from "./error-handler.ts";
@@ -176,6 +177,11 @@ function registerDatabaseRoutes<TLogger extends FastifyBaseLogger>(
   if (database === undefined) return;
   registerAccountPreferencesRoutes(api, {
     database,
+    billing: createBillingRouter({
+      database,
+      operationsTenantId: options.staffAuthorization?.operationsTenantId,
+      settingsStore: store,
+    }),
     settingsStore: store,
     auth,
     emailChangeSignInWindowSeconds: options.emailChangeSignInWindowSeconds,

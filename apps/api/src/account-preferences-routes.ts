@@ -29,6 +29,7 @@ import { ReverificationRequiredFailure, UpstreamFailure, ValidationFailure } fro
 import { implement } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fastify";
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest, RawServerDefault } from "fastify";
+import type { BillingRouter } from "./billing-routes.ts";
 import type { ApiRequestContext } from "./error-handler.ts";
 import type { PublicSettingsStore } from "./public-settings-store.ts";
 import { sanitizeRpcError } from "./rpc-routes.ts";
@@ -47,6 +48,7 @@ type BrowserHints = {
 
 export type AccountPreferencesRoutesOptions = {
   database: Database;
+  billing: BillingRouter;
   settingsStore: PublicSettingsStore;
   auth?: WorkspaceAuth | undefined;
   /** How recent the sign-in must be to change the sign-in email. Without it, the email cannot be changed. */
@@ -250,6 +252,7 @@ export function registerAccountPreferencesRoutes<TLogger extends FastifyBaseLogg
     windowSeconds: options.emailChangeSignInWindowSeconds,
   };
   const router = os.$context<PreferencesContext>().router({
+    billing: options.billing,
     account: { preferences: createPreferencesHandlers(os, deps), profile: createProfileHandlers(os, deps) },
   });
   const handler = new RPCHandler<PreferencesContext>(router, { interceptors: [sanitizeRpcError] });

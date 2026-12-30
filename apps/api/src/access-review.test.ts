@@ -251,6 +251,7 @@ test("docs/access-review.md covers workspace and public site host routes, valid 
     `GET ${APP_ROUTES.preferences}`,
     `GET ${APP_ROUTES.profile}`,
     `GET ${APP_ROUTES.security}`,
+    `GET ${APP_ROUTES.billing}`,
     `GET ${ADMIN_PATH}`,
     `GET ${ADMIN_CONFIG_PATH}`,
     `POST ${privateRpcPrefix}/*`,

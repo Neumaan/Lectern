@@ -128,3 +128,8 @@ test("serves the same opaque 404 on missing routes and denied staff admission", 
     expect(result.decision.response.status).toBe(404);
   }
 });
+test("the billing page preserves only a fixed destination through sign-in", async () => {
+  const { decision } = await decide("/app/billing?returnTo=https://evil.example");
+  if (decision.kind !== "response") throw new Error("Expected a redirect");
+  expect([decision.response.status, decision.response.headers.get("location")]).toEqual([302, "/sign-in#billing"]);
+});
