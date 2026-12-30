@@ -6,11 +6,21 @@ import {
   staffClerk,
 } from "./tests/config-routes-harness.ts";
 
-test("hides publish from callers without the grant and rejects invalid payloads with correlated error IDs", async () => {
+async function setupReviewAndPublish(allowRollback: boolean) {
   const [reviewer, publisher] = [staffClerk("reviewer"), staffClerk("publisher")];
   const h = await createConfigTestHarness(reviewer, publisher);
   await h.grant(await h.signIn(reviewer), "config:history");
-  await h.grant(await h.signIn(publisher), "config:history", "config:publish", "config:rollback");
+  await h.grant(
+    await h.signIn(publisher),
+    "config:history",
+    "config:publish",
+    ...(allowRollback ? ["config:rollback" as const] : []),
+  );
+  return { h, reviewer, publisher };
+}
+
+test("hides publish from callers without the grant and rejects invalid payloads with correlated error IDs", async () => {
+  const { h, reviewer, publisher } = await setupReviewAndPublish(true);
   const payload = { expectedVersion: 0, idempotencyKey: "k-d", settings: base };
   const denied = await publish(h, reviewer.workspaceToken, payload, "req-deny");
   const missing = await h.missing({
@@ -47,10 +57,7 @@ test("refuses to publish a setting it does not know and stores nothing", async (
 }, 30_000);
 
 test("publishes over HTTP, rejects stale writes, and serves history to reviewers", async () => {
-  const [reviewer, publisher] = [staffClerk("reviewer"), staffClerk("publisher")];
-  const h = await createConfigTestHarness(reviewer, publisher);
-  await h.grant(await h.signIn(reviewer), "config:history");
-  await h.grant(await h.signIn(publisher), "config:history", "config:publish");
+  const { h, reviewer, publisher } = await setupReviewAndPublish(false);
   const published = await publish(h, publisher.workspaceToken, {
     expectedVersion: 0,
     idempotencyKey: "k-1",

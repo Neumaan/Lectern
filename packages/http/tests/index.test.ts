@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
-import { createLocalHttpServerHarness } from "../../../tests/fakes/local-http-server.ts";
+import { createLocalHttpServerHarness, delayedOk } from "../../../tests/fakes/local-http-server.ts";
 import { safeFetch, type HttpBudget } from "../index.ts";
 
 const budget: HttpBudget = { deadlineMs: 8_000, maxAttempts: 5, baseBackoffMs: 100, maxBackoffMs: 2_000 };
@@ -109,12 +109,7 @@ test("retries transient GET up to 5 attempts, respects Retry-After, and never re
 });
 
 test("handles cancellation, timeout and connection failure", async () => {
-  const base = await server.start((_req, res) => {
-    setTimeout(() => {
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ ok: true }));
-    }, 250);
-  });
+  const base = await server.start(delayedOk(250));
   const controller = new AbortController();
   controller.abort();
   const cancelled = await safeFetch(`${base}/slow`, {

@@ -60,10 +60,15 @@ test("recovers pending delivery, prevents stale overwrite, and checks revoked pe
   expect((await service.getHistory(reviewer)).audit).toHaveLength(2);
 }, 30_000);
 
-test("supports review, rollback, explicit repair, and version pinning for in-flight work", async () => {
+async function setupFileService() {
   const { filePath, database } = await setupServiceEnv();
   const store = createFilePublicSettingsStore(delivery, filePath);
   const service = createRuntimeSettingsService({ database, publicCopy: store });
+  return { store, service };
+}
+
+test("supports review, rollback, explicit repair, and version pinning for in-flight work", async () => {
+  const { store, service } = await setupFileService();
   const operator = staff(["config:history", "config:publish", "config:rollback", "config:repair"]);
   const alpha = {
     appName: "Alpha",
@@ -96,9 +101,7 @@ test("supports review, rollback, explicit repair, and version pinning for in-fli
 }, 30_000);
 
 test("refuses a publish that would turn off every sign-in method and keeps the published state", async () => {
-  const { filePath, database } = await setupServiceEnv();
-  const store = createFilePublicSettingsStore(delivery, filePath);
-  const service = createRuntimeSettingsService({ database, publicCopy: store });
+  const { store, service } = await setupFileService();
   const operator = staff(["config:history", "config:publish"]);
   const lockedOut = {
     appName: "Locked",

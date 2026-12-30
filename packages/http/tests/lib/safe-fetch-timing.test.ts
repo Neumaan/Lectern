@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { z } from "zod";
-import { createLocalHttpServerHarness } from "../../../../tests/fakes/local-http-server.ts";
+import { createLocalHttpServerHarness, delayedOk } from "../../../../tests/fakes/local-http-server.ts";
 import { safeFetch, type HttpBudget } from "../../index.ts";
 
 const server = createLocalHttpServerHarness();
@@ -80,12 +80,7 @@ test("returns CANCELLED when caller aborts an in-flight request or before deadli
   expect(early.isErr() ? early.error.code : undefined).toBe("CANCELLED");
   expect(clockCalls).toBe(1);
 
-  const base = await server.start((_req, res) => {
-    setTimeout(() => {
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ ok: true }));
-    }, 300);
-  });
+  const base = await server.start(delayedOk(300));
   const controller = new AbortController();
   const pending = safeFetch(`${base}/slow`, {
     ...budget,
