@@ -175,7 +175,8 @@ export const Forms: StoryObj = {
     await expect(canvas.getByText("Title is required.")).toBeVisible();
     await userEvent.type(input, "Q4 Deck");
     await userEvent.keyboard("{Enter}");
-    await expect(canvas.queryByText("Title is required.")).not.toBeInTheDocument();
+    // The message fades out before it leaves the page.
+    await waitFor(() => expect(canvas.queryByText("Title is required.")).not.toBeInTheDocument());
     await expect(canvas.getByRole("status", { name: "Saved title" })).toHaveTextContent("Q4 Deck");
     await expect(input).toHaveValue("Q4 Deck");
     await userEvent.click(canvas.getByRole("checkbox", { name: "Allow downloads" }));
