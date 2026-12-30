@@ -4,6 +4,7 @@ import { createRateLimiter } from "@acme/security";
 import {
   isHosted,
   loadApiEnv,
+  loadBrevoEnv,
   loadDodoKey,
   loadClerkWebhookEnv,
   loadPublicSettingsEnv,
@@ -54,6 +55,12 @@ function buildRateLimiter(
   });
 }
 
+/** The settings `@acme/email` takes. */
+function buildEmailOptions(env: NodeJS.ProcessEnv, budgets: OutboundBudgets) {
+  const brevo = loadBrevoEnv(env);
+  return { brevo: brevo && { ...budgets.brevo, ...brevo }, delivery: budgets.emailDelivery };
+}
+
 /** Names each protection a hosted API runs without. The settings are optional so that a first deploy can start. */
 function warnMissingProtections(
   protections: Readonly<Record<string, unknown>>,
@@ -86,6 +93,7 @@ export function loadApiStartup(env: NodeJS.ProcessEnv, logger: ReturnType<typeof
   return {
     listen: { host: settings.api.host, port: settings.api.port },
     database: settings.database,
+    email: buildEmailOptions(env, budgets),
     options: {
       workspaceOrigin: settings.api.workspaceOrigin,
       productSettings: settings.api.productSettings,

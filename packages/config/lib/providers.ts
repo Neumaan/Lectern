@@ -13,6 +13,8 @@ import {
 /** Reviewed ceilings for provider call budgets. GET calls retry up to `maxAttempts`; other methods never retry. */
 const providerBounds = {
   dodo: { deadlineMs: { min: 100, max: 10_000 }, maxAttempts: { min: 1, max: 3 } },
+  /** A send is a POST, so one call makes one attempt. The email queue sends again later. */
+  brevo: { deadlineMs: { min: 100, max: 10_000 }, maxAttempts: { min: 1, max: 1 } },
   clerk: { deadlineMs: { min: 100, max: 10_000 }, maxAttempts: { min: 1, max: 3 } },
   r2: { deadlineMs: { min: 500, max: 60_000 }, maxAttempts: { min: 1, max: 3 } },
   sentry: { deadlineMs: { min: 100, max: 5_000 }, maxAttempts: { min: 1, max: 1 } },
@@ -49,6 +51,7 @@ const endpointSchema = z
 const providersSchema = z
   .object({
     dodo: budgetSchema(providerBounds.dodo).extend({ apiBaseUrl: endpointSchema }).strict(),
+    brevo: budgetSchema(providerBounds.brevo).extend({ apiBaseUrl: endpointSchema }).strict(),
     clerk: budgetSchema(providerBounds.clerk).extend({ apiBaseUrl: endpointSchema }).strict(),
     r2: budgetSchema(providerBounds.r2),
     sentry: budgetSchema(providerBounds.sentry),
@@ -102,7 +105,7 @@ export function readEndpoint(env: EnvRecord, name: string, fallback?: string): s
   return raw.replace(/\/+$/u, "");
 }
 
-function readService<P extends "dodo" | "clerk" | "render" | "infisical" | "cloudflare">(
+function readService<P extends "dodo" | "brevo" | "clerk" | "render" | "infisical" | "cloudflare">(
   env: EnvRecord,
   provider: P,
 ) {
@@ -129,6 +132,7 @@ export function parseKeepAwakeBudget(env: EnvRecord): ProvidersConfig["keepAwake
 export function parseProvidersEnv(env: EnvRecord): ProvidersConfig {
   return {
     dodo: readService(env, "dodo"),
+    brevo: readService(env, "brevo"),
     clerk: readService(env, "clerk"),
     r2: readBudget(env, "r2"),
     sentry: readBudget(env, "sentry"),

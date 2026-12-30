@@ -12,6 +12,7 @@ import {
 test("declares each provider's endpoint and call budget", () => {
   expect(defaultProviders).toEqual({
     dodo: { apiBaseUrl: "https://test.dodopayments.com", deadlineMs: 2000, maxAttempts: 1 },
+    brevo: { apiBaseUrl: "https://api.brevo.com/v3", deadlineMs: 3000, maxAttempts: 1 },
     clerk: { apiBaseUrl: "https://api.clerk.com/v1", deadlineMs: 1500, maxAttempts: 1 },
     r2: { deadlineMs: 5000, maxAttempts: 1 },
     sentry: { deadlineMs: 1500, maxAttempts: 1 },
@@ -29,6 +30,15 @@ test("Dodo takes the deployment endpoint and must fit the process budget", () =>
   expect(dodo).toEqual({ apiBaseUrl: "http://localhost:9010", deadlineMs: 800, maxAttempts: 2 });
   expect(() => parseProvidersEnv({ ...env, APP_ENVIRONMENT: "staging" })).toThrow("DODO_API_BASE_URL");
   expect(() => parseOutboundEnv({ ...env, HTTP_MAX_ATTEMPTS: "1" }, ["dodo"])).toThrow(ProviderBudgetError);
+});
+
+test("Brevo takes the deployment endpoint and one attempt per send, within the process budget", () => {
+  const env = { BREVO_API_BASE_URL: "http://localhost:9011/v3/", BREVO_DEADLINE_MS: "900" };
+  const local = { apiBaseUrl: "http://localhost:9011/v3", deadlineMs: 900, maxAttempts: 1 };
+  expect(parseProvidersEnv(env).brevo).toEqual(local);
+  expect(() => parseProvidersEnv({ ...env, APP_ENVIRONMENT: "staging" })).toThrow("BREVO_API_BASE_URL");
+  expect(() => parseProvidersEnv({ BREVO_MAX_ATTEMPTS: "2" })).toThrow("Invalid BREVO_MAX_ATTEMPTS.");
+  expect(() => parseOutboundEnv({ ...env, HTTP_DEADLINE_MS: "800" }, ["brevo"])).toThrow(ProviderBudgetError);
 });
 
 test("reads the per-environment Upstash endpoint and a single-attempt deadline", () => {

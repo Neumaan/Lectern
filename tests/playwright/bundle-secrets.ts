@@ -4,6 +4,7 @@ import { stagingDeclaration } from "@acme/config";
 
 /** Server secrets that the staging declaration does not sync yet, and the operator's provider credentials. */
 const undeclaredServerSecrets = [
+  "BREVO_API_KEY",
   "DODO_API_KEY",
   "UPSTASH_REDIS_REST_TOKEN",
   "INFISICAL_CLIENT_SECRET",

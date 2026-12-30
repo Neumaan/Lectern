@@ -98,3 +98,23 @@ test("closes the API once for repeated signals and reports a failed close", asyn
     process.exitCode = undefined;
   }
 });
+
+test("only an API with a Brevo key and a sender can send email, within its HTTP budget", () => {
+  const env = { APP_PROFILE: "local", BREVO_API_BASE_URL: "http://localhost:8012/v3", EMAIL_MAX_ATTEMPTS: "4" };
+  expect(loadApiStartup(env).email.brevo).toBeUndefined();
+  const sender = { BREVO_SENDER_NAME: "Lectern", BREVO_SENDER_EMAIL: "billing@lectern.test" };
+  const { brevo, delivery } = loadApiStartup({ ...env, ...sender, BREVO_API_KEY: "offline" }).email;
+  expect(brevo).toMatchObject({
+    apiBaseUrl: "http://localhost:8012/v3",
+    apiKey: "offline",
+    maxAttempts: 1,
+    sender: { name: "Lectern", email: "billing@lectern.test" },
+  });
+  expect(delivery).toMatchObject({ maxAttempts: 4, baseRetryMs: 60_000 });
+  expect(() => loadApiStartup({ ...env, BREVO_API_KEY: "offline" })).toThrow(
+    "Fields: BREVO_SENDER_NAME, BREVO_SENDER_EMAIL",
+  );
+  const headerInjection = { ...sender, BREVO_SENDER_NAME: "Lectern\r\nBcc: x", BREVO_API_KEY: "offline" };
+  expect(() => loadApiStartup({ ...env, ...headerInjection })).toThrow("BREVO_SENDER_NAME");
+  expect(() => loadApiStartup({ ...env, BREVO_DEADLINE_MS: "9000" })).toThrow("BREVO_DEADLINE_MS");
+});
