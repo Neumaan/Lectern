@@ -2,10 +2,12 @@ import { pino, type DestinationStream } from "pino";
 
 /** Headers the API and the workspace server read or send that carry a credential, a session or a signature. */
 const credentialHeaders = [
+  "api-key",
   "authorization",
   "cookie",
   "set-cookie",
   "svix-signature",
+  "webhook-signature",
   "x-sentry-auth",
   "x-webhook-signature",
   "x-workspace-proxy-secret",
@@ -13,6 +15,7 @@ const credentialHeaders = [
 
 /** Settings, grants and provider replies that hold a credential, by the field names the code gives them. */
 const credentialFields = [
+  "apiKey",
   "token",
   "jwt",
   "secretKey",
