@@ -119,7 +119,9 @@ async function correctRejectedDraft(page: Page, baselineSettings: typeof default
   await page.getByRole("button", { name: "Review changes" }).click();
   await expect(page.getByText(/Not for sale/u)).toBeVisible();
   await page.getByRole("button", { name: "Publish version" }).click();
-  await expect(page.getByText(`Could not verify the Dodo price for ${pack.label}.`)).toBeVisible();
+  await expect(
+    page.getByText(`The price for ${pack.label} does not match its Dodo product. No settings were changed.`),
+  ).toBeVisible();
   pack.usdCents -= 1;
   return { billing, draft };
 }

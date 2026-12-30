@@ -1,3 +1,5 @@
+import { configReviewResponseSchema, serviceErrorPayloadSchema } from "@acme/api-contract";
+import { CONFIG_BILLING_ACCEPT, billingCatalogFor } from "@acme/config";
 import { expect, test } from "vitest";
 import {
   baseConfigSettings as base,
@@ -93,4 +95,47 @@ test("enforces published feature flags and localization across public and RPC ro
     helpPage: false,
   });
   expect((await h.api.inject("/public/localization")).json()).toMatchObject({ locale: "ar", direction: "rtl" });
+}, 30_000);
+
+async function billingPublisher() {
+  const publisher = staffClerk("publisher");
+  const h = await createConfigTestHarness(publisher);
+  await h.grant(await h.signIn(publisher), "config:publish");
+  const post = (url: string, payload: Record<string, unknown>, accept?: string) =>
+    h.send({ method: "POST", url, token: publisher.workspaceToken, payload, requestId: "req-billing", accept });
+  const billing = billingCatalogFor();
+  const [first, second] = billing.packs;
+  if (!first || !second) throw new Error("Expected two configured credit packs");
+  return { post, billing, first, second };
+}
+
+test("names a refused price only to a page that asks for billing details", async () => {
+  const { post, billing, first, second } = await billingPublisher();
+  const payload = { expectedVersion: 0, idempotencyKey: "k-refused", settings: { ...base, billing } };
+  const refused = async (status: number, catalogRefusal: object) => {
+    const detailed = await post("/internal/config/publish", payload, CONFIG_BILLING_ACCEPT);
+    const older = await post("/internal/config/publish", payload, "application/json");
+    expect([detailed.statusCode, older.statusCode]).toEqual([status, status]);
+    expect(serviceErrorPayloadSchema.parse(older.json())).toEqual(older.json());
+    expect(older.body).not.toContain(first.label);
+    expect(detailed.json()).toEqual({ ...older.json(), requestId: "req-billing", catalogRefusal });
+    expect(detailed.body).not.toContain("pdt_private");
+  };
+  first.dodoProductId = "pdt_private";
+  await refused(503, { reason: "provider_unavailable" });
+  second.dodoProductId = "pdt_private";
+  await refused(400, { reason: "price_mismatch", offer: first.label });
+}, 30_000);
+
+test("reports offers that are not for sale only to a page that asks for billing details", async () => {
+  const { post, billing, first } = await billingPublisher();
+  billing.plans = [];
+  first.dodoProductId = "pdt_private";
+  const settings = { ...base, billing };
+  const detailed = await post("/internal/config/review", { settings }, CONFIG_BILLING_ACCEPT);
+  const labels = billing.packs.slice(1).map(({ label }) => ({ label }));
+  expect(configReviewResponseSchema.parse(detailed.json()).notForSale).toEqual(labels);
+  const older = await post("/internal/config/review", { settings });
+  expect(older.statusCode).toBe(200);
+  expect(older.json()).not.toHaveProperty("notForSale");
 }, 30_000);

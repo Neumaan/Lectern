@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { defaultProductSettings, defaultPublicContent } from "@acme/config";
+import { billingCatalogFor, defaultProductSettings, defaultPublicContent, formatCopy } from "@acme/config";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, expect, test, vi } from "vitest";
@@ -109,6 +109,22 @@ test("publish card keeps publish disabled until enabled and summarizes a review 
   );
   expect(screen.getByText(copy.staffConsoleNoChangesMessage).textContent).toBe(copy.staffConsoleNoChangesMessage);
   expect(screen.queryByText(copy.staffConsoleChangedFieldsLabel)).toBeNull();
+});
+
+test("publish card lists the offers the API reports as not for sale and decides none itself", () => {
+  const review = {
+    activeVersion: 4,
+    currentSettings: null,
+    candidate: { ...defaultProductSettings, billing: billingCatalogFor() },
+    changedFields: ["billing"],
+  };
+  const notForSale = [{ label: "Starter", intervalMonths: 12 }, { label: "100 credits" }];
+  render(<PublishCard {...publishProps({ review: { ...review, notForSale } })} />);
+  const months = formatCopy(copy.staffConsolePlanInterval, { plan: "Starter", months: 12 });
+  expect(screen.getByText(`${months}, 100 credits`).textContent).toBe(`${months}, 100 credits`);
+  cleanup();
+  render(<PublishCard {...publishProps({ review })} />);
+  expect(screen.queryByText(copy.staffConsoleNotForSale)).toBeNull();
 });
 
 test("rollback card lists retained versions, marks the active one, and reports selections", () => {

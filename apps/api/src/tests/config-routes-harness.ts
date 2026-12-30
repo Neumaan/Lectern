@@ -43,13 +43,18 @@ export type SendParams = {
   token: string;
   payload?: Record<string, unknown> | undefined;
   requestId?: string | undefined;
+  accept?: string | undefined;
 };
 
 const injectWith = (target: ReturnType<typeof createApi>, p: SendParams) =>
   target.inject({
     method: p.method,
     url: p.url,
-    headers: { authorization: `Bearer ${p.token}`, ...(p.requestId ? { "x-request-id": p.requestId } : {}) },
+    headers: {
+      authorization: `Bearer ${p.token}`,
+      ...(p.requestId ? { "x-request-id": p.requestId } : {}),
+      ...(p.accept ? { accept: p.accept } : {}),
+    },
     ...(p.payload === undefined ? {} : { payload: p.payload }),
   });
 

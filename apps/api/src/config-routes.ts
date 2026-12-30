@@ -1,13 +1,13 @@
 import type { ConfigActor } from "@acme/authz";
 import {
   CONFIG_HISTORY_PATH,
-  CONFIG_BILLING_ACCEPT,
   CONFIG_PUBLISH_PATH,
   CONFIG_REPAIR_PATH,
   CONFIG_REVIEW_PATH,
   CONFIG_ROLLBACK_PATH,
 } from "@acme/config";
 import type { FastifyReply, FastifyRequest } from "fastify";
+import { acceptsBilling } from "./catalog-refusal.ts";
 import type { ApiRateLimits } from "./rate-limit.ts";
 import type { RuntimeSettingsService } from "./runtime-settings-service.ts";
 import type { StaffAuthorizer, StaffRequirement } from "./staff-authorization.ts";
@@ -63,13 +63,13 @@ export function registerConfigRoutes(
 
   api.get(CONFIG_HISTORY_PATH, async (request, reply) => {
     const actor = await guard(request, reply, { permission: "config:history", effect: "read" });
-    return actor ? service.getHistory(actor, request.headers.accept === CONFIG_BILLING_ACCEPT) : reply;
+    return actor ? service.getHistory(actor, acceptsBilling(request)) : reply;
   });
 
   // A review changes nothing, so it does not ask for a recent second factor.
   api.post(CONFIG_REVIEW_PATH, async (request, reply) => {
     const actor = await guard(request, reply, { permission: "config:publish", effect: "read" });
-    return actor ? service.review(actor, request.body) : reply;
+    return actor ? service.review(actor, request.body, acceptsBilling(request)) : reply;
   });
 
   api.post(CONFIG_PUBLISH_PATH, async (request, reply) => {
