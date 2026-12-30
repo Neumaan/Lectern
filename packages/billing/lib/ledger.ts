@@ -1,6 +1,7 @@
 import type { TenantTransaction } from "@acme/db";
 import { ValidationFailure } from "@acme/errors";
 import { z } from "zod";
+import { lockAccount } from "./accounts.ts";
 import { bigintSchema } from "./pricing.ts";
 
 export type NewGrant = {
@@ -80,14 +81,6 @@ async function post(tx: TenantTransaction, grantId: string, moves: readonly Move
       now,
     ],
   );
-}
-
-/** Takes the account lock until the transaction ends, creating the account's row on first use. */
-async function lockAccount(tx: TenantTransaction): Promise<void> {
-  await tx.execute(
-    "INSERT INTO app.billing_accounts (tenant_id) VALUES (app.current_tenant_id()) ON CONFLICT (tenant_id) DO NOTHING",
-  );
-  await tx.execute("SELECT 1 FROM app.billing_accounts WHERE tenant_id = app.current_tenant_id() FOR UPDATE");
 }
 
 /** Closes a hold: charges its soonest-expiring credits and returns the rest to the grants they came from. */
