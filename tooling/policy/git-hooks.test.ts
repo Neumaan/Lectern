@@ -46,7 +46,7 @@ async function hookFixture() {
   return { git, write, run };
 }
 
-const pushPolicy = ["node tooling/security/push-policy.ts", "node tooling/ci/push-scope.ts"];
+const pushPolicy = ["node tooling/security/push-policy.ts", "node tooling/ci/push-scope.ts"] as const;
 
 test("pre-push runs no checks for docs, everything for a full push and the affected tests otherwise", async () => {
   const { run } = await hookFixture();
