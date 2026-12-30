@@ -29,3 +29,13 @@ export function creditMonthEnd(anchor: Date, monthIndex: number, periodEnd: Date
   const next = addUtcMonths(anchor, monthIndex + 1);
   return next.getTime() < periodEnd.getTime() ? next : periodEnd;
 }
+
+/** Zero-based index of the credit month containing `now`, or undefined when outside the term. */
+export function creditMonthIndex(anchor: Date, intervalMonths: number, now: Date): number | undefined {
+  const target = now.getTime();
+  if (target < anchor.getTime()) return undefined;
+  for (let index = 0; index < intervalMonths; index += 1) {
+    if (target < addUtcMonths(anchor, index + 1).getTime()) return index;
+  }
+  return undefined;
+}

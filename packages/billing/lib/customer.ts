@@ -1,7 +1,9 @@
 import type { Database } from "@acme/db";
 import type { TenantId } from "@acme/ids";
+import { z } from "zod";
 import { refused, startCheckout, type CheckoutOptions, type CheckoutResult } from "./checkout.ts";
 import type { Offer } from "./orders.ts";
+import type { SyncTarget } from "./sync.ts";
 
 type PlanPrice = {
   intervalMonths: number;
@@ -31,6 +33,8 @@ export type CustomerOptions = {
   catalog: () => Promise<PlanCatalog>;
   /** What a checkout needs. Without it the plans still show, and nothing can be bought. */
   selling: Pick<CheckoutOptions, "dodo" | "returnUrl" | "sessionMinutes"> | undefined;
+  /** Optional sync callback used when billing is read after a live subscription's paid period has ended. */
+  syncPurchase?: ((target: SyncTarget) => Promise<unknown>) | undefined;
 };
 
 export type PlanChoice = {
@@ -76,12 +80,42 @@ function visiblePlans({ plans }: PlanCatalog) {
     }));
 }
 
+const dueSubscriptionSchema = z.object({
+  dodo_subscription_id: z.string(),
+  period_end: z.date().nullable(),
+});
+
+async function syncIfPeriodEnded(
+  options: Pick<CustomerOptions, "database" | "now" | "syncPurchase">,
+  tenantId: TenantId | undefined,
+): Promise<void> {
+  if (tenantId === undefined || options.syncPurchase === undefined) return;
+  const now = options.now();
+  const [row] = await options.database.withTenant(tenantId, (tx) =>
+    tx.execute(
+      `SELECT sub.dodo_subscription_id, max(term.ends_at) AS period_end
+        FROM app.subscriptions AS sub
+        LEFT JOIN app.subscription_terms AS term
+          ON term.tenant_id = sub.tenant_id AND term.subscription_id = sub.id
+        WHERE sub.tenant_id = app.current_tenant_id() AND sub.ended_at IS NULL
+        GROUP BY sub.id, sub.dodo_subscription_id
+        LIMIT 1`,
+    ),
+  );
+  if (row === undefined) return;
+  const sub = dueSubscriptionSchema.parse(row);
+  if (sub.period_end === null || sub.period_end.getTime() <= now.getTime()) {
+    await options.syncPurchase({ kind: "subscription", id: sub.dodo_subscription_id });
+  }
+}
+
 /** What an account owner can see and change about their own billing. */
 export function createCustomer(options: CustomerOptions) {
   const { database, now, selling } = options;
   return {
     /** The plans on offer. `salesOpen` is false while nothing can be bought. */
-    async overview() {
+    async overview(tenantId?: TenantId) {
+      await syncIfPeriodEnded(options, tenantId);
       const catalog = await options.catalog();
       return { salesOpen: selling !== undefined && catalog.newSalesAllowed, plans: visiblePlans(catalog) };
     },

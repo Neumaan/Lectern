@@ -119,15 +119,56 @@ export async function upsertSubscription(
   return idSchema.parse(row).id;
 }
 
-export async function applyPlanGrant(
+const termTermsSchema = z.object({
+  plan_key: z.string(),
+  interval_months: bigintSchema,
+  usd_cents: bigintSchema,
+  tax_included: z.boolean(),
+  monthly_credits: bigintSchema,
+  dodo_product_id: z.string(),
+  settings_version: bigintSchema,
+});
+type TermTerms = z.infer<typeof termTermsSchema>;
+
+async function resolveTermTerms(
   tx: TenantTransaction,
-  input: { order: OrderTerms; subId: string; sub: DodoSubscription; payment: DodoPayment },
-  now: Date,
+  input: { order: OrderTerms; subId: string; chargedProductId: string },
+): Promise<{ terms: TermTerms; unknownProduct: boolean }> {
+  const existing = await tx.execute(
+    `SELECT plan_key, interval_months, usd_cents, tax_included, monthly_credits, dodo_product_id, settings_version
+      FROM app.subscription_terms
+      WHERE tenant_id = app.current_tenant_id() AND subscription_id = $1
+      ORDER BY ends_at DESC`,
+    [input.subId],
+  );
+  if (existing.length === 0) {
+    const { order } = input;
+    return {
+      terms: {
+        plan_key: order.offer_key,
+        interval_months: order.interval_months ?? 1,
+        usd_cents: order.usd_cents,
+        tax_included: order.tax_included,
+        monthly_credits: order.credits,
+        dodo_product_id: order.dodo_product_id,
+        settings_version: order.settings_version,
+      },
+      unknownProduct: input.chargedProductId !== order.dodo_product_id,
+    };
+  }
+  const parsed = existing.map((row) => termTermsSchema.parse(row));
+  const matched = parsed.find((row) => row.dodo_product_id === input.chargedProductId);
+  if (matched !== undefined) return { terms: matched, unknownProduct: false };
+  const latest = parsed[0];
+  if (latest === undefined) throw new Error("Expected at least one prior subscription term");
+  return { terms: latest, unknownProduct: true };
+}
+
+async function insertSubscriptionTerm(
+  tx: TenantTransaction,
+  input: { subId: string; paymentId: string; terms: TermTerms; start: Date; end: Date; now: Date },
 ): Promise<void> {
-  const { order, subId, sub, payment } = input;
-  const { periodStart, periodEnd } = sub;
-  if (periodStart === undefined || periodEnd === undefined || periodEnd <= periodStart) return;
-  if (order.interval_months === null) return;
+  const { subId, paymentId, terms, start, end, now } = input;
   await tx.execute(
     `INSERT INTO app.subscription_terms (tenant_id, subscription_id, dodo_payment_id, plan_key, interval_months,
         usd_cents, tax_included, monthly_credits, dodo_product_id, settings_version, starts_at, ends_at, created_at)
@@ -135,26 +176,56 @@ export async function applyPlanGrant(
       ON CONFLICT (tenant_id, dodo_payment_id) DO NOTHING`,
     [
       subId,
-      payment.paymentId,
-      order.offer_key,
-      order.interval_months,
-      order.usd_cents,
-      order.tax_included,
-      order.credits,
-      order.dodo_product_id,
-      order.settings_version,
-      periodStart,
-      periodEnd,
+      paymentId,
+      terms.plan_key,
+      terms.interval_months,
+      terms.usd_cents,
+      terms.tax_included,
+      terms.monthly_credits,
+      terms.dodo_product_id,
+      terms.settings_version,
+      start,
+      end,
       now,
     ],
   );
-  const grant = {
-    source: "plan" as const,
-    key: `${subId}:${creditMonthKey(periodStart)}`,
-    credits: order.credits,
-    startsAt: periodStart,
-    expiresAt: creditMonthEnd(periodStart, 0, periodEnd),
+}
+
+export async function applyPlanGrant(
+  tx: TenantTransaction,
+  input: { order: OrderTerms; subId: string; sub: DodoSubscription; payment: DodoPayment },
+  now: Date,
+): Promise<{ mismatch?: { kind: "unknown_renewal_product"; reference: string } }> {
+  const { order, subId, sub, payment } = input;
+  const { periodStart, periodEnd } = sub;
+  if (periodStart === undefined || periodEnd === undefined || periodEnd <= periodStart) return {};
+  if (order.interval_months === null) return {};
+  const [alreadyRecorded] = await tx.execute(
+    "SELECT 1 FROM app.subscription_terms WHERE tenant_id = app.current_tenant_id() AND dodo_payment_id = $1",
+    [payment.paymentId],
+  );
+  if (alreadyRecorded !== undefined) return {};
+  const chargedProductId = payment.productId ?? sub.productId;
+  const { terms, unknownProduct } = await resolveTermTerms(tx, { order, subId, chargedProductId });
+  await insertSubscriptionTerm(tx, {
+    subId,
     paymentId: payment.paymentId,
-  };
-  await grantCredits(tx, grant, now);
+    terms,
+    start: periodStart,
+    end: periodEnd,
+    now,
+  });
+  await grantCredits(
+    tx,
+    {
+      source: "plan",
+      key: `${subId}:${creditMonthKey(periodStart)}`,
+      credits: terms.monthly_credits,
+      startsAt: periodStart,
+      expiresAt: creditMonthEnd(periodStart, 0, periodEnd),
+      paymentId: payment.paymentId,
+    },
+    now,
+  );
+  return unknownProduct ? { mismatch: { kind: "unknown_renewal_product", reference: payment.paymentId } } : {};
 }

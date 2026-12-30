@@ -2,6 +2,7 @@ import type { TenantTransaction } from "@acme/db";
 import { ValidationFailure } from "@acme/errors";
 import { z } from "zod";
 import { lockAccount } from "./accounts.ts";
+import { grantDueAnnualMonths } from "./annual-grants.ts";
 import { bigintSchema } from "./pricing.ts";
 
 export type NewGrant = {
@@ -117,7 +118,7 @@ export async function closeHold(
   );
 }
 
-/** Locks the account, releases holds past their deadline and expires old credits. Runs before every change. */
+/** Locks the account, releases holds past their deadline, expires old credits and grants due annual months. */
 export async function openWallet(tx: TenantTransaction, now: Date): Promise<void> {
   await lockAccount(tx);
   const overdue = await tx.execute(
@@ -139,6 +140,10 @@ export async function openWallet(tx: TenantTransaction, now: Date): Promise<void
     const { id, remaining } = remainderSchema.parse(row);
     await post(tx, id, [{ kind: "expiry", amount: -remaining }], { now });
   }
+  await grantDueAnnualMonths(tx, now, async (grant) => {
+    const id = await insertGrant(tx, grant, now);
+    if (id !== undefined) await post(tx, id, [{ kind: "grant", amount: grant.credits }], { now });
+  });
 }
 
 /** Batches with credits left, in spending order: earliest expiry first, then the oldest. */

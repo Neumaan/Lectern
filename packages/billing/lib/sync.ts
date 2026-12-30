@@ -29,7 +29,7 @@ export type { SyncTarget, WebhookRecord };
 export type SyncResult =
   | { status: "synced" }
   | { status: "stale" }
-  | { status: "mismatch"; kind: "unknown_purchase" | "second_subscription" };
+  | { status: "mismatch"; kind: "unknown_purchase" | "second_subscription" | "unknown_renewal_product" };
 
 export type SyncOptions = {
   database: Pick<Database, "withTenant">;
@@ -59,7 +59,12 @@ type TenantSyncOutcome =
   | { status: "synced" }
   | { status: "stale" }
   | { status: "unknown_order" }
-  | { status: "second_subscription"; reference: string; accountTenantId: TenantId };
+  | {
+      status: "mismatch";
+      kind: "second_subscription" | "unknown_renewal_product";
+      reference: string;
+      accountTenantId: TenantId;
+    };
 
 async function fetchPurchase(
   dodo: DodoSettings,
@@ -122,8 +127,8 @@ async function applyInTenant(tx: TenantTransaction, ctx: SyncContext): Promise<T
   const { order } = gate;
   const sorted = ctx.fetched.payments.toSorted((a, b) => a.chargedAt.getTime() - b.chargedAt.getTime());
   for (const payment of sorted) await upsertPayment(tx, order.id, payment);
-  const succeeded = sorted.find((payment) => payment.status === "succeeded");
-  if (succeeded !== undefined) await markOrderPaid(tx, order.id, ctx.now);
+  const latestSucceeded = sorted.findLast((payment) => payment.status === "succeeded");
+  if (latestSucceeded !== undefined) await markOrderPaid(tx, order.id, ctx.now);
   const { subscription } = ctx.fetched;
   if (subscription === undefined) return { status: "synced" };
   const [liveRow] = await tx.execute(
@@ -131,14 +136,22 @@ async function applyInTenant(tx: TenantTransaction, ctx: SyncContext): Promise<T
   );
   if (liveRow !== undefined && liveSubSchema.parse(liveRow).dodo_subscription_id !== subscription.subscriptionId) {
     return {
-      status: "second_subscription",
+      status: "mismatch",
+      kind: "second_subscription",
       reference: subscription.subscriptionId,
       accountTenantId: ctx.tenantId,
     };
   }
   const subId = await upsertSubscription(tx, order.id, subscription);
-  if (order.kind === "plan" && succeeded !== undefined) {
-    await applyPlanGrant(tx, { order, subId, sub: subscription, payment: succeeded }, ctx.now);
+  if (order.kind === "plan" && latestSucceeded !== undefined) {
+    const applied = await applyPlanGrant(
+      tx,
+      { order, subId, sub: subscription, payment: latestSucceeded },
+      ctx.now,
+    );
+    if (applied.mismatch !== undefined) {
+      return { status: "mismatch", ...applied.mismatch, accountTenantId: ctx.tenantId };
+    }
   }
   return { status: "synced" };
 }
@@ -176,14 +189,14 @@ export async function syncPurchase(
     await recordMismatch(database, operationsTenantId, mismatch, { webhook, now: now() });
     return { status: "mismatch", kind: "unknown_purchase" };
   }
-  if (outcome.status === "second_subscription") {
+  if (outcome.status === "mismatch") {
     const mismatch = {
-      kind: "second_subscription",
+      kind: outcome.kind,
       reference: outcome.reference,
       accountTenantId: outcome.accountTenantId,
     };
     await recordMismatch(database, operationsTenantId, mismatch, { now: now() });
-    return { status: "mismatch", kind: "second_subscription" };
+    return { status: "mismatch", kind: outcome.kind };
   }
   return outcome;
 }

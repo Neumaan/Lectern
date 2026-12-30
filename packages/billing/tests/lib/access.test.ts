@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { addUtcMonths, creditMonthEnd, creditMonthKey } from "../../index.ts";
+import { addUtcMonths, creditMonthEnd, creditMonthIndex, creditMonthKey } from "../../index.ts";
 
 test("clamps credit months across 29th, 30th, 31st and leap years", () => {
   const jan31 = new Date("2027-01-31T10:00:00.000Z");
@@ -12,4 +12,18 @@ test("clamps credit months across 29th, 30th, 31st and leap years", () => {
   expect(creditMonthEnd(jan31, 0, new Date("2027-02-15T10:00:00.000Z")).toISOString()).toBe(
     "2027-02-15T10:00:00.000Z",
   );
+});
+
+test("finds the current credit month index across month-end anchors and rejects out-of-range dates", () => {
+  const anchor = new Date("2027-01-29T08:00:00.000Z");
+  expect(creditMonthIndex(anchor, 12, new Date("2027-01-29T07:59:59.999Z"))).toBeUndefined();
+  expect(creditMonthIndex(anchor, 12, anchor)).toBe(0);
+  expect(creditMonthIndex(anchor, 12, new Date("2027-02-27T23:59:59.999Z"))).toBe(0);
+  expect(creditMonthIndex(anchor, 12, new Date("2027-02-28T08:00:00.000Z"))).toBe(1);
+  expect(creditMonthIndex(anchor, 12, new Date("2027-03-29T08:00:00.000Z"))).toBe(2);
+  expect(creditMonthIndex(anchor, 12, new Date("2027-12-29T08:00:00.000Z"))).toBe(11);
+  expect(creditMonthIndex(anchor, 12, new Date("2028-01-29T08:00:00.000Z"))).toBeUndefined();
+  const leapAnchor = new Date("2028-01-30T08:00:00.000Z");
+  expect(creditMonthIndex(leapAnchor, 12, new Date("2028-02-28T08:00:00.000Z"))).toBe(0);
+  expect(creditMonthIndex(leapAnchor, 12, new Date("2028-02-29T08:00:00.000Z"))).toBe(1);
 });

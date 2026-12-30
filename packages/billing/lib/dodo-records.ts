@@ -27,11 +27,16 @@ const disputeSchema = z.object({
   dispute_status: z.string(),
 });
 
+const productCartItemSchema = z.object({
+  product_id: z.string().min(1).max(255),
+});
+
 // Source: https://docs.dodopayments.com/api-reference/payments/get-payments.md
 export const dodoPaymentSchema = z
   .object({
     payment_id: z.string().min(1).max(200),
     subscription_id: z.string().min(1).max(200).nullish(),
+    product_cart: z.array(productCartItemSchema).optional(),
     total_amount: z.int().min(0),
     tax: z.int().min(0).nullish(),
     currency: z.string().length(3),
@@ -44,6 +49,7 @@ export const dodoPaymentSchema = z
   .transform((payment) => ({
     paymentId: payment.payment_id,
     subscriptionId: payment.subscription_id ?? undefined,
+    productId: payment.product_cart?.[0]?.product_id,
     totalCents: payment.total_amount,
     taxCents: payment.tax ?? null,
     currency: payment.currency.toUpperCase(),

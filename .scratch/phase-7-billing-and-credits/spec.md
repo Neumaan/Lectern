@@ -444,7 +444,7 @@ Tickets 01 and 29 need the project owner. With 02 complete, 03 and 31 can procee
 | [03 Refuse a catalog that disagrees with Dodo](issues/03-check-catalog-against-dodo.md)      | done            | 02                                     |
 | [04 Start checkout for a plan](issues/04-start-plan-checkout.md)                             | ready-for-agent | 03, 31                                 |
 | [05 Grant access and credits from a verified payment](issues/05-grant-access-and-credits.md) | ready-for-agent | 04                                     |
-| [06 Renew plans and grant credits every month](issues/06-renew-and-grant-monthly.md)         | ready-for-agent | 05                                     |
+| [06 Renew plans and grant credits every month](issues/06-renew-and-grant-monthly.md)         | done            | 05                                     |
 | [07 Handle a failed renewal and ended access](issues/07-grace-and-ended-access.md)           | ready-for-agent | 06                                     |
 | [08 Buy a credit pack](issues/08-buy-credit-pack.md)                                         | ready-for-agent | 07                                     |
 | [09 Show credits, expiry and history](issues/09-show-credits-and-history.md)                 | ready-for-agent | 06                                     |
