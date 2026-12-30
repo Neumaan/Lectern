@@ -169,6 +169,7 @@ test("stops at the total deadline without starting more reads than the configure
   const fake = await openDodo();
   fake.hold.until = Number.POSITIVE_INFINITY;
   const billing = {
+    ...fake.billing,
     dodo: { ...fake.options, deadlineMs: 30_000 },
     catalogCheck: { deadlineMs: 1000, maxParallel: 2 },
   };

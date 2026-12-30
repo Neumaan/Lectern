@@ -1,52 +1,73 @@
 import { billingContract } from "@acme/api-contract";
-import type { Principal } from "@acme/auth";
-import { billingCatalogFor } from "@acme/config";
+import type { Principal, WorkspaceAuth } from "@acme/auth";
+import { createCustomer, type BillingSettings, type PlanCatalog } from "@acme/billing";
+import { APP_ROUTES, billingCatalogFor } from "@acme/config";
 import { getActiveConfigEnvelope, type Database } from "@acme/db";
 import type { TenantId } from "@acme/ids";
 import { implement } from "@orpc/server";
 import type { ApiRequestContext } from "./error-handler.ts";
 import type { PublicSettingsStore } from "./public-settings-store.ts";
+import { readVerifiedAddress } from "./verified-profile.ts";
 
-type BillingContext = ApiRequestContext & { principal: Principal };
+type BillingContext = ApiRequestContext & { principal: Principal; authorization: string | undefined };
 
 type BillingRouterOptions = {
   database: Database;
   /** The tenant that owns the published settings. Without it, the API runs on its initial settings. */
   operationsTenantId: TenantId | undefined;
   settingsStore: PublicSettingsStore;
+  auth?: WorkspaceAuth | undefined;
+  /** Dodo and its budgets. Without them, or without a workspace to return to, the plans show and nothing sells. */
+  billing?: BillingSettings | undefined;
+  workspaceOrigin?: string | undefined;
 };
 
+type CatalogSource = Pick<BillingRouterOptions, "database" | "operationsTenantId" | "settingsStore">;
+
 /** The active published version. The public copy can lag behind it while its delivery is pending. */
-async function activeCatalog({ database, operationsTenantId, settingsStore }: BillingRouterOptions) {
+async function activeCatalog({
+  database,
+  operationsTenantId,
+  settingsStore,
+}: CatalogSource): Promise<PlanCatalog> {
   const active =
     operationsTenantId === undefined
       ? undefined
       : await database.withTenant(operationsTenantId, (tx) => getActiveConfigEnvelope(tx, operationsTenantId));
-  return billingCatalogFor((active ?? (await settingsStore.read())).settings);
+  const { settings, settingsVersion } = active ?? (await settingsStore.read());
+  return { ...billingCatalogFor(settings), version: settingsVersion };
 }
 
-/** Names each field a customer may see, so product IDs, provider cost and margin stay on the server. */
-function visiblePlans({ plans }: Awaited<ReturnType<typeof activeCatalog>>) {
-  return plans
-    .filter((plan) => plan.visible)
-    .toSorted((a, b) => a.order - b.order)
-    .map(({ key, label, monthlyCredits, prices }) => ({
-      key,
-      label,
-      monthlyCredits,
-      prices: prices.map(({ intervalMonths, usdCents, taxIncluded }) => ({
-        intervalMonths,
-        usdCents,
-        taxIncluded,
-      })),
-    }));
+function customerFace(options: BillingRouterOptions) {
+  const { database, billing, workspaceOrigin } = options;
+  const selling =
+    billing === undefined || workspaceOrigin === undefined
+      ? undefined
+      : {
+          dodo: billing.dodo,
+          ...billing.checkout,
+          returnUrl: new URL(APP_ROUTES.billing, workspaceOrigin).href,
+        };
+  return createCustomer({
+    database,
+    now: () => new Date(),
+    catalog: () => activeCatalog(options),
+    selling,
+  });
 }
 
 /** The billing procedures, mounted under the private RPC route that checks the session and its limits. */
 export function createBillingRouter(options: BillingRouterOptions) {
   const os = implement(billingContract).$context<BillingContext>();
+  const customer = customerFace(options);
   return os.router({
-    overview: os.overview.handler(async () => ({ plans: visiblePlans(await activeCatalog(options)) })),
+    overview: os.overview.handler(() => customer.overview()),
+    checkout: {
+      plan: os.checkout.plan.handler(async ({ input, context: { principal, authorization } }) => {
+        const address = await readVerifiedAddress(options.auth, authorization);
+        return customer.startPlanCheckout(principal.tenantId, { ...input, address });
+      }),
+    },
   });
 }
 

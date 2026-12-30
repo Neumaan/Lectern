@@ -2,23 +2,17 @@ import {
   CancelledFailure,
   ConnectionFailure,
   InvalidResponseFailure,
-  RateLimitedFailure,
+  type RateLimitedFailure,
   Result,
   TimeoutFailure,
-  UpstreamFailure,
+  type UpstreamFailure,
   ValidationFailure,
   type AppResult,
 } from "@acme/errors";
 import ky, { HTTPError, TimeoutError } from "ky";
 import type { z } from "zod";
-import {
-  canRetryMethod,
-  computeRetryDelayMs,
-  hasBudgetForDelay,
-  isTransientStatus,
-  parseRetryAfterMs,
-  type CallBudget,
-} from "./retry.ts";
+import { mapHttpError } from "./http-error.ts";
+import { canRetryMethod, computeRetryDelayMs, hasBudgetForDelay, type CallBudget } from "./retry.ts";
 
 export type HttpError =
   | CancelledFailure
@@ -87,17 +81,6 @@ function defaultSleep(ms: number, signal: AbortSignal): Promise<void> {
 
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException || error instanceof Error ? error.name === "AbortError" : false;
-}
-
-function mapHttpError(error: HTTPError, nowMs: number) {
-  const status = error.response.status;
-  const retryAfterMs = parseRetryAfterMs(error.response.headers.get("retry-after"), nowMs);
-  const extra = retryAfterMs === undefined ? {} : { retryAfterMs };
-  if (status === 429) {
-    return { failure: new RateLimitedFailure({ code: "RATE_LIMITED", ...extra }), retryable: true, ...extra };
-  }
-  const retryable = isTransientStatus(status);
-  return { failure: new UpstreamFailure({ code: "UPSTREAM_ERROR", status, retryable }), retryable, ...extra };
 }
 
 function mapFailure(

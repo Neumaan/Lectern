@@ -52,6 +52,7 @@ test.each([
   ["SESSION_LIST_PAGE_SIZE", "sessionListPageSize", 10, 500],
   ["SESSION_LIST_MAX_PAGES", "sessionListMaxPages", 1, 20],
   ["CATALOG_CHECK_MAX_PARALLEL", "catalogCheckMaxParallel", 1, 20],
+  ["CHECKOUT_SESSION_MINUTES", "checkoutSessionMinutes", 15, 1_380],
   ["CLERK_WEBHOOK_TOLERANCE_SECONDS", "clerkWebhookToleranceSeconds", 60, 600],
 ] as const)("bounds %s", (name, key, min, max) => {
   for (const value of [min, max]) expect(parseLimitsEnv({ [name]: String(value) })[key]).toBe(value);

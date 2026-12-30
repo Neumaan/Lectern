@@ -1,7 +1,7 @@
 import { safeFetch } from "@acme/http";
 import { expect, onTestFinished, test } from "vitest";
 import { z } from "zod";
-import { startDodo } from "./dodo.ts";
+import { sellablePlans, startDodo } from "./dodo.ts";
 
 const record = z.record(z.string(), z.unknown());
 
@@ -69,4 +69,14 @@ test("local products carry every field Dodo's published contract requires", asyn
     subscription_period_interval: "Year",
     subscription_period_count: 20,
   });
+});
+
+test("every linked plan price has a local product, and no pack is linked", async () => {
+  const dodo = await startDodo();
+  onTestFinished(dodo.close);
+  const { plans, packs } = sellablePlans();
+  const linked = plans.flatMap((plan) => plan.prices.map((price) => price.dodoProductId));
+  expect(linked).toEqual(["starter-1", "starter-12", "plus-1", "plus-12", "pro-1", "pro-12"]);
+  expect(linked.filter((id) => !dodo.products.has(id))).toEqual([]);
+  expect(packs.map((pack) => pack.dodoProductId)).toEqual([undefined, undefined, undefined]);
 });

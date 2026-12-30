@@ -36,6 +36,7 @@ test("hands each authorization, delivery and storage consumer its budget", () =>
   expect(limitsFor("staffAuthorization", defaultLimits)).toEqual({ staffSecondFactorMaxAgeSeconds: 900 });
   expect(limitsFor("settingsDelivery", defaultLimits)).toEqual({ maxAttempts: 3 });
   expect(limitsFor("catalogCheck", defaultLimits)).toEqual({ deadlineMs: 2000, maxParallel: 10 });
+  expect(limitsFor("checkout", defaultLimits)).toEqual({ sessionMinutes: 1380 });
   expect(limitsFor("emailDelivery", defaultLimits)).toEqual({
     maxAttempts: 12,
     baseRetryMs: 60_000,

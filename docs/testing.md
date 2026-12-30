@@ -298,6 +298,17 @@ The fake in `tests/fakes/dodo.ts` follows Dodo's [product schema](https://docs.d
 - The spelling of the interval units. The schema lists `Month` and its descriptions say `month`.
 - A monthly and a yearly product made in the dashboard have a `subscription_period` longer than one billing cycle. Lectern refuses one that would end before its first renewal.
 
+### Buy a plan locally
+
+`pnpm dev` and `pnpm start` begin with no plan linked to a product, so the billing page says that none is available yet. Publish a catalog with the product IDs above to show the buy buttons. The Playwright stack starts with every plan linked. The loopback server opens sessions but has no payment page, so a browser test answers for `https://test.checkout.dodopayments.com` itself. Without that, choosing a plan locally ends on a page that Dodo does not know.
+
+`DODO_CHECKOUT_ORIGIN` names the only payment page the API passes on. Change it together with `DODO_API_BASE_URL` when moving to live mode, or every checkout is refused. `CHECKOUT_SESSION_MINUTES` sets how long a checkout stays open, from 15 to 1380 minutes. The upper bound keeps a retry inside the 24 hours that Dodo remembers a request.
+
+`tests/fakes/dodo-checkout.ts` follows Dodo's [checkout](https://docs.dodopayments.com/api-reference/checkout-sessions/create.md) and [customer](https://docs.dodopayments.com/api-reference/customers/create-customer.md) pages, read the same day. The docs leave these open, so confirm them in [ticket 01](../.scratch/phase-7-billing-and-credits/issues/01-prove-dodo-behavior.md):
+
+- What a second `POST /customers` with a known address answers. If Dodo returns the first customer, two accounts that share an address cannot both buy.
+- That `billing_currency` holds a session to USD. Adaptive currency is a setting of the whole Dodo business and has no switch per session, so turn it off there.
+
 ### Email settings
 
 `pnpm dev` and `pnpm start` also start a loopback Brevo server, so no Brevo account is needed. `tests/fakes/brevo.ts` can accept, refuse or leave a send unanswered, and keeps accepted messages in its `outbox`.

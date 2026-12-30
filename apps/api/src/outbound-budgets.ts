@@ -34,6 +34,7 @@ export function loadOutboundBudgets(env: NodeJS.ProcessEnv) {
     emailDelivery: limitsFor("emailDelivery", limits),
     settingsDelivery: limitsFor("settingsDelivery", limits),
     catalogCheck: limitsFor("catalogCheck", limits),
+    checkout: limitsFor("checkout", limits),
   };
 }
 
@@ -42,13 +43,13 @@ export type OutboundBudgets = ReturnType<typeof loadOutboundBudgets>;
 /** Dodo within its budgets, or `undefined` without a key. Failures are logged without any request content. */
 export function configureBilling(
   apiKey: string | undefined,
-  { dodo, catalogCheck }: OutboundBudgets,
+  { dodo, catalogCheck, checkout }: OutboundBudgets,
   logger: ReturnType<typeof createLogger>,
 ): BillingSettings | undefined {
   if (!apiKey) return undefined;
   const onFailure: BillingSettings["dodo"]["onFailure"] = (failure) =>
     logger.warn({ errCode: failure.code, status: failure.status }, "Dodo request failed");
-  return { dodo: { ...dodo, apiKey, onFailure }, catalogCheck };
+  return { dodo: { ...dodo, apiKey, onFailure }, catalogCheck, checkout };
 }
 
 /** Workspace sign-in through Clerk within the Clerk and session budgets, or `undefined` without Clerk settings. */

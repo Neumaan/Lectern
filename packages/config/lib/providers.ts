@@ -44,7 +44,10 @@ const endpointSchema = z
 
 const providersSchema = z
   .object({
-    dodo: budgetSchema(providerBounds.dodo).extend({ apiBaseUrl: endpointSchema }).strict(),
+    // `checkoutOrigin` is where Dodo hosts its payment pages. Test and live mode each have their own.
+    dodo: budgetSchema(providerBounds.dodo)
+      .extend({ apiBaseUrl: endpointSchema, checkoutOrigin: endpointSchema })
+      .strict(),
     brevo: budgetSchema(providerBounds.brevo).extend({ apiBaseUrl: endpointSchema }).strict(),
     clerk: budgetSchema(providerBounds.clerk).extend({ apiBaseUrl: endpointSchema }).strict(),
     r2: budgetSchema(providerBounds.r2),
@@ -125,7 +128,10 @@ export function parseKeepAwakeBudget(env: EnvRecord): ProvidersConfig["keepAwake
 /** Non-secret provider settings for one environment. Credentials stay in each app's env module or operator shell. */
 export function parseProvidersEnv(env: EnvRecord): ProvidersConfig {
   return {
-    dodo: readService(env, "dodo"),
+    dodo: {
+      ...readService(env, "dodo"),
+      checkoutOrigin: readEndpoint(env, "DODO_CHECKOUT_ORIGIN", defaultProviders.dodo.checkoutOrigin),
+    },
     brevo: readService(env, "brevo"),
     clerk: readService(env, "clerk"),
     r2: readBudget(env, "r2"),
