@@ -114,12 +114,15 @@ async function runPublishAndRollback(
 ) {
   const updatedAppName = "Lectern E2E Publish";
   await page.goto(`${workspace}/admin/config`);
-  await page
-    .getByLabel("Settings JSON")
-    .fill(JSON.stringify({ ...baselineSettings, appName: updatedAppName }, null, 2));
+  const draft = page.getByLabel("Settings JSON");
+  const { billing } = configPublishRequestSchema.shape.settings.parse(JSON.parse(await draft.inputValue()));
+  if (!billing) throw new Error("Missing billing catalog in staff settings");
+  billing.newSalesAllowed = !billing.newSalesAllowed;
+  await draft.fill(JSON.stringify({ ...baselineSettings, billing, appName: updatedAppName }, null, 2));
   await page.locator("#staff-publish-reason").fill("E2E publish check");
   await page.getByRole("button", { name: "Review changes" }).click();
   await expect(page.getByText("appName", { exact: true })).toBeVisible();
+  await expect(page.getByText("billing", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Publish version" }).click();
   await expect(page.getByText(/Published version v\d+\./u)).toBeVisible();
   expect(
@@ -134,6 +137,7 @@ async function runPublishAndRollback(
   expect(
     rpcBootstrapSchema.parse(await (await request.get(`${api}/rpc/workspace/bootstrap`)).json()).json.appName,
   ).toBe(baselineSettings.appName);
+  return billing;
 }
 
 async function readHistory(request: APIRequestContext, staffToken: string) {
@@ -168,8 +172,10 @@ test("staff publishes and rolls back settings from /admin/config", async ({ brow
   )?.settings;
   if (baseline === undefined) throw new Error("The active settings version is missing from history.");
   const context = await browser.newContext({ storageState: makeSessionState(staffToken, local.workspaceHost) });
+  let published: typeof baseline.billing;
   try {
-    await runPublishAndRollback(await context.newPage(), request, baseline, initialHistory.activeVersion);
+    const page = await context.newPage();
+    published = await runPublishAndRollback(page, request, baseline, initialHistory.activeVersion);
   } finally {
     await context.close();
   }
@@ -178,6 +184,8 @@ test("staff publishes and rolls back settings from /admin/config", async ({ brow
     ["publish", "E2E publish check"],
   ];
   const finalHistory = await readHistory(request, staffToken);
+  expect(finalHistory.versions[1]?.settings.billing).toEqual(published);
+  expect(finalHistory.versions[0]?.settings.billing).toEqual(baseline.billing);
   expect(finalHistory.audit.slice(0, expectedAudit.length).map((entry) => [entry.action, entry.reason])).toEqual(
     expectedAudit,
   );
