@@ -24,7 +24,7 @@ Browser work costs no server memory. The converter contract is recorded in [D-01
 
 ### Decision
 
-The shared UI uses shadcn/ui's Base UI variants with Tailwind CSS v4 and Lucide icons through `@acme/ui`. Use shadcn/ui AI Elements patterns for chat, prompts, approvals, sources and progress wherever they fit an implemented workflow. Vercel AI SDK UI handles chat state and streaming.
+The shared UI uses shadcn/ui's Base UI variants with Tailwind CSS v4 and Lucide icons through `@acme/ui`. UI SDK replaces eight of those controls behind the same names, and Image Cropper and Tree join in this phase. [UI SDK migration](../phase-2-shared-packages/ui-sdk-migration-spec.md) Use shadcn/ui AI Elements patterns for chat, prompts, approvals, sources and progress wherever they fit an implemented workflow. Vercel AI SDK UI handles chat state and streaming.
 
 Phase 2 includes the official Base UI catalog and recipe compositions, with Authorship styling shared across the public and workspace shells. [Phase 2 UI scope](../phase-2-shared-packages/spec.md#ui-reuse) · [Design spec](../../docs/design.md)
 

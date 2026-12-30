@@ -157,23 +157,24 @@ Use the selected upstream registry version to fix the implementation inventory. 
 
 | Surface | Reuse when the workflow arrives |
 |---|---|
-| Workspace controls and states | shadcn/ui Base UI variants for buttons, forms, menus, dialogs, sheets, feedback and layout. Use Lucide for icons and Storybook for shared state and interaction coverage. |
+| Workspace controls and states | shadcn/ui Base UI variants for buttons, forms, dialogs, sheets, feedback and layout. UI SDK for the controls listed in [UI SDK decisions](#ui-sdk-decisions). Use Lucide for icons and Storybook for shared state and interaction coverage. |
 | Chat and source intake | shadcn AI Elements Chat, Message, Prompt Input and Suggestion patterns. Use Attachment for files, Sources and Inline Citation for sourced output, and Questionnaire as a candidate renderer for structured clarification. |
 | Review and generation | Confirmation for approval, Plan for outline or stage summaries, and Queue and Task for real progress. Render product workflow state and approved actions through those components. |
 | Transport and streaming | Vercel AI SDK UI for chat messages and streams. Keep Lectern's artifact and revision model as the source of saved content. |
 
 [UI decision](../phase-12-editor-presenter-and-fidelity/decisions.md#d-027--editor-and-ui-libraries) · [shadcn/ui AI Elements](https://ui.shadcn.com/docs/ai-elements) · [shadcn/ui components](https://ui.shadcn.com/docs/components) · [AI SDK UI](https://ai-sdk.dev/docs/ai-sdk-ui/overview) · [UI SDK React components](https://ui-sdk.dev/docs/react/components) · [Lucide](https://lucide.dev/icons/)
 
-### UI SDK candidates
+### UI SDK decisions
 
-| Workflow | Documented reuse |
+UI SDK replaces eight shared controls behind their existing `@acme/ui` names: Resizable, Collapsible, Command, Menu, Context Menu, Drawer, Carousel and Select. Eight more controls join the kit in the phase that first uses each. Every other shadcn/ui and Base UI control stays. [UI SDK migration](ui-sdk-migration-spec.md) · [Later additions](issues/16-phase-gated-ui-sdk-additions.md)
+
+| Workflow | Evaluate in the owning phase |
 |---|---|
-| Slides canvas and future UI design canvas | Use the Slides canvas for the first evaluation. Check pan, zoom and coordinate conversion with `createViewport`, multi-select and box selection with `createSelection` and `createLasso`, and bounded, snapping transforms with `createMove` and `createResize`. [Viewport](https://ui-sdk.dev/docs/core/behaviors/create-viewport) · [Move](https://ui-sdk.dev/docs/core/behaviors/create-move) · [Resize](https://ui-sdk.dev/docs/core/behaviors/create-resize) · [Lasso](https://ui-sdk.dev/docs/core/behaviors/create-lasso) |
-| Slide ordering and media controls | Evaluate pointer and keyboard reordering for slide thumbnails and layers. Use the documented Image Cropper and Color Picker where they fit. [Reorder](https://ui-sdk.dev/docs/core/behaviors/create-reorder) · [Image Cropper](https://ui-sdk.dev/docs/react/components/image-cropper) · [Color Picker](https://ui-sdk.dev/docs/react/components/color-picker) |
-| Docs and shared editor UI | Evaluate Tree for outlines, Toolbar for grouped editor actions, and Resizable for split panes where it adds needed behavior. Use existing shadcn/Base UI controls for common workspace interactions. [Tree](https://ui-sdk.dev/docs/react/components/tree) · [Toolbar](https://ui-sdk.dev/docs/react/components/toolbar) · [Resizable](https://ui-sdk.dev/docs/react/components/resizable) |
+| Slides canvas and future UI design canvas | Compare `createViewport`, `createSelection`, `createLasso`, `createMove` and `createResize` with `react-moveable` in the real Slides editor. UI SDK documents no free rotation. [Behaviors](https://ui-sdk.dev/docs/core/behaviors) |
+| Slide ordering | Evaluate pointer and keyboard reordering for slide thumbnails and layers. [Reorder](https://ui-sdk.dev/docs/core/behaviors/create-reorder) |
 | Sheets and connected diagrams | Explore cell range selection and keyboard grid focus for Sheets, and port connections if a diagram workflow needs them. [Cell range](https://ui-sdk.dev/docs/core/behaviors/create-cell-range) · [Grid focus](https://ui-sdk.dev/docs/core/behaviors/create-grid-focus) · [Connect](https://ui-sdk.dev/docs/core/behaviors/create-connect) |
 
-The published SDK is in beta. Verify the real Slides interaction before selecting it over overlapping transform behavior. Check touch and keyboard handling, model coordinates after zoom, selection, rotation, grouping and one undo per gesture. The canvas behavior feeds editor commands. Lectern's type-specific model remains the source for saved revisions, presentation, publishing and export. [UI SDK React components](https://ui-sdk.dev/docs/react/components) · [Editor phase](../../docs/roadmap.md#phase-12-editor-presenter-and-fidelity)
+The published SDK is in beta. Verify the real Slides interaction before selecting it over overlapping transform behavior. Check touch and keyboard handling, model coordinates after zoom, selection, rotation, grouping and one undo per gesture. The canvas behavior feeds editor commands. Lectern's type-specific model remains the source for saved revisions, presentation, publishing and export. [Editor phase](../../docs/roadmap.md#phase-12-editor-presenter-and-fidelity)
 
 ## Testing Decisions
 
