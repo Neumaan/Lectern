@@ -1,23 +1,38 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-// Markdown outside the app and package source. No check reads these files, so a push that changes
-// only them skips the full check. Site pages under apps/ are product content and still get it.
+// Markdown outside the app and package source. The commit hook has already checked the tickets among
+// these files, so a push that changes only them checks nothing. Site pages under apps/ are product content.
 const docsFile = /^(?:(?:docs|\.scratch)\/.+|[^/]+)\.md$/u;
 const absent = /^0+$/u;
+// CI runs on pull requests only, so a direct push here has no other full check.
+const sharedBranch = /^refs\/heads\/(?:stage|main)$/u;
 
 type Diff = (from: string, to: string) => string[] | undefined;
+type Boundary = (commits: string[]) => string[];
 
 export function docsOnly(paths: readonly string[]) {
   return paths.length > 0 && paths.every((path) => docsFile.test(path));
 }
 
-export function gitDiff(from: string, to: string) {
-  const result = spawnSync("git", ["diff", "--name-only", "--no-renames", "-z", from, to], {
-    encoding: "utf8",
-    timeout: 30_000,
-  });
+const git = (args: string[], cwd: string) => spawnSync("git", args, { cwd, encoding: "utf8", timeout: 30_000 });
+
+export function gitDiff(from: string, to: string, cwd = process.cwd()) {
+  const result = git(["diff", "--name-only", "--no-renames", "-z", from, to], cwd);
   return result.status === 0 ? result.stdout.split("\0").filter((path) => path !== "") : undefined;
+}
+
+/**
+ * The commits already on the remote that the pushed work starts from. None when the checkout lacks some of
+ * that work, because the checks read the checkout.
+ */
+export function remoteBoundary(commits: string[], cwd = process.cwd()) {
+  const missing = git(["rev-list", "--max-count=1", ...commits, "--not", "HEAD"], cwd);
+  const result = git(["rev-list", "--boundary", ...commits, "--not", "--remotes=origin"], cwd);
+  if (result.status !== 0) process.stderr.write(`Git cannot compare the push. ${result.stderr}`);
+  if (result.status !== 0 || missing.status !== 0 || missing.stdout !== "") return [];
+  const lines = result.stdout.split(/\r?\n/u);
+  return lines.filter((line) => line.startsWith("-")).map((line) => line.slice(1));
 }
 
 // The files each ref update changes on the remote, read from the pre-push hook's input lines
@@ -39,13 +54,19 @@ export function pushedPaths(updates: string, diff: Diff) {
   return paths;
 }
 
-export function skipFullCheck(updates: string, diff: Diff = gitDiff) {
+/** What the push must check: "docs" for nothing, "full" for everything, or the commit to compare with. */
+export function pushScope(updates: string, diff: Diff = gitDiff, boundary: Boundary = remoteBoundary) {
   const paths = pushedPaths(updates, diff);
-  return paths !== undefined && docsOnly(paths);
+  if (paths !== undefined && docsOnly(paths)) return "docs";
+  const refs = updates.split(/\r?\n/u).map((line) => line.trim().split(/\s+/u));
+  const commits = refs.flatMap(([, local]) => (local === undefined || absent.test(local) ? [] : [local]));
+  if (commits.length === 0 || refs.some(([, , remote]) => sharedBranch.test(remote ?? ""))) return "full";
+  // A merge has several starting points. Each is already checked, so take the one with the least to check.
+  const size = (base: string) => diff(base, "HEAD")?.length ?? Number.POSITIVE_INFINITY;
+  const [closest] = boundary(commits)
+    .map((base) => ({ base, changed: size(base) }))
+    .sort((a, b) => a.changed - b.changed);
+  return closest?.base ?? "full";
 }
 
-if (import.meta.main) {
-  const skip = skipFullCheck(readFileSync(0).toString());
-  if (skip) process.stderr.write("Only Markdown docs changed, so the push skips the full check.\n");
-  process.exitCode = skip ? 0 : 1;
-}
+if (import.meta.main) process.stdout.write(`${pushScope(readFileSync(0).toString())}\n`);
