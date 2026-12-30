@@ -6,6 +6,7 @@ import {
   loadApiEnv,
   loadBrevoEnv,
   loadDodoKey,
+  loadDodoWebhookEnv,
   loadClerkWebhookEnv,
   loadPublicSettingsEnv,
   loadSentryEnv,
@@ -63,12 +64,23 @@ function buildEmailOptions(env: NodeJS.ProcessEnv, budgets: OutboundBudgets) {
 
 /** Names each protection a hosted API runs without. The settings are optional so that a first deploy can start. */
 function warnMissingProtections(
+  hosted: boolean,
   protections: Readonly<Record<string, unknown>>,
   logger: ReturnType<typeof createLogger>,
 ) {
+  if (!hosted) return;
   for (const [name, setting] of Object.entries(protections)) {
     if (setting === undefined) logger.warn(`${name} is not configured. The hosted API runs without it.`);
   }
+}
+
+function loadWebhookOptions(env: NodeJS.ProcessEnv, budgets: OutboundBudgets) {
+  const clerk = loadClerkWebhookEnv(env);
+  const dodo = loadDodoWebhookEnv(env);
+  return {
+    clerkWebhook: clerk && { ...clerk, ...budgets.clerkWebhook },
+    dodoWebhook: dodo && { ...dodo, ...budgets.dodoWebhook },
+  };
 }
 
 /**
@@ -82,14 +94,14 @@ export function loadApiStartup(env: NodeJS.ProcessEnv, logger: ReturnType<typeof
   const settingsBucket = loadSettingsBucketEnv(env, isHosted(env));
   const sentry = buildSentryReporter(env, settings.release, budgets, logger);
   const rateLimiter = buildRateLimiter(env, budgets, logger, sentry);
-  const webhook = loadClerkWebhookEnv(env);
+  const webhooks = loadWebhookOptions(env, budgets);
   const workspaceProxySecret = parseWorkspaceProxySecretEnv(env);
   const protections = {
     "Rate limiting": rateLimiter,
-    "The Clerk webhook": webhook,
+    "The Clerk webhook": webhooks.clerkWebhook,
     "The workspace proxy secret": workspaceProxySecret,
   };
-  if (isHosted(env)) warnMissingProtections(protections, logger);
+  warnMissingProtections(isHosted(env), protections, logger);
   return {
     listen: { host: settings.api.host, port: settings.api.port },
     database: settings.database,
@@ -107,7 +119,7 @@ export function loadApiStartup(env: NodeJS.ProcessEnv, logger: ReturnType<typeof
       staffAuthorization: { operationsTenantId: settings.operationsTenantId, ...budgets.staffAuthorization },
       release: settings.release,
       trustProxy: settings.trustProxy,
-      clerkWebhook: webhook && { ...webhook, ...budgets.clerkWebhook },
+      ...webhooks,
       workspaceAuth: configureWorkspaceAuth(settings, budgets, logger),
       rateLimiter,
       workspaceProxySecret,

@@ -22,6 +22,7 @@ import {
 } from "@acme/config";
 import { tenantIdSchema } from "@acme/ids";
 import { expect, onTestFinished, test } from "vitest";
+import { defaultLimits, defaultProviders, limitsFor } from "@acme/config";
 import { z } from "zod";
 import { createMigratedPgliteDatabase } from "../../../tests/fakes/runtime-config-harness.ts";
 import { createEventStateSource } from "./event-stream.ts";
@@ -171,6 +172,17 @@ async function createFullApiForReview() {
       tenantId: testTenantId,
       signingSecret: `whsec_${Buffer.from("Synthetic webhook key").toString("base64")}`,
       toleranceSeconds: 300,
+    },
+    dodoWebhook: {
+      tenantId: testTenantId,
+      signingSecret: `whsec_${Buffer.from("Synthetic dodo key").toString("base64")}`,
+      toleranceSeconds: 300,
+    },
+    billing: {
+      dodo: { ...limitsFor("http", defaultLimits), ...defaultProviders.dodo, apiKey: "synthetic" },
+      catalogCheck: limitsFor("catalogCheck", defaultLimits),
+      checkout: limitsFor("checkout", defaultLimits),
+      purchaseSync: limitsFor("purchaseSync", defaultLimits),
     },
     webhookHarness: {
       enabled: true,
