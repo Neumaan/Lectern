@@ -11,6 +11,7 @@ import {
   menuContentClass,
   menuSeparatorClass,
 } from "./overlay-shared.tsx";
+import { layeredPortal } from "./popup-layer.tsx";
 import { cn, focusRingClass, overlaySurfaceClass } from "./utils.ts";
 
 // Source: https://ui.shadcn.com/docs/components/base/menubar#api-reference
@@ -47,6 +48,8 @@ export function MenubarTrigger({ className, ...props }: ComponentProps<typeof Me
   );
 }
 
+const MenubarPortal = layeredPortal(MenuPrimitive.Portal);
+
 export function MenubarContent({
   className,
   align = "start",
@@ -55,7 +58,7 @@ export function MenubarContent({
   ...props
 }: ComponentProps<typeof MenuPrimitive.Popup> & PopupPlacementProps) {
   return (
-    <MenuPrimitive.Portal>
+    <MenubarPortal>
       <MenuPrimitive.Positioner align={align} side={side} sideOffset={sideOffset}>
         <MenuPrimitive.Popup
           className={cn(menuContentClass, overlaySurfaceClass, className)}
@@ -63,7 +66,7 @@ export function MenubarContent({
           {...props}
         />
       </MenuPrimitive.Positioner>
-    </MenuPrimitive.Portal>
+    </MenubarPortal>
   );
 }
 

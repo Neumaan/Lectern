@@ -9,13 +9,14 @@ import {
   modalDescriptionClass,
   modalTitleClass,
 } from "./overlay-shared.tsx";
+import { layeredPortal } from "./popup-layer.tsx";
 import { cn, modalBackdropClass } from "./utils.ts";
 
 // Source: https://ui.shadcn.com/docs/components/base/sheet#api-reference
 // Source: https://base-ui.com/react/components/dialog#api-reference
 export const Sheet = DialogPrimitive.Root;
 export const SheetTrigger = DialogPrimitive.Trigger;
-export const SheetPortal = DialogPrimitive.Portal;
+export const SheetPortal = layeredPortal(DialogPrimitive.Portal);
 
 export function SheetClose({ className, ...props }: ComponentProps<typeof DialogPrimitive.Close>) {
   return <DialogPrimitive.Close className={cn(className)} data-slot="sheet-close" {...props} />;
