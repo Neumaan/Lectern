@@ -1,5 +1,9 @@
 import { PGlite } from "@electric-sql/pglite";
 import type { DatabaseClient, DatabasePool, MigrationExecutor } from "@acme/db";
+import { vi } from "vitest";
+
+// Starting PGlite takes about 3 seconds, too close to the default limit of 5 on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 export type PglitePoolHarness = {
   pool: DatabasePool;

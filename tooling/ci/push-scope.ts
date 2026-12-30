@@ -5,19 +5,28 @@ import { readFileSync } from "node:fs";
 // only them skips the full check. Site pages under apps/ are product content and still get it.
 const docsFile = /^(?:(?:docs|\.scratch)\/.+|[^/]+)\.md$/u;
 const absent = /^0+$/u;
+// CI runs on pull requests only, so a direct push here has no other full check.
+const sharedBranch = /^refs\/heads\/(?:stage|main)$/u;
 
 type Diff = (from: string, to: string) => string[] | undefined;
+type Boundary = (commits: string[]) => string[];
 
 export function docsOnly(paths: readonly string[]) {
   return paths.length > 0 && paths.every((path) => docsFile.test(path));
 }
 
-export function gitDiff(from: string, to: string) {
-  const result = spawnSync("git", ["diff", "--name-only", "--no-renames", "-z", from, to], {
-    encoding: "utf8",
-    timeout: 30_000,
-  });
+const git = (args: string[], cwd: string) => spawnSync("git", args, { cwd, encoding: "utf8", timeout: 30_000 });
+
+export function gitDiff(from: string, to: string, cwd = process.cwd()) {
+  const result = git(["diff", "--name-only", "--no-renames", "-z", from, to], cwd);
   return result.status === 0 ? result.stdout.split("\0").filter((path) => path !== "") : undefined;
+}
+
+/** The commits already on the remote that the pushed work starts from. */
+export function remoteBoundary(commits: string[], cwd = process.cwd()) {
+  const result = git(["rev-list", "--boundary", ...commits, "--not", "--remotes=origin"], cwd);
+  const lines = result.status === 0 ? result.stdout.split(/\r?\n/u) : [];
+  return lines.filter((line) => line.startsWith("-")).map((line) => line.slice(1));
 }
 
 // The files each ref update changes on the remote, read from the pre-push hook's input lines
@@ -39,13 +48,15 @@ export function pushedPaths(updates: string, diff: Diff) {
   return paths;
 }
 
-export function skipFullCheck(updates: string, diff: Diff = gitDiff) {
+/** What the push must check: "docs" for nothing, "full" for everything, or the commit to compare with. */
+export function pushScope(updates: string, diff: Diff = gitDiff, boundary: Boundary = remoteBoundary) {
   const paths = pushedPaths(updates, diff);
-  return paths !== undefined && docsOnly(paths);
+  if (paths !== undefined && docsOnly(paths)) return "docs";
+  const refs = updates.split(/\r?\n/u).map((line) => line.trim().split(/\s+/u));
+  const commits = refs.flatMap(([, local]) => (local === undefined || absent.test(local) ? [] : [local]));
+  if (commits.length === 0 || refs.some(([, , remote]) => sharedBranch.test(remote ?? ""))) return "full";
+  const [base, ...others] = boundary(commits);
+  return base === undefined || others.length > 0 ? "full" : base;
 }
 
-if (import.meta.main) {
-  const skip = skipFullCheck(readFileSync(0).toString());
-  if (skip) process.stderr.write("Only Markdown docs changed, so the push skips the full check.\n");
-  process.exitCode = skip ? 0 : 1;
-}
+if (import.meta.main) process.stdout.write(`${pushScope(readFileSync(0).toString())}\n`);

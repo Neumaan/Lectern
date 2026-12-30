@@ -1,4 +1,9 @@
 updates=$(cat)
 printf '%s\n' "$updates" | node tooling/security/push-policy.ts || exit $?
-printf '%s\n' "$updates" | node tooling/ci/push-scope.ts && exit 0
-pnpm check && pnpm knip && pnpm dup && pnpm deps:check
+scope=$(printf '%s\n' "$updates" | node tooling/ci/push-scope.ts) || exit $?
+case "$scope" in
+  docs) echo "Only Markdown docs changed, so the push skips the checks." >&2; exit 0 ;;
+  full) pnpm check || exit $? ;;
+  *) { pnpm check:changed "$scope" && pnpm typecheck && pnpm deps:check; } || exit $? ;;
+esac
+pnpm knip && pnpm dup

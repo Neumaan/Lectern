@@ -49,6 +49,7 @@ export function changedCheckSteps(touched: string[], maxWorkers: number): Step[]
     ...(touched.some((path) => ruleFile.test(path)) ? [ruleTests] : []),
     { label: "complexity", args: ["tooling/policy/complexity.ts"] },
     { label: "test policy", args: ["tooling/policy/test-policy.ts"] },
+    { label: "tickets", args: ["tooling/policy/tickets.ts"] },
     { label: "UI routes", args: ["config/ui-routes.ts"] },
     ...pathStep(
       "tests",

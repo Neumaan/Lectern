@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import { gitFixture } from "./git-fixture.ts";
-import { docsOnly, gitDiff, pushedPaths, skipFullCheck } from "./push-scope.ts";
+import { docsOnly, gitDiff, pushedPaths, pushScope, remoteBoundary } from "./push-scope.ts";
 
 const zero = "0".repeat(64);
 const update = (local: string, remote: string) => `refs/heads/stage ${local} refs/heads/stage ${remote}\n`;
@@ -37,12 +37,59 @@ test("pushedPaths gives up on a new branch, a failed diff or a malformed line", 
   expect(pushedPaths("a b c d e\n", diff)).toBeUndefined();
 });
 
-test("skipFullCheck skips only a push whose every change is docs Markdown", () => {
-  expect(skipFullCheck(update("b", "a"), () => ["docs/a.md", "GLOSSARY.md"])).toBe(true);
-  expect(skipFullCheck(update("b", "a"), () => ["docs/a.md", "apps/web/src/a.ts"])).toBe(false);
-  expect(skipFullCheck(update("b", "a"), () => [])).toBe(false);
-  expect(skipFullCheck(update("b", zero), () => ["docs/a.md"])).toBe(false);
-  expect(skipFullCheck("", () => ["docs/a.md"])).toBe(false);
+test("pushScope checks nothing for docs, the new work on a branch, and everything on stage", () => {
+  const docs = () => ["docs/a.md", "GLOSSARY.md"];
+  const code = () => ["docs/a.md", "apps/web/src/a.ts"];
+  const base = () => ["base"];
+  const branch = (local: string, remote: string) => update(local, remote).replaceAll("stage", "feat/x");
+  expect(pushScope(update("b", "a"), docs, base)).toBe("docs");
+  expect(pushScope(update("b", "a"), code, base)).toBe("full");
+  expect(pushScope(branch("b", "a"), code, base)).toBe("base");
+  expect(pushScope(branch("b", zero), docs, base)).toBe("base");
+  expect(pushScope(branch("b", "a") + update("d", "c"), code, base)).toBe("full");
+});
+
+test("pushScope checks everything when the new work has no single starting point", () => {
+  const branch = `refs/heads/x b refs/heads/x ${zero}\n`;
+  const seen: string[][] = [];
+  const none = (commits: string[]) => {
+    seen.push(commits);
+    return [];
+  };
+  expect(pushScope(`${branch}refs/heads/y c refs/heads/y ${zero}\n`, undefined, none)).toBe("full");
+  expect(seen).toEqual([["b", "c"]]);
+  expect(pushScope(branch, undefined, () => ["one", "two"])).toBe("full");
+  expect(
+    pushScope(
+      "",
+      () => [],
+      () => ["base"],
+    ),
+  ).toBe("full");
+  expect(
+    pushScope(
+      `(delete) ${zero} refs/heads/x a\n`,
+      () => [],
+      () => ["base"],
+    ),
+  ).toBe("full");
+});
+
+test("remoteBoundary finds the pushed commit that a stack of new branches starts from", async () => {
+  const { repo, git, write } = await gitFixture("slides-push-boundary-");
+  const commit = async (name: string) => {
+    await write(`${name}.ts`, "export {};\n");
+    git("add", ".");
+    git("commit", "-qm", name);
+    return git("rev-parse", "HEAD");
+  };
+  const pushed = await commit("pushed");
+  git("update-ref", "refs/remotes/origin/feat", pushed);
+  const first = await commit("first");
+  const second = await commit("second");
+  expect(remoteBoundary([first, second], repo)).toEqual([pushed]);
+  expect(remoteBoundary([pushed], repo)).toEqual([]);
+  expect(remoteBoundary(["f".repeat(pushed.length)], repo)).toEqual([]);
 });
 
 test("gitDiff lists both sides of a rename and returns undefined for an unknown commit", async () => {
@@ -57,18 +104,11 @@ test("gitDiff lists both sides of a rename and returns undefined for an unknown 
   git("add", ".");
   git("commit", "-qm", "docs");
   const head = git("rev-parse", "HEAD");
-  const cwd = process.cwd();
-  process.chdir(repo);
-  try {
-    expect(gitDiff(base, head)?.sort()).toEqual(["README.md", "docs/new name.md", "docs/old.md"]);
-    expect(skipFullCheck(update(head, base))).toBe(true);
-    expect(gitDiff(base, "f".repeat(base.length))).toBeUndefined();
-  } finally {
-    process.chdir(cwd);
-  }
+  expect(gitDiff(base, head, repo)?.sort()).toEqual(["README.md", "docs/new name.md", "docs/old.md"]);
+  expect(gitDiff(base, "f".repeat(base.length), repo)).toBeUndefined();
 });
 
-test("the CLI exits 0 for a docs-only push and 1 otherwise", async () => {
+test("the CLI prints docs for a docs-only push and full for code on stage", async () => {
   const { repo, git, write } = await gitFixture("slides-push-scope-cli-");
   await write("docs/a.md", "a\n");
   git("add", ".");
@@ -84,10 +124,6 @@ test("the CLI exits 0 for a docs-only push and 1 otherwise", async () => {
   const script = fileURLToPath(new URL("push-scope.ts", import.meta.url));
   const run = (input: string) =>
     spawnSync(process.execPath, [script], { cwd: repo, input, encoding: "utf8", timeout: 30_000 });
-  const skipped = run(update(docs, base));
-  expect(skipped.status).toBe(0);
-  expect(skipped.stderr).toBe("Only Markdown docs changed, so the push skips the full check.\n");
-  const checked = run(update(code, base));
-  expect(checked.status).toBe(1);
-  expect(checked.stderr).toBe("");
+  expect(run(update(docs, base))).toMatchObject({ status: 0, stdout: "docs\n", stderr: "" });
+  expect(run(update(code, base))).toMatchObject({ status: 0, stdout: "full\n", stderr: "" });
 });

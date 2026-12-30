@@ -15,7 +15,7 @@ pnpm check                        # format, lint, deps, quality, all Vitest/ast-
 pnpm check:changed                # format, lint, quality and affected Vitest tests for files changed against stage
 pnpm pr:size                      # non-generated lines changed against stage; fails over the PR size limit
 pnpm test:e2e                     # real stack, no mocks of our own code
-pnpm --filter @acme/ui storybook:test  # every UI story in a real browser, with its accessibility checks
+pnpm test:stories                 # every UI story in a real browser, with its accessibility checks
 pnpm knip                         # unused code and dependencies
 pnpm dup                          # duplicate code
 pnpm deps:check                   # versions, cycles, boundaries

@@ -7,8 +7,8 @@ Show the change with the smallest useful diagram, tree or diff. Link the ticket 
 - **Before:** the failing test, output or screenshot
   **After:** the passing test, output or screenshot
 - Tested commit and PR base
-- Commands and results, including `pnpm verify:local <base>`
-- Changed-file mutation score, surviving mutants reviewed, and changed branch coverage
+- Commands and results
+- For `stage` to `main` only: `pnpm verify:local origin/main`, with the changed-file mutation score, surviving mutants reviewed and changed branch coverage
 - How any moved or replaced tests preserve the prior assertions
 
 ### Not verified

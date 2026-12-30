@@ -42,6 +42,7 @@ test("the changed check runs the repo-wide quality policies and the tests relate
   expect(changedCheckSteps(touched, 3).slice(3)).toEqual([
     { label: "complexity", args: ["tooling/policy/complexity.ts"] },
     { label: "test policy", args: ["tooling/policy/test-policy.ts"] },
+    { label: "tickets", args: ["tooling/policy/tickets.ts"] },
     { label: "UI routes", args: ["config/ui-routes.ts"] },
     {
       label: "tests",
@@ -82,6 +83,7 @@ test("the changed check skips the path steps when no touched file needs them", (
   expect(changedCheckSteps(["AGENTS.md"], 4).map(({ label }) => label)).toEqual([
     "complexity",
     "test policy",
+    "tickets",
     "UI routes",
     "tests",
   ]);
