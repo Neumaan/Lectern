@@ -10,6 +10,7 @@ import {
 } from "./content.ts";
 import { featuresOverridesSchema, mergeFeatures, type PublicFeatures } from "./features.ts";
 import { runtimeLimitsOverridesSchema } from "./limits.ts";
+import { billingCatalogSchema } from "./plans.ts";
 import { brandingOverridesSchema, faviconUrlSchema, mergeBranding } from "./site.ts";
 import {
   deckLanguageOverridesSchema,
@@ -82,6 +83,7 @@ export const productSettingsSchema = z
     rateLimits: rateLimitOverridesSchema.optional(),
     branding: brandingOverridesSchema.optional(),
     termsVersion: termsVersionSchema.optional(),
+    billing: billingCatalogSchema.optional(),
   })
   .strict()
   .refine(

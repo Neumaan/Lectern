@@ -19,6 +19,11 @@ const secretKey = ["sk", "live", "Ab12Cd34Ef56Gh78Ij90"].join("_");
 const signingSecret = ["whsec", "MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"].join("_");
 const jwt = ["eyJhbGciOiJSUzI1NiJ9", "eyJzdWIiOiJ1c2VyXzEifQ", "c2lnbmF0dXJlLXZhbHVl"].join(".");
 
+test.each(["providerCostMicrosPerCredit:1e4", '"estimateMarginPercent": 25'])("rejects bundled %s", (value) => {
+  const base = bundleFixture({ "app.js": value });
+  expect(scanBundles([base], base).findings).toEqual([{ file: "app.js", rule: "value:billing-economics" }]);
+});
+
 test("names the server secrets that neither browser target receives, so not PRODUCT_SETTINGS_JSON", () => {
   expect(serverOnlyNames()).toEqual([
     "APP_DATABASE_URL",

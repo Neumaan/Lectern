@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
-import { changedSettingsFields, defaultProductSettings, type ProductSettings } from "../../index.ts";
+import { billingCatalogFor, changedSettingsFields, defaultProductSettings } from "../../index.ts";
 
 const current = defaultProductSettings;
+type ProductSettings = typeof current;
 
 /** One edit per settings field. A new field fails typecheck here until it has an edit, so review cannot miss it. */
 const edits: { [K in keyof Required<ProductSettings>]: ProductSettings[K] } = {
@@ -21,6 +22,7 @@ const edits: { [K in keyof Required<ProductSettings>]: ProductSettings[K] } = {
   rateLimits: { signedInPerMinute: 90 },
   branding: { faviconUrl: "/brand/icon.svg" },
   termsVersion: "2027-01",
+  billing: { ...billingCatalogFor(current), newSalesAllowed: false },
 };
 
 test("reports exactly the settings field an edit changes", () => {

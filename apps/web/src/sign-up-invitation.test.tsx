@@ -17,9 +17,11 @@ import {
 } from "../../../tests/fakes/clerk-frontend-api.ts";
 import { invitationTickets } from "../../../tests/fakes/clerk-sign-up.ts";
 import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
+import { clearLeftoverTimers } from "../../../tests/fakes/leftover-timers.ts";
 
 const copy = { ...defaultPublicContent.signIn, acceptInvitationLabel: "Accept staging invitation" };
 const fetchHarness = createFetchHarness();
+clearLeftoverTimers();
 const renderTimeout = { timeout: 5_000 };
 const inviteButton = { name: copy.acceptInvitationLabel };
 
