@@ -1,6 +1,10 @@
 gitleaks git --staged --redact=100 --verbose --timeout=120 . || exit $?
 lint-staged --hide-unstaged --relative || exit $?
+# These read the whole repo, so hide what is not staged, new files too. A deleted test counts as a change.
+lint-staged --hide-all --diff-filter=ACMRD --config tooling/policy/lint-staged.json || exit $?
 
+# CI scans every pull request, so a new advisory stops only the commits that change dependencies.
+git diff --cached --quiet -- pnpm-lock.yaml && exit 0
 scan_dir=$(mktemp -d) || exit $?
 trap 'rm -f "$scan_dir/pnpm-lock.yaml"; rmdir "$scan_dir"' EXIT
 git show :pnpm-lock.yaml > "$scan_dir/pnpm-lock.yaml" || exit $?

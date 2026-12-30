@@ -19,7 +19,7 @@
 | Supported Content / Export Scripts | `Latin` (en, es, fr, de) and `Devanagari` (hi). Arabic-script and Hebrew decks join after the RTL editing and export checks pass. |
 | RTL Support Status | `planned` (Section 8 rules are applied from day one so enabling RTL needs no rewrite) |
 | Icon Library | `lucide-react` |
-| Component Primitives | `shadcn/ui + Base UI` |
+| Component Primitives | `shadcn/ui + Base UI`, and `UI SDK` for selected controls |
 | Token Format / Engine | `css-custom-properties + tailwind-v4-@theme` |
 | Runtime-Editable Source | `packages/config/lib/ui.ts`, backed by the runtime store and admin interface (D-009) |
 
@@ -260,7 +260,7 @@ Use this table to verify every theme (light, dark, and each custom brand kit) **
 | Text over images / gradients / translucent surfaces | `AA` | Put text on a solid `--popover` or a `--overlay-scrim` backdrop that keeps `4.5:1` | Visual + sampled pixel check |
 | Focus indicator (`:focus-visible`) | `AA` | Clearly visible ring with sufficient contrast & offset; never `outline: none` without replacement | Keyboard tab-through |
 | Color-blind / non-color cues | Required | Status, errors, active tabs, chart series also use icons, labels, underline, or patterns | Grayscale / CVD simulator |
-| Minimum touch target size | `24×24px` | `24×24px` (WCAG 2.2 AA) minimum; `44×44px` on touch devices for buttons, thumbnails and the hit area of editor handles (visual handle can stay 12px) | DevTools / Playwright |
+| Minimum touch target size | `24×24px` | `24×24px` (WCAG 2.2 AA) minimum; `44×44px` on touch devices for buttons, thumbnails and the hit area of editor handles (visual handle can stay 12px). The `xs` and `icon-xs` buttons and the buttons inside input groups may stay smaller, but never below `24×24px` | DevTools / Playwright |
 | Browser zoom & reflow | Required | Usable at 200% zoom and narrow viewports with no clipped primary actions | Manual / Playwright responsive |
 | Motion preference | Required | Respect `prefers-reduced-motion: reduce` (CSS + `<MotionConfig reducedMotion="user">`) | OS/DevTools emulation |
 | Text spacing & localization expansion | Required | No fixed heights that clip wrapped text, tall scripts, or longer translations | Test long strings + non-Latin scripts |

@@ -27,6 +27,10 @@ test("the ordinary CI workflows run without repository secrets or deployment env
   expect(pullRequest).toMatch(/^permissions: \{\}$/mu);
 });
 
+test("a pull request runs the checks whatever branch it targets, so stacked ones are covered", () => {
+  expect(pullRequest).toMatch(/^on: pull_request$/mu);
+});
+
 test("every pull request job runs on Linux and checks the exact head revision offline", () => {
   const all = jobs(pullRequest);
   expect(Object.keys(all)).toEqual(["promotion", "source", "tests", "browser", "compatibility", "required"]);
@@ -48,6 +52,7 @@ test("the pull request matrix runs data tests, a built browser smoke and one req
   expect(tests).toContain("run: pnpm test:quality\n");
   expect(browser).toContain("    env:\n      APP_ENVIRONMENT: ci\n");
   expect(browser).toContain("run: pnpm exec playwright install --with-deps chromium\n");
+  expect(browser).toContain("run: pnpm --filter @acme/ui storybook:test\n");
   expect(browser).toContain("run: pnpm test:e2e\n");
   expect(required).toContain("    name: Required checks\n");
   expect(required).toContain("    needs: [promotion, source, tests, browser, compatibility]\n");

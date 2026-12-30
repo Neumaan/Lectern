@@ -3,6 +3,7 @@ import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 import type { ComponentProps } from "react";
 import { modalDescriptionClass, type PopupPlacementProps } from "./overlay-shared.tsx";
+import { layeredPortal } from "./popup-layer.tsx";
 import { cn, overlaySurfaceClass } from "./utils.ts";
 
 // Source: https://ui.shadcn.com/docs/components/base/popover#api-reference
@@ -40,6 +41,8 @@ export function PopoverDescription({ className, ...props }: ComponentProps<typeo
   );
 }
 
+const PopoverPortal = layeredPortal(PopoverPrimitive.Portal);
+
 export function PopoverContent({
   className,
   children,
@@ -49,7 +52,7 @@ export function PopoverContent({
   ...props
 }: ComponentProps<typeof PopoverPrimitive.Popup> & PopupPlacementProps) {
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPortal>
       <PopoverPrimitive.Positioner align={align} side={side} sideOffset={sideOffset}>
         <PopoverPrimitive.Popup
           className={cn("w-72 p-4", overlaySurfaceClass, className)}
@@ -59,12 +62,14 @@ export function PopoverContent({
           {children}
         </PopoverPrimitive.Popup>
       </PopoverPrimitive.Positioner>
-    </PopoverPrimitive.Portal>
+    </PopoverPortal>
   );
 }
 
 export const HoverCard = PreviewCardPrimitive.Root;
 export const HoverCardTrigger = PreviewCardPrimitive.Trigger;
+
+const HoverCardPortal = layeredPortal(PreviewCardPrimitive.Portal);
 
 export function HoverCardContent({
   className,
@@ -75,7 +80,7 @@ export function HoverCardContent({
   ...props
 }: ComponentProps<typeof PreviewCardPrimitive.Popup> & PopupPlacementProps) {
   return (
-    <PreviewCardPrimitive.Portal>
+    <HoverCardPortal>
       <PreviewCardPrimitive.Positioner align={align} side={side} sideOffset={sideOffset}>
         <PreviewCardPrimitive.Popup
           className={cn("w-64 p-3", overlaySurfaceClass, className)}
@@ -85,13 +90,15 @@ export function HoverCardContent({
           {children}
         </PreviewCardPrimitive.Popup>
       </PreviewCardPrimitive.Positioner>
-    </PreviewCardPrimitive.Portal>
+    </HoverCardPortal>
   );
 }
 
 export const TooltipProvider = TooltipPrimitive.Provider;
 export const Tooltip = TooltipPrimitive.Root;
 export const TooltipTrigger = TooltipPrimitive.Trigger;
+
+const TooltipPortal = layeredPortal(TooltipPrimitive.Portal);
 
 export function TooltipContent({
   className,
@@ -102,7 +109,7 @@ export function TooltipContent({
   ...props
 }: ComponentProps<typeof TooltipPrimitive.Popup> & PopupPlacementProps) {
   return (
-    <TooltipPrimitive.Portal>
+    <TooltipPortal>
       <TooltipPrimitive.Positioner align={align} side={side} sideOffset={sideOffset}>
         <TooltipPrimitive.Popup
           className={cn("rounded-sm bg-primary px-2.5 py-1 text-xs text-primary-foreground shadow-sm", className)}
@@ -117,6 +124,6 @@ export function TooltipContent({
           />
         </TooltipPrimitive.Popup>
       </TooltipPrimitive.Positioner>
-    </TooltipPrimitive.Portal>
+    </TooltipPortal>
   );
 }

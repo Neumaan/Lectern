@@ -172,7 +172,14 @@ Every job except **Promotion branch** writes the tested revision to its job summ
 
 The Vitest suite runs with no `APP_ENVIRONMENT`, as it does in the pre-push hook. Its configuration tests set their own environments, and Knip fails when `APP_ENVIRONMENT=ci` is set. A production-profile `pnpm build` needs hosted public origins, so pull requests build only with the local profile. Add Workers binding tests to the browser smoke as each binding lands.
 
-The pre-push hook blocks pushes to `main`, then runs `pnpm check`, `pnpm knip`, `pnpm dup` and `pnpm deps:check`. It skips those checks when every file the push changes on the remote is Markdown under `docs/`, `.scratch/` or the repository root, because no check reads those files. Markdown under `apps/` and `packages/` still gets the full check. `tooling/ci/push-scope.ts` makes the decision. A new remote branch, or a commit git cannot compare, always gets the full check.
+The pre-push hook blocks pushes to `main`. `tooling/ci/push-scope.ts` then picks what to check:
+
+- **Only Markdown** under `docs/`, `.scratch/` or the repository root, on a branch the remote already has: nothing.
+- **A push to `stage`**: `pnpm check`, because CI runs on pull requests only.
+- **Work it cannot compare**, such as a branch that is not checked out: `pnpm check`.
+- **Any other branch**: `pnpm check:changed` against the closest commit already on the remote, `pnpm typecheck` and `pnpm deps:check`. It runs only the tests that import a changed file. A test that reads a migration, a hook, a workflow or the lockfile runs in CI, which runs every test on the pull request.
+
+All but the first also run `pnpm knip` and `pnpm dup`.
 
 ### Compatibility and nightly checks
 

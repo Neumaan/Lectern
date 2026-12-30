@@ -34,6 +34,7 @@ const expectedScripts = [
   "typecheck",
   "test:coverage",
   "test:mutation",
+  "test:stories",
   "test:e2e",
   "test:ui",
 ];

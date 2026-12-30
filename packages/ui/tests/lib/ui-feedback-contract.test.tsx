@@ -108,7 +108,9 @@ test("renders Progress with label, percentage and bar classes", () => {
   expect(screen.getByText("Export").className).toBe("font-medium text-foreground");
   expect(progress.querySelector(".tabular-nums")?.className).toBe("tabular-nums text-muted-foreground");
   expect(progress.querySelector(".h-2")?.className).toBe("h-2 w-full overflow-hidden rounded-full bg-muted");
-  expect(progress.querySelector(".h-full")?.className).toBe("h-full bg-primary transition-all");
+  expect(progress.querySelector(".h-full")?.className).toBe(
+    "h-full bg-primary transition-all data-[indeterminate]:w-1/3 data-[indeterminate]:animate-pulse",
+  );
 });
 
 test("renders Skeleton and Spinner with default and custom labels", () => {

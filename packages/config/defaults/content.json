@@ -238,6 +238,7 @@
   },
   "uiLabels": {
     "close": "Close",
+    "back": "Back",
     "loading": "Loading",
     "selectDate": "Select date",
     "previous": "Previous",
@@ -259,6 +260,7 @@
     "details": "Details",
     "trace": "Trace",
     "resizePanels": "Resize panels",
+    "resizeDrawer": "Resize drawer",
     "searchCommands": "Search commands...",
     "noCommands": "No commands found.",
     "noMatches": "No matches found.",
@@ -272,6 +274,7 @@
     "messageFrom": "Message from {sender}",
     "selectRow": "Select row {row}",
     "pageOfTotal": "Page {page} of {totalPages}",
+    "slidePosition": "{position} of {total}",
     "sliderThumb": "Thumb {index}",
     "labelledSliderThumb": "{label} thumb {index}",
     "otpDigit": "Digit {index}",

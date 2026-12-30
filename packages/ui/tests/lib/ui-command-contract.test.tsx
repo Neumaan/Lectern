@@ -21,21 +21,21 @@ test("renders Command root, input, list and item classes with default placeholde
   );
   const root = document.querySelector('[data-slot="command"]');
   expect(root?.className).toBe(
-    "w-full max-w-md overflow-hidden p-2 rounded-lg border border-border bg-popover text-popover-foreground shadow-md",
+    "w-full min-w-0 max-w-md overflow-hidden p-2 rounded-lg border border-border bg-popover text-popover-foreground shadow-md",
   );
   const input = screen.getByRole("combobox");
   expect(input.getAttribute("aria-label")).toBe("Search commands...");
   expect(input.getAttribute("placeholder")).toBe("Search commands...");
   expect(input.className).toBe(
-    "mb-2 flex h-9 w-full rounded-md border border-border bg-surface-elevated px-3 py-1 text-sm text-foreground placeholder:text-muted-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
+    "mb-2 flex h-9 w-full rounded-md border border-border bg-surface-elevated px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base text-foreground placeholder:text-muted-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
   );
   const option = screen.getByRole("option", { name: "New deck" });
   expect(option.className).toContain(
     "flex cursor-default select-none items-center gap-2 rounded-sm px-2.5 py-1.5",
   );
-  expect(option.className).toContain("data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground");
+  expect(option.className).toContain("data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground");
   expect(option.className).toContain("data-[disabled]:bg-disabled-bg data-[disabled]:text-disabled-foreground");
-  expect(document.querySelector("[cmdk-list]")?.className).toBe("max-h-72 overflow-y-auto");
+  expect(screen.getByRole("listbox").className).toBe("max-h-72 overflow-y-auto overflow-x-hidden");
   expect(selected).toBe("");
 });
 
@@ -47,7 +47,7 @@ test("renders a custom Command placeholder and the no-results empty state", asyn
   expect(input.getAttribute("placeholder")).toBe("Find actions");
   await user.type(input, "zzz");
   const empty = screen.getByText("No commands found.");
-  expect(empty.className).toBe("px-2.5 py-2 text-sm text-muted-foreground");
+  expect(empty.className).toBe("text-sm text-muted-foreground data-[empty]:px-2.5 data-[empty]:py-2");
   expect(screen.queryByRole("option")).toBeNull();
 });
 
@@ -73,5 +73,5 @@ test("renders CommandDialog with an sr-only title and command inside the dialog 
   expect(dialog.querySelector('[data-slot="command"]')).not.toBeNull();
   expect(dialog.querySelector('[data-slot="command"]')?.className).toContain("p-2");
   await user.click(screen.getByRole("option", { name: "New deck" }));
-  await waitFor(() => expect(screen.getByRole("option", { name: "New deck" })).not.toBeNull());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });

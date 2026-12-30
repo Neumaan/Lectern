@@ -1,6 +1,6 @@
 # 27. Keep secrets out of logs, responses and bundles
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — No credential, cookie value, provider subject or server secret appears in logs, responses, Sentry events or browser bundles.
 
@@ -17,3 +17,5 @@ Status: ready-for-agent
 Do not edit `tooling/security/**`. If the bundle check needs a change there, stop and report it for a human reviewer.
 
 Verified on `t3/p6-27-secret-handling`. `packages/logger/tests/index.test.ts` fails on the old redaction list and passes now. `tests/e2e/bundle-secrets.e2e.ts` found `CLERK_SECRET_KEY`, `CLERK_JWT_KEY` and a PEM header in the workspace Worker bundle, which pulled in `@clerk/backend`. Marking `@acme/auth` side-effect free removes them. `apps/api/src/secret-handling.test.ts` and `apps/web/worker.test.ts` cover failed exchange, private and sign-in calls. Ticket 16 and ticket 24 must keep `CLERK_WEBHOOK_SIGNING_SECRET` and `UPSTASH_REDIS_REST_TOKEN`, or rename them in `tests/playwright/bundle-secrets.ts`.
+
+- 2026-12-30: Audited against `stage` at `ace3657`. Evidence: the entry above.

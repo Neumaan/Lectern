@@ -42,6 +42,7 @@ test("the changed check runs the repo-wide quality policies and the tests relate
   expect(changedCheckSteps(touched, 3).slice(3)).toEqual([
     { label: "complexity", args: ["tooling/policy/complexity.ts"] },
     { label: "test policy", args: ["tooling/policy/test-policy.ts"] },
+    { label: "tickets", args: ["tooling/policy/tickets.ts"] },
     { label: "UI routes", args: ["config/ui-routes.ts"] },
     {
       label: "tests",
@@ -51,6 +52,7 @@ test("the changed check runs the repo-wide quality policies and the tests relate
         "--run",
         "--passWithNoTests",
         "--maxWorkers=3",
+        "--testTimeout=30000",
         "--exclude=**/.stryker-tmp/**",
         "./tooling/ci/pr-checks.ts",
         "./tests/fakes/r2-bucket-server.ts",
@@ -72,7 +74,7 @@ test("the changed check compares with stage on four workers unless a ref or a wo
 });
 
 test("the changed check reruns every test for the root package.json only when the lockfile changes too", () => {
-  const related = (paths: string[]) => step(changedCheckSteps(paths, 4), "tests")?.slice(6);
+  const related = (paths: string[]) => step(changedCheckSteps(paths, 4), "tests")?.slice(7);
   expect(related(["package.json", "tooling/ci/pr-checks.ts"])).toEqual(["./tooling/ci/pr-checks.ts"]);
   expect(related(["package.json", "pnpm-lock.yaml"])).toEqual(["./package.json", "./pnpm-lock.yaml"]);
   expect(related(["packages/db/package.json"])).toEqual(["./packages/db/package.json"]);
@@ -82,6 +84,7 @@ test("the changed check skips the path steps when no touched file needs them", (
   expect(changedCheckSteps(["AGENTS.md"], 4).map(({ label }) => label)).toEqual([
     "complexity",
     "test policy",
+    "tickets",
     "UI routes",
     "tests",
   ]);

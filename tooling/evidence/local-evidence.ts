@@ -53,7 +53,7 @@ export function changedLines(patch: string) {
 
 const fastScripts = ["format:check", "lint", "deps:check", "quality", "dup", "knip", "test:quality"];
 const securityScripts = ["security:check", "workflows:check", "test:security", "typecheck"];
-const reportScripts = ["test:coverage", "test:mutation", "test:e2e", "test:ui"];
+const reportScripts = ["test:coverage", "test:mutation", "test:stories", "test:e2e", "test:ui"];
 
 function zeroCounts() {
   return { Killed: 0, Timeout: 0, Survived: 0, NoCoverage: 0, CompileError: 0, RuntimeError: 0, Ignored: 0 };

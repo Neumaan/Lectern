@@ -226,8 +226,10 @@ export const Default: StoryObj<typeof meta> = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await selectNextYear(canvasElement);
+    await expect(canvas.getByText("1 / 2")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: labels.next }));
-    await expect(canvas.getByText("Slide 2")).toBeVisible();
+    await waitFor(() => expect(canvas.getByText("2 / 2")).toBeVisible());
+    await expect(canvas.getByRole("button", { name: labels.next })).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(canvas.getByRole("tab", { name: "Navigation" }));
     await expect(canvas.getByText(formatCopy(labels.pageOfTotal, { page: 1, totalPages: 3 }))).toBeVisible();
     const pagination = within(canvas.getByRole("navigation", { name: labels.pagination }));

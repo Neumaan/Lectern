@@ -90,6 +90,7 @@ export const signInCopySchema = z
 export const uiLabelsSchema = z
   .object({
     close: label,
+    back: label,
     loading: label,
     selectDate: label,
     previous: label,
@@ -111,6 +112,7 @@ export const uiLabelsSchema = z
     details: label,
     trace: label,
     resizePanels: label,
+    resizeDrawer: label,
     searchCommands: label,
     noCommands: label,
     noMatches: label,
@@ -124,6 +126,7 @@ export const uiLabelsSchema = z
     messageFrom: templateTextSchema(80, ["sender"]),
     selectRow: templateTextSchema(80, ["row"]),
     pageOfTotal: templateTextSchema(80, ["page", "totalPages"]),
+    slidePosition: templateTextSchema(80, ["position", "total"]),
     sliderThumb: templateTextSchema(80, ["index"]),
     labelledSliderThumb: templateTextSchema(80, ["label", "index"]),
     otpDigit: templateTextSchema(80, ["index"]),

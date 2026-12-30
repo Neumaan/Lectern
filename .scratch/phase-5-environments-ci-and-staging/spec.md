@@ -161,6 +161,7 @@ Start with 01, 02 and 10. A ticket becomes actionable when all listed blockers a
 - [19 Deliver public settings through R2](issues/19-settings-in-r2.md)
 - [20 Refuse unsupported methods on workspace RPC routes](issues/20-rpc-methods.md)
 - [21 Apply published copy to the guest page, Worker 404 and site titles](issues/21-site-runtime-copy.md)
+- [24 Let pages ignore published settings they do not know](issues/24-ignore-unknown-published-settings.md)
 
 ## Phase work
 

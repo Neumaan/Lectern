@@ -1,7 +1,7 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { cva } from "class-variance-authority";
 import { Check, Circle, X } from "lucide-react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, KeyboardEvent } from "react";
 import { useUiLabels } from "./ui-kit.tsx";
 import { cn, focusRingClass, menuItemClass } from "./utils.ts";
 
@@ -23,6 +23,16 @@ export function CloseIcon() {
       <span className="sr-only">{labels.close}</span>
     </>
   );
+}
+
+/** For a UI SDK popup, because a Base UI dialog around it would close on the same Escape. */
+export function keepEscapeInside(
+  event: KeyboardEvent<HTMLDivElement>,
+  onKeyDown?: ComponentProps<"div">["onKeyDown"],
+) {
+  onKeyDown?.(event);
+  const inside = event.target instanceof Node && event.currentTarget.contains(event.target);
+  if (event.key === "Escape" && inside) event.stopPropagation();
 }
 
 export type PopupPlacementProps = {
@@ -54,7 +64,7 @@ export const menuLabelClass = "px-2.5 py-1.5 text-xs font-medium text-muted-fore
 export const menuSeparatorClass = "-mx-1 my-1 h-px bg-border";
 const menuShortcutClass = "ms-auto text-xs tracking-widest text-muted-foreground";
 export const menuChoiceItemClass =
-  "relative flex cursor-default select-none items-center gap-2 rounded-sm py-1.5 ps-8 pe-2.5 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:bg-disabled-bg data-[disabled]:text-disabled-foreground";
+  "relative flex cursor-default select-none items-center gap-2 rounded-sm py-1.5 ps-8 pe-2.5 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:bg-disabled-bg data-[disabled]:text-disabled-foreground pointer-coarse:min-h-11";
 export const menuIndicatorClass = "absolute start-2.5 flex size-3.5 items-center justify-center";
 
 export type MenuItemExtraProps = { variant?: "default" | "destructive"; inset?: boolean };
@@ -72,10 +82,6 @@ export function menuItemClassName<S = never>(
   className?: ClassNameProp<S>,
 ) {
   return mergeMenuClass(menuItemVariants({ variant, inset }), className);
-}
-
-export function menuSubTriggerClassName<S = never>(inset: boolean, className?: ClassNameProp<S>) {
-  return mergeMenuClass(menuItemVariants({ inset }), className);
 }
 
 export function MenuShortcut({ dataSlot, className, ...props }: ComponentProps<"span"> & { dataSlot: string }) {

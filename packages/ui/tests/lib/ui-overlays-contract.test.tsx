@@ -14,10 +14,6 @@ import {
   DialogContent,
   DialogTitle,
   DialogTrigger,
-  Drawer,
-  DrawerContent,
-  DrawerTitle,
-  DrawerTrigger,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -35,16 +31,17 @@ import {
   TooltipTrigger,
 } from "../../index.ts";
 import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
+import { renderWithUiKit } from "../ui-kit.tsx";
 
 installJsdomObservers();
 afterEach(cleanup);
 
 const surfaceClass = "rounded-lg border border-border bg-popover text-popover-foreground shadow-md";
 const expectedItemClass =
-  "flex cursor-default select-none items-center gap-2 rounded-sm px-2.5 py-1.5 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:bg-disabled-bg data-[disabled]:text-disabled-foreground";
+  "flex cursor-default select-none items-center gap-2 rounded-sm px-2.5 py-1.5 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:bg-disabled-bg data-[disabled]:text-disabled-foreground pointer-coarse:min-h-11";
 const sheetBase = "fixed z-(--z-modal) max-w-full border-border bg-popover p-6 text-popover-foreground shadow-lg";
 
-test("renders Dialog, AlertDialog and Drawer content classes", () => {
+test("renders Dialog and AlertDialog content classes", () => {
   render(
     <div>
       <Dialog open>
@@ -59,12 +56,6 @@ test("renders Dialog, AlertDialog and Drawer content classes", () => {
           <AlertDialogTitle>Alert title</AlertDialogTitle>
         </AlertDialogContent>
       </AlertDialog>
-      <Drawer open>
-        <DrawerTrigger>Drawer trigger</DrawerTrigger>
-        <DrawerContent>
-          <DrawerTitle>Drawer title</DrawerTitle>
-        </DrawerContent>
-      </Drawer>
     </div>,
   );
   expect(document.querySelector('[data-slot="dialog-content"]')?.className).toBe(
@@ -72,9 +63,6 @@ test("renders Dialog, AlertDialog and Drawer content classes", () => {
   );
   expect(document.querySelector('[data-slot="alert-dialog-content"]')?.className).toBe(
     `w-full max-w-md p-6 ${surfaceClass}`,
-  );
-  expect(document.querySelector('[data-slot="drawer-content"]')?.className).toBe(
-    "w-full max-w-2xl rounded-t-lg border border-border bg-popover p-6 text-popover-foreground shadow-lg",
   );
 });
 
@@ -104,7 +92,7 @@ test("renders Sheet start and end sides with shared overlay scrim backdrops", ()
 });
 
 test("renders DropdownMenu and ContextMenu popup and item classes", () => {
-  render(
+  renderWithUiKit(
     <div>
       <DropdownMenu open>
         <DropdownMenuTrigger>Menu trigger</DropdownMenuTrigger>
@@ -121,10 +109,10 @@ test("renders DropdownMenu and ContextMenu popup and item classes", () => {
     </div>,
   );
   expect(document.querySelector('[data-slot="dropdown-menu-content"]')?.className).toBe(
-    `min-w-44 p-1 ${surfaceClass}`,
+    `min-w-44 p-1 ${surfaceClass} max-h-(--available-height) outline-none`,
   );
   expect(document.querySelector('[data-slot="context-menu-content"]')?.className).toBe(
-    `min-w-44 p-1 ${surfaceClass}`,
+    `min-w-44 p-1 ${surfaceClass} max-h-(--available-height) outline-none`,
   );
   expect(screen.getByText("Duplicate").className).toBe(expectedItemClass);
   expect(screen.getByText("Inspect").className).toBe(expectedItemClass);

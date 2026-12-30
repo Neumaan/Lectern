@@ -1,12 +1,22 @@
-## Change
+## Summary
 
-Describe the behavior and link the Phase 1 requirement or feature spec.
+Show the change with the smallest useful diagram, tree or diff. Link the ticket or spec.
 
-## Local verification
+## Evidence
 
+- **Before:** the failing test, output or screenshot
+  **After:** the passing test, output or screenshot
 - Tested commit and PR base
-- Commands and results from the local suite and `pnpm verify:local <base>`
-- Expected failing result before the behavior change and passing result after it
-- Changed-file mutation score, surviving mutants reviewed, and changed branch coverage
-- Evidence that any moved or replaced tests preserve the prior assertions
-- Checks or behavior that still need verification
+- Commands and results
+- For `stage` to `main` only: `pnpm verify:local origin/main`, with the changed-file mutation score, surviving mutants reviewed and changed branch coverage
+- How any moved or replaced tests preserve the prior assertions
+
+### Not verified
+
+List every check you did not run and anything you did not implement.
+
+## Merge Danger
+
+**Door:** one-way or two-way
+
+**Blast Radius:** one word, then what could break

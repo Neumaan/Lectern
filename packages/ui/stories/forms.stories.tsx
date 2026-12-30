@@ -156,7 +156,8 @@ export const Buttons: StoryObj<typeof meta> = {
       within(canvas.getByRole("group", { name: "Deck actions" })).getByRole("group", { name: "Edit options" }),
     ).toBeVisible();
     const more = canvas.getByRole("button", { name: "More actions" });
-    await userEvent.click(more);
+    more.focus();
+    await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(within(document.body).getByRole("menuitem", { name: "Duplicate" })).toBeVisible());
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(more).toHaveFocus());
@@ -174,7 +175,8 @@ export const Forms: StoryObj = {
     await expect(canvas.getByText("Title is required.")).toBeVisible();
     await userEvent.type(input, "Q4 Deck");
     await userEvent.keyboard("{Enter}");
-    await expect(canvas.queryByText("Title is required.")).not.toBeInTheDocument();
+    // The message fades out before it leaves the page.
+    await waitFor(() => expect(canvas.queryByText("Title is required.")).not.toBeInTheDocument());
     await expect(canvas.getByRole("status", { name: "Saved title" })).toHaveTextContent("Q4 Deck");
     await expect(input).toHaveValue("Q4 Deck");
     await userEvent.click(canvas.getByRole("checkbox", { name: "Allow downloads" }));
@@ -195,6 +197,6 @@ export const Forms: StoryObj = {
     await userEvent.click(canvas.getByRole("combobox", { name: "Review stage" }));
     await waitFor(() => expect(within(document.body).getByRole("option", { name: "Published" })).toBeVisible());
     await userEvent.click(within(document.body).getByRole("option", { name: "Published" }));
-    await expect(canvas.getByRole("combobox", { name: "Review stage" })).toHaveTextContent("published");
+    await expect(canvas.getByRole("combobox", { name: "Review stage" })).toHaveTextContent("Published");
   },
 };

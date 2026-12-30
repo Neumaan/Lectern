@@ -3,13 +3,14 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps } from "react";
 import { buttonVariants } from "./button.tsx";
 import { OverlayFooter, OverlayHeader, modalDescriptionClass, modalTitleClass } from "./overlay-shared.tsx";
+import { layeredPortal } from "./popup-layer.tsx";
 import { cn, modalBackdropClass, modalViewportClass, overlaySurfaceClass } from "./utils.ts";
 
 // Source: https://ui.shadcn.com/docs/components/base/alert-dialog#api-reference
 // Source: https://base-ui.com/react/components/alert-dialog#api-reference
 export const AlertDialog = AlertDialogPrimitive.Root;
 export const AlertDialogTrigger = AlertDialogPrimitive.Trigger;
-export const AlertDialogPortal = AlertDialogPrimitive.Portal;
+export const AlertDialogPortal = layeredPortal(AlertDialogPrimitive.Portal);
 
 export function AlertDialogClose({ className, ...props }: ComponentProps<typeof AlertDialogPrimitive.Close>) {
   return <AlertDialogPrimitive.Close className={cn(className)} data-slot="alert-dialog-close" {...props} />;

@@ -11,9 +11,10 @@ const fieldVariants = cva(
   {
     variants: {
       orientation: {
-        vertical: "flex-col *:w-full",
+        vertical: "flex-col [&>*:not([popover])]:w-full",
         horizontal: "flex-row items-center has-[>[data-slot=field-content]]:items-start",
-        responsive: "flex-col *:w-full sm:flex-row sm:items-center sm:*:w-auto",
+        responsive:
+          "flex-col [&>*:not([popover])]:w-full sm:flex-row sm:items-center sm:[&>*:not([popover])]:w-auto",
       },
     },
     defaultVariants: {

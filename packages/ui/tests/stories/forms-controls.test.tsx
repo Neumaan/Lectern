@@ -115,5 +115,5 @@ test("renders simple select and single-thumb slider via root export", async () =
   expect(scale.getAttribute("aria-valuenow")).toBe("65");
   const format = screen.getByRole("combobox", { name: "Artifact format" });
   await user.click(format);
-  expect((await screen.findByRole("option", { name: "Deck" })).textContent).toBe("Deck");
+  expect((await screen.findByRole("option", { name: "Deck", hidden: true })).textContent).toBe("Deck");
 });
