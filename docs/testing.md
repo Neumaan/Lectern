@@ -164,7 +164,7 @@ The **Source quality** workflow runs on every pull request into `stage` or `main
 | Promotion branch     | For a pull request into `main`, rejects any head other than this repository's `stage` branch.                                                                                                                                                                                                                                     |
 | Source quality       | Secret and advisory scans, workflow lint, formatting, lint, typecheck, quality rules, Knip, duplication, dependency rules and the generated OpenAPI artifact.                                                                                                                                                                     |
 | Unit and data tests  | `pnpm test:quality`, including the PGlite data-layer tests and the ast-grep rule tests.                                                                                                                                                                                                                                           |
-| Built browser smoke  | `pnpm test:e2e` with `APP_ENVIRONMENT=ci`: a local build of the site, the workspace and the API, the offline Clerk fixture, PGlite, the Astro Worker cache checks and the accessibility audit of every signed-in, sign-in and staff page.                                                                                         |
+| Built browser smoke  | `pnpm test:e2e` with `APP_ENVIRONMENT=ci`: a local build of the site, the workspace and the API, the offline Clerk fixture, PGlite, the Astro Worker cache checks and the accessibility audit of every signed-in, sign-in and staff page.                                                                                                                                                             |
 | Compatibility checks | Starts Postgres 18 and runs `pnpm db:squawk` and `pnpm db:verify:pg` when the pull request changes a database-sensitive file. Runs Schemathesis against a disposable local API when it changes the API. Otherwise it records why nothing was selected. See [compatibility and nightly checks](#compatibility-and-nightly-checks). |
 | Required checks      | Passes only when every other job succeeded. A failure, cancellation or skip blocks it.                                                                                                                                                                                                                                            |
 
@@ -327,14 +327,14 @@ These steps contain a security incident with the controls Phase 6 adds. They app
 
 The project owner is the only incident owner and the only escalation point. Anyone who suspects an incident reports it to the project owner and takes no containment step alone. The owner decides each step, runs it or approves it, and closes the incident. Phase 15 sets response targets, routing and on-call, and replaces this rule. [Phase 5 Q38–Q39](../.scratch/phase-5-environments-ci-and-staging/decisions.md#round-2-decisions) · [Spec 28](../.scratch/phase-15-launch-readiness/spec.md#spec-28-capacity-monitoring-and-recovery)
 
-| Incident                                | Procedure                                                                         |
-| --------------------------------------- | --------------------------------------------------------------------------------- |
-| Compromised customer session or account | [Contain a customer account](#contain-a-compromised-customer-session-or-account)  |
-| Compromised staff account               | [Contain a staff account](#contain-a-compromised-staff-account)                   |
-| Leaked secret                           | [Rotate a leaked secret](#rotate-a-leaked-secret)                                 |
+| Incident                                | Procedure                                                                        |
+| --------------------------------------- | -------------------------------------------------------------------------------- |
+| Compromised customer session or account | [Contain a customer account](#contain-a-compromised-customer-session-or-account) |
+| Compromised staff account               | [Contain a staff account](#contain-a-compromised-staff-account)                  |
+| Leaked secret                           | [Rotate a leaked secret](#rotate-a-leaked-secret)                                |
 | Suspected cross-tenant exposure         | [Investigate cross-tenant exposure](#investigate-suspected-cross-tenant-exposure) |
-| Abuse or rate exhaustion                | [Lower a rate limit](#contain-abuse-or-rate-exhaustion)                           |
-| Harmful shared artifact                 | [Disable a shared artifact](#disable-a-harmful-shared-artifact)                   |
+| Abuse or rate exhaustion                | [Lower a rate limit](#contain-abuse-or-rate-exhaustion)                          |
+| Harmful shared artifact                 | [Disable a shared artifact](#disable-a-harmful-shared-artifact)                  |
 
 ### Open and record an incident
 
