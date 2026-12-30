@@ -1,6 +1,15 @@
 import { expect, test } from "vitest";
 import { bindShutdown, loadApiStartup } from "./api-startup.ts";
 
+test("only an API with Dodo credentials can check products, within its HTTP budget", () => {
+  const env = { APP_PROFILE: "local", DODO_API_BASE_URL: "http://localhost:8011", DODO_DEADLINE_MS: "750" };
+  expect(loadApiStartup(env).options.dodo).toBeUndefined();
+  const { dodo } = loadApiStartup({ ...env, DODO_API_KEY: "offline" }).options;
+  expect(dodo).toMatchObject({ apiBaseUrl: "http://localhost:8011", apiKey: "offline", deadlineMs: 750 });
+  expect(() => loadApiStartup({ ...env, DODO_API_KEY: " " })).toThrow("DODO_API_KEY");
+  expect(() => loadApiStartup({ ...env, DODO_DEADLINE_MS: "9000" })).toThrow("DODO_DEADLINE_MS");
+});
+
 test("refuses settings delivery attempts outside the limits.json bounds", () => {
   expect(() => loadApiStartup({ APP_PROFILE: "local", SETTINGS_DELIVERY_MAX_ATTEMPTS: "11" })).toThrow(
     "Invalid SETTINGS_DELIVERY_MAX_ATTEMPTS. Supply an integer from 1 to 10.",

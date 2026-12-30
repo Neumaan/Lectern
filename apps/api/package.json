@@ -12,6 +12,7 @@
     "@acme/auth": "workspace:*",
     "@acme/api-contract": "workspace:*",
     "@acme/authz": "workspace:*",
+    "@acme/billing": "workspace:*",
     "@acme/config": "workspace:*",
     "@acme/db": "workspace:*",
     "@acme/errors": "workspace:*",

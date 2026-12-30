@@ -1,0 +1,13 @@
+{
+  "name": "@acme/billing",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "dependencies": {
+    "@acme/http": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

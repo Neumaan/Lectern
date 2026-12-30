@@ -12,6 +12,7 @@ import {
 
 /** Reviewed ceilings for provider call budgets. GET calls retry up to `maxAttempts`; other methods never retry. */
 const providerBounds = {
+  dodo: { deadlineMs: { min: 100, max: 10_000 }, maxAttempts: { min: 1, max: 3 } },
   clerk: { deadlineMs: { min: 100, max: 10_000 }, maxAttempts: { min: 1, max: 3 } },
   r2: { deadlineMs: { min: 500, max: 60_000 }, maxAttempts: { min: 1, max: 3 } },
   sentry: { deadlineMs: { min: 100, max: 5_000 }, maxAttempts: { min: 1, max: 1 } },
@@ -47,6 +48,7 @@ const endpointSchema = z
 
 const providersSchema = z
   .object({
+    dodo: budgetSchema(providerBounds.dodo).extend({ apiBaseUrl: endpointSchema }).strict(),
     clerk: budgetSchema(providerBounds.clerk).extend({ apiBaseUrl: endpointSchema }).strict(),
     r2: budgetSchema(providerBounds.r2),
     sentry: budgetSchema(providerBounds.sentry),
@@ -100,7 +102,10 @@ export function readEndpoint(env: EnvRecord, name: string, fallback?: string): s
   return raw.replace(/\/+$/u, "");
 }
 
-function readService<P extends "clerk" | "render" | "infisical" | "cloudflare">(env: EnvRecord, provider: P) {
+function readService<P extends "dodo" | "clerk" | "render" | "infisical" | "cloudflare">(
+  env: EnvRecord,
+  provider: P,
+) {
   const name = `${limitEnvName(provider)}_API_BASE_URL`;
   return {
     ...readBudget(env, provider),
@@ -123,6 +128,7 @@ export function parseKeepAwakeBudget(env: EnvRecord): ProvidersConfig["keepAwake
 /** Non-secret provider settings for one environment. Credentials stay in each app's env module or operator shell. */
 export function parseProvidersEnv(env: EnvRecord): ProvidersConfig {
   return {
+    dodo: readService(env, "dodo"),
     clerk: readService(env, "clerk"),
     r2: readBudget(env, "r2"),
     sentry: readBudget(env, "sentry"),

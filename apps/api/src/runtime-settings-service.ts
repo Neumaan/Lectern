@@ -4,6 +4,7 @@ import {
   configReviewRequestSchema,
   configRollbackRequestSchema,
 } from "@acme/api-contract";
+import { checkCatalog, type DodoSettings } from "@acme/billing";
 import { canRepairConfigDelivery, evaluateConfigAccess, type ConfigAction, type ConfigActor } from "@acme/authz";
 import {
   billingCatalogFor,
@@ -13,6 +14,8 @@ import {
   type PublishedSettingsEnvelope,
 } from "@acme/config";
 import {
+  prepareConfigMutation,
+  previousBillingCatalogs,
   UnknownCommitOutcomeFailure,
   computeConfigRequestHash,
   getActiveConfigEnvelope,
@@ -45,7 +48,12 @@ type ConfigCommandOutcome = {
   readonly envelope: PublishedSettingsEnvelope;
 };
 
-type ServiceDeps = { database: Database; publicCopy: PublicSettingsStore; initial?: ProductSettings | undefined };
+type ServiceDeps = {
+  dodo?: DodoSettings | undefined;
+  database: Database;
+  publicCopy: PublicSettingsStore;
+  initial?: ProductSettings | undefined;
+};
 
 function requireConfigAction(actor: ConfigActor | undefined, action: ConfigAction): ConfigActor {
   const decision = evaluateConfigAccess({ actor, action });
@@ -113,8 +121,32 @@ async function finalizeDelivery(
 async function runWithReconcile(
   deps: ServiceDeps,
   lookup: { tenantId: TenantId; operation: "publish" | "rollback"; idempotencyKey: string; requestHash: string },
+  input: { expectedVersion: number } & ({ settings: ProductSettings } | { sourceVersion: number }),
   commit: () => Promise<ConfigMutationResult>,
 ): Promise<ConfigMutationResult> {
+  const { tenantId } = lookup;
+  const prepared = await deps.database.withTenant(tenantId, async (tx) => {
+    const base = await prepareConfigMutation(tx, { ...lookup, expectedVersion: input.expectedVersion });
+    if ("replay" in base) return base;
+    const active = base.active ? await getConfigVersion(tx, tenantId, base.active) : undefined;
+    const next =
+      "settings" in input ? input.settings : (await getConfigVersion(tx, tenantId, input.sourceVersion))?.settings;
+    if (!next) throw new NotFoundFailure({ code: "NOT_FOUND" });
+    return { active: active?.settings ?? deps.initial, next };
+  });
+  if ("replay" in prepared) return prepared.replay;
+  const { active, next } = prepared;
+  // No transaction spans a provider request. The write rechecks the receipt and version under the same lock.
+  const mismatch = await checkCatalog(billingCatalogFor(active), billingCatalogFor(next), deps.dodo, async () => {
+    const prior = await deps.database.withTenant(tenantId, (tx) => previousBillingCatalogs(tx, tenantId));
+    return [billingCatalogFor(deps.initial), ...prior];
+  });
+  if (mismatch)
+    throw new ValidationFailure({
+      code: "VALIDATION_ERROR",
+      fields: ["billing"],
+      issues: [{ path: "billing", message: mismatch }],
+    });
   try {
     return await commit();
   } catch (error) {
@@ -135,7 +167,7 @@ async function executeReview(deps: ServiceDeps, actor: ConfigActor | undefined, 
   return {
     activeVersion: active?.settingsVersion ?? 0,
     currentSettings: active?.settings ?? null,
-    candidate: parsed.data.settings,
+    candidate: { ...parsed.data.settings, billing: billingCatalogFor(parsed.data.settings) },
     changedFields: changedSettingsFields(active?.settings, parsed.data.settings),
   };
 }
@@ -155,6 +187,7 @@ async function executePublish(deps: ServiceDeps, actor: ConfigActor | undefined,
   const committed = await runWithReconcile(
     deps,
     { tenantId: authorized.tenantId, operation: "publish", idempotencyKey: input.idempotencyKey, requestHash },
+    input,
     () =>
       deps.database.withTenant(authorized.tenantId, (tx) =>
         publishConfigVersion(tx, command, (active, next) => retainsBillingKeys(active ?? deps.initial, next)),
@@ -178,6 +211,7 @@ async function executeRollback(deps: ServiceDeps, actor: ConfigActor | undefined
   const committed = await runWithReconcile(
     deps,
     { tenantId: authorized.tenantId, operation: "rollback", idempotencyKey: input.idempotencyKey, requestHash },
+    input,
     () =>
       deps.database.withTenant(authorized.tenantId, (tx) =>
         rollbackConfigVersion(tx, command, retainsBillingKeys),

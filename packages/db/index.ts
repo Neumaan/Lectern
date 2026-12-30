@@ -39,6 +39,8 @@ export {
   getConfigVersion,
   listConfigHistory,
   lookupConfigReceipt,
+  prepareConfigMutation,
+  previousBillingCatalogs,
   markConfigReceiptsDelivered,
   publishConfigVersion,
   rollbackConfigVersion,
