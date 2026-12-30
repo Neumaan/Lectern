@@ -38,12 +38,29 @@ const checkoutOutputSchema = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("refused"), reason: checkoutRefusalSchema }),
 ]);
 
+const subscriptionSummarySchema = z.strictObject({
+  state: z.enum(["active", "ending", "grace", "ended"]),
+  planKey: z.string().min(1),
+  intervalMonths: z.int().positive(),
+  monthlyCredits: z.int().positive(),
+  renewalStatus: z.enum(["ok", "confirming", "failed", "cancelled"]),
+  periodEnd: z.iso.datetime().optional(),
+  graceEndsAt: z.iso.datetime().optional(),
+  keptActions: z.array(z.enum(["view", "delete", "revoke"])),
+});
+
 export const billingContract = {
   overview: oc
     .route({ method: "POST", path: overviewPath, summary: "Read billing overview" })
     .errors(contractErrors)
     .input(z.strictObject({}).optional())
-    .output(z.strictObject({ salesOpen: z.boolean(), plans: z.array(visiblePlanSchema) })),
+    .output(
+      z.strictObject({
+        salesOpen: z.boolean(),
+        plans: z.array(visiblePlanSchema),
+        subscription: subscriptionSummarySchema.optional(),
+      }),
+    ),
   checkout: {
     plan: oc
       .route({ method: "POST", path: `${billingPath}/checkout/plan`, summary: "Start checkout for a plan" })
