@@ -74,3 +74,13 @@ export async function saveCustomer(tx: TenantTransaction, customerId: string): P
   );
   return customerId;
 }
+
+/** Updates the verified notice address under the account lock and returns the account's Dodo customer ID if set. */
+export async function updateNoticeAddress(tx: TenantTransaction, address: string): Promise<string | undefined> {
+  const { customerId } = await lockAccount(tx);
+  await tx.execute(
+    "UPDATE app.billing_accounts SET notice_address = $1 WHERE tenant_id = app.current_tenant_id()",
+    [address],
+  );
+  return customerId;
+}

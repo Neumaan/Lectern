@@ -471,7 +471,7 @@ Tickets 01 and 29 need the project owner. With 02 complete, 03 and 31 can procee
 | [30 Verify and record Phase 7 acceptance](issues/30-phase-gate.md)                           | ready-for-agent | 27, 28, 29                             |
 | [31 Show the plans on the billing page](issues/31-show-plans.md)                             | done            | 02                                     |
 | [32 Return from checkout to a clear result](issues/32-checkout-return.md)                    | ready-for-agent | 05                                     |
-| [33 Keep the billing address current](issues/33-billing-address.md)                          | ready-for-agent | 05                                     |
+| [33 Keep the billing address current](issues/33-billing-address.md)                          | done            | 05                                     |
 | [34 Report billing problems to the owner](issues/34-billing-report.md)                       | ready-for-agent | 18                                     |
 
 ## Phase work

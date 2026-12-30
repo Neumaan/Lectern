@@ -15,7 +15,7 @@ import Fastify, {
 import { createAccountDirectory } from "./account-directory.ts";
 import { registerAccountPreferencesRoutes } from "./account-preferences-routes.ts";
 import { bindShutdown, loadApiStartup, type SignalHost } from "./api-startup.ts";
-import { createBillingRouter } from "./billing-routes.ts";
+import { createBillingAddressSync, createBillingRouter } from "./billing-routes.ts";
 import { registerClerkWebhookRoutes, type ClerkWebhookOptions } from "./clerk-webhook-routes.ts";
 import { registerConfigRoutes } from "./config-routes.ts";
 import { registerDodoWebhookRoutes, type DodoWebhookOptions } from "./dodo-webhook-routes.ts";
@@ -186,16 +186,18 @@ function registerDatabaseRoutes<TLogger extends FastifyBaseLogger>(
 ) {
   const { database } = options;
   if (database === undefined) return;
+  const billingOptions = {
+    database,
+    operationsTenantId: options.staffAuthorization?.operationsTenantId,
+    settingsStore: store,
+    auth,
+    billing: options.billing,
+    workspaceOrigin: options.workspaceOrigin,
+  };
   registerAccountPreferencesRoutes(api, {
     database,
-    billing: createBillingRouter({
-      database,
-      operationsTenantId: options.staffAuthorization?.operationsTenantId,
-      settingsStore: store,
-      auth,
-      billing: options.billing,
-      workspaceOrigin: options.workspaceOrigin,
-    }),
+    billing: createBillingRouter(billingOptions),
+    syncBillingAddress: createBillingAddressSync(billingOptions),
     settingsStore: store,
     auth,
     emailChangeSignInWindowSeconds: options.emailChangeSignInWindowSeconds,

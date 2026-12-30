@@ -2,6 +2,7 @@ import type { Database } from "@acme/db";
 import type { TenantId } from "@acme/ids";
 import { z } from "zod";
 import { refused, startCheckout, type CheckoutOptions, type CheckoutResult } from "./checkout.ts";
+import { syncCustomerAddress } from "./dodo-customer.ts";
 import type { Offer } from "./orders.ts";
 import { readSubscriptionState } from "./subscription-state.ts";
 import type { SyncTarget } from "./sync.ts";
@@ -149,7 +150,10 @@ export function createCustomer(options: CustomerOptions) {
   const { database, now, selling } = options;
   return {
     /** The plans on offer. `salesOpen` is false while nothing can be bought. */
-    async overview(tenantId?: TenantId) {
+    async overview(tenantId?: TenantId, address?: string) {
+      if (tenantId !== undefined && address !== undefined) {
+        await syncCustomerAddress({ database, dodo: selling?.dodo }, tenantId, address);
+      }
       await syncIfPeriodEnded(options, tenantId);
       const catalog = await options.catalog();
       const subscription = await overviewSubscription(database, tenantId, catalog, now());
@@ -158,6 +162,10 @@ export function createCustomer(options: CustomerOptions) {
         plans: visiblePlans(catalog),
         ...(subscription !== undefined ? { subscription } : {}),
       };
+    },
+    /** Stores the verified sign-in address for notices and updates Dodo when the account has a customer. */
+    syncBillingAddress(tenantId: TenantId, address: string) {
+      return syncCustomerAddress({ database, dodo: selling?.dodo }, tenantId, address);
     },
     /** Records what is offered and answers Dodo's payment page for it. It throws when Dodo cannot be reached. */
     async startPlanCheckout(tenantId: TenantId, choice: PlanChoice): Promise<CheckoutResult> {

@@ -128,6 +128,20 @@ function routeGet(
   return id === undefined ? Promise.resolve(refuse(404, "NOT_FOUND", "Item not found")) : read(id);
 }
 
+function routePatch(
+  url: URL,
+  text: string,
+  checkout: ReturnType<typeof createDodoCheckout>,
+  records: ReturnType<typeof createDodoRecords>,
+): Promise<DodoAnswer> {
+  const customerId = /^\/customers\/([\w-]+)$/u.exec(url.pathname)?.[1];
+  if (customerId !== undefined) return checkout.patchCustomer(customerId, text);
+  const subId = /^\/subscriptions\/([\w-]+)$/u.exec(url.pathname)?.[1];
+  return subId === undefined
+    ? Promise.resolve(refuse(404, "NOT_FOUND", "Item not found"))
+    : records.patchSubscription(subId, text);
+}
+
 export async function startDodo() {
   const { shown, read, release } = createProducts();
   const checkout = createDodoCheckout(defaultProviders.dodo.checkoutOrigin, (id) => shown.products.has(id));
@@ -142,12 +156,7 @@ export async function startDodo() {
       const key = typeof req.headers["idempotency-key"] === "string" ? req.headers["idempotency-key"] : undefined;
       return (await checkout.change(url.pathname, key, text)) ?? refuse(404, "NOT_FOUND", "Item not found");
     }
-    if (req.method === "PATCH") {
-      const subId = /^\/subscriptions\/([\w-]+)$/u.exec(url.pathname)?.[1];
-      return subId === undefined
-        ? refuse(404, "NOT_FOUND", "Item not found")
-        : records.patchSubscription(subId, text);
-    }
+    if (req.method === "PATCH") return routePatch(url, text, checkout, records);
     return routeGet(url, read, checkout, records);
   };
   const apiBaseUrl = await server.start((req, res) => void answer(req).then((reply) => send(res, reply)));

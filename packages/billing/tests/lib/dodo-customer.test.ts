@@ -97,3 +97,25 @@ test.each([429, 503])(
     expect(await account.buy(1)).toEqual(account.page(1));
   },
 );
+
+test("syncs notice address to the database and Dodo, retrying on the next overview after an outage", async () => {
+  const account = await openAccount();
+  expect(await account.buy(1)).toEqual(account.page(1));
+  expect(await account.rows("SELECT notice_address FROM app.billing_accounts")).toEqual([
+    { notice_address: account.address },
+  ]);
+
+  const customerId = account.customerId(1);
+  const moved = "moved@example.com";
+  const failed = await account.whileRefused(`/customers/${customerId}`, 503, () =>
+    account.customer.syncBillingAddress(account.tenantId, moved),
+  );
+  expect(failed).toEqual({ synced: false });
+  expect(await account.rows("SELECT notice_address FROM app.billing_accounts")).toEqual([
+    { notice_address: moved },
+  ]);
+  expect(account.dodo.customers.get(customerId)?.email).toBe(account.address);
+
+  await account.customer.overview(account.tenantId, moved);
+  expect(account.dodo.customers.get(customerId)?.email).toBe(moved);
+});
