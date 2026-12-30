@@ -92,10 +92,10 @@ The homepage follows [Q20](decisions.md#positioning-and-homepage). The design co
 | Walkthrough and how it works | The story: Brief, Outline, Slides, Room, Files |
 | Capabilities | One slide with **Theme** buttons, beside four short descriptions |
 | Templates | A row that scrolls sideways. Hidden until real **Starter templates** exist |
-| Pricing | Three full-width rows. The recommended **Plan** is a solid ink row |
-| Final signup and footer | One large headline, then the folded booklet |
 | Examples | Not drawn yet. Large slides, two per row, title and use below. Hidden until real **Examples** exist |
+| Pricing | Three full-width rows. The recommended **Plan** is a solid ink row |
 | Common questions | Not drawn yet. Plain rows divided by lines, like pricing. Each opens in place |
+| Final signup and footer | One large headline, then the folded booklet |
 
 Before launch, **Get started** gives way to **Sign in**, and the brief's box carries the invitation notice.
 
@@ -296,7 +296,7 @@ The owner asked that every agent building this site use these skills. In Claude 
 | `pptx` | `~/.claude/skills/synced/*/pptx/SKILL.md` | `scripts/slide_text.py`, `scripts/thumbnail.py`, `scripts/office/validate.py` | [Ticket 27](issues/27-real-sample-deck.md) only, to check the exported file |
 | `to-spec` | `~/.claude/skills/to-spec/SKILL.md` | | Changing this spec |
 
-**When they disagree.** The owner's decisions win, then the design system, then this spec, then `AGENTS.md`, then a skill. Three cases will come up:
+**When they disagree.** Follow the closest applicable `AGENTS.md` for repository rules. For design choices, follow the owner's decisions first, then the design system, then this spec. The following cases illustrate that order.
 
 - `ui-ux-pro-max` suggests glass effects, a blue palette and GSAP for SaaS sites. Don't use them. Use its rules, not its styles.
 - `accessibility-review` cites WCAG 2.1. This project uses 2.2 AA.
