@@ -5,6 +5,8 @@ export type BillingSettings = {
   dodo: DodoSettings;
   /** One deadline for all product reads of a settings change, and how many of them run at once. */
   catalogCheck: { deadlineMs: number; maxParallel: number };
+  /** How long a customer has to pay after choosing an offer. */
+  checkout: { sessionMinutes: number };
 };
 
 /** Why a catalog change is refused: Dodo charges something else for the named offer, or gave no usable answer. */

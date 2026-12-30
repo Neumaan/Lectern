@@ -24,6 +24,7 @@ async function startRecorder(status: number, reply: object) {
     ...budget,
     apiBaseUrl,
     apiKey: "key",
+    checkoutOrigin: "https://test.checkout.dodopayments.com",
     onFailure: (failure) => failures.push(failure),
   };
   return { seen, failures, settings };

@@ -5,11 +5,22 @@ import { bindShutdown, loadApiStartup } from "./api-startup.ts";
 test("only an API with Dodo credentials can check products, within its HTTP budget", () => {
   const env = { APP_PROFILE: "local", DODO_API_BASE_URL: "http://localhost:8011", DODO_DEADLINE_MS: "750" };
   expect(loadApiStartup(env).options.billing).toBeUndefined();
-  const check = { CATALOG_CHECK_DEADLINE_MS: "900", CATALOG_CHECK_MAX_PARALLEL: "4" };
+  const check = {
+    CATALOG_CHECK_DEADLINE_MS: "900",
+    CATALOG_CHECK_MAX_PARALLEL: "4",
+    CHECKOUT_SESSION_MINUTES: "45",
+    DODO_CHECKOUT_ORIGIN: "https://checkout.dodopayments.com",
+  };
   const { billing } = loadApiStartup({ ...env, ...check, DODO_API_KEY: "offline" }).options;
   expect(billing).toMatchObject({
-    dodo: { apiBaseUrl: "http://localhost:8011", apiKey: "offline", deadlineMs: 750 },
+    dodo: {
+      apiBaseUrl: "http://localhost:8011",
+      apiKey: "offline",
+      checkoutOrigin: "https://checkout.dodopayments.com",
+      deadlineMs: 750,
+    },
     catalogCheck: { deadlineMs: 900, maxParallel: 4 },
+    checkout: { sessionMinutes: 45 },
   });
   expect(() => loadApiStartup({ ...env, DODO_API_KEY: " " })).toThrow("DODO_API_KEY");
   expect(() => loadApiStartup({ ...env, DODO_DEADLINE_MS: "9000" })).toThrow("DODO_DEADLINE_MS");

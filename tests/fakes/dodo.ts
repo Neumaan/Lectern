@@ -1,6 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { billingCatalogFor, defaultLimits, defaultProviders, limitsFor } from "@acme/config";
-import { createLocalHttpServerHarness } from "./local-http-server.ts";
+import { createDodoCheckout } from "./dodo-checkout.ts";
+import { refuse, type DodoAnswer } from "./dodo-idempotency.ts";
+import { createLocalHttpServerHarness, readRequestBody } from "./local-http-server.ts";
 
 type Price = { type: string } & Record<string, unknown>;
 
@@ -60,8 +62,8 @@ function productBody(id: string, price: Price) {
   };
 }
 
-function send(res: ServerResponse, status: number, body: object) {
-  res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+function send(res: ServerResponse, { status, body, headers }: DodoAnswer) {
+  res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(body));
 }
 
 /** Holds each request until `hold.until` of them wait together, so a test can prove how many run at once. */
@@ -79,33 +81,53 @@ function requestGate() {
   return { hold, arrive, release };
 }
 
-export async function startDodo() {
+/** Dodo's product reads, with prices, fields and failures a test can change by product ID. */
+function createProducts() {
   const products = localProducts();
   const overrides = new Map<string, Record<string, unknown>>();
   const failures = new Map<string, number>();
   const requests: string[] = [];
   const { hold, arrive, release } = requestGate();
-  const apiKey = "offline-dodo";
-  const server = createLocalHttpServerHarness();
-  const answer = async (req: IncomingMessage, res: ServerResponse) => {
-    const id = /^\/products\/([\w-]+)$/u.exec(req.url ?? "")?.[1] ?? "";
+  const read = async (id: string): Promise<DodoAnswer> => {
     requests.push(id);
     await arrive();
     const failure = failures.get(id);
-    if (failure !== undefined) return send(res, failure, { code: "INTERNAL_SERVER_ERROR", message: "Offline." });
-    if (req.method !== "GET" || req.headers.authorization !== `Bearer ${apiKey}`) {
-      return send(res, 401, { code: "UNAUTHORIZED", message: "Unauthorized" });
-    }
+    if (failure !== undefined) return refuse(failure, "INTERNAL_SERVER_ERROR");
     const price = products.get(id);
-    if (!price) return send(res, 404, { code: "NOT_FOUND", message: "Item not found" });
-    return send(res, 200, { ...productBody(id, price), ...overrides.get(id) });
+    if (!price) return refuse(404, "NOT_FOUND", "Item not found");
+    return { status: 200, body: { ...productBody(id, price), ...overrides.get(id) } };
   };
-  const apiBaseUrl = await server.start((req, res) => void answer(req, res));
+  return { shown: { products, overrides, failures, requests, hold }, read, release };
+}
+
+export async function startDodo() {
+  const { shown, read, release } = createProducts();
+  const checkout = createDodoCheckout(defaultProviders.dodo.checkoutOrigin, (id) => shown.products.has(id));
+  const apiKey = "offline-dodo";
+  const server = createLocalHttpServerHarness();
+  const answer = async (req: IncomingMessage): Promise<DodoAnswer> => {
+    const { pathname, searchParams } = new URL(req.url ?? "/", "http://dodo.test");
+    const text = await readRequestBody(req);
+    if (req.headers.authorization !== `Bearer ${apiKey}`) return refuse(401, "UNAUTHORIZED", "Unauthorized");
+    const missing = refuse(404, "NOT_FOUND", "Item not found");
+    if (req.method === "POST") {
+      const key = req.headers["idempotency-key"];
+      return (await checkout.change(pathname, typeof key === "string" ? key : undefined, text)) ?? missing;
+    }
+    if (pathname === "/customers") return checkout.listCustomers(searchParams);
+    const id = /^\/products\/([\w-]+)$/u.exec(pathname)?.[1];
+    return id === undefined ? missing : read(id);
+  };
+  const apiBaseUrl = await server.start((req, res) => void answer(req).then((reply) => send(res, reply)));
   const options = { ...limitsFor("http", defaultLimits), ...defaultProviders.dodo, apiBaseUrl, apiKey };
-  const billing = { dodo: options, catalogCheck: limitsFor("catalogCheck", defaultLimits) };
+  const billing = {
+    dodo: options,
+    catalogCheck: limitsFor("catalogCheck", defaultLimits),
+    checkout: limitsFor("checkout", defaultLimits),
+  };
   const close = () => {
     release();
     return server.close();
   };
-  return { options, billing, requests, products, overrides, failures, hold, close };
+  return { ...shown, options, billing, checkout, close };
 }
