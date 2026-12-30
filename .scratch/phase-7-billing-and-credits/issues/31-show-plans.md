@@ -10,7 +10,7 @@ Status: ready-for-agent
 
 - [ ] The page shows visible plans in their set order, with monthly and annual prices, monthly credits and the no-refund rule. Copy comes from settings.
 - [ ] Each price says "plus tax" or "tax included" from its own setting.
-- [ ] The workspace menu and command palette open the page. A signed-out visitor goes to sign-in and returns to it.
+- [ ] The workspace menu and command palette open the page. A signed-out visitor goes to `/sign-in` without a return URL, and sign-in opens `/app`. [Phase 5 Q53](../../phase-5-environments-ci-and-staging/decisions.md#round-5-decisions)
 - [ ] The page covers loading, empty and error states, keyboard use and screen readers. The new procedure has an access-review row.
 
 ## Comments
