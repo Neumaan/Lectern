@@ -281,6 +281,12 @@ To run the steps by hand, set the same variables plus `GITHUB_EVENT_NAME`, `GITH
 
 Outside the local stack the API reads `DODO_API_BASE_URL`, `DODO_DEADLINE_MS` and `DODO_MAX_ATTEMPTS` through the provider settings. The default endpoint is Dodo test mode. Only the API receives `DODO_API_KEY`. Without a key, linked price changes fail verification. Other settings can still be published.
 
+### Email settings
+
+`pnpm dev` and `pnpm start` also start a loopback Brevo server, so no Brevo account is needed. `tests/fakes/brevo.ts` can accept, refuse or leave a send unanswered, and keeps accepted messages in its `outbox`.
+
+Outside the local stack the API reads `BREVO_API_BASE_URL` and `BREVO_DEADLINE_MS` through the provider settings. Only the API receives `BREVO_API_KEY`, and it refuses to start with that key but no `BREVO_SENDER_NAME` and `BREVO_SENDER_EMAIL`. Without a key, queued messages wait. `EMAIL_MAX_ATTEMPTS`, `EMAIL_BASE_RETRY_MS`, `EMAIL_MAX_RETRY_MS` and `EMAIL_CLAIM_MS` tune the retries. The defaults double the delay from one minute up to six hours and give up after 12 attempts, about 20 hours after the first.
+
 ### Account and payment scenarios
 
 - Exercise the access rules at the API and database boundaries. Verify accounts cannot access each other's decks, uploads, exports, billing or credits. Verify valid view and comment grants, denied actions under view-only grants, and denial after revocation. Verify Postgres row-level security using the application role.

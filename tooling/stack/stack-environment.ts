@@ -5,6 +5,7 @@ import { localStack } from "@acme/local-stack";
 type AppName = keyof typeof localStack.ports;
 export type EnvironmentSettings = {
   dodo?: { apiBaseUrl: string; apiKey: string };
+  brevo?: { apiBaseUrl: string; apiKey: string; sender: { name: string; email: string } };
   host: string;
   workspaceHost: string;
   ports: Readonly<Record<AppName, number>>;
@@ -15,8 +16,20 @@ function localPublicCopyFile(): string {
   return process.env["PUBLIC_SETTINGS_COPY_FILE"] ?? join(tmpdir(), localStack.publicSettingsCopyName);
 }
 
+/** The provider settings of the offline fakes. Every app but the API gets none, whatever the shell holds. */
+function providerEnv({ dodo, brevo }: Pick<EnvironmentSettings, "dodo" | "brevo"> = {}) {
+  return {
+    DODO_API_KEY: dodo?.apiKey,
+    DODO_API_BASE_URL: dodo?.apiBaseUrl,
+    BREVO_API_KEY: brevo?.apiKey,
+    BREVO_API_BASE_URL: brevo?.apiBaseUrl,
+    BREVO_SENDER_NAME: brevo?.sender.name,
+    BREVO_SENDER_EMAIL: brevo?.sender.email,
+  };
+}
+
 export function childEnv(app: { name: AppName }, settings: EnvironmentSettings): NodeJS.ProcessEnv {
-  const localEnv = { ...process.env, DODO_API_KEY: undefined, DODO_API_BASE_URL: undefined };
+  const localEnv = { ...process.env, ...providerEnv() };
   const siteOrigin = `http://${settings.host}:${settings.ports.site}`;
   const webOrigin = `http://${settings.workspaceHost}:${settings.ports.web}`;
   const apiOrigin = `http://${settings.host}:${settings.ports.api}`;
@@ -24,8 +37,7 @@ export function childEnv(app: { name: AppName }, settings: EnvironmentSettings):
     return {
       ...localEnv,
       APP_PROFILE: "local",
-      DODO_API_KEY: settings.dodo?.apiKey,
-      DODO_API_BASE_URL: settings.dodo?.apiBaseUrl,
+      ...providerEnv(settings),
       HOST: settings.host,
       PORT: String(settings.ports.api),
       WORKSPACE_ORIGIN: webOrigin,

@@ -27,6 +27,7 @@ test.each(["providerCostMicrosPerCredit:1e4", '"estimateMarginPercent": 25'])("r
 test("names the server secrets that neither browser target receives, so not PRODUCT_SETTINGS_JSON", () => {
   expect(serverOnlyNames()).toEqual([
     "APP_DATABASE_URL",
+    "BREVO_API_KEY",
     "CLERK_JWT_KEY",
     "CLERK_SECRET_KEY",
     "CLERK_WEBHOOK_SIGNING_SECRET",

@@ -4,6 +4,7 @@ import { createRateLimiter } from "@acme/security";
 import {
   isHosted,
   loadApiEnv,
+  loadBrevoEnv,
   loadDodoKey,
   loadClerkWebhookEnv,
   loadPublicSettingsEnv,
@@ -49,6 +50,17 @@ function buildRateLimiter(
   });
 }
 
+function buildDodoSettings(env: NodeJS.ProcessEnv, budgets: OutboundBudgets) {
+  const apiKey = loadDodoKey(env);
+  return apiKey ? { ...budgets.dodo, apiKey } : undefined;
+}
+
+/** The settings `@acme/email` takes. */
+function buildEmailOptions(env: NodeJS.ProcessEnv, budgets: OutboundBudgets) {
+  const brevo = loadBrevoEnv(env);
+  return { brevo: brevo && { ...budgets.brevo, ...brevo }, delivery: budgets.emailDelivery };
+}
+
 /** Names each protection a hosted API runs without. The settings are optional so that a first deploy can start. */
 function warnMissingProtections(
   protections: Readonly<Record<string, unknown>>,
@@ -67,7 +79,6 @@ export function loadApiStartup(env: NodeJS.ProcessEnv, logger: ReturnType<typeof
   const settings = loadApiEnv(env);
   const publicSettings = loadPublicSettingsEnv(env);
   const budgets = loadOutboundBudgets(env);
-  const apiKey = loadDodoKey(env);
   const settingsBucket = loadSettingsBucketEnv(env, isHosted(env));
   const sentry = buildSentryReporter(env, settings.release, budgets, logger);
   const rateLimiter = buildRateLimiter(env, budgets, logger, sentry);
@@ -82,13 +93,14 @@ export function loadApiStartup(env: NodeJS.ProcessEnv, logger: ReturnType<typeof
   return {
     listen: { host: settings.api.host, port: settings.api.port },
     database: settings.database,
+    email: buildEmailOptions(env, budgets),
     options: {
       workspaceOrigin: settings.api.workspaceOrigin,
       productSettings: settings.api.productSettings,
       requireDurableCopy: settings.api.profile !== "local",
       publicSettingsCopyFile: publicSettings.PUBLIC_SETTINGS_COPY_FILE,
       publicSettingsBucket: settingsBucket && { binding: settingsBucket, ...budgets.r2 },
-      dodo: apiKey ? { ...budgets.dodo, apiKey } : undefined,
+      dodo: buildDodoSettings(env, budgets),
       settingsDelivery: budgets.settingsDelivery,
       siteOrigin: publicSettings.PUBLIC_SITE_ORIGIN,
       emailChangeSignInWindowSeconds: budgets.emailChange.emailChangeSignInWindowSeconds,

@@ -60,6 +60,25 @@ export function loadDodoKey(env: NodeJS.ProcessEnv) {
   return readEnv(z.object({ DODO_API_KEY: z.string().trim().min(1).optional() }), env).DODO_API_KEY;
 }
 
+/** The Brevo key with the sender it needs. Without a key, queued email waits. */
+export function loadBrevoEnv(env: NodeJS.ProcessEnv) {
+  const { BREVO_API_KEY: apiKey } = readEnv(z.object({ BREVO_API_KEY: z.string().trim().min(1).optional() }), env);
+  if (apiKey === undefined) return undefined;
+  const sender = readEnv(
+    z.object({
+      BREVO_SENDER_NAME: z
+        .string()
+        .trim()
+        .min(1)
+        .max(70)
+        .regex(/^\P{C}+$/u),
+      BREVO_SENDER_EMAIL: z.email(),
+    }),
+    env,
+  );
+  return { apiKey, sender: { name: sender.BREVO_SENDER_NAME, email: sender.BREVO_SENDER_EMAIL } };
+}
+
 export function loadSentryEnv(env: NodeJS.ProcessEnv) {
   const { SENTRY_DSN: dsn } = readEnv(z.object({ SENTRY_DSN: sentryDsn.optional() }), env);
   if (dsn === undefined) return undefined;
