@@ -65,7 +65,7 @@ export function Progress({
         <ProgressValue />
       </div>
       <ProgressTrack>
-        <ProgressPrimitive.Indicator className="h-full bg-primary transition-all" />
+        <ProgressIndicator />
       </ProgressTrack>
     </ProgressPrimitive.Root>
   );

@@ -1,0 +1,2 @@
+/* Import this before Tailwind, so UI SDK's layer comes first and the kit's own styles win over it. */
+@import "@ui-sdk/core/layer.css";
