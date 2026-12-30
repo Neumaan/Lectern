@@ -22,7 +22,7 @@ function SlidePreview() {
 function SlideAboveNotes() {
   return (
     <ResizablePanelGroup orientation="vertical">
-      <ResizablePanel defaultSize={70} minSize={30}>
+      <ResizablePanel aria-label="Slide" defaultSize={70} minSize={30} render={<section />} tabIndex={0}>
         <SlidePreview />
       </ResizablePanel>
       <ResizableHandle aria-label="Resize speaker notes" withHandle />

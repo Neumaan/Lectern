@@ -156,7 +156,8 @@ export const Buttons: StoryObj<typeof meta> = {
       within(canvas.getByRole("group", { name: "Deck actions" })).getByRole("group", { name: "Edit options" }),
     ).toBeVisible();
     const more = canvas.getByRole("button", { name: "More actions" });
-    await userEvent.click(more);
+    more.focus();
+    await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(within(document.body).getByRole("menuitem", { name: "Duplicate" })).toBeVisible());
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(more).toHaveFocus());
@@ -195,6 +196,6 @@ export const Forms: StoryObj = {
     await userEvent.click(canvas.getByRole("combobox", { name: "Review stage" }));
     await waitFor(() => expect(within(document.body).getByRole("option", { name: "Published" })).toBeVisible());
     await userEvent.click(within(document.body).getByRole("option", { name: "Published" }));
-    await expect(canvas.getByRole("combobox", { name: "Review stage" })).toHaveTextContent("published");
+    await expect(canvas.getByRole("combobox", { name: "Review stage" })).toHaveTextContent("Published");
   },
 };

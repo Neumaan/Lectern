@@ -83,6 +83,18 @@ test("goes back a page with Backspace or Escape, which closes the palette last",
   expect(document.activeElement).toBe(trigger);
 });
 
+test("names the open page and offers a way back without a keyboard", async () => {
+  const { user } = await openPalette();
+  expect(screen.queryByRole("button", { name: "back: Back" })).toBeNull();
+  await user.keyboard("exp{Enter}");
+  expect(screen.getByText("Export").closest('[role="listbox"]')).toBeNull();
+  await user.click(screen.getByRole("button", { name: "back: Back" }));
+  expectOption("Export");
+  expect(search().value).toBe("exp");
+  expect(document.activeElement).toBe(search());
+  expect(screen.queryByRole("button", { name: "back: Back" })).toBeNull();
+});
+
 test("closes when a command is chosen, by press or shortcut, and returns focus to the trigger", async () => {
   const { user, ran, trigger } = await openPalette();
   await user.click(screen.getByRole("option", { name: "Export" }));

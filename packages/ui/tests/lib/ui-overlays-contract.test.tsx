@@ -38,7 +38,7 @@ afterEach(cleanup);
 
 const surfaceClass = "rounded-lg border border-border bg-popover text-popover-foreground shadow-md";
 const expectedItemClass =
-  "flex cursor-default select-none items-center gap-2 rounded-sm px-2.5 py-1.5 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:bg-disabled-bg data-[disabled]:text-disabled-foreground";
+  "flex cursor-default select-none items-center gap-2 rounded-sm px-2.5 py-1.5 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:bg-disabled-bg data-[disabled]:text-disabled-foreground pointer-coarse:min-h-11";
 const sheetBase = "fixed z-(--z-modal) max-w-full border-border bg-popover p-6 text-popover-foreground shadow-lg";
 
 test("renders Dialog and AlertDialog content classes", () => {

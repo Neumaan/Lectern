@@ -47,7 +47,8 @@ async function checkMenuAndToast(canvasElement: HTMLElement) {
   const canvas = within(canvasElement);
   const body = within(document.body);
   const menuTrigger = canvas.getByRole("button", { name: "Menu" });
-  await userEvent.click(menuTrigger);
+  menuTrigger.focus();
+  await userEvent.keyboard("{Enter}");
   const checkbox = await waitFor(() => body.getByRole("menuitemcheckbox", { name: "Show grid" }));
   await expect(checkbox.getAttribute("aria-checked")).toBe("true");
   await userEvent.click(checkbox);

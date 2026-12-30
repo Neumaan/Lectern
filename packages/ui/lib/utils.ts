@@ -17,4 +17,4 @@ export const modalBackdropClass = "fixed inset-0 z-(--z-modal) bg-overlay-scrim"
 export const modalViewportClass = "fixed inset-0 z-(--z-modal) flex items-center justify-center p-4";
 
 export const menuItemClass =
-  "flex cursor-default select-none items-center gap-2 rounded-sm px-2.5 py-1.5 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:bg-disabled-bg data-[disabled]:text-disabled-foreground";
+  "flex cursor-default select-none items-center gap-2 rounded-sm px-2.5 py-1.5 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:bg-disabled-bg data-[disabled]:text-disabled-foreground pointer-coarse:min-h-11";

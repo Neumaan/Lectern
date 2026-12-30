@@ -27,7 +27,7 @@ test("renders Command root, input, list and item classes with default placeholde
   expect(input.getAttribute("aria-label")).toBe("Search commands...");
   expect(input.getAttribute("placeholder")).toBe("Search commands...");
   expect(input.className).toBe(
-    "mb-2 flex h-9 w-full rounded-md border border-border bg-surface-elevated px-3 py-1 text-sm text-foreground placeholder:text-muted-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
+    "mb-2 flex h-9 w-full rounded-md border border-border bg-surface-elevated px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base text-foreground placeholder:text-muted-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
   );
   const option = screen.getByRole("option", { name: "New deck" });
   expect(option.className).toContain(
