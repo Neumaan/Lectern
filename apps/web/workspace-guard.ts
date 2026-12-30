@@ -71,6 +71,7 @@ const workspacePaths = new Set<string>([
   APP_ROUTES.preferences,
   APP_ROUTES.profile,
   APP_ROUTES.security,
+  APP_ROUTES.billing,
 ]);
 const adminPaths = new Set<string>([ADMIN_PATH, `${ADMIN_PATH}/`, ADMIN_CONFIG_PATH, `${ADMIN_CONFIG_PATH}/`]);
 /** The Content-Security-Policy applied to workspace HTML documents, allowing only Google's avatar host for images. */
@@ -211,7 +212,8 @@ async function navigate(guard: RequestGuard, request: Request, path: string, hea
   if (signInPaths.has(path)) {
     return signedIn ? redirect(APP_ROUTES.workspace) : serveDocument(shellDocuments.signIn);
   }
-  return signedIn ? resolveProtectedDocument(guard, request, path) : redirect(APP_ROUTES.signIn);
+  if (signedIn) return resolveProtectedDocument(guard, request, path);
+  return redirect(path === APP_ROUTES.billing ? `${APP_ROUTES.signIn}#billing` : APP_ROUTES.signIn);
 }
 
 /** The headers the guard adds to its answers. A pass to the assets carries only the release identity. */

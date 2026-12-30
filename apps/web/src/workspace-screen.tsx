@@ -14,7 +14,7 @@ import {
 } from "@acme/config";
 import { Button, UiKitProvider } from "@acme/ui";
 import { useQueries } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { boundedRead, useFallbackReport } from "./bounded-read.ts";
 import { workspaceClient } from "./workspace-client.ts";
@@ -26,22 +26,58 @@ const helpHref = publicSiteHref(__PUBLIC_SITE_ORIGIN__, window.location.origin, 
 
 const navLinkClass = "rounded-sm text-link hover:text-link-hover hover:underline";
 
+const AccountCommands = lazy(() => import("./account-commands.tsx"));
+
 /** The account pages, and the form that ends the session on this device. */
-function AccountNavigation({ navigation }: { navigation: PublicNavigation }) {
+function AccountNavigation({
+  navigation,
+  searchCommands,
+}: {
+  navigation: PublicNavigation;
+  searchCommands: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const links = [
+    { href: APP_ROUTES.preferences, label: navigation.preferencesLabel },
+    { href: APP_ROUTES.profile, label: navigation.profileLabel },
+    { href: APP_ROUTES.security, label: navigation.securityLabel },
+    { href: APP_ROUTES.billing, label: navigation.billingLabel },
+  ];
+  useEffect(() => {
+    function showCommands(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setOpen(true);
+      }
+    }
+    window.addEventListener("keydown", showCommands);
+    return () => window.removeEventListener("keydown", showCommands);
+  }, []);
   return (
     <nav
       aria-label={navigation.accountNavLabel}
       className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium"
     >
-      <a className={navLinkClass} href={APP_ROUTES.preferences}>
-        {navigation.preferencesLabel}
-      </a>
-      <a className={navLinkClass} href={APP_ROUTES.profile}>
-        {navigation.profileLabel}
-      </a>
-      <a className={navLinkClass} href={APP_ROUTES.security}>
-        {navigation.securityLabel}
-      </a>
+      {links.map(({ href, label }) => (
+        <a className={navLinkClass} href={href} key={href}>
+          {label}
+        </a>
+      ))}
+      <Button
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Control+k Meta+k"
+        onClick={() => setOpen(true)}
+        size="sm"
+        type="button"
+        variant="outline"
+      >
+        {searchCommands}
+      </Button>
+      {open && (
+        <Suspense fallback={null}>
+          <AccountCommands links={links} label={searchCommands} onOpenChange={setOpen} />
+        </Suspense>
+      )}
       <form action={SIGN_OUT_PATH} method="post">
         <Button size="sm" type="submit" variant="outline">
           {navigation.signOutLabel}
@@ -55,11 +91,13 @@ function WorkspaceHeader({
   appName,
   navigation,
   features,
+  searchCommands,
   signedOut,
 }: {
   appName: string;
   navigation: PublicNavigation;
   features: PublicFeatures;
+  searchCommands: string;
   signedOut: boolean;
 }) {
   return (
@@ -82,7 +120,7 @@ function WorkspaceHeader({
             )}
           </nav>
         )}
-        {!signedOut && <AccountNavigation navigation={navigation} />}
+        {!signedOut && <AccountNavigation navigation={navigation} searchCommands={searchCommands} />}
       </div>
     </header>
   );
@@ -143,6 +181,8 @@ function useDocumentShell(title: string, { locale, direction }: PublicLocalizati
 }
 
 type WorkspaceScreenProps = {
+  /** Lets a page of cards use the full width instead of the reading width. */
+  wide?: boolean;
   heading: string;
   appName?: string;
   navigation?: PublicNavigation;
@@ -158,6 +198,7 @@ type WorkspaceScreenProps = {
 };
 
 export function WorkspaceScreen({
+  wide = false,
   heading,
   appName = defaultProductSettings.appName,
   navigation = defaultPublicContent.navigation,
@@ -178,10 +219,16 @@ export function WorkspaceScreen({
       >
         {navigation.skipToContentLabel}
       </a>
-      <WorkspaceHeader appName={appName} features={features} navigation={navigation} signedOut={signedOut} />
+      <WorkspaceHeader
+        appName={appName}
+        features={features}
+        navigation={navigation}
+        searchCommands={uiLabels.searchCommands}
+        signedOut={signedOut}
+      />
       <main className="mx-auto max-w-5xl px-5 py-12 sm:px-8 sm:py-20" id="workspace-content" tabIndex={-1}>
         <h1 className="text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">{heading}</h1>
-        <div className="mt-4 max-w-prose leading-relaxed text-muted-foreground">{children}</div>
+        <div className={`mt-4 leading-relaxed text-muted-foreground ${wide ? "" : "max-w-prose"}`}>{children}</div>
       </main>
     </UiKitProvider>
   );

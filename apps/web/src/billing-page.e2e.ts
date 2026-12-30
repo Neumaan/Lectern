@@ -1,0 +1,50 @@
+import { expect } from "@playwright/test";
+import { approvedTester, fixtureCodes } from "../../../tests/fakes/clerk-frontend-api.ts";
+import { workspaceOrigin } from "../../../tests/playwright/workspace.ts";
+import { enterCode, requestCode, test } from "../tests/sign-in-e2e-helpers.ts";
+
+test("billing returns from email sign-in and compares plans without offering purchases", async ({
+  page,
+  frontendApi,
+}) => {
+  await page.goto("/app/billing?private=1");
+  await expect(page).toHaveURL(workspaceOrigin + "/sign-in#billing");
+  await requestCode(page, approvedTester);
+  await enterCode(page, fixtureCodes.valid);
+  await expect(page).toHaveURL(workspaceOrigin + "/app/billing");
+  expect(frontendApi.calls).toContain("POST /v1/client/sign_ins");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Starter", "Plus", "Pro"]);
+  const starter = main.getByRole("listitem").first();
+  await expect(starter).toContainText("300 credits per month");
+  await expect(starter.getByRole("term")).toHaveText(["Monthly", "Annual"]);
+  await expect(starter.getByRole("definition")).toHaveText(["$15.00 plus tax", "$144.00 plus tax"]);
+  await expect(main.getByText(/Unused credits are nonrefundable/)).toBeVisible();
+  await expect(main.getByRole("button")).toHaveCount(0);
+});
+
+test("Google sign-in preserves billing and keyboard users can reopen it from both menus", async ({
+  page,
+  frontendApi,
+}) => {
+  await page.goto("/app/billing");
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect(page).toHaveURL(workspaceOrigin + "/app/billing");
+  expect(frontendApi.calls).toContain("POST /v1/client/sign_ins");
+  for (const palette of [false, true]) {
+    await page.goto("/app");
+    await expect(page.getByRole("heading", { name: "Workspace", exact: true })).toBeVisible();
+    if (palette) {
+      await page.keyboard.press("Control+k");
+      const search = page.getByRole("dialog").getByRole("combobox");
+      await expect(search).toBeFocused();
+      await search.fill("Bill");
+      await expect(page.getByRole("option", { name: "Billing" })).toBeVisible();
+    } else {
+      await page.getByRole("navigation", { name: "Account" }).getByRole("link", { name: "Billing" }).focus();
+    }
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(workspaceOrigin + "/app/billing");
+    await expect(page.getByRole("heading", { name: "Billing", level: 1 })).toBeVisible();
+  }
+});

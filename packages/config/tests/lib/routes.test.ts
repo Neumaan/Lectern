@@ -18,6 +18,7 @@ test("builds relative or cross-origin site URLs from shared route constants", ()
     preferences: "/app/settings/preferences",
     profile: "/app/settings/profile",
     security: "/app/settings/security",
+    billing: "/app/billing",
     signIn: "/sign-in",
     signUp: "/sign-up",
   });

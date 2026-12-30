@@ -64,6 +64,11 @@ export function workspaceHeaderActions(page: Page): Locator[] {
     navigation.preferencesLabel,
     navigation.profileLabel,
     navigation.securityLabel,
+    navigation.billingLabel,
   ].map((name) => header.getByRole("link", { name, exact: true }));
-  return [...links, header.getByRole("button", { name: navigation.signOutLabel, exact: true })];
+  return [
+    ...links,
+    header.getByRole("button", { name: defaultPublicContent.uiLabels.searchCommands, exact: true }),
+    header.getByRole("button", { name: navigation.signOutLabel, exact: true }),
+  ];
 }
