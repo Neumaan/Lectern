@@ -274,6 +274,7 @@
     "messageFrom": "Message from {sender}",
     "selectRow": "Select row {row}",
     "pageOfTotal": "Page {page} of {totalPages}",
+    "slidePosition": "{position} of {total}",
     "sliderThumb": "Thumb {index}",
     "labelledSliderThumb": "{label} thumb {index}",
     "otpDigit": "Digit {index}",
