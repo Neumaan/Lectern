@@ -22,7 +22,7 @@
     "format:check": "oxfmt --check tooling apps packages config tests .github playwright.config.ts .dependency-cruiser.* .oxfmtrc.json .oxlintrc.json .syncpackrc.json tsconfig*.json knip.json package.json pnpm-workspace.yaml turbo.json sgconfig.yml",
     "lint": "oxlint --type-aware --deny-warnings apps packages tooling tests config playwright.config.ts .dependency-cruiser.cjs .dependency-cruiser.test.ts",
     "lint:boundaries": "depcruise --config .dependency-cruiser.cjs apps packages tooling tests config playwright.config.ts .dependency-cruiser.cjs .dependency-cruiser.test.ts",
-    "typecheck": "tsc -b tsconfig.json tsconfig.playwright.json config/tsconfig.json apps/web/tsconfig.json apps/web/tsconfig.node.json apps/site/tsconfig.json",
+    "typecheck": "tsc -b tsconfig.json tsconfig.playwright.json config/tsconfig.json apps/web/tsconfig.json apps/web/tsconfig.node.json apps/site/tsconfig.json packages/ui/stories/tsconfig.json",
     "check:changed": "node tooling/ci/check-changed.ts",
     "check": "pnpm format:check && pnpm lint && pnpm deps:check && pnpm quality && pnpm test:quality && pnpm typecheck",
     "deps:check": "syncpack lint && pnpm lint:boundaries",

@@ -1,0 +1,8 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    // Storybook 11.0.7 ships a declaration that fails under exactOptionalPropertyTypes.
+    "skipLibCheck": true
+  },
+  "include": ["."]
+}
