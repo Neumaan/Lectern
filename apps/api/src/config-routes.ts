@@ -1,7 +1,7 @@
 import type { ConfigActor } from "@acme/authz";
 import {
   CONFIG_HISTORY_PATH,
-  CONFIG_HISTORY_ACCEPT,
+  CONFIG_BILLING_ACCEPT,
   CONFIG_PUBLISH_PATH,
   CONFIG_REPAIR_PATH,
   CONFIG_REVIEW_PATH,
@@ -63,7 +63,7 @@ export function registerConfigRoutes(
 
   api.get(CONFIG_HISTORY_PATH, async (request, reply) => {
     const actor = await guard(request, reply, { permission: "config:history", effect: "read" });
-    return actor ? service.getHistory(actor, request.headers.accept === CONFIG_HISTORY_ACCEPT) : reply;
+    return actor ? service.getHistory(actor, request.headers.accept === CONFIG_BILLING_ACCEPT) : reply;
   });
 
   // A review changes nothing, so it does not ask for a recent second factor.

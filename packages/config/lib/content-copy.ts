@@ -141,6 +141,7 @@ export const publicCopySchema = z
     staffConsoleReviewAgainMessage: safeTextSchema(240),
     staffConsoleActionNotFoundMessage: safeTextSchema(200),
     staffConsolePriceError: templateTextSchema(240, ["offer"]),
+    staffConsoleDodoUnavailable: safeTextSchema(240),
     staffConsoleNotForSale: safeTextSchema(120),
     staffConsolePlanInterval: templateTextSchema(120, ["plan", "months"]),
     staffConsoleActionErrorMessage: safeTextSchema(240),

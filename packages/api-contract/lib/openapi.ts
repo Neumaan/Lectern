@@ -3,7 +3,7 @@ import { OpenAPIGenerator } from "@orpc/openapi";
 import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4";
 import { z } from "zod";
 import { privateAccountContract, privateRpcPrefix } from "./account-preferences.ts";
-import { operatorConfigContract } from "./config-contract.ts";
+import { configErrorPayloadSchema, operatorConfigContract } from "./config-contract.ts";
 import { publicErrorPayloadSchema, serviceErrorPayloadSchema } from "./errors.ts";
 import {
   privateSessionOpenApiPaths,
@@ -34,6 +34,7 @@ export async function generateOpenApiDocument() {
 }
 
 const pendingDeliveryPaths = new Set<string>([CONFIG_PUBLISH_PATH, CONFIG_ROLLBACK_PATH, CONFIG_REPAIR_PATH]);
+const catalogCheckPaths = new Set<string>([CONFIG_PUBLISH_PATH, CONFIG_ROLLBACK_PATH]);
 
 const rpcErrorEnvelopeRef = {
   type: "object",
@@ -131,15 +132,18 @@ function alignOperatorOperation(path: string, operation: Record<string, unknown>
   const responses = asRecord(operation["responses"]);
   if (!responses) return operation;
   const flatError = jsonContent({ $ref: "#/components/schemas/ServiceErrorPayload" });
+  const checkError = catalogCheckPaths.has(path)
+    ? jsonContent({ $ref: "#/components/schemas/ConfigErrorPayload" })
+    : flatError;
   const nextResponses: Record<string, unknown> = {
     "200": responses["200"],
-    "400": { description: "Validation error", content: flatError },
+    "400": { description: "Validation error", content: checkError },
     "403": { description: "Forbidden", content: flatError },
     "404": { description: "Not found", content: flatError },
     "409": { description: "Conflict or stale write", content: flatError },
     "429": rateLimitedResponse,
     "500": { description: "Internal error", content: flatError },
-    "503": { description: "Service unavailable", content: flatError },
+    "503": { description: "Service unavailable", content: checkError },
   };
   if (pendingDeliveryPaths.has(path) && responses["200"] !== undefined) {
     nextResponses["202"] = {
@@ -191,6 +195,9 @@ export async function generateInternalOpenApiDocument() {
         },
         ServiceErrorPayload: {
           schema: serviceErrorPayloadSchema,
+        },
+        ConfigErrorPayload: {
+          schema: configErrorPayloadSchema,
         },
       },
     },

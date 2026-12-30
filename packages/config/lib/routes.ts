@@ -26,7 +26,8 @@ export const ADMIN_CONFIG_PATH = "/admin/config";
 /** The internal configuration prefix and the paths under it, forwarded by the workspace host. */
 export const CONFIG_INTERNAL_PREFIX = "/internal/config";
 export const CONFIG_HISTORY_PATH = `${CONFIG_INTERNAL_PREFIX}/history`;
-export const CONFIG_HISTORY_ACCEPT = "application/json; profile=billing";
+/** A staff page asks for billing details with this type. An older page does not, and its schemas refuse new fields. */
+export const CONFIG_BILLING_ACCEPT = "application/json; profile=billing";
 export const CONFIG_REVIEW_PATH = `${CONFIG_INTERNAL_PREFIX}/review`;
 export const CONFIG_PUBLISH_PATH = `${CONFIG_INTERNAL_PREFIX}/publish`;
 export const CONFIG_ROLLBACK_PATH = `${CONFIG_INTERNAL_PREFIX}/rollback`;

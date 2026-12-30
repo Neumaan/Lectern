@@ -37,6 +37,7 @@ export {
 export {
   configAuditRecordSchema,
   configCommandOutcomeSchema,
+  configErrorPayloadSchema,
   configHistoryResponseSchema,
   configPublishRequestSchema,
   configRepairDeliveryRequestSchema,
@@ -48,6 +49,7 @@ export {
   operatorConfigContract,
   serviceContractErrors,
   type ConfigCommandOutcome,
+  type ConfigErrorPayload,
   type ConfigHistory,
   type ConfigPublishRequest,
   type ConfigRepairDeliveryRequest,

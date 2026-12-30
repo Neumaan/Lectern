@@ -27,9 +27,13 @@ test("describes the workspace bootstrap GET route and error responses", async ()
   expect(Object.keys(route?.responses ?? {}).sort()).toEqual(["200", "400", "403", "500"]);
 });
 
-test("generates combined internal OpenAPI including operator config routes and ServiceErrorPayload", async () => {
+test("generates combined internal OpenAPI with the operator config routes and their error payloads", async () => {
   const doc = await generateInternalOpenApiDocument();
-  expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual(["PublicErrorPayload", "ServiceErrorPayload"]);
+  expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual([
+    "ConfigErrorPayload",
+    "PublicErrorPayload",
+    "ServiceErrorPayload",
+  ]);
   expect(Object.keys(doc.paths ?? {})).toEqual(
     expect.arrayContaining([
       "/rpc/workspace/bootstrap",
@@ -49,6 +53,8 @@ test("generates combined internal OpenAPI including operator config routes and S
     "500",
     "503",
   ]);
+  expect(JSON.stringify(doc.paths?.["/internal/config/publish"])).toContain("ConfigErrorPayload");
+  expect(JSON.stringify(doc.paths?.["/internal/config/repair-delivery"])).not.toContain("ConfigErrorPayload");
   expect(responseCodes(doc.paths?.["/internal/config/publish"], "post")).toEqual([
     "200",
     "202",

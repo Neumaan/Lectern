@@ -71,8 +71,25 @@ export const configReviewResponseSchema = z
     currentSettings: productSettingsSchema.nullable(),
     candidate: productSettingsSchema,
     changedFields: z.array(z.string().min(1)),
+    /** Offers that publish but cannot be sold yet. Sent only to a page that accepts `CONFIG_BILLING_ACCEPT`. */
+    notForSale: z
+      .array(
+        z.object({ label: z.string().min(1), intervalMonths: z.number().int().positive().optional() }).strict(),
+      )
+      .optional(),
   })
   .strict();
+
+/** Why the billing catalog was refused. `offer` is the label of the plan or pack whose price differs. */
+const catalogRefusalSchema = z.discriminatedUnion("reason", [
+  z.object({ reason: z.literal("price_mismatch"), offer: z.string().min(1) }).strict(),
+  z.object({ reason: z.literal("provider_unavailable") }).strict(),
+]);
+
+/** A settings error. `catalogRefusal` is sent only to a page that accepts `CONFIG_BILLING_ACCEPT`. */
+export const configErrorPayloadSchema = serviceErrorPayloadSchema.extend({
+  catalogRefusal: catalogRefusalSchema.optional(),
+});
 
 export const configVersionRecordSchema = z
   .object({
@@ -115,6 +132,7 @@ export type ConfigRepairDeliveryRequest = z.infer<typeof configRepairDeliveryReq
 export type ConfigCommandOutcome = z.infer<typeof configCommandOutcomeSchema>;
 export type ConfigRepairOutcome = z.infer<typeof configRepairOutcomeSchema>;
 export type ConfigReviewResponse = z.infer<typeof configReviewResponseSchema>;
+export type ConfigErrorPayload = z.infer<typeof configErrorPayloadSchema>;
 export type ConfigHistory = z.infer<typeof configHistoryResponseSchema>;
 
 export const serviceContractErrors = {
@@ -142,6 +160,12 @@ export const serviceContractErrors = {
   INTERNAL_SERVER_ERROR: { status: 500, message: INTERNAL_ERROR_MESSAGE, data: serviceErrorPayloadSchema },
 } as const;
 
+const configChangeErrors = {
+  ...serviceContractErrors,
+  BAD_REQUEST: { ...serviceContractErrors.BAD_REQUEST, data: configErrorPayloadSchema },
+  SERVICE_UNAVAILABLE: { ...serviceContractErrors.SERVICE_UNAVAILABLE, data: configErrorPayloadSchema },
+} as const;
+
 export const operatorConfigContract = {
   config: {
     history: oc
@@ -160,7 +184,7 @@ export const operatorConfigContract = {
         summary: "Publish runtime settings version",
         description: "Returns HTTP 200 when delivered or HTTP 202 when public copy delivery is pending.",
       })
-      .errors(serviceContractErrors)
+      .errors(configChangeErrors)
       .input(configPublishRequestSchema)
       .output(configCommandOutcomeSchema),
     rollback: oc
@@ -170,7 +194,7 @@ export const operatorConfigContract = {
         summary: "Roll back runtime settings",
         description: "Returns HTTP 200 when delivered or HTTP 202 when public copy delivery is pending.",
       })
-      .errors(serviceContractErrors)
+      .errors(configChangeErrors)
       .input(configRollbackRequestSchema)
       .output(configCommandOutcomeSchema),
     repairDelivery: oc
