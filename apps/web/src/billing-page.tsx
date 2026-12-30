@@ -1,5 +1,13 @@
 import type { PrivateAccountClient } from "@acme/api-contract";
-import { APP_ROUTES, formatCopy, type PublicCopy } from "@acme/config";
+import {
+  APP_ROUTES,
+  BILLING_SIGN_IN_PATH,
+  formatCopy,
+  formatCurrency,
+  formatNumber,
+  type PublicCopy,
+  type PublicLocalization,
+} from "@acme/config";
 import { Card, CardContent, Spinner } from "@acme/ui";
 import { useQuery } from "@tanstack/react-query";
 import { createLazyRoute } from "@tanstack/react-router";
@@ -10,42 +18,51 @@ import { useRuntimeShell, WorkspaceScreen } from "./workspace-screen.tsx";
 export const billingPage = createLazyRoute(APP_ROUTES.billing)({ component: BillingPage });
 type Plan = Awaited<ReturnType<PrivateAccountClient["billing"]["overview"]>>["plans"][number];
 
-function intervalLabel(copy: PublicCopy, months: number, locale: string) {
+function intervalLabel(copy: PublicCopy, months: number, localization: PublicLocalization) {
   if (months === 1) return copy.billingMonthlyLabel;
   if (months === 12) return copy.billingAnnualLabel;
-  return formatCopy(copy.billingIntervalLabel, { months: months.toLocaleString(locale) });
+  return formatCopy(copy.billingIntervalLabel, { months: formatNumber(months, localization) });
 }
 
-function Plans({ plans, copy, locale }: { plans: Plan[]; copy: PublicCopy; locale: string }) {
+type PlanCopy = { copy: PublicCopy; localization: PublicLocalization };
+
+function PlanCard({ plan, copy, localization }: PlanCopy & { plan: Plan }) {
+  // The catalog stores US cents, whatever currency the published localization names.
+  const usd = { ...localization, currency: "USD" };
+  return (
+    <Card className="h-full">
+      <CardContent>
+        <h2 className="text-xl font-semibold text-foreground">{plan.label}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {formatCopy(copy.billingMonthlyCredits, { credits: formatNumber(plan.monthlyCredits, localization) })}
+        </p>
+        <dl className="mt-5 space-y-4">
+          {plan.prices.map(({ intervalMonths, usdCents, taxIncluded }) => (
+            <div key={intervalMonths}>
+              <dt className="text-sm text-muted-foreground">
+                {intervalLabel(copy, intervalMonths, localization)}
+              </dt>
+              <dd className="text-sm">
+                <span className="text-xl font-semibold tabular-nums">{formatCurrency(usdCents, usd)}</span>{" "}
+                {taxIncluded ? copy.taxIncludedLabel : copy.plusTaxLabel}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </CardContent>
+    </Card>
+  );
+}
+
+function Plans({ plans, copy, localization }: PlanCopy & { plans: Plan[] }) {
   if (plans.length === 0) return <output>{copy.billingEmptyMessage}</output>;
-  const usd = new Intl.NumberFormat(locale, { style: "currency", currency: "USD" });
   return (
     <>
       <p>{copy.billingIntro}</p>
       <ul className="my-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {plans.map((plan) => (
           <li className="min-w-0 wrap-anywhere" key={plan.key}>
-            <Card className="h-full">
-              <CardContent>
-                <h2 className="text-xl font-semibold text-foreground">{plan.label}</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {formatCopy(copy.billingMonthlyCredits, { credits: plan.monthlyCredits.toLocaleString(locale) })}
-                </p>
-                <dl className="mt-5 space-y-4">
-                  {plan.prices.map(({ intervalMonths, usdCents, taxIncluded }) => (
-                    <div key={intervalMonths}>
-                      <dt className="text-sm text-muted-foreground">
-                        {intervalLabel(copy, intervalMonths, locale)}
-                      </dt>
-                      <dd className="text-sm">
-                        <span className="text-xl font-semibold tabular-nums">{usd.format(`${usdCents}E-2`)}</span>{" "}
-                        {taxIncluded ? copy.taxIncludedLabel : copy.plusTaxLabel}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </CardContent>
-            </Card>
+            <PlanCard copy={copy} localization={localization} plan={plan} />
           </li>
         ))}
       </ul>
@@ -75,9 +92,10 @@ export function BillingPage() {
           error={overview.error}
           fallbackMessage={copy.billingLoadErrorMessage}
           onRetry={() => void overview.refetch()}
+          signInHref={BILLING_SIGN_IN_PATH}
         />
       )}
-      {overview.isSuccess && <Plans plans={overview.data.plans} copy={copy} locale={screen.localization.locale} />}
+      {overview.isSuccess && <Plans plans={overview.data.plans} copy={copy} localization={screen.localization} />}
     </WorkspaceScreen>
   );
 }

@@ -1,6 +1,12 @@
 import { createClerkSignIn } from "@acme/auth-browser";
 import type { SecondFactorChallenge } from "@acme/auth-browser";
-import { APP_ROUTES, GOOGLE_SIGN_IN_CALLBACK_PATH, SIGN_IN_SESSION_PATH, signInIntro } from "@acme/config";
+import {
+  APP_ROUTES,
+  BILLING_SIGN_IN_PATH,
+  GOOGLE_SIGN_IN_CALLBACK_PATH,
+  SIGN_IN_SESSION_PATH,
+  signInIntro,
+} from "@acme/config";
 import type { SignInProblem } from "@acme/config";
 import { safeFetch } from "@acme/http";
 import { StrictMode, type ReactNode } from "react";
@@ -26,7 +32,7 @@ const googleReturnKey = "sign-in.google.return-to-billing";
 const returningFromGoogle = window.location.pathname === GOOGLE_SIGN_IN_CALLBACK_PATH;
 const billingReturn = returningFromGoogle
   ? sessionStorage.getItem(googleReturnKey) === "yes"
-  : window.location.pathname === APP_ROUTES.signIn && window.location.hash === "#billing";
+  : window.location.pathname + window.location.hash === BILLING_SIGN_IN_PATH;
 if (returningFromGoogle) sessionStorage.removeItem(googleReturnKey);
 
 /** Mirrors the account's theme before the workspace opens, so its first paint matches in a fresh browser. */
@@ -165,7 +171,7 @@ async function finishGoogleSignIn() {
   const result = await google.complete();
   const handoff = result.kind === "signed-in" ? await startWorkspaceSession(result.sessionToken) : undefined;
   if (handoff === "navigating") return;
-  window.history.replaceState(null, "", billingReturn ? `${APP_ROUTES.signIn}#billing` : APP_ROUTES.signIn);
+  window.history.replaceState(null, "", billingReturn ? BILLING_SIGN_IN_PATH : APP_ROUTES.signIn);
   let returned: Returned;
   if (result.kind === "second-factor") returned = { secondFactor: result.secondFactor };
   else returned = { problem: result.kind === "signed-in" ? (handoff ?? "unavailable") : result.kind };

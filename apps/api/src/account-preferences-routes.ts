@@ -7,7 +7,6 @@ import {
 } from "@acme/api-contract";
 import type { AccountProfile, Principal, WorkspaceAuth } from "@acme/auth";
 import {
-  billingCatalogFor,
   deckLanguagesFor,
   defaultThemeModeFor,
   displayNameMaxLengthFor,
@@ -20,7 +19,6 @@ import {
 } from "@acme/config";
 import {
   getAccountPreferences,
-  getActiveConfigEnvelope,
   getDisplayName,
   saveAccountPreferences,
   saveDisplayName,
@@ -28,10 +26,10 @@ import {
   type Database,
 } from "@acme/db";
 import { ReverificationRequiredFailure, UpstreamFailure, ValidationFailure } from "@acme/errors";
-import type { TenantId } from "@acme/ids";
 import { implement } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fastify";
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest, RawServerDefault } from "fastify";
+import type { BillingRouter } from "./billing-routes.ts";
 import type { ApiRequestContext } from "./error-handler.ts";
 import type { PublicSettingsStore } from "./public-settings-store.ts";
 import { sanitizeRpcError } from "./rpc-routes.ts";
@@ -50,7 +48,7 @@ type BrowserHints = {
 
 export type AccountPreferencesRoutesOptions = {
   database: Database;
-  operationsTenantId?: TenantId | undefined;
+  billing: BillingRouter;
   settingsStore: PublicSettingsStore;
   auth?: WorkspaceAuth | undefined;
   /** How recent the sign-in must be to change the sign-in email. Without it, the email cannot be changed. */
@@ -242,28 +240,6 @@ function createProfileHandlers(os: AccountBuilder, deps: ProfileHandlerDeps) {
   };
 }
 
-async function visiblePlans({ database, operationsTenantId, settingsStore }: AccountPreferencesRoutesOptions) {
-  // A committed catalog supersedes the public copy even while its delivery is pending.
-  const active =
-    operationsTenantId === undefined
-      ? undefined
-      : await database.withTenant(operationsTenantId, (tx) => getActiveConfigEnvelope(tx, operationsTenantId));
-  const { settings } = active ?? (await settingsStore.read());
-  return billingCatalogFor(settings)
-    .plans.filter((plan) => plan.visible)
-    .sort((a, b) => a.order - b.order)
-    .map(({ key, label, monthlyCredits, prices }) => ({
-      key,
-      label,
-      monthlyCredits,
-      prices: prices.map(({ intervalMonths, usdCents, taxIncluded }) => ({
-        intervalMonths,
-        usdCents,
-        taxIncluded,
-      })),
-    }));
-}
-
 export function registerAccountPreferencesRoutes<TLogger extends FastifyBaseLogger>(
   api: FastifyInstance<RawServerDefault, FastifyRequest["raw"], FastifyReply["raw"], TLogger>,
   options: AccountPreferencesRoutesOptions,
@@ -276,11 +252,7 @@ export function registerAccountPreferencesRoutes<TLogger extends FastifyBaseLogg
     windowSeconds: options.emailChangeSignInWindowSeconds,
   };
   const router = os.$context<PreferencesContext>().router({
-    billing: {
-      overview: os.$context<PreferencesContext>().billing.overview.handler(async () => ({
-        plans: await visiblePlans(options),
-      })),
-    },
+    billing: options.billing,
     account: { preferences: createPreferencesHandlers(os, deps), profile: createProfileHandlers(os, deps) },
   });
   const handler = new RPCHandler<PreferencesContext>(router, { interceptors: [sanitizeRpcError] });

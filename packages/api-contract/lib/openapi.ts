@@ -2,9 +2,10 @@ import { CONFIG_PUBLISH_PATH, CONFIG_REPAIR_PATH, CONFIG_ROLLBACK_PATH } from "@
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4";
 import { z } from "zod";
-import { privateAccountContract, privateRpcPrefix } from "./account-preferences.ts";
+import { privateAccountContract } from "./account-preferences.ts";
 import { operatorConfigContract } from "./config-contract.ts";
 import { publicErrorPayloadSchema, serviceErrorPayloadSchema } from "./errors.ts";
+import { privateRpcPrefix } from "./private-rpc.ts";
 import {
   privateSessionOpenApiPaths,
   privateUnauthorizedResponse,

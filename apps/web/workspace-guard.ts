@@ -4,6 +4,7 @@ import {
   ADMIN_CONFIG_PATH,
   ADMIN_PATH,
   APP_ROUTES,
+  BILLING_SIGN_IN_PATH,
   GOOGLE_SIGN_IN_CALLBACK_PATH,
   SIGN_IN_SESSION_PATH,
   SIGN_IN_SESSION_REVERIFY_PATH,
@@ -213,7 +214,7 @@ async function navigate(guard: RequestGuard, request: Request, path: string, hea
     return signedIn ? redirect(APP_ROUTES.workspace) : serveDocument(shellDocuments.signIn);
   }
   if (signedIn) return resolveProtectedDocument(guard, request, path);
-  return redirect(path === APP_ROUTES.billing ? `${APP_ROUTES.signIn}#billing` : APP_ROUTES.signIn);
+  return redirect(path === APP_ROUTES.billing ? BILLING_SIGN_IN_PATH : APP_ROUTES.signIn);
 }
 
 /** The headers the guard adds to its answers. A pass to the assets carries only the release identity. */

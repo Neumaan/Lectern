@@ -23,6 +23,14 @@ test("billing returns from email sign-in and compares plans without offering pur
   await expect(main.getByRole("button")).toHaveCount(0);
 });
 
+test("sign-in ignores a destination the link names", async ({ page, frontendApi }) => {
+  await page.goto("/sign-in?redirect_url=https://evil.example/#//evil.example/");
+  await requestCode(page, approvedTester);
+  await enterCode(page, fixtureCodes.valid);
+  await expect(page).toHaveURL(workspaceOrigin + "/app");
+  expect(frontendApi.calls).toContain("POST /v1/client/sign_ins");
+});
+
 test("Google sign-in preserves billing and keyboard users can reopen it from both menus", async ({
   page,
   frontendApi,
@@ -31,6 +39,12 @@ test("Google sign-in preserves billing and keyboard users can reopen it from bot
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await expect(page).toHaveURL(workspaceOrigin + "/app/billing");
   expect(frontendApi.calls).toContain("POST /v1/client/sign_ins");
+  const commands = page.getByRole("button", { name: "Search commands..." });
+  await commands.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Search commands..." })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(commands).toBeFocused();
   for (const palette of [false, true]) {
     await page.goto("/app");
     await expect(page.getByRole("heading", { name: "Workspace", exact: true })).toBeVisible();

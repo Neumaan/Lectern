@@ -4,10 +4,10 @@ export {
   isPrivateRpcPath,
   isPrivateRpcWritePath,
   privateAccountContract,
-  privateRpcPrefix,
   type AccountProfileLinkedMethod,
   type PrivateAccountClient,
 } from "./lib/account-preferences.ts";
+export { billingContract } from "./lib/billing.ts";
 export {
   FORBIDDEN_ACTION_MESSAGE,
   FORBIDDEN_ORIGIN_MESSAGE,
@@ -56,6 +56,7 @@ export {
   type ConfigReviewResponse,
   type ConfigRollbackRequest,
 } from "./lib/config-contract.ts";
+export { privateRpcPrefix } from "./lib/private-rpc.ts";
 export { generateInternalOpenApiDocument, generateOpenApiDocument } from "./lib/openapi.ts";
 export { contract, workspaceRpcMethods, type ApiContract } from "./lib/workspace.ts";
 export { createApiClient, type ApiClient, type ApiClientOptions } from "./lib/workspace-client.ts";

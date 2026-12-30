@@ -50,3 +50,11 @@ test("uses published copy and each price's tax setting, even for additional inte
   expect(screen.getByText("Every 3 months").tagName).toBe("DT");
   expect(screen.getByText("Unused credits are final.").tagName).toBe("P");
 });
+
+test("an expired session signs in again on the way back to billing", async () => {
+  harness.respondWith(() => rpcJson({ code: "UNAUTHORIZED", message: "Authentication required." }, 401));
+  const Page = harness.state.page;
+  render(<Page />);
+  const link = await screen.findByRole("link", { name: "Sign in again" });
+  expect(link.getAttribute("href")).toBe("/sign-in#billing");
+});

@@ -57,11 +57,17 @@ export function RateLimitNotice({
   );
 }
 
-export function SessionExpired({ copy }: { copy: PublicCopy }) {
+export function SessionExpired({
+  copy,
+  signInHref = APP_ROUTES.signIn,
+}: {
+  copy: PublicCopy;
+  signInHref?: string | undefined;
+}) {
   return (
     <Alert className="mt-6" title={copy.sessionExpiredHeading} variant="destructive">
       <p>{copy.sessionExpiredBody}</p>
-      <a className={cn(buttonVariants(), "mt-4")} href={APP_ROUTES.signIn}>
+      <a className={cn(buttonVariants(), "mt-4")} href={signInHref}>
         {copy.signInAgainLabel}
       </a>
     </Alert>
@@ -73,13 +79,16 @@ export function AccountErrorAlert({
   copy,
   fallbackMessage,
   onRetry,
+  signInHref,
 }: {
   error: unknown;
   copy: PublicCopy;
   fallbackMessage: string;
   onRetry?: () => void;
+  /** Where an expired session signs in again, for a page that sign-in returns to. */
+  signInHref?: string;
 }) {
-  if (isSessionExpiredError(error)) return <SessionExpired copy={copy} />;
+  if (isSessionExpiredError(error)) return <SessionExpired copy={copy} signInHref={signInHref} />;
   if (isRateLimitedError(error)) return <RateLimitNotice copy={copy} onRetry={onRetry ?? reloadPage} />;
   return (
     <div className="mt-6 grid max-w-md gap-4">
