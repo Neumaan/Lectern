@@ -4,8 +4,8 @@
 
 ## Phase work
 
-1. Build the Astro home, pricing and help pages, and connect signup, sign-in and checkout. Use the catalog from Phase 7 and link approved policies as they become available. Keep public signup closed until the launch review.
-2. Implement checkout return for confirmed, pending and failed payment. Show the relevant recovery action for pending or failed purchases.
+1. Build the marketing pages from the [approved design spec](marketing-site-spec.md). [Work that needs no design](decisions.md#round-5-decisions) starts first. Build the [full public website](#public-website-and-help), connecting signup, sign-in and checkout. Use the Phase 7 catalog and publish approved content as it becomes available. Before launch, allow browsing and show invitation-only access with sign-in. Clerk controls signup.
+2. Extend [Phase 7 checkout return](../phase-7-billing-and-credits/spec.md#screens) with first creation and recovery actions for pending or failed purchases.
 3. Open creation with first-run guidance after confirmed payment. Add responsive layout, keyboard and screen-reader behavior, focus and reduced-motion handling to the shared design system. Phase 9 connects the creation screen to durable chats.
 
 ## Spec 3. Public website and first-run onboarding
@@ -16,44 +16,94 @@
 
 [Decisions and sources](decisions.md#spec-3-public-website-and-first-run-onboarding)
 
-**Done when.** A first-time owner can follow the pricing and checkout path. Confirmed payment opens creation with guidance. Pending and failed payments remain on checkout return.
+**Done when.** A first-time owner can sign up directly from home and choose a plan at `/app`. A visitor who starts from pricing can review or change the selected plan and interval there. A selected public template survives signup and checkout. Confirmed first payment opens creation with guidance. Pending and failed payments remain on checkout return.
 
-**Open or to verify.** Finalize public page copy, example content and the exact navigation and recovery text with the commercial inputs from spec 26.
+**Open or to verify.** Finalize public copy, example content and recovery wording with [spec 26 commercial inputs](../phase-7-billing-and-credits/spec.md#spec-26-launch-markets-pricing-and-finance). The [monitoring provider and incident procedures](decisions.md#round-4-deferred-questions) remain deferred.
+
+### Phase 8 acceptance checks
+
+Use the real stack and approved staging tests for the [Phase 8 gate](../../docs/roadmap.md#phase-8-public-website-and-onboarding). Keep staging invitation-only. Exercise public signup in the approved local environment. [Phase 6 signup](../phase-6-accounts-and-access/decisions.md#round-1-decisions)
+
+- Verify Google and email codes through Clerk. Cover direct signup and pricing-first entry. Check plan, interval and template continuity, price reconfirmation and expiry. Preserve valid choices when another choice becomes unavailable.
+- Check that the public header receives only a signed-in flag. Signed-in customers skip signup from template and plan actions. Returning subscribers land on the dashboard, which offers a template they picked while signed out. Verify expired access separately.
+- Exercise confirmed, pending, failed and abandoned checkout. Verify the next action in each state, including resuming a valid session and preventing duplicate purchases. Only a confirmed first subscription opens guided creation.
+- Search and filter public starters, navigate slide previews and verify that hidden and personal designs remain private. Carry an example brief through signup and checkout. Edit it without submitting, creating a chat or spending credits.
+- Recover an unfinished brief on refresh for the same account. Verify recovery after sign-out and on another device, isolation between accounts, and deletion on expiry and on successful submission when available. Dismiss guidance, verify that choice on another device and reopen it.
+- Preview unpublished settings on desktop, tablet and mobile in both appearances. Publish and roll back without editing application code. Verify rebuilt metadata. On rebuild failure, verify that the last successful site still applies published settings, staff receive a notice and retry succeeds.
+- Check the header, footer, drawer and first purchase journey on desktop and mobile with keyboard, screen reader, visible focus and reduced motion.
+- Check public indexing and private exclusions, help search, related articles and support links. Verify that pricing shows the configured countries. Unfinished template, example, legal and status pages must stay out of navigation, the sitemap and search. [Phase 15](../phase-15-launch-readiness/spec.md#phase-work) checks the independent status page.
+- Verify that public claims and enabled actions match working capabilities. Check selection continuity in Phase 8 and actual template use in Phase 10. Verify measured slide ranges and generation in Phase 11.
+
+## Implementation tickets
+
+Start with 04, 11, 20, 21 and 22. They need neither the design nor Phase 7. The brief editor in 07 can start alongside them. Completing 07 requires live access checks and the credit balance from Phase 7. Ticket 01 is done, so 14 waits only for 04 and 11. Before any page ticket, read the [design spec](marketing-site-spec.md) and its [skills list](marketing-site-spec.md#skills-to-read-first). A ticket is ready when everything in its last column is done. The status does not grant provider access, dependency approval or permission to edit protected files.
+
+| Ticket | Status | Blocked by |
+| --- | --- | --- |
+| [01 Choose the marketing design](issues/01-choose-design.md) | done | None |
+| [02 Remember a chosen plan through sign-up](issues/02-remember-choices.md) | ready-for-agent | Phase 7 · 31 |
+| [03 Choose a plan at /app before the first purchase](issues/03-plan-selection.md) | ready-for-agent | 02, Phase 7 · 04 |
+| [04 Show Open workspace to signed-in customers](issues/04-signed-in-flag.md) | ready-for-agent | None |
+| [05 Follow a pending payment to its result](issues/05-pending-payment.md) | ready-for-agent | Phase 7 · 32 |
+| [06 Recover from a failed or abandoned checkout](issues/06-failed-checkout.md) | ready-for-agent | 05 |
+| [07 Write a brief on the creation screen](issues/07-compose-brief.md) | ready-for-agent | Phase 7 tickets 05, 07 and 09 |
+| [08 Keep an unfinished brief for seven days](issues/08-save-brief.md) | ready-for-agent | 07 |
+| [09 Open creation after the first payment](issues/09-first-run.md) | ready-for-agent | 05, 07 |
+| [10 Start work from the dashboard](issues/10-dashboard.md) | ready-for-agent | 02, 07 |
+| [11 Publish marketing content as settings](issues/11-marketing-settings.md) | ready-for-agent | None |
+| [12 Preview unpublished marketing changes](issues/12-preview-settings.md) | ready-for-agent | 11, 14 |
+| [13 Rebuild the site when search details change](issues/13-rebuild-site.md) | ready-for-human | 11 |
+| [14 Build the shared header, footer and page frame](issues/14-site-shell.md) | ready-for-agent | 01, 04, 11 |
+| [15 Publish the homepage](issues/15-home.md) | ready-for-agent | 14 |
+| [16 Publish the pricing page](issues/16-pricing.md) | ready-for-agent | 02, 14, Phase 7 · 02, Phase 7 · 08 |
+| [17 Build the template pages](issues/17-templates-gallery.md) | ready-for-agent | 02, 14 |
+| [18 Build the example pages](issues/18-examples.md) | ready-for-agent | 02, 07, 14 |
+| [19 Publish the features page](issues/19-features-page.md) | ready-for-agent | 14 |
+| [20 Search help and read related guides](issues/20-help.md) | ready-for-agent | None |
+| [21 Publish the changelog](issues/21-changelog.md) | ready-for-agent | None |
+| [22 Prepare the legal pages](issues/22-legal-pages.md) | ready-for-agent | None |
+| [23 Make public pages easy to find](issues/23-search-visibility.md) | ready-for-agent | 15, 16, 17, 18, 19, 20, 21, 22 |
+| [24 Prove the whole journey offline](issues/24-journey-tests.md) | ready-for-agent | 03, 06, 08, 09, 10, 12, 13, 23 |
+| [25 Verify the journey on staging](issues/25-verify-staging.md) | ready-for-human | 24 |
+| [26 Verify and record Phase 8 acceptance](issues/26-phase-gate.md) | ready-for-agent | 25 |
+| [27 Remake the sample deck in Lectern](issues/27-real-sample-deck.md) | ready-for-agent | 15, Phases 11 to 13 |
 
 ## Lectern page map
 
 One inventory for the public website, account flows, signed-in app, guest viewer and staff console. The artifact URL patterns are confirmed. Other listed paths are proposed. **V1** means the page serves an agreed capability. **Proposed** means the separate page or workflow still needs a decision. **Hosted** means a provider owns the screen. [V1 scope](../../docs/product.md#slides-v1-features) · [Spec index](../../docs/archive/original-references/topic-index.md)
 
-**Slides journey** · Home → Pricing → Sign up → Checkout → Create in chat → Open the artifact → Present, export or share
+**Slides journey** · Home → Get started → Sign up → Choose a plan at `/app` → Checkout → Confirmed first payment → Create at `/app/create`
 
 ### Public website and help
 
+The [homepage](decisions.md#positioning-and-homepage) and [navigation](decisions.md#round-3-navigation-and-visual-direction) use published settings. The [design spec](marketing-site-spec.md) covers how they look and move. Pricing is a separate entry point. Use the [billing catalog](decisions.md#pricing-and-configuration) for offers and [slide ranges](decisions.md#round-3-pricing-and-checkout-recovery) once measured. Follow the [content ownership](decisions.md#public-content) and [publishing rules](decisions.md#round-3-publishing-and-operations).
+
 | Page | Proposed path | Scope and status |
 |---|---|---|
-| Home | `/` | Explain the product and direct visitors to pricing, signup and sign-in. **V1** |
+| Home | `/` | Introduce the AI workspace through presentations. At launch, **Get started** opens `/sign-up`. **V1** |
 | Product features | `/features` | Explain AI research, deck creation, editing, sharing and supported outputs. **V1** |
-| Public templates | `/templates` | Browse public template examples and continue to the app to use one. **V1** |
-| Public template preview | `/templates/:slug` | Preview a template with examples and a link into the app. **V1** |
-| Use cases and examples | Path to specify | Show presentation use cases and examples. **V1** |
-| Pricing | `/pricing` | Compare the three plans, monthly and annual billing, usage allowances and top-ups. **V1** |
-| Help center | `/help` | Find help for billing, credits, deck creation, exports and sharing. **V1** |
+| Public templates | `/templates` | Search and filter the public subset of the [starter catalog](decisions.md#round-4-templates-and-examples) by category, style and use case. **V1** |
+| Public template preview | `/templates/:slug` | Indexable interactive slide previews with thumbnails and fullscreen, description, category and **Use this template**. Creation requires paid access. **V1** |
+| Use cases and examples | `/examples` | Link to individual original examples with **Create something similar** and an editable brief. **V1** |
+| Pricing | `/pricing` | Compare plan cards with monthly credits and slide ranges. Show shared features once and list credit packs separately. Start on monthly billing. Show annual savings, monthly equivalent and full annual charge together. Exclude the pricing calculator. **V1** |
+| Help center | `/help` | Search full text or browse categories and related guides for billing, credits, deck creation, exports and sharing. **V1** |
 | Help article | `/help/:slug` | Read one guide, with a route to support when more help is needed. **V1** |
-| Contact support | `/contact` | Provide the staffed support email and request instructions. **V1** |
+| Contact support | `/contact` | Provide the staffed support email, categorized help links and reporting instructions. **V1** |
 | Terms | `/legal/terms` | Publish approved service terms and acceptable-use information. **V1** |
 | Privacy | `/legal/privacy` | Publish approved privacy information and data request instructions. **V1** |
 | Refund and cancellation policy | `/legal/refunds` | Explain subscription cancellation and how to request a purchase refund. **V1** |
-| Service status | `/status` | Current incidents, planned maintenance and status updates. Hosting remains open. **V1** |
+| Service status | `/status` | Independently hosted incidents, maintenance notices and updates. Hidden until [Phase 15](../phase-15-launch-readiness/spec.md#phase-work) checks it. **V1** |
 | Changelog | `/changelog` | Publish product releases and noteworthy changes. **V1** |
 
 ### Access and checkout
 
 | Page or screen | Proposed path | Scope and status |
 |---|---|---|
-| Sign up | `/sign-up` | Create an account using email or Google. **V1** |
+| Sign up | `/sign-up` | Offer both Google and email codes through Clerk. Open `/app` after verification. **V1** |
 | Sign in | `/sign-in` | Use Lectern's custom interface for email verification codes or Google sign-in through Clerk. Keep internal destinations private. **V1** |
-| Recover access | Clerk flow | Complete applicable account recovery steps. **Hosted** |
+| Recover access | `/sign-in` | Use the other sign-in method with the same verified email address. [Phase 6 Q3](../phase-6-accounts-and-access/decisions.md#round-1-decisions) **V1** |
 | Subscription or top-up checkout | Dodo checkout | Pay for a subscription or credit pack. **Hosted** |
-| Checkout return | `/app/billing/checkout/return` | When the first subscription payment is confirmed, open `/app/create`. Keep pending and unsuccessful payments on the return screen and offer the appropriate recovery action. **V1** |
+| Checkout return | `/app/billing/checkout/return` | When the first subscription payment is confirmed, open `/app/create`. Keep pending and unsuccessful payments on the return screen with [status checks and recovery actions](decisions.md#round-3-pricing-and-checkout-recovery). Owners can leave and check pending payments in the workspace and billing. **V1** |
 
 ### Signed-in workspace
 
@@ -61,8 +111,8 @@ Check the session before resolving private workspace paths. Redirect signed-out 
 
 | Page | Proposed path | Scope and status |
 |---|---|---|
-| Dashboard | `/app` | Start a deck, reopen recent work and reach the library and billing. **V1** |
-| Create a deck | `/app/create` | Guide new owners toward a first brief, upload or template. Create the chat on its first submitted message. Provide A2UI clarification, outline approval and a credit estimate. Open the artifact panel when slide writing begins and show live stages and previews. **V1** |
+| Dashboard | `/app` | Show plan selection before the first purchase, including after abandoned checkout. Owners with paid access can start a deck, reopen recent work and reach the library and billing. **V1** |
+| Create a deck | `/app/create` | Phase 8 supports [brief composition and guidance](decisions.md#round-3-creation-and-guidance). Phase 9 creates the chat on first submission. Phase 10 connects sources and templates. Phase 11 adds A2UI clarification, outline approval, a credit estimate and live previews in the artifact panel when slide writing begins. **V1** |
 | Deck library | `/app/decks` | Search, reopen, rename, duplicate or delete saved decks. Open a saved deck on its artifact route in its originating chat. **V1** |
 | Chat | `/:chatId` | Reopen a conversation, select an artifact or manage chat archival. **V1** |
 | Chat with artifact | `/:chatId/:artifactId/:contentId` | Reopen the conversation with the selected artifact and its type-specific editor. The Slides editor includes brand controls, Ask Deck, history, preview, sharing and export. Apply the [paid access rules](../phase-7-billing-and-credits/decisions.md#d-025--billing-and-metering) when the owner's subscription expires. **V1** |

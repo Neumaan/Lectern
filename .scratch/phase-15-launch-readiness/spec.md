@@ -8,6 +8,7 @@
 2. Run restart and outage drills. Complete the security review and defensive moderation regressions.
 3. Repeat the full paid flow on the launch candidate. Verify editing, publishing and downloads on iPhone Safari, Android Chrome and current desktop Chrome, Edge, Firefox and Safari. Review evidence from five guided first-deck sessions. [Launch rehearsal](../../docs/testing.md#public-launch-rehearsal)
 4. Rehearse app rollback and database restore. Reconcile payments, credit holds, revoked links and deletions before resuming affected flows. Confirm required CI and Stryker evidence, and record release blockers for review. [Recovery rehearsal](../../docs/testing.md#recovery-rehearsal)
+5. Select the status page provider, settle the incident procedures, verify the independent status page and show its link. Block public launch until it works, the approved terms, privacy and refund pages are live, and the homepage shows a [deck made in Lectern](../phase-8-public-website-and-onboarding/issues/27-real-sample-deck.md). [Phase 8 Q72–Q73, Q82, Q84, Q90](../phase-8-public-website-and-onboarding/decisions.md#round-5-decisions)
 
 ## Spec 28. Capacity, monitoring, and recovery
 
