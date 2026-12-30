@@ -8,7 +8,7 @@ import AccountCommands from "./account-commands.tsx";
 
 installJsdomObservers();
 
-test("names the palette, narrows its pages to the search and closes on Escape", async () => {
+test("names the palette, narrows its pages to the search, then clears it and closes on Escape", async () => {
   const changes: boolean[] = [];
   const links = [
     { href: "/app/settings/profile", label: "Profile" },
@@ -25,6 +25,9 @@ test("names the palette, narrows its pages to the search and closes on Escape", 
   const search = screen.getByRole("combobox");
   fireEvent.change(search, { target: { value: "bill" } });
   expect(names()).toEqual(["Billing"]);
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(names()).toEqual(["Profile", "Billing"]);
+  expect(changes).toEqual([]);
   fireEvent.keyDown(search, { key: "Escape" });
   expect(changes).toEqual([false]);
 });
