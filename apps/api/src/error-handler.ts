@@ -24,6 +24,7 @@ import {
 import { ORPCError, ValidationError } from "@orpc/server";
 import type { FastifyReply } from "fastify";
 import { z } from "zod";
+import { CatalogRefusedError, withCatalogRefusal } from "./catalog-refusal.ts";
 import { PublicSettingsUnavailableError } from "./public-settings-store.ts";
 
 export type ApiRequestContext = {
@@ -252,7 +253,7 @@ export function mapErrorToPublicPayload(error: unknown, requestId: string): Mapp
       payload: publicErrorPayloadSchema.parse(candidate),
     };
   }
-  const domain = mapDomainError(error, requestId);
+  const domain = mapDomainError(error instanceof CatalogRefusedError ? error.generic : error, requestId);
   if (domain) return domain;
   const client = mapFastifyClientError(error, requestId);
   if (client) return client;
@@ -292,5 +293,5 @@ export function sendSanitizedFastifyError(
   reply: FastifyReply,
 ) {
   const mapped = mapAndLogError(error, requestId, log);
-  return reply.code(mapped.status).send(mapped.payload);
+  return reply.code(mapped.status).send(withCatalogRefusal(mapped.payload, error, reply.request));
 }

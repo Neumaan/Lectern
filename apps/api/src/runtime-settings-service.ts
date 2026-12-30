@@ -4,7 +4,7 @@ import {
   configReviewRequestSchema,
   configRollbackRequestSchema,
 } from "@acme/api-contract";
-import { checkCatalog, type DodoSettings } from "@acme/billing";
+import { checkCatalog, offersNotForSale, type BillingSettings } from "@acme/billing";
 import { canRepairConfigDelivery, evaluateConfigAccess, type ConfigAction, type ConfigActor } from "@acme/authz";
 import {
   billingCatalogFor,
@@ -30,6 +30,7 @@ import {
 } from "@acme/db";
 import { ForbiddenFailure, NotFoundFailure, ValidationFailure } from "@acme/errors";
 import type { TenantId } from "@acme/ids";
+import { CatalogRefusedError } from "./catalog-refusal.ts";
 import type { DeliveryResult, PublicSettingsStore } from "./public-settings-store.ts";
 
 const publishRequestSchema = configPublishRequestSchema;
@@ -49,7 +50,7 @@ type ConfigCommandOutcome = {
 };
 
 type ServiceDeps = {
-  dodo?: DodoSettings | undefined;
+  billing?: BillingSettings | undefined;
   database: Database;
   publicCopy: PublicSettingsStore;
   initial?: ProductSettings | undefined;
@@ -137,16 +138,16 @@ async function runWithReconcile(
   if ("replay" in prepared) return prepared.replay;
   const { active, next } = prepared;
   // No transaction spans a provider request. The write rechecks the receipt and version under the same lock.
-  const mismatch = await checkCatalog(billingCatalogFor(active), billingCatalogFor(next), deps.dodo, async () => {
-    const prior = await deps.database.withTenant(tenantId, (tx) => previousBillingCatalogs(tx, tenantId));
-    return [billingCatalogFor(deps.initial), ...prior];
-  });
-  if (mismatch)
-    throw new ValidationFailure({
-      code: "VALIDATION_ERROR",
-      fields: ["billing"],
-      issues: [{ path: "billing", message: mismatch }],
-    });
+  const refusal = await checkCatalog(
+    billingCatalogFor(active),
+    billingCatalogFor(next),
+    deps.billing,
+    async () => {
+      const prior = await deps.database.withTenant(tenantId, (tx) => previousBillingCatalogs(tx, tenantId));
+      return [billingCatalogFor(deps.initial), ...prior];
+    },
+  );
+  if (refusal) throw new CatalogRefusedError(refusal);
   try {
     return await commit();
   } catch (error) {
@@ -157,18 +158,25 @@ async function runWithReconcile(
   }
 }
 
-async function executeReview(deps: ServiceDeps, actor: ConfigActor | undefined, raw: unknown) {
+async function executeReview(
+  deps: ServiceDeps,
+  actor: ConfigActor | undefined,
+  raw: unknown,
+  includeOffers: boolean,
+) {
   const authorized = requireConfigAction(actor, "publish");
   const parsed = reviewRequestSchema.safeParse(raw);
   if (!parsed.success) throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["settings"] });
   const active = await deps.database.withTenant(authorized.tenantId, (tx) =>
     getActiveConfigEnvelope(tx, authorized.tenantId),
   );
+  const billing = billingCatalogFor(parsed.data.settings);
   return {
     activeVersion: active?.settingsVersion ?? 0,
     currentSettings: active?.settings ?? null,
-    candidate: { ...parsed.data.settings, billing: billingCatalogFor(parsed.data.settings) },
+    candidate: { ...parsed.data.settings, billing },
     changedFields: changedSettingsFields(active?.settings, parsed.data.settings),
+    ...(includeOffers && { notForSale: offersNotForSale(billing) }),
   };
 }
 
@@ -250,7 +258,8 @@ export function createRuntimeSettingsService(deps: ServiceDeps) {
       const seed = history.activeVersion === 0 ? deps.initial : undefined;
       return includeDefaults ? { ...history, billingDefaults: billingCatalogFor(seed) } : history;
     },
-    review: (actor: ConfigActor | undefined, raw: unknown) => executeReview(deps, actor, raw),
+    review: (actor: ConfigActor | undefined, raw: unknown, includeOffers = false) =>
+      executeReview(deps, actor, raw, includeOffers),
     publish: (actor: ConfigActor | undefined, raw: unknown) => executePublish(deps, actor, raw),
     rollback: (actor: ConfigActor | undefined, raw: unknown) => executeRollback(deps, actor, raw),
     repairDelivery: (actor: ConfigActor | undefined, raw: unknown = {}) => executeRepair(deps, actor, raw),

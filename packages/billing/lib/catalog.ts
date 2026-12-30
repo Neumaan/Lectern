@@ -1,6 +1,15 @@
 import { z } from "zod";
 import { requestDodo, type DodoSettings } from "./dodo-client.ts";
 
+export type BillingSettings = {
+  dodo: DodoSettings;
+  /** One deadline for all product reads of a settings change, and how many of them run at once. */
+  catalogCheck: { deadlineMs: number; maxParallel: number };
+};
+
+/** Why a catalog change is refused: Dodo charges something else for the named offer, or gave no usable answer. */
+export type CatalogRefusal = { reason: "price_mismatch"; offer: string } | { reason: "provider_unavailable" };
+
 type Price = { usdCents: number; taxIncluded: boolean; dodoProductId?: string | undefined };
 type Offer = { key: string; label: string };
 type Catalog = {
@@ -18,8 +27,16 @@ function prices(catalog: Catalog) {
 type Entry = ReturnType<typeof prices>[number];
 type LinkedEntry = Entry & { dodoProductId: string };
 
-function isLinked(item: Entry): item is LinkedEntry {
+/** A price can be sold only once it is linked to the Dodo product that charges it. */
+function isForSale(item: Entry): item is LinkedEntry {
   return item.dodoProductId !== undefined;
+}
+
+/** The offers staff can publish but nobody can buy yet. A plan is named once per billing interval. */
+export function offersNotForSale(catalog: Catalog) {
+  return prices(catalog)
+    .filter((item) => !isForSale(item))
+    .map(({ label, intervalMonths }) => ({ label, ...(intervalMonths !== undefined && { intervalMonths }) }));
 }
 
 const monthsPerUnit = { Day: 0, Week: 0, Month: 1, Year: 12 };
@@ -86,11 +103,32 @@ function matchesProduct(item: LinkedEntry, product: Product) {
   return chargesListedPrice(item, price) && billsOnSchedule(item, product.is_recurring, price);
 }
 
-async function confirmedByDodo(item: LinkedEntry, dodo: DodoSettings) {
+function mismatch(item: Entry): CatalogRefusal {
+  return { reason: "price_mismatch", offer: item.label };
+}
+
+async function compareWithDodo(
+  item: LinkedEntry,
+  dodo: DodoSettings,
+  signal: AbortSignal,
+): Promise<CatalogRefusal | undefined> {
   const id = item.dodoProductId;
-  if (!/^[\w-]+$/u.test(id)) return false;
-  const read = await requestDodo(dodo, { path: `/products/${id}`, schema: productSchema });
-  return read.isOk() && matchesProduct(item, read.value);
+  if (!/^[\w-]+$/u.test(id)) return mismatch(item);
+  const read = await requestDodo(dodo, { path: `/products/${id}`, schema: productSchema, signal });
+  if (read.isOk()) return matchesProduct(item, read.value) ? undefined : mismatch(item);
+  // Dodo answered that it has no such product. Every other failure says nothing about the price.
+  const unknownProduct = read.error.code === "UPSTREAM_ERROR" && read.error.status === 404;
+  return unknownProduct ? mismatch(item) : { reason: "provider_unavailable" };
+}
+
+async function mapParallel<T, R>(items: readonly T[], maxParallel: number, run: (item: T) => Promise<R>) {
+  const queue = items.entries();
+  const results: R[] = [];
+  const worker = async () => {
+    for (const [index, item] of queue) results[index] = await run(item);
+  };
+  await Promise.all(Array.from({ length: Math.min(maxParallel, items.length) }, worker));
+  return results;
 }
 
 function sameTerms(a: Entry, b: Entry) {
@@ -106,23 +144,30 @@ function sharesProduct(a: Entry, b: Entry) {
   return a.dodoProductId === b.dodoProductId;
 }
 
-/** Checks only changed offers. A product keeps its terms even if removed and later restored. */
+/**
+ * Checks only changed offers, and answers nothing when Dodo confirms every one of them.
+ * A product keeps its terms even if removed and later restored.
+ */
 export async function checkCatalog(
   active: Catalog,
   next: Catalog,
-  settings?: DodoSettings,
+  settings?: BillingSettings,
   history?: () => Promise<Catalog[]>,
-) {
+): Promise<CatalogRefusal | undefined> {
   const current = prices(active);
   const candidate = prices(next);
   const changed = candidate
-    .filter(isLinked)
+    .filter(isForSale)
     .filter((item) => !current.some((p) => sharesProduct(p, item) && sameTerms(p, item)));
   if (changed.length === 0) return undefined;
   const previous = [...current, ...candidate, ...((await history?.()) ?? []).flatMap(prices)];
-  for (const item of changed) {
-    if (previous.some((p) => sharesProduct(p, item) && !sameTerms(p, item))) return item.label;
-    if (!settings || !(await confirmedByDodo(item, settings))) return item.label;
-  }
-  return undefined;
+  const reused = changed.find((item) => previous.some((p) => sharesProduct(p, item) && !sameTerms(p, item)));
+  if (reused) return mismatch(reused);
+  if (!settings) return { reason: "provider_unavailable" };
+  const { dodo, catalogCheck } = settings;
+  const signal = AbortSignal.timeout(catalogCheck.deadlineMs);
+  const refusals = await mapParallel(changed, catalogCheck.maxParallel, (item) =>
+    compareWithDodo(item, dodo, signal),
+  );
+  return refusals.find((refusal) => refusal?.reason === "price_mismatch") ?? refusals.find(Boolean);
 }

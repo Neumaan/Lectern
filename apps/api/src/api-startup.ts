@@ -11,7 +11,12 @@ import {
   loadSettingsBucketEnv,
   loadUpstashEnv,
 } from "./env.ts";
-import { configureWorkspaceAuth, loadOutboundBudgets, type OutboundBudgets } from "./outbound-budgets.ts";
+import {
+  configureBilling,
+  configureWorkspaceAuth,
+  loadOutboundBudgets,
+  type OutboundBudgets,
+} from "./outbound-budgets.ts";
 import { createSentryReporter, type SentryReporter } from "./sentry.ts";
 
 function buildSentryReporter(
@@ -67,7 +72,6 @@ export function loadApiStartup(env: NodeJS.ProcessEnv, logger: ReturnType<typeof
   const settings = loadApiEnv(env);
   const publicSettings = loadPublicSettingsEnv(env);
   const budgets = loadOutboundBudgets(env);
-  const apiKey = loadDodoKey(env);
   const settingsBucket = loadSettingsBucketEnv(env, isHosted(env));
   const sentry = buildSentryReporter(env, settings.release, budgets, logger);
   const rateLimiter = buildRateLimiter(env, budgets, logger, sentry);
@@ -88,7 +92,7 @@ export function loadApiStartup(env: NodeJS.ProcessEnv, logger: ReturnType<typeof
       requireDurableCopy: settings.api.profile !== "local",
       publicSettingsCopyFile: publicSettings.PUBLIC_SETTINGS_COPY_FILE,
       publicSettingsBucket: settingsBucket && { binding: settingsBucket, ...budgets.r2 },
-      dodo: apiKey ? { ...budgets.dodo, apiKey } : undefined,
+      billing: configureBilling(loadDodoKey(env), budgets, logger),
       settingsDelivery: budgets.settingsDelivery,
       siteOrigin: publicSettings.PUBLIC_SITE_ORIGIN,
       emailChangeSignInWindowSeconds: budgets.emailChange.emailChangeSignInWindowSeconds,

@@ -1,13 +1,29 @@
+import { createLogger } from "@acme/logger";
 import { expect, test } from "vitest";
 import { bindShutdown, loadApiStartup } from "./api-startup.ts";
 
 test("only an API with Dodo credentials can check products, within its HTTP budget", () => {
   const env = { APP_PROFILE: "local", DODO_API_BASE_URL: "http://localhost:8011", DODO_DEADLINE_MS: "750" };
-  expect(loadApiStartup(env).options.dodo).toBeUndefined();
-  const { dodo } = loadApiStartup({ ...env, DODO_API_KEY: "offline" }).options;
-  expect(dodo).toMatchObject({ apiBaseUrl: "http://localhost:8011", apiKey: "offline", deadlineMs: 750 });
+  expect(loadApiStartup(env).options.billing).toBeUndefined();
+  const check = { CATALOG_CHECK_DEADLINE_MS: "900", CATALOG_CHECK_MAX_PARALLEL: "4" };
+  const { billing } = loadApiStartup({ ...env, ...check, DODO_API_KEY: "offline" }).options;
+  expect(billing).toMatchObject({
+    dodo: { apiBaseUrl: "http://localhost:8011", apiKey: "offline", deadlineMs: 750 },
+    catalogCheck: { deadlineMs: 900, maxParallel: 4 },
+  });
   expect(() => loadApiStartup({ ...env, DODO_API_KEY: " " })).toThrow("DODO_API_KEY");
   expect(() => loadApiStartup({ ...env, DODO_DEADLINE_MS: "9000" })).toThrow("DODO_DEADLINE_MS");
+});
+
+test("a failed Dodo call is logged with its code and status only", () => {
+  const lines: string[] = [];
+  const logger = createLogger({ write: (line) => void lines.push(line) });
+  const { billing } = loadApiStartup({ APP_PROFILE: "local", DODO_API_KEY: "offline-key" }, logger).options;
+  billing?.dodo.onFailure?.({ code: "UPSTREAM_ERROR", status: 401 });
+  expect(lines.map((line) => JSON.parse(line) as unknown)).toEqual([
+    expect.objectContaining({ level: 40, msg: "Dodo request failed", errCode: "UPSTREAM_ERROR", status: 401 }),
+  ]);
+  expect(lines.join("")).not.toContain("offline-key");
 });
 
 test("refuses settings delivery attempts outside the limits.json bounds", () => {

@@ -142,7 +142,7 @@ async function createBrowserApi(path: string, token: string) {
   };
   const dodo = await startDodo();
   const api = createApi(undefined, {
-    dodo: dodo.options,
+    billing: dodo.billing,
     workspaceOrigin,
     workspaceAuth: (accounts) => createClerkWorkspaceAuth(session, clerk.provider, accounts),
     siteOrigin: `http://${host}:${ports.site}`,

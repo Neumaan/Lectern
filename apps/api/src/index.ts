@@ -36,7 +36,7 @@ import {
 } from "./public-settings-store.ts";
 import { createApiRateLimits, type ApiRateLimits, type RateLimiter } from "./rate-limit.ts";
 import { registerPrivateRoutes } from "./request-policy.ts";
-import type { DodoSettings } from "@acme/billing";
+import type { BillingSettings } from "@acme/billing";
 import { createRuntimeSettingsService } from "./runtime-settings-service.ts";
 import type { SentryReporter } from "./sentry.ts";
 import {
@@ -64,7 +64,7 @@ export type ApiOptions = PublicSettingsCopyOptions & {
   siteOrigin?: string | undefined;
   publicSettingsStore?: PublicSettingsStore;
   requireDurableCopy?: boolean;
-  dodo?: DodoSettings | undefined;
+  billing?: BillingSettings | undefined;
   productSettings?: ProductSettings;
   extraRouter?: Record<string, AnyRouter>;
   database?: Database;
@@ -151,10 +151,10 @@ function registerOptionalRoutes<TLogger extends FastifyBaseLogger>(
   const { store, options, authorizeStaff, rateLimits } = context;
   const { database } = options;
   if (database && authorizeStaff) {
-    const { productSettings: initial, dodo } = options;
+    const { productSettings: initial, billing } = options;
     registerConfigRoutes(
       api,
-      createRuntimeSettingsService({ database, publicCopy: store, initial, dodo }),
+      createRuntimeSettingsService({ database, publicCopy: store, initial, billing }),
       authorizeStaff,
       rateLimits,
     );
