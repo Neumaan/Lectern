@@ -1,4 +1,5 @@
-import { generateKeyPairSync, sign } from "node:crypto";
+import { sign } from "node:crypto";
+import { createJwtSigner } from "./clerk-test-helpers.ts";
 import { expect, test } from "vitest";
 import { clerkFixture, fixtureSessionExpiry } from "../../../../tests/fakes/clerk.ts";
 import { createClerkSessionProvider, createClerkWorkspaceAuth } from "../../index.ts";
@@ -49,9 +50,7 @@ test.each([
 });
 
 function buildSignedFactorJwt(fixture: ReturnType<typeof clerkFixture>, iat: number) {
-  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  const header = encode({ alg: "RS256", typ: "JWT", cat: "cl_B7d4PD111AAA" });
+  const { privateKey, publicKey, encode, header } = createJwtSigner();
   const claims = {
     iss: fixture.options.issuer,
     azp: origin,

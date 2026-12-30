@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import { afterAll, beforeAll } from "vitest";
 import { clerkFixture } from "../../../../tests/fakes/clerk.ts";
 import { createFetchHarness } from "../../../../tests/fakes/fetch-harness.ts";
@@ -118,4 +119,11 @@ export function providerWithBudget(
     onInvalidToken() {},
     onProviderFailure,
   });
+}
+
+export function createJwtSigner() {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const header = encode({ alg: "RS256", typ: "JWT", cat: "cl_B7d4PD111AAA" });
+  return { privateKey, publicKey, encode, header };
 }

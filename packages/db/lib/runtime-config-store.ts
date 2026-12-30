@@ -40,11 +40,15 @@ export type ConfigAuditRecord = {
 
 const isoTimestampSchema = z.union([z.date().transform((date) => date.toISOString()), z.iso.datetime()]);
 
-export const receiptRowSchema = z.object({
-  request_hash: z.string().length(64),
+const versionFields = {
   previous_version: z.coerce.number().int().positive().nullable(),
   resulting_version: z.coerce.number().int().positive(),
   source_version: z.coerce.number().int().positive().nullable(),
+};
+
+export const receiptRowSchema = z.object({
+  request_hash: z.string().length(64),
+  ...versionFields,
   delivery_status: z.enum(["pending", "delivered"]),
 });
 
@@ -62,9 +66,7 @@ export const auditRowSchema = z.object({
   id: z.string().min(1),
   action: z.enum(["publish", "rollback"]),
   actor_id: userIdSchema,
-  previous_version: z.coerce.number().int().positive().nullable(),
-  resulting_version: z.coerce.number().int().positive(),
-  source_version: z.coerce.number().int().positive().nullable(),
+  ...versionFields,
   reason: z.string().nullable(),
   created_at: isoTimestampSchema,
 });
