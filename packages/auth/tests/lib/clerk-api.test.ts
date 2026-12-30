@@ -49,7 +49,7 @@ test("retries a session lookup within the Clerk budget and never retries a mint"
 });
 
 test("gives up on a Clerk lookup at the configured deadline", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance", "Date"] });
   const harness = createFetchHarness();
   harness.install();
   onTestFinished(() => {
