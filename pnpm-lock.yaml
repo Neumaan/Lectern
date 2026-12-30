@@ -207,6 +207,9 @@ importers:
       '@acme/auth':
         specifier: workspace:*
         version: link:packages/auth
+      '@acme/billing':
+        specifier: workspace:*
+        version: link:packages/billing
       '@acme/config':
         specifier: workspace:*
         version: link:packages/config
