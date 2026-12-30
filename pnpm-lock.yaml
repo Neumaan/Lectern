@@ -363,6 +363,9 @@ importers:
       '@acme/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@acme/email':
+        specifier: workspace:*
+        version: link:../../packages/email
       '@acme/errors':
         specifier: workspace:*
         version: link:../../packages/errors

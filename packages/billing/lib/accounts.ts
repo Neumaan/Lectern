@@ -84,3 +84,12 @@ export async function updateNoticeAddress(tx: TenantTransaction, address: string
   );
   return customerId;
 }
+
+/** Reads the account's verified notice address inside a tenant transaction. */
+export async function readNoticeAddress(tx: TenantTransaction): Promise<string | undefined> {
+  const [row] = await tx.execute(
+    "SELECT notice_address FROM app.billing_accounts WHERE tenant_id = app.current_tenant_id()",
+  );
+  const address = row?.["notice_address"];
+  return typeof address === "string" ? address : undefined;
+}

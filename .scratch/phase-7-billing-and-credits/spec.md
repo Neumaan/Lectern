@@ -455,7 +455,7 @@ Tickets 01 and 29 need the project owner. With 02 complete, 03 and 31 can procee
 | [14 Upgrade a monthly plan now](issues/14-upgrade-monthly.md)                                | ready-for-agent | 01, 08, 09, 13                         |
 | [15 Upgrade an annual plan for the difference](issues/15-upgrade-annual.md)                  | ready-for-agent | 01, 14                                 |
 | [16 Downgrade or shorten the plan at renewal](issues/16-change-at-renewal.md)                | ready-for-agent | 01, 14                                 |
-| [17 Send an email when paid access ends](issues/17-send-first-notice.md)                     | ready-for-agent | 07, 33                                 |
+| [17 Send an email when paid access ends](issues/17-send-first-notice.md)                     | done            | 07, 33                                 |
 | [18 Run billing checks once a day](issues/18-daily-billing-run.md)                           | ready-for-agent | 12, 17, 32                             |
 | [19 Apply a new price at each next renewal](issues/19-apply-new-prices.md)                   | ready-for-agent | 16, 18                                 |
 | [20 Remind owners about low and expiring credits](issues/20-credit-reminders.md)             | ready-for-agent | 08, 11, 18                             |

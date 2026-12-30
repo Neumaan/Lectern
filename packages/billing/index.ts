@@ -1,3 +1,4 @@
+export { readNoticeAddress } from "./lib/accounts.ts";
 export {
   addUtcMonths,
   creditMonthEnd,

@@ -5,7 +5,7 @@ import { refused, startCheckout, type CheckoutOptions, type CheckoutResult } fro
 import { syncCustomerAddress } from "./dodo-customer.ts";
 import type { Offer } from "./orders.ts";
 import { readSubscriptionState } from "./subscription-state.ts";
-import type { SyncTarget } from "./sync.ts";
+import type { AccessEndedNotifier, SyncTarget } from "./sync.ts";
 
 type PlanPrice = {
   intervalMonths: number;
@@ -30,7 +30,7 @@ export type PlanCatalog = {
   }[];
 };
 
-export type CustomerOptions = {
+export type CustomerOptions = Pick<AccessEndedNotifier, "onAccessEnded" | "deliverNotices"> & {
   database: Pick<Database, "withTenant">;
   now: () => Date;
   /** The catalog of the active published settings version. */
@@ -115,16 +115,10 @@ async function syncIfPeriodEnded(
 
 const defaultKept: readonly ("view" | "delete" | "revoke")[] = ["view", "delete", "revoke"];
 
-async function overviewSubscription(
-  database: Pick<Database, "withTenant">,
-  tenantId: TenantId | undefined,
-  catalog: PlanCatalog,
-  now: Date,
+function toSubscriptionSummary(
+  sub: Awaited<ReturnType<typeof readSubscriptionState>>,
+  keptActions: PlanCatalog["keptActions"],
 ) {
-  if (tenantId === undefined) return undefined;
-  const sub = await database.withTenant(tenantId, (tx) =>
-    readSubscriptionState(tx, { graceDays: catalog.graceDays ?? 0, now }),
-  );
   if (
     sub.state === "none" ||
     sub.planKey === undefined ||
@@ -141,8 +135,27 @@ async function overviewSubscription(
     renewalStatus: sub.renewalStatus,
     ...(sub.periodEnd !== undefined ? { periodEnd: sub.periodEnd.toISOString() } : {}),
     ...(sub.graceEndsAt !== undefined ? { graceEndsAt: sub.graceEndsAt.toISOString() } : {}),
-    keptActions: [...(catalog.keptActions ?? defaultKept)],
+    keptActions: [...(keptActions ?? defaultKept)],
   };
+}
+
+async function overviewSubscription(
+  options: Pick<CustomerOptions, "database" | "onAccessEnded" | "deliverNotices">,
+  tenantId: TenantId | undefined,
+  catalog: PlanCatalog,
+  now: Date,
+) {
+  if (tenantId === undefined) return undefined;
+  const result = await options.database.withTenant(tenantId, async (tx) => {
+    const sub = await readSubscriptionState(tx, { graceDays: catalog.graceDays ?? 0, now });
+    const queued =
+      sub.state === "ended" && sub.subscriptionId !== undefined && options.onAccessEnded !== undefined
+        ? await options.onAccessEnded(tx, sub.subscriptionId, now)
+        : false;
+    return { sub, queued };
+  });
+  if (result.queued && options.deliverNotices !== undefined) await options.deliverNotices(tenantId);
+  return toSubscriptionSummary(result.sub, catalog.keptActions);
 }
 
 /** What an account owner can see and change about their own billing. */
@@ -156,7 +169,7 @@ export function createCustomer(options: CustomerOptions) {
       }
       await syncIfPeriodEnded(options, tenantId);
       const catalog = await options.catalog();
-      const subscription = await overviewSubscription(database, tenantId, catalog, now());
+      const subscription = await overviewSubscription(options, tenantId, catalog, now());
       return {
         salesOpen: selling !== undefined && catalog.newSalesAllowed,
         plans: visiblePlans(catalog),

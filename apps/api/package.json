@@ -15,6 +15,7 @@
     "@acme/billing": "workspace:*",
     "@acme/config": "workspace:*",
     "@acme/db": "workspace:*",
+    "@acme/email": "workspace:*",
     "@acme/errors": "workspace:*",
     "@acme/http": "workspace:*",
     "@acme/ids": "workspace:*",
