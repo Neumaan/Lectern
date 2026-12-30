@@ -28,6 +28,11 @@ An individual page within a **Deck**.
 
 Content used to inform a new **Deck**, including customer uploads, supplied URLs and public sources found by web research.
 
+**Brief**
+
+What an **Account owner** writes to describe the **Deck** they want before submitting it. An unfinished **Brief** is not a **Chat**.
+_Avoid_: prompt, in domain text
+
 **Theme**
 
 A reusable set of visual choices for a **Deck**, including colors, fonts, backgrounds and branding. A customer can create a **Theme** from a PowerPoint upload.
@@ -36,6 +41,19 @@ A reusable set of visual choices for a **Deck**, including colors, fonts, backgr
 
 A reusable starting **Deck** with slide layouts and editable elements. An imported **Deck** can be saved as a **Template**.
 
+**Starter template**
+
+A **Template** that Lectern provides to every customer. **Visitors** can preview the ones made public. **Templates** that customers create stay private.
+
+**Example**
+
+A finished sample **Deck** made by Lectern and shown on the public site. Its **Brief** can be reused as a starting point.
+
+**Sample deck**
+
+The one **Deck** the homepage follows from **Brief** to finished files. It has no page of its own and can't be reused.
+_Avoid_: demo, example
+
 **Brand kit**
 
 A customer's reusable set of branding assets and rules, such as logos, colors and typography, for their **Decks**.
@@ -43,6 +61,10 @@ A customer's reusable set of branding assets and rules, such as logos, colors an
 **Brand kit editor**
 
 The workspace where an account owner creates and maintains a **Brand kit** for reuse across **Decks** and their PowerPoint exports.
+
+**Visitor**
+
+A person on the public site who is not signed in. Someone who opens a share link is a **Guest**.
 
 **Guest**
 
@@ -145,6 +167,11 @@ The permanent record of every **Credit** granted, held, charged, released, expir
 **Estimate**
 
 The **Credits** Lectern expects an AI action to cost, shown before approval.
+
+**Slide range**
+
+The approximate number of slides a **Plan's** monthly **Credits** can create. It helps a **Visitor** compare **Plans** and promises no exact amount.
+_Avoid_: slide estimate
 
 **Credit pack**
 
