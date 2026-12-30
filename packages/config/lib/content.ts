@@ -112,6 +112,7 @@ export const uiLabelsSchema = z
     details: label,
     trace: label,
     resizePanels: label,
+    resizeDrawer: label,
     searchCommands: label,
     noCommands: label,
     noMatches: label,
