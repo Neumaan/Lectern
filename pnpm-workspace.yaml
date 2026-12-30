@@ -24,7 +24,6 @@ overrides:
 
 minimumReleaseAgeExclude:
   - knip@6.56.2
-  - react-resizable-panels@4.27.6
   - "@electric-sql/pglite@0.6.4"
 permissions:
   "@tanstack/react-router":

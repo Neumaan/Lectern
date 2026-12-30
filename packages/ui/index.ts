@@ -251,5 +251,6 @@ export * from "./lib/context-menu.tsx";
 export * from "./lib/dropdown-menu.tsx";
 export * from "./lib/popovers.tsx";
 export * from "./lib/sheet.tsx";
+export { createResizableController } from "./lib/resizable.tsx";
 export { UiKitProvider } from "./lib/ui-kit.tsx";
 export { cn } from "./lib/utils.ts";
