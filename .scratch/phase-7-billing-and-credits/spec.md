@@ -463,7 +463,7 @@ Tickets 01 and 29 need the project owner. With 02 complete, 03 and 31 can procee
 | [22 Show invoices and downloads](issues/22-show-invoices.md)                                 | ready-for-agent | 05                                     |
 | [23 Handle disputes and refunds](issues/23-disputes-and-refunds.md)                          | ready-for-agent | 01, 08, 13                             |
 | [24 Stop billing a disabled account](issues/24-stop-renewal-on-ban.md)                       | ready-for-agent | 13, 18                                 |
-| [25 Correct an account's credits by command](issues/25-correct-credits.md)                   | ready-for-agent | 06                                     |
+| [25 Correct an account's credits by command](issues/25-correct-credits.md)                   | done            | 06                                     |
 | [26 Deliver Dodo and Brevo secrets to staging](issues/26-provider-secrets-and-budgets.md)    | ready-for-agent | 05, 17                                 |
 | [27 Record access rules and billing runbooks](issues/27-access-review-and-runbooks.md)       | ready-for-agent | 15, 19, 20, 21, 22, 23, 24, 25, 26, 34 |
 | [28 Verify billing on staging with Dodo test mode](issues/28-verify-billing-on-staging.md)   | ready-for-human | 27                                     |
