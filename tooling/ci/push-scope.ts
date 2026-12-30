@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-// Markdown outside the app and package source. No check reads these files, so a push that changes
-// only them skips the full check. Site pages under apps/ are product content and still get it.
+// Markdown outside the app and package source. The commit hook has already checked the tickets among
+// these files, so a push that changes only them checks nothing. Site pages under apps/ are product content.
 const docsFile = /^(?:(?:docs|\.scratch)\/.+|[^/]+)\.md$/u;
 const absent = /^0+$/u;
 // CI runs on pull requests only, so a direct push here has no other full check.
@@ -22,10 +22,19 @@ export function gitDiff(from: string, to: string, cwd = process.cwd()) {
   return result.status === 0 ? result.stdout.split("\0").filter((path) => path !== "") : undefined;
 }
 
-/** The commits already on the remote that the pushed work starts from. */
+/**
+ * The commits already on the remote that the pushed work starts from. None when the checkout lacks some of
+ * that work, because the checks read the checkout.
+ */
 export function remoteBoundary(commits: string[], cwd = process.cwd()) {
+  const missing = git(["rev-list", "--max-count=1", ...commits, "--not", "HEAD"], cwd);
   const result = git(["rev-list", "--boundary", ...commits, "--not", "--remotes=origin"], cwd);
-  const lines = result.status === 0 ? result.stdout.split(/\r?\n/u) : [];
+  if (missing.status !== 0 || result.status !== 0) {
+    process.stderr.write(`Checking everything: git cannot compare the push. ${missing.stderr || result.stderr}`);
+    return [];
+  }
+  if (missing.stdout !== "") return [];
+  const lines = result.stdout.split(/\r?\n/u);
   return lines.filter((line) => line.startsWith("-")).map((line) => line.slice(1));
 }
 

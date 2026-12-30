@@ -90,6 +90,9 @@ test("remoteBoundary finds the pushed commit that a stack of new branches starts
   expect(remoteBoundary([first, second], repo)).toEqual([pushed]);
   expect(remoteBoundary([pushed], repo)).toEqual([]);
   expect(remoteBoundary(["f".repeat(pushed.length)], repo)).toEqual([]);
+  git("checkout", "-q", "--detach", first);
+  expect(remoteBoundary([first], repo)).toEqual([pushed]);
+  expect(remoteBoundary([first, second], repo)).toEqual([]);
 });
 
 test("gitDiff lists both sides of a rename and returns undefined for an unknown commit", async () => {

@@ -59,6 +59,7 @@ export function changedCheckSteps(touched: string[], maxWorkers: number): Step[]
         "--run",
         "--passWithNoTests",
         `--maxWorkers=${maxWorkers}`,
+        "--testTimeout=30000",
         "--exclude=**/.stryker-tmp/**",
       ],
       relatedPaths(touched),

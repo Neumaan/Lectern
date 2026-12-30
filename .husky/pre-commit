@@ -1,7 +1,7 @@
 gitleaks git --staged --redact=100 --verbose --timeout=120 . || exit $?
 lint-staged --hide-unstaged --relative || exit $?
-# A deleted test or script counts too, so this run also takes deleted files.
-lint-staged --hide-unstaged --diff-filter=ACMRD --config tooling/policy/lint-staged.json || exit $?
+# These read the whole repo, so hide what is not staged, new files too. A deleted test counts as a change.
+lint-staged --hide-all --diff-filter=ACMRD --config tooling/policy/lint-staged.json || exit $?
 
 # CI scans every pull request, so a new advisory stops only the commits that change dependencies.
 git diff --cached --quiet -- pnpm-lock.yaml && exit 0

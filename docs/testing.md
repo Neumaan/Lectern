@@ -174,11 +174,12 @@ The Vitest suite runs with no `APP_ENVIRONMENT`, as it does in the pre-push hook
 
 The pre-push hook blocks pushes to `main`. `tooling/ci/push-scope.ts` then picks what to check:
 
-- **Only Markdown** under `docs/`, `.scratch/` or the repository root: nothing.
-- **A push to `stage`**, or work with no single starting point on the remote: `pnpm check`, because CI runs on pull requests only.
-- **Any other branch**: `pnpm check:changed` against the last pushed commit, `pnpm typecheck` and `pnpm deps:check`. It runs the affected tests. CI runs them all on the pull request.
+- **Only Markdown** under `docs/`, `.scratch/` or the repository root, on a branch the remote already has: nothing.
+- **A push to `stage`**: `pnpm check`, because CI runs on pull requests only.
+- **Work it cannot compare**: `pnpm check`. Examples are a branch that just merged `stage`, and a branch that is not checked out.
+- **Any other branch**: `pnpm check:changed` against the last pushed commit, `pnpm typecheck` and `pnpm deps:check`. It runs only the tests that import a changed file. A test that reads a migration, a hook, a workflow or the lockfile runs in CI, which runs every test on the pull request.
 
-The last two also run `pnpm knip` and `pnpm dup`.
+All but the first also run `pnpm knip` and `pnpm dup`.
 
 ### Compatibility and nightly checks
 

@@ -94,7 +94,7 @@ test("pre-commit scans for advisories only when the lockfile is staged", async (
   const checks = [
     "gitleaks git --staged --redact=100 --verbose --timeout=120 .",
     "lint-staged --hide-unstaged --relative",
-    "lint-staged --hide-unstaged --diff-filter=ACMRD --config tooling/policy/lint-staged.json",
+    "lint-staged --hide-all --diff-filter=ACMRD --config tooling/policy/lint-staged.json",
   ];
   expect(await run("pre-commit")).toEqual({ status: 0, calls: checks });
   for (const [index, FAIL] of checks.entries()) {
