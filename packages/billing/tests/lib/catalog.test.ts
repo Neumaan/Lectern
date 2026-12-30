@@ -29,6 +29,8 @@ test("compares a yearly product with the full published price and rejects uncert
   expect(await checkCatalog(active, candidate, fake.options)).toBe("Custom");
   fake.overrides.set("pdt_year", { is_recurring: false });
   expect(await checkCatalog(active, candidate, fake.options)).toBe("Custom");
+  fake.overrides.set("pdt_year", { price: { ...annual, type: "one_time_price" } });
+  expect(await checkCatalog(active, candidate, fake.options)).toBe("Custom");
   fake.overrides.clear();
   for (const difference of [
     { price: 2501 },
@@ -81,8 +83,6 @@ test("verifies linked packs by ID and terms while skipping unchanged or malforme
     expect(await checkCatalog(empty, catalog, fake.options)).toBe("Add credits");
   }
   fake.overrides.clear();
-  const old = { ...pack, dodoProductId: "previous" };
-  expect(await checkCatalog({ ...catalog, packs: [old] }, catalog, fake.options)).toBeUndefined();
   const previous = { ...catalog, packs: [{ ...pack, taxIncluded: false }] };
   expect(await checkCatalog(previous, catalog, fake.options)).toBe("Add credits");
   fake.requests.length = 0;
@@ -91,4 +91,34 @@ test("verifies linked packs by ID and terms while skipping unchanged or malforme
     expect(await checkCatalog(empty, { ...catalog, packs }, fake.options)).toBe("Add credits");
   }
   expect(fake.requests).toEqual([]);
+});
+
+test("checks replacement products even at the same price and keeps IDs tied to their offer", async () => {
+  const fake = await startDodo();
+  onTestFinished(fake.close);
+  const active = { plans: [], packs: [pack] };
+  const replacement = { ...pack, dodoProductId: "new_product" };
+  const next = { plans: [], packs: [replacement] };
+  expect(await checkCatalog(active, next, fake.options)).toBe("Add credits");
+  const terms = { type: "one_time_price", price: 120, currency: "USD", tax_inclusive: true };
+  fake.products.set("new_product", terms);
+  const other = { ...pack, key: "another", usdCents: 200, dodoProductId: "another_product" };
+  const current = { plans: [], packs: [pack, other] };
+  const revised = { plans: [], packs: [replacement, other] };
+  expect(await checkCatalog(current, revised, fake.options)).toBeUndefined();
+  const duplicate = { ...replacement, key: "duplicate" };
+  expect(await checkCatalog(next, { ...next, packs: [replacement, duplicate] }, fake.options)).toBe("Add credits");
+});
+
+test("accepts a custom billing interval only when Dodo matches it", async () => {
+  const fake = await startDodo();
+  onTestFinished(fake.close);
+  const price = { intervalMonths: 3, dodoProductId: "quarter", usdCents: 2500, taxIncluded: false };
+  const next = { plans: [{ key: "custom", label: "Quarterly", prices: [price] }], packs: [] };
+  const empty = { plans: [], packs: [] };
+  const terms = { ...annual, payment_frequency_interval: "Month", payment_frequency_count: 3 };
+  fake.products.set("quarter", { ...terms, purchasing_power_parity: false });
+  expect(await checkCatalog(empty, next, fake.options)).toBeUndefined();
+  fake.products.set("quarter", { ...terms, payment_frequency_interval: "Week" });
+  expect(await checkCatalog(empty, next, fake.options)).toBe("Quarterly");
 });

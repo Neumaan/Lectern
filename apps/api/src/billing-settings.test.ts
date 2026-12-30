@@ -42,3 +42,25 @@ test("price checks guard publish and rollback without blocking unrelated edits o
   ).rejects.toMatchObject(rejection);
   expect((await service.getHistory(operator)).activeVersion).toBe(3);
 }, 30_000);
+
+test("an unreachable Dodo blocks a linked price change but leaves other settings writable", async () => {
+  const fake = await startDodo();
+  onTestFinished(fake.close);
+  const { service, operator } = await setupPublisher(fake.options);
+  const billing = billingCatalogFor();
+  const [pack] = billing.packs;
+  if (!pack) throw new Error("Expected a configured credit pack");
+  pack.dodoProductId = pack.key;
+  const settings = { ...defaultProductSettings, billing };
+  await service.publish(operator, { expectedVersion: 0, idempotencyKey: "linked", settings });
+  await fake.close();
+  const edit = { expectedVersion: 1, idempotencyKey: "edit", settings };
+  pack.dodoProductId = "replacement";
+  await expect(service.publish(operator, edit)).rejects.toMatchObject({
+    issues: [{ path: "billing", message: pack.label }],
+  });
+  pack.dodoProductId = pack.key;
+  settings.appName = "Updated during outage";
+  expect((await service.publish(operator, edit)).resultingVersion).toBe(2);
+  expect((await service.getHistory(operator)).versions[0]?.settings.appName).toBe("Updated during outage");
+}, 30_000);
