@@ -31,5 +31,8 @@ test("marks only the thumbnail of the page the shared controller shows", async (
     </>,
   );
   await waitFor(() => expect(screen.getByRole("button", { pressed: true }).textContent).toBe("Revenue"));
-  expect(screen.getByRole("button", { pressed: false }).textContent).toBe("Hiring");
+  const hiring = screen.getByRole("button", { pressed: false });
+  expect(hiring.textContent).toBe("Hiring");
+  const touchSize = ["pointer-coarse:min-h-11", "pointer-coarse:min-w-11"];
+  expect(touchSize.filter((name) => hiring.classList.contains(name))).toEqual(touchSize);
 });

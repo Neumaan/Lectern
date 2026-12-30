@@ -24,7 +24,7 @@ import {
 const formats = ["PowerPoint", "PDF", "PNG images"].map((label) => ({ value: label, label }));
 const sections = ["Introduction", "Revenue by region", "Customer wins", "Hiring plan"];
 
-function SlidePicker(props: Parameters<typeof SelectRoot<string>>[0]) {
+function SlidePicker(props: { defaultOpen?: boolean; presentation?: "popover" | "sheet" }) {
   return (
     <SelectRoot defaultValue="14" {...props}>
       <SelectTrigger aria-label="Start from slide">

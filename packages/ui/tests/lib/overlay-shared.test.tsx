@@ -75,6 +75,7 @@ test("renders shared menu checkbox and radio indicators through Menubar", () => 
   const fit = screen.getByRole("menuitemradio", { name: "Fit screen" });
   expect(fit.getAttribute("data-slot")).toBe("menubar-radio-item");
   expect(fit.getAttribute("aria-checked")).toBe("true");
+  expect([rulers, fit].map((row) => row.classList.contains("pointer-coarse:min-h-11"))).toEqual([true, true]);
   expect(screen.getByRole("menuitemradio", { name: "Actual size" }).getAttribute("aria-checked")).toBe("false");
 });
 

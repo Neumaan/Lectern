@@ -52,14 +52,14 @@ export function CommandInput({ className, ...props }: ComponentProps<typeof Part
   const labels = useUiLabels();
   return (
     <div
-      className="mb-2 flex h-9 items-center gap-2 rounded-md border border-border bg-surface-elevated px-3"
+      className="mb-2 flex h-9 items-center gap-2 rounded-md border border-border bg-surface-elevated px-3 pointer-coarse:h-11"
       data-slot="command-input-wrapper"
     >
       <Search aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       <Parts.CommandInput
         aria-label={labels.searchCommands}
         className={cn(
-          "flex h-full w-full bg-transparent py-1 text-sm text-foreground placeholder:text-muted-foreground outline-none disabled:cursor-not-allowed disabled:text-disabled-foreground",
+          "flex h-full w-full bg-transparent py-1 text-sm pointer-coarse:text-base text-foreground placeholder:text-muted-foreground outline-none disabled:cursor-not-allowed disabled:text-disabled-foreground",
           className,
         )}
         data-slot="command-input"

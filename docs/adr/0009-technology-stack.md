@@ -16,7 +16,7 @@ Eight research files under the `techstack` name proposed mutually incompatible s
 - Auth: Clerk behind a swappable adapter, internal user id authoritative (D-024).
 - Billing: Dodo Payments with our own Postgres credit ledger (D-025).
 - Jobs: in the main process, with Upstash Redis for rate limits, progress and view counters; Mastra for AI workflows; no Inngest (D-026).
-- Editor: shadcn/ui with Base UI, Tailwind v4, Lucide, TanStack Router and Query, Zustand with Immer, XState, Tiptap, react-moveable, Recharts (D-027).
+- Editor: shadcn/ui with Base UI, UI SDK for [selected controls](../../.scratch/phase-2-shared-packages/ui-sdk-migration-spec.md), Tailwind v4, Lucide, TanStack Router and Query, Zustand with Immer, XState, Tiptap, react-moveable, Recharts (D-027).
 - Exports: browser PptxGenJS for PPTX (D-028); the existing Go converter ("Gogonbutter") for PDF, with Typst as a secondary fallback (D-029).
 - Configuration: 1920 by 1080 stage default (D-030), model and provider choices from runtime config (D-033), Pexels then Unsplash for stock photos.
 - The detailed mechanics are in [tech-stack.md](../tech-stack.md).

@@ -15,7 +15,7 @@ Status: ready-for-agent
 - [x] An action that returns a promise keeps the menu open and marks the row as busy.
 - [x] Escape closes only the menu when it is inside a Base UI dialog or sheet, and focus returns to its trigger.
 - [x] The sheet's look is one shared piece that Select can reuse.
-- [x] Menubar and the other Base UI overlays are unchanged.
+- [x] Menubar and the other Base UI overlays keep running on Base UI, with the two changes under Comments.
 
 ## Comments
 
@@ -33,8 +33,20 @@ Status: ready-for-agent
 - UI SDK renders a popup beside its trigger instead of at the end of the page. A Base UI dialog ignores that a key press was handled, so the menu stops Escape from reaching it.
 - With reduced motion, UI SDK fades the sheet in and out. When a submenu changes the sheet's height, a phone sets the new height at once. A sheet forced onto a mouse-driven screen still moves for 200 milliseconds.
 - The work is four commits so that each stays under 400 changed lines.
+- On touch screens, rows are 44 pixels tall in a popover or context menu too, not only in the sheet. That includes checkbox and radio rows.
 
-- On touch screens, rows are 44 pixels tall in a popover or context menu too, not only in the sheet.
+**Changes to the Base UI overlays**
+
+- Those that can open inside a drawer draw into a layer above it. Toasts and the phone Sidebar do not. [Ticket 15](15-migrate-drawer.md) explains why.
+- Menubar and Combobox share their row style with these menus, so their rows are 44 pixels tall on touch screens too.
+
+**Checked in Chromium, with an emulated phone (390 by 844, touch) and a desktop**
+
+- Menu and Select open as a sheet on the phone and as a popover on the desktop, in Light and Dark.
+- A long press opens the context menu on the phone, with 44 pixel rows. Shift+F10 opens it on the desktop, and Escape returns focus to the slide.
+
+**Known limits**
+
 - A phone held sideways is wider than UI SDK's 640 pixel limit, so it gets the popover.
 - A slow drag that stops before the finger lifts springs back. A moving swipe closes the sheet.
 - Safe-area space and the pressed-row tint still need a look on a real phone.

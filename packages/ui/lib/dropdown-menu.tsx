@@ -21,6 +21,7 @@ import {
   MenuShortcut,
   type MenuItemExtraProps,
   type SubTriggerExtraProps,
+  keepEscapeInside,
   menuChoiceItemClass,
   menuContentClass,
   menuIndicatorClass,
@@ -91,11 +92,7 @@ export function DropdownMenuContent({
         return [menuContentClass, overlaySurfaceClass, "max-h-(--available-height) outline-none"];
       })}
       align={align}
-      onKeyDown={(event) => {
-        onKeyDown?.(event);
-        // A Base UI dialog around the menu would close on the same Escape.
-        if (event.key === "Escape") event.stopPropagation();
-      }}
+      onKeyDown={(event) => keepEscapeInside(event, onKeyDown)}
       sideOffset={sideOffset}
       {...props}
     >

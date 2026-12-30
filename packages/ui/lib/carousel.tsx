@@ -230,7 +230,7 @@ export function CarouselThumbnail({ controller, page, className, ...props }: Car
     <button
       aria-pressed={isCurrent}
       className={cn(
-        "block w-full overflow-hidden rounded-sm border-2 border-border text-foreground transition-colors aria-pressed:border-primary",
+        "block min-h-6 min-w-6 pointer-coarse:min-h-11 pointer-coarse:min-w-11 w-full overflow-hidden rounded-sm border-2 border-border text-foreground transition-colors aria-pressed:border-primary",
         focusRingClass,
         className,
       )}

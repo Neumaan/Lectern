@@ -35,7 +35,7 @@ function SlideEditor({ children, ...props }: ComponentProps<typeof Drawer>) {
         <DrawerTrigger render={<Button variant="secondary">Edit slide</Button>} />
         <DrawerContent>
           <DrawerTitle>Slide settings</DrawerTitle>
-          <Slider aria-label="Text size" className="my-4" data-drawer-no-drag defaultValue={[40]} />
+          <Slider aria-label="Text size" className="my-4" defaultValue={[40]} />
           {children}
           <DrawerClose render={<Button variant="outline">Done</Button>} />
         </DrawerContent>
@@ -48,8 +48,47 @@ const meta = { title: "Drawer/States", component: SlideEditor } satisfies Meta<t
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** Moves one finger down from the middle of an element, by most of the drawer so it closes at any speed. */
+async function swipeDown(target: Element, drawer: HTMLElement) {
+  const { left, top, width, height } = target.getBoundingClientRect();
+  const touchAt = (step: number) =>
+    new Touch({
+      identifier: 1,
+      target,
+      clientX: left + width / 2,
+      clientY: top + height / 2 + drawer.offsetHeight * step * 0.1,
+    });
+  const send = (type: string, touch: Touch, touches: Touch[]) =>
+    target.dispatchEvent(
+      new TouchEvent(type, { bubbles: true, cancelable: true, changedTouches: [touch], touches }),
+    );
+  send("touchstart", touchAt(0), [touchAt(0)]);
+  for (let step = 1; step <= 8; step += 1) {
+    await new Promise(requestAnimationFrame);
+    send("touchmove", touchAt(step), [touchAt(step)]);
+  }
+  send("touchend", touchAt(8), []);
+}
+
 const resting = { modalAbove: 0.25, snapPoints: [0.25, 0.5, 0.9] };
 export const Bottom: Story = {};
+export const SwipeToClose: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const trigger = canvas.getByRole("button", { name: "Edit slide" });
+    await userEvent.click(trigger);
+    const drawer = await canvas.findByRole("dialog", { name: "Slide settings" }, { timeout: 5000 });
+    const bottomGap = () => Math.round(window.innerHeight - drawer.getBoundingClientRect().bottom);
+    await waitFor(() => expect(bottomGap()).toBe(0));
+    const control = drawer.querySelector('[data-slot="slider"] > *');
+    if (control === null) throw new Error("The drawer has no slider to swipe on.");
+    await swipeDown(control, drawer);
+    await expect(bottomGap()).toBe(0);
+    await swipeDown(within(drawer).getByRole("heading", { name: "Slide settings" }), drawer);
+    await waitFor(() => expect(drawer).not.toBeInTheDocument());
+    await expect(trigger).toHaveFocus();
+  },
+};
 export const RightSide: Story = { args: { direction: "right" } };
 export const EditFromTop: Story = { args: { ...resting, direction: "top" } };
 export const LongContent: Story = {
@@ -78,6 +117,8 @@ export const EditBesideSlide: Story = {
         const { left, top } = nextSlide.getBoundingClientRect();
         await expect(nextSlide.contains(document.elementFromPoint(left + 8, top + 8))).toBe(pageTakesPresses);
         await expect(drawer.getAttribute("aria-modal")).toBe(pageTakesPresses ? null : "true");
+        const pageOverflow = getComputedStyle(document.documentElement).overflowY;
+        await expect(pageOverflow).toBe(pageTakesPresses ? "visible" : "hidden");
       });
     await expectRest(0.25, true);
     within(drawer).getByRole("button", { name: "Resize drawer" }).focus();

@@ -16,13 +16,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../index.ts";
-import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
+import { installElementAnimate, installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
 
 afterEach(cleanup);
 installJsdomObservers();
-// jsdom cannot show a popover, so it reports the open list as hidden. It has no Web Animations either.
+// jsdom cannot show a popover, so it reports the open list as hidden.
 configure({ defaultHidden: true });
-Object.defineProperty(Element.prototype, "animate", { value: () => ({ cancel() {}, pause() {} }) });
+installElementAnimate();
 
 test("renders composable Select with group label, separator and check indicator", async () => {
   const user = userEvent.setup();
