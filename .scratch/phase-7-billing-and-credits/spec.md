@@ -448,8 +448,8 @@ Tickets 01 and 29 need the project owner. With 02 complete, 03 and 31 can procee
 | [07 Handle a failed renewal and ended access](issues/07-grace-and-ended-access.md)           | ready-for-agent | 06                                     |
 | [08 Buy a credit pack](issues/08-buy-credit-pack.md)                                         | ready-for-agent | 07                                     |
 | [09 Show credits, expiry and history](issues/09-show-credits-and-history.md)                 | ready-for-agent | 06                                     |
-| [10 Hold credits for an approved estimate](issues/10-hold-credits.md)                        | ready-for-agent | 06                                     |
-| [11 Settle completed, failed and cancelled actions](issues/11-settle-holds.md)               | ready-for-agent | 10                                     |
+| [10 Hold credits for an approved estimate](issues/10-hold-credits.md)                        | done            | 06                                     |
+| [11 Settle completed, failed and cancelled actions](issues/11-settle-holds.md)               | done            | 10                                     |
 | [12 Release holds whose cost stays unknown](issues/12-release-unknown-holds.md)              | ready-for-agent | 11                                     |
 | [13 Cancel a plan and undo it](issues/13-cancel-and-undo.md)                                 | ready-for-agent | 07                                     |
 | [14 Upgrade a monthly plan now](issues/14-upgrade-monthly.md)                                | ready-for-agent | 01, 08, 09, 13                         |

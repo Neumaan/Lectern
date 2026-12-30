@@ -207,6 +207,9 @@ importers:
       '@acme/auth':
         specifier: workspace:*
         version: link:packages/auth
+      '@acme/billing':
+        specifier: workspace:*
+        version: link:packages/billing
       '@acme/config':
         specifier: workspace:*
         version: link:packages/config
@@ -572,9 +575,21 @@ importers:
 
   packages/billing:
     dependencies:
+      '@acme/db':
+        specifier: workspace:*
+        version: link:../db
+      '@acme/errors':
+        specifier: workspace:*
+        version: link:../errors
       '@acme/http':
         specifier: workspace:*
         version: link:../http
+      '@acme/ids':
+        specifier: workspace:*
+        version: link:../ids
+      '@acme/logger':
+        specifier: workspace:*
+        version: link:../logger
       zod:
         specifier: 4.6.7
         version: 4.6.7
