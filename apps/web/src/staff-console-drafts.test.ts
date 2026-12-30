@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { defaultProductSettings } from "@acme/config";
+import { billingCatalogFor, defaultProductSettings } from "@acme/config";
 import { act, renderHook } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { useActionDrafts } from "./staff-console-drafts.ts";
@@ -8,7 +8,8 @@ import { twoVersionHistory } from "./tests/staff-fixtures.ts";
 function renderDrafts() {
   let count = 0;
   const createKey = () => `key-${(count += 1)}`;
-  return renderHook(() => useActionDrafts(twoVersionHistory(2), createKey)).result;
+  const billingDefaults = { ...billingCatalogFor(defaultProductSettings), estimateMarginPercent: 29 };
+  return renderHook(() => useActionDrafts({ ...twoVersionHistory(2), billingDefaults }, createKey)).result;
 }
 
 const review = (activeVersion: number) => ({
@@ -20,6 +21,7 @@ const review = (activeVersion: number) => ({
 
 test("starts from the active version, offers the other one for rollback and renews the key on each change", () => {
   const drafts = renderDrafts();
+  expect(JSON.parse(drafts.current.draft)).toMatchObject({ billing: { estimateMarginPercent: 29 } });
   expect([drafts.current.comparedVersion, drafts.current.rollbackVersion]).toEqual([2, "1"]);
   const first = drafts.current.publishKey;
   act(() => drafts.current.changePublishReason("Rename"));
