@@ -15,8 +15,8 @@ import {
 } from "@ui-sdk/react/menu";
 import { renderElement, type RenderProp } from "@ui-sdk/react/primitive";
 import type { ClassValue } from "clsx";
-import { Check, ChevronRight, Circle, Loader2 } from "lucide-react";
-import { useId, type ComponentProps, type ReactNode } from "react";
+import { Check, ChevronLeft, ChevronRight, Circle, Loader2 } from "lucide-react";
+import { createContext, useContext, useId, type ComponentProps, type ReactNode } from "react";
 import {
   MenuShortcut,
   type MenuItemExtraProps,
@@ -28,6 +28,13 @@ import {
   menuLabelClass,
   menuSeparatorClass,
 } from "./overlay-shared.tsx";
+import {
+  PhoneSheetBody,
+  phoneSheetBackRowClass,
+  phoneSheetClass,
+  phoneSheetRowClass,
+  useInPhoneSheet,
+} from "./phone-sheet.tsx";
 import { useUiLabels } from "./ui-kit.tsx";
 import { cn, overlaySurfaceClass } from "./utils.ts";
 
@@ -47,15 +54,25 @@ function styled<S>(slot: string, { className, render }: PartStyle<S>, base: (sta
 }
 
 // Source: https://ui-sdk.dev/docs/react/components/menu#api-reference
-export function DropdownMenu(props: ComponentProps<typeof Menu>) {
+/** Opens as a sheet on small touch screens and as a popover elsewhere, unless `presentation` says otherwise. */
+export function DropdownMenu({ presentation = "auto", ...props }: ComponentProps<typeof Menu>) {
   const labels = useUiLabels();
-  return <Menu pendingAnnouncement={labels.loading} {...props} />;
+  return <Menu pendingAnnouncement={labels.loading} presentation={presentation} {...props} />;
 }
 
 export const DropdownMenuTrigger = MenuTrigger;
 export const DropdownMenuGroup = MenuGroup;
 export const DropdownMenuRadioGroup = MenuRadioGroup;
-export const DropdownMenuSub = MenuSub;
+
+const SubmenuTitleContext = createContext<string | undefined>(undefined);
+
+export function DropdownMenuSub(props: ComponentProps<typeof MenuSub>) {
+  return (
+    <SubmenuTitleContext.Provider value={useId()}>
+      <MenuSub {...props} />
+    </SubmenuTitleContext.Provider>
+  );
+}
 
 export function DropdownMenuContent({
   align = "center",
@@ -69,11 +86,10 @@ export function DropdownMenuContent({
 }: PartProps<ComponentProps<typeof MenuContent>>) {
   return (
     <MenuContent
-      {...styled(slot, { className, render }, () => [
-        menuContentClass,
-        overlaySurfaceClass,
-        "max-h-(--available-height) outline-none",
-      ])}
+      {...styled(slot, { className, render }, ({ nested, presentation }) => {
+        if (presentation === "sheet") return nested ? "outline-none" : phoneSheetClass;
+        return [menuContentClass, overlaySurfaceClass, "max-h-(--available-height) outline-none"];
+      })}
       align={align}
       onKeyDown={(event) => {
         onKeyDown?.(event);
@@ -83,18 +99,22 @@ export function DropdownMenuContent({
       sideOffset={sideOffset}
       {...props}
     >
-      {children}
+      {({ nested, presentation }) =>
+        presentation === "sheet" && !nested ? <PhoneSheetBody>{children}</PhoneSheetBody> : children
+      }
     </MenuContent>
   );
 }
 
 export function DropdownMenuSubContent(props: ComponentProps<typeof DropdownMenuContent>) {
+  const titleId = useContext(SubmenuTitleContext);
   return (
     <DropdownMenuContent
       align="start"
       alignOffset={0}
       data-slot="dropdown-menu-sub-content"
       sideOffset={2}
+      {...(useInPhoneSheet() && { "aria-labelledby": titleId })}
       {...props}
     />
   );
@@ -106,7 +126,13 @@ export function DropdownMenuLabel({
   render,
   ...props
 }: PartProps<ComponentProps<typeof MenuGroupLabel>>) {
-  return <MenuGroupLabel {...styled(slot, { className, render }, () => menuLabelClass)} {...props} />;
+  const inSheet = useInPhoneSheet();
+  return (
+    <MenuGroupLabel
+      {...styled(slot, { className, render }, () => [menuLabelClass, inSheet && "px-3 text-sm"])}
+      {...props}
+    />
+  );
 }
 
 export function DropdownMenuItem({
@@ -118,10 +144,12 @@ export function DropdownMenuItem({
   variant = "default",
   ...props
 }: PartProps<ComponentProps<typeof MenuItem>> & MenuItemExtraProps) {
+  const inSheet = useInPhoneSheet();
   return (
     <MenuItem
       {...styled(slot, { className, render }, ({ pending }) => [
         menuItemClassName(variant, inset),
+        inSheet && [phoneSheetRowClass, inset && "ps-11"],
         pending && "cursor-progress text-muted-foreground",
       ])}
       data-inset={inset ? "" : undefined}
@@ -138,8 +166,17 @@ export function DropdownMenuItem({
   );
 }
 
+function useChoiceClass() {
+  const inSheet = useInPhoneSheet();
+  return () => [menuChoiceItemClass, inSheet && [phoneSheetRowClass, "ps-11 pe-3"]];
+}
+
 function ChoiceIndicator({ children }: { children: ReactNode }) {
-  return <MenuItemIndicator className={menuIndicatorClass}>{children}</MenuItemIndicator>;
+  return (
+    <MenuItemIndicator className={cn(menuIndicatorClass, useInPhoneSheet() && "start-3 size-5")}>
+      {children}
+    </MenuItemIndicator>
+  );
 }
 
 export function DropdownMenuCheckboxItem({
@@ -152,11 +189,7 @@ export function DropdownMenuCheckboxItem({
 }: PartProps<Omit<ComponentProps<typeof MenuCheckboxItem>, "value">> & { value?: string }) {
   const id = useId();
   return (
-    <MenuCheckboxItem
-      {...styled(slot, { className, render }, () => menuChoiceItemClass)}
-      value={value ?? id}
-      {...props}
-    >
+    <MenuCheckboxItem {...styled(slot, { className, render }, useChoiceClass())} value={value ?? id} {...props}>
       <ChoiceIndicator>
         <Check aria-hidden="true" className="size-3.5" />
       </ChoiceIndicator>
@@ -173,7 +206,7 @@ export function DropdownMenuRadioItem({
   ...props
 }: PartProps<ComponentProps<typeof MenuRadioItem>>) {
   return (
-    <MenuRadioItem {...styled(slot, { className, render }, () => menuChoiceItemClass)} {...props}>
+    <MenuRadioItem {...styled(slot, { className, render }, useChoiceClass())} {...props}>
       <ChoiceIndicator>
         <Circle aria-hidden="true" className="size-2 fill-current" />
       </ChoiceIndicator>
@@ -188,13 +221,29 @@ export function DropdownMenuSeparator({
   render,
   ...props
 }: PartProps<ComponentProps<typeof MenuSeparator>>) {
-  return <MenuSeparator {...styled(slot, { className, render }, () => menuSeparatorClass)} {...props} />;
+  const inSheet = useInPhoneSheet();
+  return (
+    <MenuSeparator
+      {...styled(slot, { className, render }, () => [menuSeparatorClass, inSheet && "-mx-2 my-2"])}
+      {...props}
+    />
+  );
 }
 
 export function DropdownMenuShortcut(props: ComponentProps<"span">) {
   return <MenuShortcut dataSlot="dropdown-menu-shortcut" {...props} />;
 }
 
+function BackLabel() {
+  return (
+    <span className="absolute inset-y-0 start-3 flex items-center gap-1 text-sm font-normal text-muted-foreground">
+      <ChevronLeft aria-hidden="true" className="size-5 rtl:-scale-x-100" />
+      {useUiLabels().back}
+    </span>
+  );
+}
+
+/** In a sheet, UI SDK keeps the open trigger above its submenu, and a press on it closes only that submenu. */
 export function DropdownMenuSubTrigger({
   className,
   children,
@@ -203,14 +252,32 @@ export function DropdownMenuSubTrigger({
   render,
   ...props
 }: PartProps<ComponentProps<typeof MenuSubTrigger>> & SubTriggerExtraProps) {
+  const inSheet = useInPhoneSheet();
+  const titleId = useContext(SubmenuTitleContext);
   return (
     <MenuSubTrigger
-      {...styled(slot, { className, render }, () => menuItemClassName("default", inset))}
+      {...styled(slot, { className, render }, ({ open }) => [
+        menuItemClassName("default", inset),
+        inSheet && [phoneSheetRowClass, open ? phoneSheetBackRowClass : inset && "ps-11"],
+      ])}
       data-inset={inset ? "" : undefined}
       {...props}
     >
-      {children}
-      <ChevronRight aria-hidden="true" className="ms-auto size-4 text-muted-foreground rtl:-scale-x-100" />
+      {({ open }) =>
+        inSheet && open ? (
+          <>
+            <BackLabel />{" "}
+            <span className="flex items-center gap-2" id={titleId}>
+              {children}
+            </span>
+          </>
+        ) : (
+          <>
+            {children}
+            <ChevronRight aria-hidden="true" className="ms-auto size-4 text-muted-foreground rtl:-scale-x-100" />
+          </>
+        )
+      }
     </MenuSubTrigger>
   );
 }
