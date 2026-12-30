@@ -18,6 +18,7 @@ import {
 } from "@acme/api-contract";
 import {
   CONFIG_HISTORY_PATH,
+  CONFIG_HISTORY_ACCEPT,
   CONFIG_PUBLISH_PATH,
   CONFIG_REPAIR_PATH,
   CONFIG_REVIEW_PATH,
@@ -126,7 +127,7 @@ async function sendStaffRaw(
 ): Promise<RawResponse | undefined> {
   const result = await safeFetch(new URL(path, window.location.origin).href, {
     method,
-    headers: { accept: "application/json" },
+    headers: { accept: path === CONFIG_HISTORY_PATH ? CONFIG_HISTORY_ACCEPT : "application/json" },
     ...(options.json === undefined ? {} : { json: options.json }),
     raw: true,
     observe: true,
