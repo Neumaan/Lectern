@@ -4,9 +4,11 @@ import { afterEach, expect, test } from "vitest";
 import { frontendClerkToken } from "../../../../tests/fakes/clerk.ts";
 import * as fake from "../../../../tests/fakes/clerk-frontend-api.ts";
 import { createFetchHarness } from "../../../../tests/fakes/fetch-harness.ts";
+import { clearLeftoverTimers } from "../../../../tests/fakes/leftover-timers.ts";
 import { createClerkSignIn } from "../../index.ts";
 
 const fetchHarness = createFetchHarness();
+clearLeftoverTimers();
 
 afterEach(() => {
   fetchHarness.reset();
