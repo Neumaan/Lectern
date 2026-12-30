@@ -35,7 +35,7 @@ const renewedBody = { token: "renewed-jwt", expiresAt: "2026-12-28T22:00:00.000Z
 const visitAt = (secondsAfterIat: number, path = "/app", headers: Record<string, string> = cookieHeader) =>
   guardRequest(
     guard(() => new Date((iat + secondsAfterIat) * 1_000)),
-    new Request(`https://app.example.test${path}`, { headers }),
+    new Request(new URL(path, "https://app.example.test"), { headers }),
   );
 
 function trackPaths(handler: (path: string) => Response) {
@@ -49,9 +49,12 @@ function trackPaths(handler: (path: string) => Response) {
   return calls;
 }
 
-test("the public site sees true when the workspace silently renews an expired customer token", async () => {
+test.each([
+  ["https://app.example.test", "; Secure"],
+  ["http://workspace.localhost:5173", ""],
+])("the public site sees true when %s silently renews an expired customer token", async (host, suffix) => {
   const calls = trackPaths(() => Response.json(renewedBody));
-  const { decision, headers } = await visitAt(28_860, "/sign-in/session/status", {
+  const { decision, headers } = await visitAt(28_860, `${host}/sign-in/session/status`, {
     ...cookieHeader,
     origin: "https://site.example.test",
   });
@@ -59,7 +62,7 @@ test("the public site sees true when the workspace silently renews an expired cu
   expect(await decision.response.json()).toBe(true);
   expect(calls).toEqual(["/private/session/renew"]);
   expect(headers.getSetCookie()).toEqual([
-    "lectern_session=renewed-jwt; Path=/; HttpOnly; SameSite=Lax; Max-Age=590400; Secure",
+    `lectern_session=renewed-jwt; Path=/; HttpOnly; SameSite=Lax; Max-Age=590400${suffix}`,
   ]);
 });
 
