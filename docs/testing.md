@@ -279,7 +279,17 @@ To run the steps by hand, set the same variables plus `GITHUB_EVENT_NAME`, `GITH
 
 `pnpm dev`, `pnpm start` and Playwright use a loopback Dodo server. It reads the default catalog once at startup. In the staff settings draft, use the pack key as its product ID or join the plan key and interval in months with a hyphen, such as `starter-12`. Leave the ID out to publish an offer that cannot be sold. Change the cents on a linked offer to see the rejection, then restore the configured amount and publish.
 
-Outside the local stack the API reads `DODO_API_BASE_URL`, `DODO_DEADLINE_MS` and `DODO_MAX_ATTEMPTS` through the provider settings. The default endpoint is Dodo test mode. Only the API receives `DODO_API_KEY`. Without a key, linked price changes fail verification. Other settings can still be published.
+Outside the local stack the API reads `DODO_API_BASE_URL`, `DODO_DEADLINE_MS` and `DODO_MAX_ATTEMPTS` through the provider settings. The default endpoint is Dodo test mode. Only the API receives `DODO_API_KEY`. Without a key, a linked price change is refused as if Dodo could not be reached. Other settings can still be published.
+
+One settings change reads its changed products side by side. `CATALOG_CHECK_MAX_PARALLEL` caps the reads that run at once, and `CATALOG_CHECK_DEADLINE_MS` ends them all. The deadline must stay below `SESSION_EXCHANGE_DEADLINE_MS`, the workspace server's wait for the API, so staff see the reason before the page gives up. A price that differs names its plan or pack. Any other failed read says that Dodo could not be reached and logs `Dodo request failed` with the error code and HTTP status. Neither publishes anything.
+
+The fake in `tests/fakes/dodo.ts` follows Dodo's [product schema](https://docs.dodopayments.com/api-reference/products/get-products-1.md), [error codes](https://docs.dodopayments.com/api-reference/error-codes.md) and [idempotency rules](https://docs.dodopayments.com/api-reference/idempotency.md), read on 2026-12-30 at API version 1.128.19. `tests/fakes/dodo.test.ts` checks every field the schema marks as required. The schema documents only the `200` and `500` replies of a product read, so confirm these with a test-mode key in [ticket 01](../.scratch/phase-7-billing-and-credits/issues/01-prove-dodo-behavior.md):
+
+- An unknown, malformed or other-mode product ID answers `404`. Lectern reads only a `404` as a price that differs.
+- An archived product. The schema has no archived field, so Lectern cannot refuse one.
+- `tax_inclusive` for a product saved without a tax choice. The schema allows `null`, which Lectern refuses.
+- The spelling of the interval units. The schema lists `Month` and its descriptions say `month`.
+- A monthly and a yearly product made in the dashboard have a `subscription_period` longer than one billing cycle. Lectern refuses one that would end before its first renewal.
 
 ### Account and payment scenarios
 

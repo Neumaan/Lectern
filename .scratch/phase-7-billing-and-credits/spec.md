@@ -94,7 +94,7 @@ These are spec decisions for implementers. Graded decisions are linked by their 
 - `@acme/db` runs every tenant query inside a tenant context with row-level security forced. It already stores webhook events once by provider and event ID.
 - `@acme/authz` lets an owner without paid access only view, delete and revoke. No code supplies that state yet.
 - The private RPC, rate limits, workspace guard and secret sync from Phases 5 and 6 are reused unchanged.
-- [Ticket 02](issues/02-publish-billing-catalog.md) added the billing catalog and credit rules to settings. Dodo product checks and the billing page follow in tickets 03 and 31.
+- [Ticket 02](issues/02-publish-billing-catalog.md) added the billing catalog and credit rules to settings. [Ticket 03](issues/03-check-catalog-against-dodo.md) added `@acme/billing` and the Dodo product check. The billing page follows in ticket 31.
 
 ### Modules and seams
 
@@ -441,7 +441,7 @@ Tickets 01 and 29 need the project owner. With 02 complete, 03 and 31 can procee
 | -------------------------------------------------------------------------------------------- | --------------- | -------------------------------------- |
 | [01 Prove Dodo's unclear behavior in test mode](issues/01-prove-dodo-behavior.md)            | ready-for-human | None                                   |
 | [02 Publish plans, packs and credit rules as settings](issues/02-publish-billing-catalog.md) | done            | None                                   |
-| [03 Refuse a catalog that disagrees with Dodo](issues/03-check-catalog-against-dodo.md)      | ready-for-agent | 02                                     |
+| [03 Refuse a catalog that disagrees with Dodo](issues/03-check-catalog-against-dodo.md)      | done            | 02                                     |
 | [04 Start checkout for a plan](issues/04-start-plan-checkout.md)                             | ready-for-agent | 03, 31                                 |
 | [05 Grant access and credits from a verified payment](issues/05-grant-access-and-credits.md) | ready-for-agent | 04                                     |
 | [06 Renew plans and grant credits every month](issues/06-renew-and-grant-monthly.md)         | ready-for-agent | 05                                     |
