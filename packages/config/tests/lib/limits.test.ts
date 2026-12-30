@@ -32,6 +32,10 @@ test("validates the default operational limits", () => {
     emailChangeSignInWindowSeconds: 600,
     staffSecondFactorMaxAgeSeconds: 900,
     settingsDeliveryMaxAttempts: 3,
+    emailMaxAttempts: 12,
+    emailBaseRetryMs: 60000,
+    emailMaxRetryMs: 21600000,
+    emailClaimMs: 60000,
     eventReplayHistory: 10,
     renderMonthlyInstanceHours: 750,
     renderIdleSuspendMinutes: 15,
@@ -43,5 +47,8 @@ test("refuses a limit outside its bounds and a backoff ceiling below its base", 
   expect(() => limitsSchema.parse({ ...defaultLimits, httpMaxAttempts: 99 })).toThrow();
   expect(() => limitsSchema.parse({ ...defaultLimits, httpBaseBackoffMs: 1000, httpMaxBackoffMs: 500 })).toThrow(
     "httpMaxBackoffMs must be greater than or equal to httpBaseBackoffMs.",
+  );
+  expect(() => limitsSchema.parse({ ...defaultLimits, emailMaxRetryMs: 59_999 })).toThrow(
+    "emailMaxRetryMs must be greater than or equal to emailBaseRetryMs.",
   );
 });

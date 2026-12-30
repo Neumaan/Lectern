@@ -43,6 +43,12 @@ test("hands each authorization, delivery and storage consumer its budget", () =>
   expect(limitsFor("emailChange", defaultLimits)).toEqual({ emailChangeSignInWindowSeconds: 600 });
   expect(limitsFor("staffAuthorization", defaultLimits)).toEqual({ staffSecondFactorMaxAgeSeconds: 900 });
   expect(limitsFor("settingsDelivery", defaultLimits)).toEqual({ maxAttempts: 3 });
+  expect(limitsFor("emailDelivery", defaultLimits)).toEqual({
+    maxAttempts: 12,
+    baseRetryMs: 60_000,
+    maxRetryMs: 21_600_000,
+    claimMs: 60_000,
+  });
   expect(limitsFor("eventStream", defaultLimits)).toEqual({ maxHistory: 10 });
   expect(limitsFor("renderBudget", defaultLimits)).toEqual({ monthlyInstanceHours: 750, idleSuspendMinutes: 15 });
   expect(limitsFor("database", defaultLimits)).toEqual({

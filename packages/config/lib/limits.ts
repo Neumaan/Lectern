@@ -36,6 +36,11 @@ export const limitsBounds = {
   emailChangeSignInWindowSeconds: { min: 300, max: 3_600 },
   staffSecondFactorMaxAgeSeconds: { min: 300, max: 3_600 },
   settingsDeliveryMaxAttempts: { min: 1, max: 10 },
+  emailMaxAttempts: { min: 1, max: 20 },
+  emailBaseRetryMs: { min: 1_000, max: 3_600_000 },
+  emailMaxRetryMs: { min: 1_000, max: 86_400_000 },
+  // Longer than any Brevo deadline, so no other instance takes a message while its send can still be answered.
+  emailClaimMs: { min: 30_000, max: 600_000 },
   eventReplayHistory: { min: 1, max: 1_000 },
   renderMonthlyInstanceHours: { min: 1, max: 10_000 },
   renderIdleSuspendMinutes: { min: 1, max: 1_440 },
@@ -76,6 +81,10 @@ const limitsObjectSchema = z
     emailChangeSignInWindowSeconds: boundedLimit(limitsBounds.emailChangeSignInWindowSeconds),
     staffSecondFactorMaxAgeSeconds: boundedLimit(limitsBounds.staffSecondFactorMaxAgeSeconds),
     settingsDeliveryMaxAttempts: boundedLimit(limitsBounds.settingsDeliveryMaxAttempts),
+    emailMaxAttempts: boundedLimit(limitsBounds.emailMaxAttempts),
+    emailBaseRetryMs: boundedLimit(limitsBounds.emailBaseRetryMs),
+    emailMaxRetryMs: boundedLimit(limitsBounds.emailMaxRetryMs),
+    emailClaimMs: boundedLimit(limitsBounds.emailClaimMs),
     eventReplayHistory: boundedLimit(limitsBounds.eventReplayHistory),
     renderMonthlyInstanceHours: boundedLimit(limitsBounds.renderMonthlyInstanceHours),
     renderIdleSuspendMinutes: boundedLimit(limitsBounds.renderIdleSuspendMinutes),
@@ -86,6 +95,10 @@ export const limitsSchema = limitsObjectSchema
   .refine(
     (value) => value.httpMaxBackoffMs >= value.httpBaseBackoffMs,
     "httpMaxBackoffMs must be greater than or equal to httpBaseBackoffMs.",
+  )
+  .refine(
+    (value) => value.emailMaxRetryMs >= value.emailBaseRetryMs,
+    "emailMaxRetryMs must be greater than or equal to emailBaseRetryMs.",
   )
   .refine(
     (value) => value.sessionExchangeDeadlineMs < value.signInSessionDeadlineMs,
@@ -183,6 +196,7 @@ export type ConsumerLimits = {
   emailChange: { emailChangeSignInWindowSeconds: number };
   staffAuthorization: { staffSecondFactorMaxAgeSeconds: number };
   settingsDelivery: { maxAttempts: number };
+  emailDelivery: { maxAttempts: number; baseRetryMs: number; maxRetryMs: number; claimMs: number };
   eventStream: { maxHistory: number };
   /** The Render workspace allowance the API draws on, and how long Render waits before suspending it. */
   renderBudget: { monthlyInstanceHours: number; idleSuspendMinutes: number };
@@ -238,6 +252,12 @@ const consumerOptions: { readonly [C in LimitConsumer]: (read: ReadLimit) => Con
   emailChange: (read) => ({ emailChangeSignInWindowSeconds: read("emailChangeSignInWindowSeconds") }),
   staffAuthorization: (read) => ({ staffSecondFactorMaxAgeSeconds: read("staffSecondFactorMaxAgeSeconds") }),
   settingsDelivery: (read) => ({ maxAttempts: read("settingsDeliveryMaxAttempts") }),
+  emailDelivery: (read) => ({
+    maxAttempts: read("emailMaxAttempts"),
+    baseRetryMs: read("emailBaseRetryMs"),
+    maxRetryMs: read("emailMaxRetryMs"),
+    claimMs: read("emailClaimMs"),
+  }),
   eventStream: (read) => ({ maxHistory: read("eventReplayHistory") }),
   renderBudget: (read) => ({
     monthlyInstanceHours: read("renderMonthlyInstanceHours"),
@@ -256,6 +276,7 @@ export const limitConsumers: readonly LimitConsumer[] = [
   "emailChange",
   "staffAuthorization",
   "settingsDelivery",
+  "emailDelivery",
   "eventStream",
   "renderBudget",
 ];

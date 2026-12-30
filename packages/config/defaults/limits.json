@@ -28,6 +28,10 @@
   "emailChangeSignInWindowSeconds": 600,
   "staffSecondFactorMaxAgeSeconds": 900,
   "settingsDeliveryMaxAttempts": 3,
+  "emailMaxAttempts": 12,
+  "emailBaseRetryMs": 60000,
+  "emailMaxRetryMs": 21600000,
+  "emailClaimMs": 60000,
   "eventReplayHistory": 10,
   "renderMonthlyInstanceHours": 750,
   "renderIdleSuspendMinutes": 15
