@@ -1,0 +1,7 @@
+{
+  "*": [
+    "node tooling/policy/complexity.ts",
+    "node tooling/policy/test-policy.ts",
+    "node tooling/policy/tickets.ts"
+  ]
+}

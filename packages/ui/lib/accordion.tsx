@@ -49,16 +49,23 @@ export function AccordionTrigger({
   );
 }
 
-export function AccordionPanel({ className, ...props }: ComponentProps<typeof AccordionPrimitive.Panel>) {
+export function AccordionPanel({
+  className,
+  children,
+  ...props
+}: ComponentProps<typeof AccordionPrimitive.Panel>) {
   return (
     <AccordionPrimitive.Panel
       className={cn(
-        "overflow-hidden pb-3 text-sm text-muted-foreground transition-[height,opacity] duration-(--motion-base)",
+        "h-(--accordion-panel-height) overflow-hidden text-sm text-muted-foreground transition-[height,opacity] duration-(--motion-base)",
         "data-[ending-style]:h-0 data-[ending-style]:opacity-0 data-[starting-style]:h-0 data-[starting-style]:opacity-0",
+        "[&[hidden]:not([hidden='until-found'])]:hidden",
         className,
       )}
       data-slot="accordion-panel"
       {...props}
-    />
+    >
+      <div className="pb-3">{children}</div>
+    </AccordionPrimitive.Panel>
   );
 }

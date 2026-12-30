@@ -177,6 +177,7 @@ test("applies the workspace migrations of the profile when no runner is supplied
       "0010_account_profile_display_name.sql",
       "0011_account_profiles.sql",
       "0012_credit_ledger.sql",
+      "0013_email_messages.sql",
     ],
     skipped: 0,
   });

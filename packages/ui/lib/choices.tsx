@@ -85,6 +85,11 @@ function useSliderThumbLabel(count: number, ariaLabel: string | undefined) {
   };
 }
 
+const sliderThumbClass = cn(
+  "block size-4 shrink-0 rounded-full border-2 border-primary bg-surface-elevated transition-colors data-[disabled]:cursor-not-allowed data-[disabled]:border-disabled-foreground data-[disabled]:bg-disabled-bg",
+  focusRingClass,
+);
+
 export function Slider({
   className,
   value,
@@ -101,6 +106,8 @@ export function Slider({
         "group/slider w-full py-2 data-[disabled]:opacity-50 data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-36 data-[orientation=vertical]:w-auto data-[orientation=vertical]:px-2 data-[orientation=vertical]:py-0",
         className,
       )}
+      // A drag that starts here must not also move a drawer around the slider.
+      data-drawer-no-drag=""
       data-slot="slider"
       defaultValue={defaultValue}
       value={value}
@@ -113,10 +120,7 @@ export function Slider({
             <SliderPrimitive.Thumb
               key={index}
               aria-label={thumbLabel(index)}
-              className={cn(
-                "block size-4 shrink-0 rounded-full border-2 border-primary bg-surface-elevated transition-colors data-[disabled]:cursor-not-allowed data-[disabled]:border-disabled-foreground data-[disabled]:bg-disabled-bg",
-                focusRingClass,
-              )}
+              className={sliderThumbClass}
               index={index}
             />
           ))}

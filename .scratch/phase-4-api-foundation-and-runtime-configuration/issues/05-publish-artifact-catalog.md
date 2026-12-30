@@ -1,6 +1,6 @@
 # 05. Publish artifact labels and availability
 
-Status: ready-for-agent
+Status: done
 
 ## What to build
 
@@ -20,6 +20,10 @@ Local authenticated Fastify commands, public bootstrap, and the built workspace 
 
 ## Acceptance criteria
 
-- [ ] Publish a changed label while retaining the stable type key. Verify the bootstrap returns the same key with the new label, and the next workspace load displays it.
-- [ ] Publish a candidate that hides a type. Assert hidden types are omitted from the public projection.
-- [ ] Publish a candidate with zero available types. Assert a successful empty catalog and a clear workspace empty state distinguishable from the settings error and retry state. Availability stays scoped to the catalog and future new creation.
+- [x] Publish a changed label while retaining the stable type key. Verify the bootstrap returns the same key with the new label, and the next workspace load displays it.
+- [x] Publish a candidate that hides a type. Assert hidden types are omitted from the public projection.
+- [x] Publish a candidate with zero available types. Assert a successful empty catalog and a clear workspace empty state distinguishable from the settings error and retry state. Availability stays scoped to the catalog and future new creation.
+
+## Comments
+
+- 2026-12-30: Audited against `stage` at `ace3657`. Evidence: the [Phase 4 result](../../../docs/roadmap.md#phase-4-api-foundation-and-runtime-configuration) and the catalog and empty-state tests in `tests/e2e/workspace-settings.e2e.ts` and `apps/api/src/index-cors.test.ts`.

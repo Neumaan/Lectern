@@ -55,17 +55,19 @@ export {
 } from "./lib/features.ts";
 export { parseKeepAwakeEnv, type KeepAwakeEnv } from "./lib/keep-awake.ts";
 export {
-  applyRuntimeLimits,
-  defaultLimits,
   limitConsumers,
-  limitEnvName,
   limitKeysFor,
-  limitsBounds,
   limitsFor,
-  limitsSchema,
-  parseLimitsEnv,
   type ConsumerLimits,
   type LimitConsumer,
+} from "./lib/limit-consumers.ts";
+export {
+  applyRuntimeLimits,
+  defaultLimits,
+  limitEnvName,
+  limitsBounds,
+  limitsSchema,
+  parseLimitsEnv,
   type LimitsConfig,
   type RuntimeLimitsOverrides,
 } from "./lib/limits.ts";

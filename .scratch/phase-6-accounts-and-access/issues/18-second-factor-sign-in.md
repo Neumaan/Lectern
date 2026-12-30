@@ -1,6 +1,6 @@
 # 18. Sign in with a second factor
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — A staff member with an enrolled second factor completes it on Lectern's sign-in page.
 
@@ -15,3 +15,4 @@ Status: ready-for-agent
 ## Comments
 
 - Branch `t3/p6-18-second-factor-sign-in`: `@acme/auth-browser` returns a `second-factor` step from email-code and Google sign-in when Clerk reports `needs_second_factor` with an authenticator app. The sign-in form asks for the authenticator code, offers backup codes when enrolled, and shows new copy for each wrong code. The Frontend API fake adds `staffTester`, the second-factor route, a wrong code and a spent backup code. The server-side recency check stays in ticket 19. A built-stack Playwright spec for the staff path is still to write.
+- 2026-12-30: Audited against `stage` at `ace3657`. Evidence: `packages/auth-browser/tests/lib/email-challenge.test.ts` and `packages/auth-browser/tests/lib/google-sign-in.test.ts`. The staff browser path is in `apps/web/src/staff-reverify.e2e.ts`.

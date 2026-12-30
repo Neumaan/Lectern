@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import {
   Carousel,
@@ -15,24 +16,45 @@ import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.t
 installJsdomObservers();
 afterEach(cleanup);
 
-test("renders composable Carousel parts with orientation and keyboard listener", () => {
+test("names the carousel, says where each slide is and keeps a name the caller gives", async () => {
   renderWithUiKit(
-    <Carousel label="Composable deck" orientation="horizontal">
+    <Carousel label="Quarterly review" orientation="vertical">
       <CarouselContent>
-        <CarouselItem>First slide</CarouselItem>
-        <CarouselItem>Second slide</CarouselItem>
+        <CarouselItem>Revenue</CarouselItem>
+        <CarouselItem>Hiring</CarouselItem>
+        <CarouselItem aria-label="Closing slide">Next steps</CarouselItem>
       </CarouselContent>
       <CarouselPrevious />
-      <CarouselNext />
+      <CarouselNext>Forward</CarouselNext>
     </Carousel>,
   );
-  const carousel = screen.getByRole("region", { name: "Composable deck" });
+  const carousel = screen.getByRole("region", { name: "Quarterly review" });
   expect(carousel.getAttribute("aria-roledescription")).toBe("carousel");
-  expect(carousel.getAttribute("data-orientation")).toBe("horizontal");
-  expect(document.querySelectorAll('[data-slot="carousel-item"]')).toHaveLength(2);
-  expect(screen.getByText("First slide").getAttribute("aria-roledescription")).toBe("slide");
-  fireEvent.keyDown(carousel, { key: "ArrowRight" });
-  expect(document.querySelector('[data-slot="carousel-content"]')?.tagName).toBe("DIV");
+  expect(carousel.getAttribute("data-orientation")).toBe("vertical");
+  expect((await screen.findByRole("group", { name: "1 of 3" })).textContent).toBe("Revenue");
+  expect(screen.getByRole("group", { name: "2 of 3" }).textContent).toBe("Hiring");
+  expect(screen.getByRole("group", { name: "Closing slide" }).textContent).toBe("Next steps");
+  expect(screen.getByRole("button", { name: "Forward" }).getAttribute("data-slot")).toBe("carousel-next");
+});
+
+test("keeps Previous focusable on the first page and reports the page from 0", async () => {
+  function Position() {
+    const { index, orientation, canScrollPrev } = useCarousel();
+    return <output>{`${index} ${orientation} ${canScrollPrev}`}</output>;
+  }
+  const user = userEvent.setup();
+  renderWithUiKit(
+    <Carousel label="Quarterly review">
+      <CarouselPrevious />
+      <Position />
+    </Carousel>,
+  );
+  const previous = screen.getByRole("button", { name: "Previous" });
+  await user.click(previous);
+  previous.focus();
+  expect(document.activeElement).toBe(previous);
+  expect(previous.getAttribute("aria-disabled")).toBe("true");
+  expect(screen.getByRole("status").textContent).toBe("0 horizontal false");
 });
 
 test("throws when useCarousel is called outside Carousel", () => {

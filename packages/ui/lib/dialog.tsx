@@ -8,13 +8,14 @@ import {
   modalDescriptionClass,
   modalTitleClass,
 } from "./overlay-shared.tsx";
+import { layeredPortal } from "./popup-layer.tsx";
 import { cn, modalBackdropClass, modalViewportClass, overlaySurfaceClass } from "./utils.ts";
 
 // Source: https://ui.shadcn.com/docs/components/base/dialog#api-reference
 // Source: https://base-ui.com/react/components/dialog#api-reference
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
-export const DialogPortal = DialogPrimitive.Portal;
+export const DialogPortal = layeredPortal(DialogPrimitive.Portal);
 
 export function DialogClose({ className, ...props }: ComponentProps<typeof DialogPrimitive.Close>) {
   return <DialogPrimitive.Close className={cn(className)} data-slot="dialog-close" {...props} />;

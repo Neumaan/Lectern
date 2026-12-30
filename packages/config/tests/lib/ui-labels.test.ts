@@ -20,6 +20,7 @@ test("fills the UI kit's templated labels from their tokens", () => {
   expect(formatCopy(labels.messageFrom, { sender: "Asha" })).toBe("Message from Asha");
   expect(formatCopy(labels.selectRow, { row: "3" })).toBe("Select row 3");
   expect(formatCopy(labels.pageOfTotal, { page: 2, totalPages: 5 })).toBe("Page 2 of 5");
+  expect(formatCopy(labels.slidePosition, { position: 2, total: 5 })).toBe("2 of 5");
   expect(formatCopy(labels.sliderThumb, { index: 2 })).toBe("Thumb 2");
   expect(formatCopy(labels.labelledSliderThumb, { label: "Range", index: 2 })).toBe("Range thumb 2");
   expect(formatCopy(labels.otpDigit, { index: 3 })).toBe("Digit 3");
@@ -34,6 +35,7 @@ test("rejects a templated UI label that drops or adds a token", () => {
   expect(() => mergePublicContent({ uiLabels: { removeItem: "Remove" } })).toThrow();
   expect(() => mergePublicContent({ uiLabels: { messageFrom: "From {sender} at {time}" } })).toThrow();
   expect(() => mergePublicContent({ uiLabels: { selectRow: "Select this row" } })).toThrow();
+  expect(() => mergePublicContent({ uiLabels: { slidePosition: "Slide {position}" } })).toThrow();
   expect(() => mergePublicContent({ uiLabels: { sliderThumb: "Thumb" } })).toThrow();
   expect(() => mergePublicContent({ uiLabels: { labelledSliderThumb: "Thumb {index}" } })).toThrow();
   expect(() => mergePublicContent({ uiLabels: { otpDigit: "Digit {index} of {label}" } })).toThrow();

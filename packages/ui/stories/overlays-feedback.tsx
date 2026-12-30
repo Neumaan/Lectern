@@ -66,8 +66,8 @@ function CommandExamples() {
       <Command items={items} label="Command palette" />
       <CommandRoot label="Composable command palette">
         <CommandInput aria-label="Filter palette" placeholder="Filter actions..." />
+        <CommandEmpty>No matching actions.</CommandEmpty>
         <CommandList>
-          <CommandEmpty>No matching actions.</CommandEmpty>
           <CommandGroup heading="Workspace">
             <CommandEntry value="Create deck">
               Create deck

@@ -54,19 +54,22 @@ export function InputGroupAddon({
   );
 }
 
-const inputGroupButtonVariants = cva("flex items-center gap-2 text-sm shadow-none", {
-  variants: {
-    size: {
-      xs: "h-6 gap-1 rounded-sm px-2 text-xs",
-      sm: "h-8 gap-1.5 rounded-sm px-2.5 text-sm",
-      "icon-xs": "size-6 rounded-sm p-0",
-      "icon-sm": "size-8 rounded-sm p-0",
+const inputGroupButtonVariants = cva(
+  "flex items-center gap-2 text-sm shadow-none pointer-coarse:min-h-0 pointer-coarse:min-w-0",
+  {
+    variants: {
+      size: {
+        xs: "h-6 gap-1 rounded-sm px-2 text-xs",
+        sm: "h-8 gap-1.5 rounded-sm px-2.5 text-sm",
+        "icon-xs": "size-6 rounded-sm p-0",
+        "icon-sm": "size-8 rounded-sm p-0",
+      },
+    },
+    defaultVariants: {
+      size: "xs",
     },
   },
-  defaultVariants: {
-    size: "xs",
-  },
-});
+);
 
 export function InputGroupButton({
   className,

@@ -1,6 +1,6 @@
 # 25. Limit session exchanges, API requests, account writes and staff commands
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — Session exchanges, account writes and staff commands are refused past their configured limits.
 
@@ -8,8 +8,10 @@ Status: ready-for-agent
 
 [Phase 6 · Rate limiting](../spec.md#rate-limiting) · [Round 2](../decisions.md#round-2-decisions) Q33 · [Round 3](../decisions.md#round-3-decisions) Q36
 
-- [ ] Add `policies.ts` to `@acme/config` with the [first workflow limits](../spec.md#rate-limiting) as runtime settings with bounds, and the matching config tests. The public settings projection never includes them.
-- [ ] Apply the limits to the session exchange and renewal by client address, and to signed-in API requests, account writes and staff commands by internal user. A refusal answers 429 with `Retry-After` and the generic error shape, and the workspace shows a retry state.
-- [ ] Test each limit with the fake and a fixed clock, and test that navigation checks and public settings reads are never limited.
+- [x] Add `policies.ts` to `@acme/config` with the [first workflow limits](../spec.md#rate-limiting) as runtime settings with bounds, and the matching config tests. The public settings projection never includes them.
+- [x] Apply the limits to the session exchange and renewal by client address, and to signed-in API requests, account writes and staff commands by internal user. A refusal answers 429 with `Retry-After` and the generic error shape, and the workspace shows a retry state.
+- [x] Test each limit with the fake and a fixed clock, and test that navigation checks and public settings reads are never limited.
 
 ## Comments
+
+- 2026-12-30: Audited against `stage` at `ace3657`. Evidence: `apps/api/src/rate-limit.test.ts`, `apps/api/src/rate-limit-proxy.test.ts` and `packages/config/tests/lib/policies.test.ts`.

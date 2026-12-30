@@ -23,27 +23,44 @@ const migration = (name: string, sql: string): Migration => ({
 const heldAdvisoryLocks =
   "SELECT count(*)::int AS held FROM pg_locks WHERE locktype = 'advisory' AND objid = 8421513";
 
+const localMigrations = [
+  "0001_app_schema.sql",
+  "0002_runtime_settings.sql",
+  "0002_tenant_fixture.sql",
+  "0003_tenant_fixture_index.concurrent.sql",
+  "0003_webhook_events.sql",
+  "0004_accounts.sql",
+  "0005_staff_grants.sql",
+  "0006_account_preferences.sql",
+  "0007_clerk_account_status.sql",
+  "0008_account_preferences_locale.sql",
+  "0009_account_preferences_instructions.sql",
+  "0010_account_profile_display_name.sql",
+  "0011_account_profiles.sql",
+  "0012_credit_ledger.sql",
+  "0013_email_messages.sql",
+];
+const productionMigrations = [
+  "0001_app_schema.sql",
+  "0002_runtime_settings.sql",
+  "0003_webhook_events.sql",
+  "0004_accounts.sql",
+  "0005_staff_grants.sql",
+  "0006_account_preferences.sql",
+  "0007_clerk_account_status.sql",
+  "0008_account_preferences_locale.sql",
+  "0009_account_preferences_instructions.sql",
+  "0010_account_profile_display_name.sql",
+  "0011_account_profiles.sql",
+  "0012_credit_ledger.sql",
+  "0013_email_messages.sql",
+];
+
 test("applies compatible checked-in migrations to an empty database and reruns safely", async () => {
   const { executor } = createPgliteMigrationExecutor();
   onTestFinished(() => executor.close());
   const all = await loadMigrations(migrationDirs);
-  expect(all.map((item) => item.name)).toEqual([
-    "0001_app_schema.sql",
-    "0002_runtime_settings.sql",
-    "0002_tenant_fixture.sql",
-    "0003_tenant_fixture_index.concurrent.sql",
-    "0003_webhook_events.sql",
-    "0004_accounts.sql",
-    "0005_staff_grants.sql",
-    "0006_account_preferences.sql",
-    "0007_clerk_account_status.sql",
-    "0008_account_preferences_locale.sql",
-    "0009_account_preferences_instructions.sql",
-    "0010_account_profile_display_name.sql",
-    "0011_account_profiles.sql",
-    "0012_credit_ledger.sql",
-    "0013_email_messages.sql",
-  ]);
+  expect(all.map((item) => item.name)).toEqual(localMigrations);
   expect(all[3]?.concurrently).toBe(true);
   const migrations = all.filter((item) => !item.concurrently);
   const expectedNames = migrations.map(({ name }) => name);
@@ -238,38 +255,8 @@ test.each([
 test("loads the tenant fixtures only for the local profile", async () => {
   const names = async (profile: "local" | "production") =>
     (await loadWorkspaceMigrations(profile)).map(({ name }) => name);
-  expect(await names("local")).toEqual([
-    "0001_app_schema.sql",
-    "0002_runtime_settings.sql",
-    "0002_tenant_fixture.sql",
-    "0003_tenant_fixture_index.concurrent.sql",
-    "0003_webhook_events.sql",
-    "0004_accounts.sql",
-    "0005_staff_grants.sql",
-    "0006_account_preferences.sql",
-    "0007_clerk_account_status.sql",
-    "0008_account_preferences_locale.sql",
-    "0009_account_preferences_instructions.sql",
-    "0010_account_profile_display_name.sql",
-    "0011_account_profiles.sql",
-    "0012_credit_ledger.sql",
-    "0013_email_messages.sql",
-  ]);
-  expect(await names("production")).toEqual([
-    "0001_app_schema.sql",
-    "0002_runtime_settings.sql",
-    "0003_webhook_events.sql",
-    "0004_accounts.sql",
-    "0005_staff_grants.sql",
-    "0006_account_preferences.sql",
-    "0007_clerk_account_status.sql",
-    "0008_account_preferences_locale.sql",
-    "0009_account_preferences_instructions.sql",
-    "0010_account_profile_display_name.sql",
-    "0011_account_profiles.sql",
-    "0012_credit_ledger.sql",
-    "0013_email_messages.sql",
-  ]);
+  expect(await names("local")).toEqual(localMigrations);
+  expect(await names("production")).toEqual(productionMigrations);
 });
 
 test.each([

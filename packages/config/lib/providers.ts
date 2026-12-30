@@ -1,14 +1,8 @@
 import { z } from "zod";
 import providerDefaults from "../defaults/providers.json" with { type: "json" };
 import { isHosted, type EnvRecord } from "./deployment-settings.ts";
-import {
-  limitEnvName,
-  limitsFor,
-  parseBoundedIntEnv,
-  parseLimitsEnv,
-  type ConsumerLimits,
-  type LimitsConfig,
-} from "./limits.ts";
+import { limitsFor, type ConsumerLimits } from "./limit-consumers.ts";
+import { limitEnvName, parseBoundedIntEnv, parseLimitsEnv, type LimitsConfig } from "./limits.ts";
 
 /** Reviewed ceilings for provider call budgets. GET calls retry up to `maxAttempts`; other methods never retry. */
 const providerBounds = {

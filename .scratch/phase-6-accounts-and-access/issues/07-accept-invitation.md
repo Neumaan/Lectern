@@ -1,6 +1,6 @@
 # 07. Accept a sign-up invitation
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — An invited tester completes sign-up from a Clerk invitation link on staging.
 
@@ -15,3 +15,4 @@ Status: ready-for-agent
 ## Comments
 
 - Offline tests exercise Clerk's browser SDK against the Frontend API fixture. The live staging rehearsal is part of [ticket 30](30-verify-customer-accounts.md).
+- 2026-12-30: Audited against `stage` at `ace3657`. Evidence: `packages/auth-browser/tests/lib/invitation-sign-up.test.ts`. The live rehearsal stays in ticket 30.

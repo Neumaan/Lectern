@@ -1,6 +1,6 @@
 # 10. Record the Phase 4 gate
 
-Status: ready-for-agent
+Status: done
 
 ## What to build
 
@@ -20,6 +20,10 @@ The approved built-stack, local authenticated HTTP, event HTTP, and generated co
 
 ## Acceptance criteria
 
-- [ ] Record revision, environment, commands, and results for the built-browser and real Postgres cases covering bootstrap independence, publish and replay, recovery, rollback and version pinning, webhook replay, and stream reconnect with polling.
-- [ ] Record Schemathesis and the reviewed OpenAPI baseline. Run `pnpm check`, `pnpm knip`, `pnpm dup`, and `pnpm deps:check` and include the applicable real-stack run in the evidence.
-- [ ] List hosted storage, deployed staff access, provider webhooks, real job retries, and guest comments as later-phase handoffs in the verification record. Include what was verified and any unimplemented work in the implementation PR description.
+- [x] Record revision, environment, commands, and results for the built-browser and real Postgres cases covering bootstrap independence, publish and replay, recovery, rollback and version pinning, webhook replay, and stream reconnect with polling.
+- [x] Record Schemathesis and the reviewed OpenAPI baseline. Run `pnpm check`, `pnpm knip`, `pnpm dup`, and `pnpm deps:check` and include the applicable real-stack run in the evidence.
+- [x] List hosted storage, deployed staff access, provider webhooks, real job retries, and guest comments as later-phase handoffs in the verification record. Include what was verified and any unimplemented work in the implementation PR description.
+
+## Comments
+
+- 2026-12-30: Audited against `stage` at `ace3657`. Evidence: the [Phase 4 result](../../../docs/roadmap.md#phase-4-api-foundation-and-runtime-configuration) and [Phase 4 verification](../../../docs/testing.md#phase-4-api-foundation-and-runtime-configuration).

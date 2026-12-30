@@ -29,6 +29,12 @@ export const repositoryEnvVars = [
 // commands, the code under test and every child process find their repository from their cwd.
 export function initTestRepository(directory: string) {
   for (const name of repositoryEnvVars) Reflect.deleteProperty(process.env, name);
-  const result = spawnSync("git", ["init", "--quiet"], { cwd: directory, encoding: "utf8", timeout: 10_000 });
-  if (result.status !== 0) throw result.error ?? new Error(`git init failed: ${result.stderr.trim()}`);
+  // A commit can start git's maintenance in the background, which changes files while a test reads them.
+  for (const args of [
+    ["init", "--quiet"],
+    ["config", "maintenance.auto", "false"],
+  ]) {
+    const result = spawnSync("git", args, { cwd: directory, encoding: "utf8", timeout: 10_000 });
+    if (result.status !== 0) throw result.error ?? new Error(`git ${args[0]} failed: ${result.stderr.trim()}`);
+  }
 }

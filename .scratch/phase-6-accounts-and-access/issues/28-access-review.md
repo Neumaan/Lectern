@@ -1,6 +1,6 @@
 # 28. Record the access review
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — A reviewer reads one document that states the access rule of every route and procedure, and a test keeps it complete.
 
@@ -8,8 +8,10 @@ Status: ready-for-agent
 
 [Phase 6 · Access review notes](../spec.md#access-review-notes) · [Round 1](../decisions.md#round-1-decisions) Q14
 
-- [ ] Write `docs/access-review.md` with one row per route and procedure on every host: path, method, caller, session, permission, tenant source, rate limit, cache policy and denial response.
-- [ ] Add a Vitest test in `apps/api` that fails when a registered route or contract procedure has no row, or a row names a route that does not exist.
-- [ ] List the database roles, staff permissions by role and provider accounts by name and scope, plus the upload, URL and moderation boundary rules and fixtures from the spec. Include no secret values or personal names.
+- [x] Write `docs/access-review.md` with one row per route and procedure on every host: path, method, caller, session, permission, tenant source, rate limit, cache policy and denial response.
+- [x] Add a Vitest test in `apps/api` that fails when a registered route or contract procedure has no row, or a row names a route that does not exist.
+- [x] List the database roles, staff permissions by role and provider accounts by name and scope, plus the upload, URL and moderation boundary rules and fixtures from the spec. Include no secret values or personal names.
 
 ## Comments
+
+- 2026-12-30: Audited against `stage` at `ace3657`. Evidence: `docs/access-review.md` and `apps/api/src/access-review.test.ts`.

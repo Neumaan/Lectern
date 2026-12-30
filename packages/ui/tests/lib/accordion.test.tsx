@@ -28,7 +28,12 @@ test("toggles Accordion panel open and closed with chevron indicator", async () 
 
   await user.click(trigger);
   expect(trigger.hasAttribute("data-panel-open")).toBe(true);
-  expect(screen.getByText("Answer text").getAttribute("data-slot")).toBe("accordion-panel");
+  const panel = screen.getByRole("region", { name: "Question" });
+  expect(panel.getAttribute("data-slot")).toBe("accordion-panel");
+  // Space on the panel itself would not shrink with its height, so the content jumps.
+  expect(panel.className).not.toContain("pb-3");
+  expect(screen.getByText("Answer text").className).toBe("pb-3");
+  expect(panel.className).toContain("h-(--accordion-panel-height)");
 
   await user.click(trigger);
   expect(trigger.hasAttribute("data-panel-open")).toBe(false);

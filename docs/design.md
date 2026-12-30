@@ -19,7 +19,7 @@
 | Supported Content / Export Scripts | `Latin` (en, es, fr, de) and `Devanagari` (hi). Arabic-script and Hebrew decks join after the RTL editing and export checks pass. |
 | RTL Support Status | `planned` (Section 8 rules are applied from day one so enabling RTL needs no rewrite) |
 | Icon Library | `lucide-react` |
-| Component Primitives | `shadcn/ui + Base UI` |
+| Component Primitives | `shadcn/ui + Base UI`, and `UI SDK` for selected controls |
 | Token Format / Engine | `css-custom-properties + tailwind-v4-@theme` |
 | Runtime-Editable Source | `packages/config/lib/ui.ts`, backed by the runtime store and admin interface (D-009) |
 

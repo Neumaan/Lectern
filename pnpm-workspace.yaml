@@ -24,12 +24,13 @@ overrides:
 
 minimumReleaseAgeExclude:
   - knip@6.56.2
-  - react-resizable-panels@4.27.6
   - "@electric-sql/pglite@0.6.4"
 permissions:
   "@tanstack/react-router":
     skills: false
   "@tanstack/react-table":
+    skills: false
+  "@ui-sdk/core":
     skills: false
 patchedDependencies:
   "@clerk/clerk-js@6.50.6": patches/@clerk__clerk-js@6.50.6.patch

@@ -1,6 +1,6 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn, focusRingClass } from "./utils.ts";
+import { cn, focusRingClass, touchTargetClass } from "./utils.ts";
 
 // Source: https://ui.shadcn.com/docs/components/base/button#api-reference
 // Source: https://base-ui.com/react/components/button#api-reference
@@ -22,15 +22,16 @@ export const buttonVariants = cva(
         destructive: "bg-destructive text-destructive-foreground hover:opacity-90",
         link: "text-link underline-offset-4 hover:text-link-hover hover:underline",
       },
+      // The `xs` sizes sit inside other controls, such as inputs, so they stay compact on touch.
       size: {
         xs: "h-6 gap-1 rounded-sm px-2 text-xs",
-        sm: "h-8 gap-1.5 rounded-sm px-3 text-sm",
-        default: "h-9 px-4 py-2",
-        lg: "h-10 px-6 text-base",
+        sm: cn("h-8 gap-1.5 rounded-sm px-3 text-sm", touchTargetClass),
+        default: cn("h-9 px-4 py-2", touchTargetClass),
+        lg: cn("h-10 px-6 text-base", touchTargetClass),
         "icon-xs": "size-6 rounded-sm",
-        "icon-sm": "size-8 rounded-sm",
-        icon: "size-9",
-        "icon-lg": "size-10",
+        "icon-sm": cn("size-8 rounded-sm", touchTargetClass),
+        icon: cn("size-9", touchTargetClass),
+        "icon-lg": cn("size-10", touchTargetClass),
       },
     },
     defaultVariants: {
