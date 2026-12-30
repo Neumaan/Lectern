@@ -91,13 +91,28 @@ function wrapRpcBody(body: Record<string, unknown> | undefined, required = true)
     : body;
 }
 
+/**
+ * Opens a settings response to new fields, because its readers ignore the ones they do not know. Requests stay
+ * closed, and so do the other responses, whose readers are strict.
+ */
+function allowNewFields(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(allowNewFields);
+  const record = asRecord(value);
+  if (record === undefined) return value;
+  return Object.fromEntries(
+    Object.entries(record)
+      .filter(([key, entry]) => key !== "additionalProperties" || entry !== false)
+      .map(([key, entry]) => [key, allowNewFields(entry)]),
+  );
+}
+
 function alignWorkspaceOperation(operation: Record<string, unknown>) {
   const responses = asRecord(operation["responses"]);
   if (!responses) return operation;
   return {
     ...operation,
     responses: {
-      "200": wrapRpcBody(asRecord(responses["200"])),
+      "200": allowNewFields(wrapRpcBody(asRecord(responses["200"]))),
       "400": { description: "Bad request", content: rpcErrorContent },
       "403": { description: "Forbidden", content: rpcErrorContent },
       "500": { description: "Internal error", content: rpcErrorContent },
@@ -131,8 +146,9 @@ function alignOperatorOperation(path: string, operation: Record<string, unknown>
   const responses = asRecord(operation["responses"]);
   if (!responses) return operation;
   const flatError = jsonContent({ $ref: "#/components/schemas/ServiceErrorPayload" });
+  const success = allowNewFields(responses["200"]);
   const nextResponses: Record<string, unknown> = {
-    "200": responses["200"],
+    "200": success,
     "400": { description: "Validation error", content: flatError },
     "403": { description: "Forbidden", content: flatError },
     "404": { description: "Not found", content: flatError },
@@ -141,9 +157,9 @@ function alignOperatorOperation(path: string, operation: Record<string, unknown>
     "500": { description: "Internal error", content: flatError },
     "503": { description: "Service unavailable", content: flatError },
   };
-  if (pendingDeliveryPaths.has(path) && responses["200"] !== undefined) {
+  if (pendingDeliveryPaths.has(path) && success !== undefined) {
     nextResponses["202"] = {
-      ...(asRecord(responses["200"]) ?? {}),
+      ...(asRecord(success) ?? {}),
       description: "Committed; public copy delivery pending",
     };
   }

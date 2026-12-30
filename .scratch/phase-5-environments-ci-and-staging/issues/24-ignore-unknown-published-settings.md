@@ -1,6 +1,6 @@
 # 24. Let pages ignore published settings they do not know
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — A page built before a new label existed keeps showing the rest of the published copy when a newer API sends that label.
 
@@ -10,12 +10,15 @@ Status: ready-for-agent
 
 The schemas in `packages/config/lib/content.ts` are strict, and readers parse API responses with them. One unknown label therefore fails the whole response, and the page falls back to its build's copy, so every published copy change disappears until that page is rebuilt.
 
-- [ ] The readers accept unknown fields in a response and drop them: the public site (`apps/site/src/components/runtime-settings.ts`), the guest Worker (`apps/site/src/guest-copy.ts`), the workspace not-found page (`apps/web/workspace-guard-not-found.ts`) and the staff console (`apps/web/src/staff-console-client.ts`). Known fields are still validated.
-- [ ] Publishing stays strict. The API still rejects a settings change with an unknown field, and never stores one.
-- [ ] The staff console does not drop an unknown field silently when it edits and publishes settings from a newer API. Either it keeps the field or it refuses to publish and says why.
-- [ ] The generated OpenAPI response schemas allow extra fields, so `tooling/openapi/check-breaking.sh` passes when a label is added and still fails when one is removed or its type changes. Request schemas do not change. Do not weaken the check itself.
-- [ ] For each reader, a test sends a response with one extra label and sees the published copy applied. It fails on the current code.
+- [x] The readers accept unknown fields in a response and drop them: the public site (`apps/site/src/components/runtime-settings.ts`), the guest Worker (`apps/site/src/guest-copy.ts`), the workspace not-found page (`apps/web/workspace-guard-not-found.ts`) and the staff console (`apps/web/src/staff-console-client.ts`). Known fields are still validated.
+- [x] Publishing stays strict. The API still rejects a settings change with an unknown field, and never stores one.
+- [x] The staff console does not drop an unknown field silently when it edits and publishes settings from a newer API. Either it keeps the field or it refuses to publish and says why.
+- [x] The generated OpenAPI response schemas allow extra fields, so `tooling/openapi/check-breaking.sh` passes when a label is added and still fails when one is removed or its type changes. Request schemas do not change. Do not weaken the check itself.
+- [x] For each reader, a test sends a response with one extra label and sees the published copy applied. It fails on the current code.
 
 ## Comments
 
 - 2026-12-30: Found while merging the UI SDK migration. The Compatibility check failed on PRs #17 (`uiLabels.back`), #19 (`uiLabels.resizeDrawer`) and #20 (`uiLabels.slidePosition`) with `response-optional-property-added` and `response-required-property-added`. The owner accepted the three failures once, because nothing is deployed yet.
+- 2026-12-30: `ignoreUnknownFields` in `packages/config/lib/unknown-fields.ts` drops unknown fields for the pages. The staff console loads history with `keepUnknownFields`, so a draft publishes a newer setting unchanged and still refuses one that no loaded version has.
+- 2026-12-30: Only the settings responses are open to new fields in the OpenAPI contract. The session, account and error responses keep strict readers, so a field added there still fails the check. With oasdiff 1.46.0, adding a label passes, and removing one or changing its type fails.
+- 2026-12-30: Opening those responses is itself reported once, as `response-body-additional-properties-widened` and `response-property-additional-properties-widened`.

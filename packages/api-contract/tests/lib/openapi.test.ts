@@ -102,3 +102,21 @@ test("describes the private preferences RPC envelope and session requirement", a
     content: { "application/json": { schema: { properties: { json: { additionalProperties: false } } } } },
   });
 });
+
+test("lets settings responses gain fields, and keeps requests and session responses closed", async () => {
+  const { paths } = await generateInternalOpenApiDocument();
+  const closed = (value: unknown) => JSON.stringify(value)?.includes('"additionalProperties":false');
+  const bodies = z.object({ requestBody: z.unknown(), responses: z.record(z.string(), z.unknown()) }).partial();
+  const operation = (path: string, method: "get" | "post") =>
+    z.object({ [method]: bodies }).parse(paths[path])[method] ?? {};
+  for (const name of ["bootstrap", "theme", "content", "features", "localization"]) {
+    expect([name, closed(operation(`/rpc/workspace/${name}`, "get").responses?.["200"])]).toEqual([name, false]);
+  }
+  expect(closed(operation("/internal/config/history", "get").responses?.["200"])).toBe(false);
+  for (const name of ["review", "publish", "rollback", "repair-delivery"]) {
+    const { requestBody, responses } = operation(`/internal/config/${name}`, "post");
+    expect([name, closed(requestBody), closed(responses?.["200"])]).toEqual([name, true, false]);
+  }
+  expect(closed(operation("/internal/config/publish", "post").responses?.["202"])).toBe(false);
+  expect(closed(operation("/private/session/exchange", "post").responses?.["200"])).toBe(true);
+});
