@@ -1,5 +1,6 @@
 import { z } from "zod";
 import contentDefaults from "../defaults/content.json" with { type: "json" };
+import signInDefaults from "../defaults/sign-in.json" with { type: "json" };
 import { copyTokenPattern, publicCopySchema, safeTextSchema, templateTextSchema } from "./content-copy.ts";
 
 export { publicCopySchema } from "./content-copy.ts";
@@ -158,7 +159,10 @@ export type ContentOverrides = {
   [S in keyof PublicContent]?: { [K in keyof PublicContent[S]]?: PublicContent[S][K] | undefined } | undefined;
 };
 
-export const defaultPublicContent: PublicContent = publicContentSchema.parse(contentDefaults, { jitless: true });
+export const defaultPublicContent: PublicContent = publicContentSchema.parse(
+  { ...contentDefaults, signIn: signInDefaults },
+  { jitless: true },
+);
 
 export function mergePublicContent(overrides?: ContentOverrides): PublicContent {
   if (!overrides) return defaultPublicContent;
