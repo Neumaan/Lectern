@@ -5,7 +5,9 @@ import { defaultProductSettings } from "@acme/config";
 import { createDatabase, parseAppDatabaseEnv, resolveAccount, type Database, type DatabasePool } from "@acme/db";
 import { tenantIdSchema, userIdSchema } from "@acme/ids";
 import { expect, onTestFinished, test } from "vitest";
+import { z } from "zod";
 import { clerkFixture, clerkFixtureProvider, fixtureSessionExpiry } from "../../../tests/fakes/clerk.ts";
+import { createClerkFrontendApi, fixtureCodes, newCustomer } from "../../../tests/fakes/clerk-frontend-api.ts";
 import { createMigratedPglitePool } from "../../../tests/fakes/runtime-config-harness.ts";
 import { createAccountDirectory } from "./account-directory.ts";
 import { createApi } from "./index.ts";
@@ -146,6 +148,36 @@ test("the exchange provisions before minting and the principal follows the mappe
   const response = await api.account(first.workspaceToken);
   expect(response.statusCode).toBe(401);
   expect(response.json()).toEqual(privateAccessErrors.unauthorized);
+}, 30_000);
+
+/** Signs up by email, then signs in with Google on the same address, and returns the Clerk user behind each. */
+function emailThenGoogleSubjects() {
+  const clerk = createClerkFrontendApi(origin);
+  const post = (pathname: string, form: Record<string, string>) =>
+    clerk.handle({ method: "POST", pathname, form: new URLSearchParams(form) }).json;
+  const sessionSubject = () => {
+    const { jwt } = z.object({ jwt: z.string() }).parse(post("/v1/client/sessions/sess_new/tokens", {}));
+    const claims: unknown = JSON.parse(Buffer.from(jwt.split(".")[1] ?? "", "base64url").toString());
+    return z.object({ sub: z.string() }).parse(claims).sub;
+  };
+  post("/v1/client/sign_ups", { email_address: newCustomer });
+  post("/v1/client/sign_ups/sua_fixture/attempt_verification", { code: fixtureCodes.valid });
+  const email = sessionSubject();
+  post("/v1/client/sessions", {});
+  clerk.useGoogleOutcome("new");
+  post("/v1/client/sign_ins", { strategy: "oauth_google", redirect_url: `${origin}/sign-in/google` });
+  clerk.handle({ method: "GET", pathname: "/fixture/google", form: new URLSearchParams() });
+  return { email, google: sessionSubject() };
+}
+
+test("an email sign-up and a later Google sign-in with the same address open one account", async () => {
+  const subjects = emailThenGoogleSubjects();
+  const emailSession = clerkFixture(origin, "active", "email", subjects.email);
+  const googleSession = clerkFixture(origin, "active", "google", subjects.google);
+  const api = await setup(emailSession, googleSession);
+  const account = await exchangeAndRead(api, emailSession);
+  expect(await exchangeAndRead(api, googleSession)).toEqual(account);
+  expect((await accountCount(api.pool)).rows).toEqual([{ count: 1 }]);
 }, 30_000);
 
 test("passes the injected clock to provisionAccount instead of reading wall time", async () => {
