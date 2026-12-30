@@ -148,6 +148,7 @@ function reverifyOperation() {
     "Update a staff session with fresh second-factor evidence",
     {
       "200": jsonSuccess("Workspace session for the host cookie", privateSessionGrantSchema),
+      "400": { description: "Request body is not valid JSON", content: publicErrorContent },
       "429": rateLimitedResponse,
     },
     {

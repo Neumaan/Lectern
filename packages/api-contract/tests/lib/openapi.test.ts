@@ -74,6 +74,7 @@ test("describes the private session management routes and their status codes", a
   ]);
   expect(responseCodes(doc.paths?.["/private/session/reverify"], "post")).toEqual([
     "200",
+    "400",
     "401",
     "404",
     "429",
