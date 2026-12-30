@@ -151,7 +151,7 @@ function registerOptionalRoutes<TLogger extends FastifyBaseLogger>(
   if (database && authorizeStaff) {
     registerConfigRoutes(
       api,
-      createRuntimeSettingsService({ database, publicCopy: store }),
+      createRuntimeSettingsService({ database, publicCopy: store, initial: options.productSettings }),
       authorizeStaff,
       rateLimits,
     );
