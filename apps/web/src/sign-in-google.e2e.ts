@@ -1,8 +1,13 @@
 import { privateSessionPath } from "@acme/api-contract";
 import { workspaceSessionCookie } from "@acme/auth";
 import { localStack as local } from "@acme/local-stack";
-import { expect } from "@playwright/test";
-import { approvedTester, fixtureCodes, newCustomer } from "../../../tests/fakes/clerk-frontend-api.ts";
+import { expect, type BrowserContext, type Page } from "@playwright/test";
+import {
+  approvedTester,
+  fixtureCodes,
+  newCustomer,
+  newCustomerSession,
+} from "../../../tests/fakes/clerk-frontend-api.ts";
 import { setClerkSessionStatus, workspaceOrigin } from "../../../tests/playwright/workspace.ts";
 import {
   enterCode,
@@ -10,6 +15,7 @@ import {
   expectNoRegistration,
   requestCode,
   test,
+  type FrontendApi,
 } from "../tests/sign-in-e2e-helpers.ts";
 
 test("an approved tester signs in with Google and lands on /app", async ({ page, context, frontendApi }) => {
@@ -22,24 +28,49 @@ test("an approved tester signs in with Google and lands on /app", async ({ page,
   await expectIsolatedSession(context, frontendApi);
 });
 
+/** Signs a new customer up one way and back in the other way, and returns the accounts after each. */
+async function accountsAfterEach(
+  { page, context, frontendApi }: { page: Page; context: BrowserContext; frontendApi: FrontendApi },
+  signUp: () => Promise<void>,
+  signIn: () => Promise<void>,
+) {
+  frontendApi.useGoogleOutcome("new");
+  await page.goto("/sign-up");
+  await signUp();
+  await expect(page).toHaveURL(`${workspaceOrigin}/app`);
+  const signedUp = frontendApi.users.list();
+  await context.clearCookies();
+  await page.goto("/sign-in");
+  await signIn();
+  await expect(page).toHaveURL(`${workspaceOrigin}/app`);
+  const signUps = frontendApi.calls.filter((call) => call === "POST /v1/client/sign_ups").length;
+  return { signedUp, signedIn: frontendApi.users.list(), signUps };
+}
+
+const bothAccounts = [
+  [approvedTester, "user_fixture"],
+  [newCustomer, newCustomerSession.subject],
+];
+const oneNewAccount = { signedUp: bothAccounts, signedIn: bothAccounts, signUps: 1 };
+
+const continueWithGoogle = (page: Page) => page.getByRole("button", { name: "Continue with Google" }).click();
+
+async function continueWithEmail(page: Page) {
+  await requestCode(page, newCustomer);
+  await enterCode(page, fixtureCodes.valid);
+}
+
 test("a new customer continues with Google from /sign-up and recovers with email code", async ({
   page,
   context,
   frontendApi,
 }) => {
-  frontendApi.useGoogleOutcome("new");
-  await page.goto("/sign-up");
-  await page.getByRole("button", { name: "Continue with Google" }).click();
-  await expect(page).toHaveURL(`${workspaceOrigin}/app`);
-  const usersAfterSignUp = frontendApi.users.list();
-  expect(usersAfterSignUp).toHaveLength(2);
-  await context.clearCookies();
-  await page.goto("/sign-in");
-  await requestCode(page, newCustomer);
-  await enterCode(page, fixtureCodes.valid);
-  await expect(page).toHaveURL(`${workspaceOrigin}/app`);
-  expect(frontendApi.users.list()).toEqual(usersAfterSignUp);
-  expect(frontendApi.calls.filter((call) => call === "POST /v1/client/sign_ups")).toHaveLength(1);
+  const accounts = await accountsAfterEach(
+    { page, context, frontendApi },
+    () => continueWithGoogle(page),
+    () => continueWithEmail(page),
+  );
+  expect(accounts).toEqual(oneNewAccount);
 });
 
 test("a customer who signed up with an email code continues with Google into the same account", async ({
@@ -47,19 +78,12 @@ test("a customer who signed up with an email code continues with Google into the
   context,
   frontendApi,
 }) => {
-  await page.goto("/sign-up");
-  await requestCode(page, newCustomer);
-  await enterCode(page, fixtureCodes.valid);
-  await expect(page).toHaveURL(`${workspaceOrigin}/app`);
-  const usersAfterSignUp = frontendApi.users.list();
-  expect(usersAfterSignUp).toHaveLength(2);
-  await context.clearCookies();
-  frontendApi.useGoogleOutcome("new");
-  await page.goto("/sign-in");
-  await page.getByRole("button", { name: "Continue with Google" }).click();
-  await expect(page).toHaveURL(`${workspaceOrigin}/app`);
-  expect(frontendApi.users.list()).toEqual(usersAfterSignUp);
-  expect(frontendApi.calls.filter((call) => call === "POST /v1/client/sign_ups")).toHaveLength(1);
+  const accounts = await accountsAfterEach(
+    { page, context, frontendApi },
+    () => continueWithEmail(page),
+    () => continueWithGoogle(page),
+  );
+  expect(accounts).toEqual(oneNewAccount);
 });
 
 for (const [outcome, message] of [
