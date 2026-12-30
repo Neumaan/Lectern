@@ -111,6 +111,7 @@ const expectedFreshMigrations = [
   "0009_account_preferences_instructions.sql",
   "0010_account_profile_display_name.sql",
   "0011_account_profiles.sql",
+  "0012_credit_ledger.sql",
 ];
 
 void test("fresh install, rerun survival and database-generated UUIDv7 as the application role", async () => {
