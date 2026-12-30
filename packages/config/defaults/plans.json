@@ -1,0 +1,101 @@
+{
+  "plans": [
+    {
+      "key": "starter",
+      "label": "Starter",
+      "visible": true,
+      "order": 1,
+      "monthlyCredits": 300,
+      "prices": [
+        { "intervalMonths": 1, "usdCents": 1500, "taxIncluded": false },
+        { "intervalMonths": 12, "usdCents": 14400, "taxIncluded": false }
+      ]
+    },
+    {
+      "key": "plus",
+      "label": "Plus",
+      "visible": true,
+      "order": 2,
+      "monthlyCredits": 750,
+      "prices": [
+        { "intervalMonths": 1, "usdCents": 3000, "taxIncluded": false },
+        { "intervalMonths": 12, "usdCents": 28800, "taxIncluded": false }
+      ]
+    },
+    {
+      "key": "pro",
+      "label": "Pro",
+      "visible": true,
+      "order": 3,
+      "monthlyCredits": 1800,
+      "prices": [
+        { "intervalMonths": 1, "usdCents": 6000, "taxIncluded": false },
+        { "intervalMonths": 12, "usdCents": 57600, "taxIncluded": false }
+      ]
+    }
+  ],
+  "packs": [
+    {
+      "key": "small",
+      "label": "100 credits",
+      "visible": true,
+      "order": 1,
+      "credits": 100,
+      "usdCents": 600,
+      "taxIncluded": false,
+      "validDays": 365
+    },
+    {
+      "key": "medium",
+      "label": "500 credits",
+      "visible": true,
+      "order": 2,
+      "credits": 500,
+      "usdCents": 2800,
+      "taxIncluded": false,
+      "validDays": 365
+    },
+    {
+      "key": "large",
+      "label": "1,500 credits",
+      "visible": true,
+      "order": 3,
+      "credits": 1500,
+      "usdCents": 8000,
+      "taxIncluded": false,
+      "validDays": 365
+    }
+  ],
+  "providerCostMicrosPerCredit": 10000,
+  "minimumChargeCredits": 1,
+  "estimateMarginPercent": 25,
+  "unknownCostHoldHours": 24,
+  "graceDays": 7,
+  "lowCreditPercent": 20,
+  "packReminderDays": [14, 3],
+  "newSalesAllowed": true,
+  "dailyRunUtc": "03:00",
+  "keptActions": ["view", "delete", "revoke"],
+  "notices": {
+    "lowCredits": {
+      "enabled": true,
+      "subject": "Your credits are running low",
+      "body": "You have {credits} credits left. Check your balance in billing."
+    },
+    "packExpiring": {
+      "enabled": true,
+      "subject": "Your credit pack expires soon",
+      "body": "You have {credits} credits that expire on {expiryDate}."
+    },
+    "termsChanging": {
+      "enabled": true,
+      "subject": "Your subscription terms are changing",
+      "body": "On {renewalDate}, your plan renews at {price} with {monthlyCredits} credits per month."
+    },
+    "accessEnded": {
+      "enabled": true,
+      "subject": "Your paid access has ended",
+      "body": "You can resubscribe from billing to regain paid access."
+    }
+  }
+}

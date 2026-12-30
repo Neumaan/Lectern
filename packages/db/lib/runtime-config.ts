@@ -3,6 +3,7 @@ import {
   auditReasonSchema,
   configIdempotencyKeySchema,
   productSettingsSchema,
+  type ProductSettings,
   type PublishedSettingsEnvelope,
 } from "@acme/config";
 import { NotFoundFailure, ValidationFailure } from "@acme/errors";
@@ -132,10 +133,17 @@ async function insertAuditAndReceipt(tx: TenantTransaction, input: CommitConfigI
   );
 }
 
+type BillingCheck = (current: ProductSettings | undefined, next: ProductSettings) => boolean;
 async function commitConfigMutation(
   tx: TenantTransaction,
+  check: BillingCheck,
   input: CommitConfigInput,
 ): Promise<ConfigMutationResult> {
+  const version = input.previousVersion;
+  const active = version === null ? undefined : await getConfigVersion(tx, input.tenantId, version);
+  if (version !== null && !active) throw new NotFoundFailure({ code: "NOT_FOUND" });
+  if (!check(active?.settings, input.settings))
+    throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["billing"] });
   const inserted = await insertVersionAndState(tx, input);
   await insertAuditAndReceipt(tx, input);
   return {
@@ -188,6 +196,7 @@ async function prepareMutation(
 export async function publishConfigVersion(
   tx: TenantTransaction,
   input: PublishConfigInput,
+  check: BillingCheck,
 ): Promise<ConfigMutationResult> {
   const tenantId = await assertTenantContext(tx, input.tenantId);
   const base = validateMutationBase(input);
@@ -211,7 +220,7 @@ export async function publishConfigVersion(
     expectedVersion: input.expectedVersion,
   });
   if ("replay" in prep) return prep.replay;
-  return commitConfigMutation(tx, {
+  return commitConfigMutation(tx, check, {
     tenantId,
     operation: "publish",
     requestHash,
@@ -227,6 +236,7 @@ export async function publishConfigVersion(
 export async function rollbackConfigVersion(
   tx: TenantTransaction,
   input: RollbackConfigInput,
+  check: BillingCheck,
 ): Promise<ConfigMutationResult> {
   const tenantId = await assertTenantContext(tx, input.tenantId);
   const base = validateMutationBase(input);
@@ -250,7 +260,7 @@ export async function rollbackConfigVersion(
   if ("replay" in prep) return prep.replay;
   const source = await getConfigVersion(tx, tenantId, input.sourceVersion);
   if (!source) throw new NotFoundFailure({ code: "NOT_FOUND" });
-  return commitConfigMutation(tx, {
+  return commitConfigMutation(tx, check, {
     tenantId,
     operation: "rollback",
     requestHash,

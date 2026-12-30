@@ -5,7 +5,13 @@ import {
   configRollbackRequestSchema,
 } from "@acme/api-contract";
 import { canRepairConfigDelivery, evaluateConfigAccess, type ConfigAction, type ConfigActor } from "@acme/authz";
-import { changedSettingsFields, type PublishedSettingsEnvelope } from "@acme/config";
+import {
+  billingCatalogFor,
+  retainsBillingKeys,
+  changedSettingsFields,
+  type ProductSettings,
+  type PublishedSettingsEnvelope,
+} from "@acme/config";
 import {
   UnknownCommitOutcomeFailure,
   computeConfigRequestHash,
@@ -39,7 +45,7 @@ type ConfigCommandOutcome = {
   readonly envelope: PublishedSettingsEnvelope;
 };
 
-type ServiceDeps = { database: Database; publicCopy: PublicSettingsStore };
+type ServiceDeps = { database: Database; publicCopy: PublicSettingsStore; initial?: ProductSettings | undefined };
 
 function requireConfigAction(actor: ConfigActor | undefined, action: ConfigAction): ConfigActor {
   const decision = evaluateConfigAccess({ actor, action });
@@ -145,12 +151,13 @@ async function executePublish(deps: ServiceDeps, actor: ConfigActor | undefined,
     settings: input.settings,
     reason: input.reason ?? null,
   });
+  const command = { tenantId: authorized.tenantId, actorId: authorized.userId, ...input };
   const committed = await runWithReconcile(
     deps,
     { tenantId: authorized.tenantId, operation: "publish", idempotencyKey: input.idempotencyKey, requestHash },
     () =>
       deps.database.withTenant(authorized.tenantId, (tx) =>
-        publishConfigVersion(tx, { tenantId: authorized.tenantId, actorId: authorized.userId, ...input }),
+        publishConfigVersion(tx, command, (active, next) => retainsBillingKeys(active ?? deps.initial, next)),
       ),
   );
   return finalizeDelivery(deps, authorized.tenantId, committed);
@@ -167,12 +174,13 @@ async function executeRollback(deps: ServiceDeps, actor: ConfigActor | undefined
     sourceVersion: input.sourceVersion,
     reason: input.reason,
   });
+  const command = { tenantId: authorized.tenantId, actorId: authorized.userId, ...input };
   const committed = await runWithReconcile(
     deps,
     { tenantId: authorized.tenantId, operation: "rollback", idempotencyKey: input.idempotencyKey, requestHash },
     () =>
       deps.database.withTenant(authorized.tenantId, (tx) =>
-        rollbackConfigVersion(tx, { tenantId: authorized.tenantId, actorId: authorized.userId, ...input }),
+        rollbackConfigVersion(tx, command, retainsBillingKeys),
       ),
   );
   return finalizeDelivery(deps, authorized.tenantId, committed);
@@ -200,9 +208,13 @@ async function executeRepair(deps: ServiceDeps, actor: ConfigActor | undefined, 
 
 export function createRuntimeSettingsService(deps: ServiceDeps) {
   return {
-    getHistory(actor: ConfigActor | undefined) {
+    async getHistory(actor: ConfigActor | undefined, includeDefaults = false) {
       const authorized = requireConfigAction(actor, "history");
-      return deps.database.withTenant(authorized.tenantId, (tx) => listConfigHistory(tx, authorized.tenantId));
+      const history = await deps.database.withTenant(authorized.tenantId, (tx) =>
+        listConfigHistory(tx, authorized.tenantId),
+      );
+      const seed = history.activeVersion === 0 ? deps.initial : undefined;
+      return includeDefaults ? { ...history, billingDefaults: billingCatalogFor(seed) } : history;
     },
     review: (actor: ConfigActor | undefined, raw: unknown) => executeReview(deps, actor, raw),
     publish: (actor: ConfigActor | undefined, raw: unknown) => executePublish(deps, actor, raw),
