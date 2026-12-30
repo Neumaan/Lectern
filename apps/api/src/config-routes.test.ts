@@ -66,6 +66,7 @@ test("publishes over HTTP, rejects stale writes, and serves history to reviewers
     "no-store",
     expect.objectContaining({ activeVersion: 1 }),
   ]);
+  expect(history.json()).not.toHaveProperty("billingDefaults");
 }, 30_000);
 
 test("enforces published feature flags and localization across public and RPC routes", async () => {

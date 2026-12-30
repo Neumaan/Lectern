@@ -2,6 +2,7 @@ import { defaultFeatures, defaultLocalization, defaultPublicContent } from "@acm
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 import { createFetchHarness } from "../../../../tests/fakes/fetch-harness.ts";
+import { clearLeftoverTimers } from "../../../../tests/fakes/leftover-timers.ts";
 
 export const fetchHarness = createFetchHarness();
 export const handoffDeadlineMs = 600;
@@ -11,6 +12,8 @@ export const shellDeadlineMs = 2000;
 export const clerkDeadlineMs = 4200;
 /** The first render waits for the page module's cold import on a busy machine. */
 export const firstRenderMs = 5_000;
+
+clearLeftoverTimers();
 
 /** Gives every test of the importing file a fresh sign-in page with the deployment settings it reads. */
 beforeEach(() => {
