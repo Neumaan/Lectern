@@ -117,5 +117,21 @@ export function createDodoCheckout(checkoutOrigin: string, sells: (productId: st
     const matches = [...shown.customers.values()].filter((customer) => customer.email === query.get("email"));
     return { status: 200, body: { items: matches.slice(0, Number(query.get("page_size") ?? 10)) } };
   }
-  return { ...shown, ...faults.shown, changes, change, listCustomers };
+  async function patchCustomer(id: string, text: string): Promise<DodoAnswer> {
+    const path = `/customers/${id}`;
+    return faults.answerWith(path, () => {
+      const existing = shown.customers.get(id);
+      if (existing === undefined) return refuse(404, "NOT_FOUND");
+      const patch = z.object({ email: z.email(), name: z.string().optional() }).safeParse(JSON.parse(text));
+      if (!patch.success) return refuse(422, "INVALID_REQUEST_BODY");
+      const updated = {
+        ...existing,
+        email: patch.data.email,
+        ...(patch.data.name !== undefined && { name: patch.data.name }),
+      };
+      shown.customers.set(id, updated);
+      return { status: 200, body: updated };
+    });
+  }
+  return { ...shown, ...faults.shown, changes, change, listCustomers, patchCustomer };
 }

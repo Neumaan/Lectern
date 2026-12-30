@@ -73,7 +73,10 @@ export function createBillingRouter(options: BillingRouterOptions) {
   const os = implement(billingContract).$context<BillingContext>();
   const customer = customerFace(options);
   return os.router({
-    overview: os.overview.handler(({ context: { principal } }) => customer.overview(principal.tenantId)),
+    overview: os.overview.handler(async ({ context: { principal, authorization } }) => {
+      const profile = authorization === undefined ? undefined : await options.auth?.profile(authorization);
+      return customer.overview(principal.tenantId, profile?.email ?? undefined);
+    }),
     checkout: {
       plan: os.checkout.plan.handler(async ({ input, context: { principal, authorization } }) => {
         const address = await readVerifiedAddress(options.auth, authorization);
@@ -81,6 +84,12 @@ export function createBillingRouter(options: BillingRouterOptions) {
       }),
     },
   });
+}
+
+/** Updates an owner's billing notice address and Dodo customer without failing the sign-in provider change. */
+export function createBillingAddressSync(options: BillingRouterOptions) {
+  const customer = customerFace(options);
+  return (tenantId: TenantId, address: string) => customer.syncBillingAddress(tenantId, address);
 }
 
 export type BillingRouter = ReturnType<typeof createBillingRouter>;

@@ -50,6 +50,9 @@ type BrowserHints = {
 export type AccountPreferencesRoutesOptions = {
   database: Database;
   billing: BillingRouter;
+  syncBillingAddress?:
+    | ((tenantId: Principal["tenantId"], address: string) => Promise<{ synced: boolean }>)
+    | undefined;
   settingsStore: PublicSettingsStore;
   auth?: WorkspaceAuth | undefined;
   /** How recent the sign-in must be to change the sign-in email. Without it, the email cannot be changed. */
@@ -58,6 +61,7 @@ export type AccountPreferencesRoutesOptions = {
 
 type ProfileHandlerDeps = {
   database: Database;
+  syncBillingAddress: AccountPreferencesRoutesOptions["syncBillingAddress"];
   settingsStore: PublicSettingsStore;
   auth: WorkspaceAuth | undefined;
   windowSeconds: number | undefined;
@@ -199,6 +203,9 @@ function createEmailVerifyHandler(os: AccountBuilder, deps: ProfileHandlerDeps) 
       if (result.kind === "incorrect") fieldError("code", "incorrect");
       if (result.kind === "expired") fieldError("code", "expired");
       if (result.kind !== "updated") throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: true });
+      if (result.profile.email !== null && deps.syncBillingAddress !== undefined) {
+        await deps.syncBillingAddress(principal.tenantId, result.profile.email);
+      }
       const [{ settings }, displayName] = await Promise.all([
         deps.settingsStore.read(),
         deps.database.withTenant(principal.tenantId, (tx) => getDisplayName(tx, principal.userId)),
@@ -242,6 +249,7 @@ export function registerAccountPreferencesRoutes<TLogger extends FastifyBaseLogg
   const os = implement(privateAccountContract);
   const deps: ProfileHandlerDeps = {
     database: options.database,
+    syncBillingAddress: options.syncBillingAddress,
     settingsStore: options.settingsStore,
     auth: options.auth,
     windowSeconds: options.emailChangeSignInWindowSeconds,

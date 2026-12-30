@@ -1,6 +1,6 @@
 # 33. Keep the billing address current
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — Dodo's and Lectern's emails always go to the owner's present sign-in address.
 
@@ -8,8 +8,10 @@ Status: ready-for-agent
 
 [Phase 7 · Email](../spec.md#email) · [Phase 7 · Checkout and orders](../spec.md#checkout-and-orders) · [Decisions](../decisions.md#screens-email-and-operations) Q18
 
-- [ ] The verified sign-in address is stored for notices and refreshed when billing opens, a checkout starts or the owner changes it in the profile.
-- [ ] A change updates the Dodo customer. If Dodo is unreachable, the sign-in change still succeeds and the next billing read tries again.
-- [ ] The address never appears in logs or stored events, and one account cannot read another's.
+- [x] The verified sign-in address is stored for notices and refreshed when billing opens, a checkout starts or the owner changes it in the profile.
+- [x] A change updates the Dodo customer. If Dodo is unreachable, the sign-in change still succeeds and the next billing read tries again.
+- [x] The address never appears in logs or stored events, and one account cannot read another's.
 
 ## Comments
+
+- 2026-12-30. Built on local branch `phase7/billing-address` and merged into `integration/phase7-billing`. Added `updateNoticeAddress`, `syncCustomerAddress` (`PATCH /customers/:id` using `requestDodo` with zero email logging), Dodo fake `PATCH /customers/:id`, and wiring from `billing-routes.ts`, `account-preferences-routes.ts` email verification, and `apps/api/src/index.ts`.

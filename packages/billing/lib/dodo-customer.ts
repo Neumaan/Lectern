@@ -1,9 +1,10 @@
+import { randomUUID } from "node:crypto";
 import type { Database } from "@acme/db";
 import { UpstreamFailure } from "@acme/errors";
 import type { TenantId } from "@acme/ids";
 import { z } from "zod";
-import { requestCustomer, saveCustomer, type CustomerRequest } from "./accounts.ts";
-import { changeDodo, isKeyKept, readDodo, type DodoSettings } from "./dodo-client.ts";
+import { requestCustomer, saveCustomer, updateNoticeAddress, type CustomerRequest } from "./accounts.ts";
+import { changeDodo, isKeyKept, readDodo, requestDodo, type DodoSettings } from "./dodo-client.ts";
 
 export type DodoWriter = {
   database: Pick<Database, "withTenant">;
@@ -54,6 +55,7 @@ export async function ensureCustomer(
     database.withTenant(tenantId, (tx) => requestCustomer(tx, { address, now: now(), spentKey }));
 
   const first = await ask();
+  await database.withTenant(tenantId, (tx) => updateNoticeAddress(tx, address));
   if (first.customerId !== undefined) return first.customerId;
   const created = isKeyKept(first.request.requestedAt, now())
     ? await postCustomer(dodo, tenantId, first.request)
@@ -67,4 +69,26 @@ export async function ensureCustomer(
   const recreated = await postCustomer(dodo, tenantId, second.request);
   if (recreated === undefined) throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: false });
   return save(recreated);
+}
+
+/**
+ * Stores the verified notice address for the account and updates its Dodo customer when one exists.
+ * Source: https://docs.dodopayments.com/api-reference/customers/patch-customers.md
+ */
+export async function syncCustomerAddress(
+  { database, dodo }: Pick<DodoWriter, "database"> & { dodo: DodoSettings | undefined },
+  tenantId: TenantId,
+  address: string,
+): Promise<{ synced: boolean }> {
+  const customerId = await database.withTenant(tenantId, (tx) => updateNoticeAddress(tx, address));
+  if (customerId === undefined || dodo === undefined) return { synced: true };
+  if (!/^[\w-]+$/u.test(customerId)) return { synced: false };
+  const result = await requestDodo(dodo, {
+    method: "PATCH",
+    path: `/customers/${customerId}`,
+    json: { email: address, name: address },
+    idempotencyKey: randomUUID(),
+    schema: customerSchema,
+  });
+  return { synced: result.isOk() };
 }
