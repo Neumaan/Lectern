@@ -10,6 +10,7 @@ import {
   type DodoSubscription,
   type OrderReference,
 } from "./dodo-records.ts";
+import { readSubscriptionState } from "./subscription-state.ts";
 import {
   applyPlanGrant,
   lastReadSchema,
@@ -31,7 +32,15 @@ export type SyncResult =
   | { status: "stale" }
   | { status: "mismatch"; kind: "unknown_purchase" | "second_subscription" | "unknown_renewal_product" };
 
-export type SyncOptions = {
+export type AccessEndedNotifier = {
+  graceDays?: number | undefined;
+  /** Runs inside the transaction that first finds paid access ended. Returns true when a notice was queued. */
+  onAccessEnded?: ((tx: TenantTransaction, subscriptionId: string, now: Date) => Promise<boolean>) | undefined;
+  /** Runs after commit when `onAccessEnded` returned true. */
+  deliverNotices?: ((tenantId: TenantId) => Promise<void>) | undefined;
+};
+
+export type SyncOptions = AccessEndedNotifier & {
   database: Pick<Database, "withTenant">;
   operationsTenantId: TenantId;
   dodo: DodoSettings;
@@ -56,7 +65,7 @@ type SyncContext = {
 };
 
 type TenantSyncOutcome =
-  | { status: "synced" }
+  | { status: "synced"; noticeQueued?: boolean }
   | { status: "stale" }
   | { status: "unknown_order" }
   | {
@@ -121,7 +130,22 @@ async function prepareOrderAndFreshness(
   return { status: "ready", order: orderTermsSchema.parse(orderRow) };
 }
 
-async function applyInTenant(tx: TenantTransaction, ctx: SyncContext): Promise<TenantSyncOutcome> {
+async function maybeQueueAccessEnded(
+  tx: TenantTransaction,
+  notifier: AccessEndedNotifier,
+  now: Date,
+): Promise<boolean> {
+  if (notifier.onAccessEnded === undefined) return false;
+  const state = await readSubscriptionState(tx, { graceDays: notifier.graceDays ?? 0, now });
+  if (state.state !== "ended" || state.subscriptionId === undefined) return false;
+  return notifier.onAccessEnded(tx, state.subscriptionId, now);
+}
+
+async function applyInTenant(
+  tx: TenantTransaction,
+  ctx: SyncContext,
+  notifier: AccessEndedNotifier,
+): Promise<TenantSyncOutcome> {
   const gate = await prepareOrderAndFreshness(tx, ctx);
   if (gate.status !== "ready") return gate;
   const { order } = gate;
@@ -143,17 +167,38 @@ async function applyInTenant(tx: TenantTransaction, ctx: SyncContext): Promise<T
     };
   }
   const subId = await upsertSubscription(tx, order.id, subscription);
+  let mismatch: { kind: "unknown_renewal_product"; reference: string } | undefined;
   if (order.kind === "plan" && latestSucceeded !== undefined) {
     const applied = await applyPlanGrant(
       tx,
       { order, subId, sub: subscription, payment: latestSucceeded },
       ctx.now,
     );
-    if (applied.mismatch !== undefined) {
-      return { status: "mismatch", ...applied.mismatch, accountTenantId: ctx.tenantId };
-    }
+    mismatch = applied.mismatch;
   }
-  return { status: "synced" };
+  const noticeQueued = await maybeQueueAccessEnded(tx, notifier, ctx.now);
+  if (mismatch !== undefined) return { status: "mismatch", ...mismatch, accountTenantId: ctx.tenantId };
+  return { status: "synced", noticeQueued };
+}
+
+async function recordOutcomeMismatch(
+  options: Pick<SyncOptions, "database" | "operationsTenantId" | "now">,
+  outcome: Extract<TenantSyncOutcome, { status: "unknown_order" | "mismatch" }>,
+  reference: { targetId: string; webhook?: WebhookRecord | undefined },
+): Promise<SyncResult> {
+  const { database, operationsTenantId, now } = options;
+  if (outcome.status === "unknown_order") {
+    const mismatch = { kind: "unknown_purchase", reference: reference.targetId };
+    await recordMismatch(database, operationsTenantId, mismatch, { webhook: reference.webhook, now: now() });
+    return { status: "mismatch", kind: "unknown_purchase" };
+  }
+  const mismatch = {
+    kind: outcome.kind,
+    reference: outcome.reference,
+    accountTenantId: outcome.accountTenantId,
+  };
+  await recordMismatch(database, operationsTenantId, mismatch, { now: now() });
+  return { status: "mismatch", kind: outcome.kind };
 }
 
 /**
@@ -183,20 +228,12 @@ export async function syncPurchase(
     readStartedAt,
     now: now(),
   };
-  const outcome = await database.withTenant(ctx.tenantId, (tx) => applyInTenant(tx, ctx));
-  if (outcome.status === "unknown_order") {
-    const mismatch = { kind: "unknown_purchase", reference: target.id };
-    await recordMismatch(database, operationsTenantId, mismatch, { webhook, now: now() });
-    return { status: "mismatch", kind: "unknown_purchase" };
+  const outcome = await database.withTenant(ctx.tenantId, (tx) => applyInTenant(tx, ctx, options));
+  if (outcome.status === "unknown_order" || outcome.status === "mismatch") {
+    return recordOutcomeMismatch(options, outcome, { targetId: target.id, webhook });
   }
-  if (outcome.status === "mismatch") {
-    const mismatch = {
-      kind: outcome.kind,
-      reference: outcome.reference,
-      accountTenantId: outcome.accountTenantId,
-    };
-    await recordMismatch(database, operationsTenantId, mismatch, { now: now() });
-    return { status: "mismatch", kind: outcome.kind };
+  if (outcome.status === "synced" && outcome.noticeQueued === true && options.deliverNotices !== undefined) {
+    await options.deliverNotices(ctx.tenantId);
   }
-  return outcome;
+  return { status: outcome.status };
 }

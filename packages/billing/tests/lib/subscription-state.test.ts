@@ -150,3 +150,28 @@ test("when grace ends Lectern cancels the subscription in Dodo and allows a fres
   );
   expect(live?.["n"]).toBe(0);
 }, 30_000);
+
+test("sync invokes onAccessEnded inside the transaction and delivers after commit when access ends", async () => {
+  const ctx = await setupAccount("0199f0c0-0000-7000-8000-000000000403", "g3");
+  const events: string[] = [];
+  const ops = createOperations({
+    database: ctx.database,
+    operationsTenantId,
+    dodo: ctx.dodo.options,
+    deadlineMs: 5_000,
+    now: () => new Date("2027-02-20T09:00:00.000Z"),
+    graceDays: 7,
+    onAccessEnded: (_tx, subId) => {
+      events.push(`queue:${subId}`);
+      return Promise.resolve(true);
+    },
+    deliverNotices: (tenantId) => {
+      events.push(`deliver:${tenantId}`);
+      return Promise.resolve();
+    },
+  });
+  await ops.syncPurchase({ kind: "subscription", id: ctx.subId });
+  expect(events).toHaveLength(2);
+  expect(events[0]).toMatch(/^queue:/u);
+  expect(events[1]).toBe(`deliver:${ctx.tenantId}`);
+}, 30_000);

@@ -15,6 +15,7 @@ import Fastify, {
 import { createAccountDirectory } from "./account-directory.ts";
 import { registerAccountPreferencesRoutes } from "./account-preferences-routes.ts";
 import { bindShutdown, loadApiStartup, type SignalHost } from "./api-startup.ts";
+import { createBillingNotices, type BillingEmailConfig, type BillingNotices } from "./billing-notices.ts";
 import { createBillingAddressSync, createBillingRouter } from "./billing-routes.ts";
 import { registerClerkWebhookRoutes, type ClerkWebhookOptions } from "./clerk-webhook-routes.ts";
 import { registerConfigRoutes } from "./config-routes.ts";
@@ -67,6 +68,7 @@ export type ApiOptions = PublicSettingsCopyOptions & {
   publicSettingsStore?: PublicSettingsStore;
   requireDurableCopy?: boolean;
   billing?: BillingSettings | undefined;
+  email?: BillingEmailConfig | undefined;
   productSettings?: ProductSettings;
   extraRouter?: Record<string, AnyRouter>;
   database?: Database;
@@ -142,47 +144,39 @@ function createStaffMembershipCheck(
     (await database.withTenant(operationsTenantId, (tx) => listStaffPermissions(tx, userId))).length > 0;
 }
 
-function registerWebhooks<TLogger extends FastifyBaseLogger>(
-  api: ApiFastify<TLogger>,
-  database: Database,
-  options: ApiOptions,
-) {
-  if (options.webhookHarness?.enabled) registerWebhookRoutes(api, database, options.webhookHarness);
-  if (options.clerkWebhook) registerClerkWebhookRoutes(api, database, options.clerkWebhook);
-  if (options.dodoWebhook && options.billing) {
-    registerDodoWebhookRoutes(api, database, options.dodoWebhook, options.billing);
-  }
-}
+type DatabaseRouteDeps = {
+  store: PublicSettingsStore;
+  auth: WorkspaceAuth | undefined;
+  billingNotices: BillingNotices | undefined;
+};
 
 function registerOptionalRoutes<TLogger extends FastifyBaseLogger>(
   api: ApiFastify<TLogger>,
-  context: {
-    store: PublicSettingsStore;
+  ctx: Omit<DatabaseRouteDeps, "auth"> & {
     options: ApiOptions;
     authorizeStaff: StaffAuthorizer | undefined;
     rateLimits: ApiRateLimits | undefined;
   },
 ) {
-  const { store, options, authorizeStaff, rateLimits } = context;
-  const { database } = options;
-  if (database && authorizeStaff) {
-    const { productSettings: initial, billing } = options;
-    registerConfigRoutes(
-      api,
-      createRuntimeSettingsService({ database, publicCopy: store, initial, billing }),
-      authorizeStaff,
-      rateLimits,
-    );
-  }
-  if (database) registerWebhooks(api, database, options);
+  const { store, options, authorizeStaff, rateLimits, billingNotices } = ctx;
   if (options.eventStreamSource) registerEventStreamRoutes(api, options.eventStreamSource);
+  const { database, productSettings: initial, billing } = options;
+  if (!database) return;
+  if (authorizeStaff) {
+    const settings = createRuntimeSettingsService({ database, publicCopy: store, initial, billing });
+    registerConfigRoutes(api, settings, authorizeStaff, rateLimits);
+  }
+  if (options.webhookHarness?.enabled) registerWebhookRoutes(api, database, options.webhookHarness);
+  if (options.clerkWebhook) registerClerkWebhookRoutes(api, database, options.clerkWebhook);
+  if (options.dodoWebhook && billing) {
+    registerDodoWebhookRoutes(api, database, { ...options.dodoWebhook, billingNotices }, billing);
+  }
 }
 
 function registerDatabaseRoutes<TLogger extends FastifyBaseLogger>(
   api: ApiFastify<TLogger>,
   options: ApiOptions,
-  store: PublicSettingsStore,
-  auth: WorkspaceAuth | undefined,
+  { store, auth, billingNotices }: DatabaseRouteDeps,
 ) {
   const { database } = options;
   if (database === undefined) return;
@@ -193,6 +187,7 @@ function registerDatabaseRoutes<TLogger extends FastifyBaseLogger>(
     auth,
     billing: options.billing,
     workspaceOrigin: options.workspaceOrigin,
+    billingNotices,
   };
   registerAccountPreferencesRoutes(api, {
     database,
@@ -202,9 +197,7 @@ function registerDatabaseRoutes<TLogger extends FastifyBaseLogger>(
     auth,
     emailChangeSignInWindowSeconds: options.emailChangeSignInWindowSeconds,
   });
-  api.addHook("onClose", async () => {
-    await database.close();
-  });
+  api.addHook("onClose", () => database.close());
 }
 
 function createApiAuthAndAuthorizer(
@@ -250,12 +243,15 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
   const rateLimits =
     options.rateLimiter && createApiRateLimits(options.rateLimiter, store, options.workspaceProxySecret);
   registerPrivateRoutes(api, auth, rateLimits);
-  registerOptionalRoutes(api, { store, options, authorizeStaff: staff?.authorize, rateLimits });
+  const { database, email } = options;
+  const billingNotices =
+    database && email ? createBillingNotices({ database, settingsStore: store, logger, email }) : undefined;
+  registerOptionalRoutes(api, { store, options, authorizeStaff: staff?.authorize, rateLimits, billingNotices });
   api.get(livenessPath, () => ({ status: "ok" }));
   api.get(readinessPath, readinessHandler(options.database, staff?.authorize, rateLimits));
   api.get(staffConsoleAccessPath, staffConsoleAccessHandler(staff?.consoleActor, rateLimits));
   registerDrainHooks(api);
-  registerDatabaseRoutes(api, options, store, auth);
+  registerDatabaseRoutes(api, options, { store, auth, billingNotices });
   return api;
 }
 

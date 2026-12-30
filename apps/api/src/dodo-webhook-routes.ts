@@ -5,6 +5,7 @@ import { ForbiddenFailure, ValidationFailure } from "@acme/errors";
 import type { TenantId } from "@acme/ids";
 import type { FastifyBaseLogger, FastifyInstance, RawServerDefault } from "fastify";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { BillingNotices } from "./billing-notices.ts";
 import { parseRawJsonBody, registerRawJsonPost, sha256Hex } from "./webhook-raw-body.ts";
 
 export type DodoWebhookOptions = {
@@ -13,6 +14,7 @@ export type DodoWebhookOptions = {
   /** How far the signed timestamp may be from this clock. */
   toleranceSeconds: number;
   now?: () => number;
+  billingNotices?: BillingNotices | undefined;
 };
 
 function toTarget(hint: Exclude<ReturnType<typeof parseDodoWebhookEvent>, undefined | { kind: "ignored" }>) {
@@ -29,7 +31,7 @@ function toTarget(hint: Exclude<ReturnType<typeof parseDodoWebhookEvent>, undefi
 export function registerDodoWebhookRoutes<TLogger extends FastifyBaseLogger>(
   api: FastifyInstance<RawServerDefault, IncomingMessage, ServerResponse, TLogger>,
   database: Database,
-  { tenantId, signingSecret, toleranceSeconds, now = Date.now }: DodoWebhookOptions,
+  { tenantId, signingSecret, toleranceSeconds, now = Date.now, billingNotices }: DodoWebhookOptions,
   billing: Pick<BillingSettings, "dodo" | "purchaseSync">,
 ): void {
   const operations = createOperations({
@@ -38,6 +40,7 @@ export function registerDodoWebhookRoutes<TLogger extends FastifyBaseLogger>(
     dodo: billing.dodo,
     deadlineMs: billing.purchaseSync.deadlineMs,
     now: () => new Date(now()),
+    ...(billingNotices ?? {}),
   });
   registerRawJsonPost(api, "/webhooks/dodo", async (body, request, reply) => {
     const headers = {

@@ -5,6 +5,7 @@ import { APP_ROUTES, billingCatalogFor } from "@acme/config";
 import { getActiveConfigEnvelope, type Database } from "@acme/db";
 import type { TenantId } from "@acme/ids";
 import { implement } from "@orpc/server";
+import type { BillingNotices } from "./billing-notices.ts";
 import type { ApiRequestContext } from "./error-handler.ts";
 import type { PublicSettingsStore } from "./public-settings-store.ts";
 import { readVerifiedAddress } from "./verified-profile.ts";
@@ -20,6 +21,7 @@ type BillingRouterOptions = {
   /** Dodo and its budgets. Without them, or without a workspace to return to, the plans show and nothing sells. */
   billing?: BillingSettings | undefined;
   workspaceOrigin?: string | undefined;
+  billingNotices?: BillingNotices | undefined;
 };
 
 type CatalogSource = Pick<BillingRouterOptions, "database" | "operationsTenantId" | "settingsStore">;
@@ -58,6 +60,7 @@ function customerFace(options: BillingRouterOptions) {
           dodo: billing.dodo,
           deadlineMs: billing.purchaseSync.deadlineMs,
           now,
+          ...(options.billingNotices ?? {}),
         });
   return createCustomer({
     database,
@@ -65,6 +68,7 @@ function customerFace(options: BillingRouterOptions) {
     catalog: () => activeCatalog(options),
     selling,
     syncPurchase: operations === undefined ? undefined : (target) => operations.syncPurchase(target),
+    ...(options.billingNotices ?? {}),
   });
 }
 
