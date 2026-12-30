@@ -3,6 +3,7 @@ import type { TenantId } from "@acme/ids";
 import { z } from "zod";
 import { refused, startCheckout, type CheckoutOptions, type CheckoutResult } from "./checkout.ts";
 import type { Offer } from "./orders.ts";
+import { readSubscriptionState } from "./subscription-state.ts";
 import type { SyncTarget } from "./sync.ts";
 
 type PlanPrice = {
@@ -16,6 +17,8 @@ type PlanPrice = {
 export type PlanCatalog = {
   version: number;
   newSalesAllowed: boolean;
+  graceDays?: number | undefined;
+  keptActions?: readonly ("view" | "delete" | "revoke")[] | undefined;
   plans: {
     key: string;
     label: string;
@@ -109,6 +112,38 @@ async function syncIfPeriodEnded(
   }
 }
 
+const defaultKept: readonly ("view" | "delete" | "revoke")[] = ["view", "delete", "revoke"];
+
+async function overviewSubscription(
+  database: Pick<Database, "withTenant">,
+  tenantId: TenantId | undefined,
+  catalog: PlanCatalog,
+  now: Date,
+) {
+  if (tenantId === undefined) return undefined;
+  const sub = await database.withTenant(tenantId, (tx) =>
+    readSubscriptionState(tx, { graceDays: catalog.graceDays ?? 0, now }),
+  );
+  if (
+    sub.state === "none" ||
+    sub.planKey === undefined ||
+    sub.intervalMonths === undefined ||
+    sub.monthlyCredits === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    state: sub.state,
+    planKey: sub.planKey,
+    intervalMonths: sub.intervalMonths,
+    monthlyCredits: sub.monthlyCredits,
+    renewalStatus: sub.renewalStatus,
+    ...(sub.periodEnd !== undefined ? { periodEnd: sub.periodEnd.toISOString() } : {}),
+    ...(sub.graceEndsAt !== undefined ? { graceEndsAt: sub.graceEndsAt.toISOString() } : {}),
+    keptActions: [...(catalog.keptActions ?? defaultKept)],
+  };
+}
+
 /** What an account owner can see and change about their own billing. */
 export function createCustomer(options: CustomerOptions) {
   const { database, now, selling } = options;
@@ -117,7 +152,12 @@ export function createCustomer(options: CustomerOptions) {
     async overview(tenantId?: TenantId) {
       await syncIfPeriodEnded(options, tenantId);
       const catalog = await options.catalog();
-      return { salesOpen: selling !== undefined && catalog.newSalesAllowed, plans: visiblePlans(catalog) };
+      const subscription = await overviewSubscription(database, tenantId, catalog, now());
+      return {
+        salesOpen: selling !== undefined && catalog.newSalesAllowed,
+        plans: visiblePlans(catalog),
+        ...(subscription !== undefined ? { subscription } : {}),
+      };
     },
     /** Records what is offered and answers Dodo's payment page for it. It throws when Dodo cannot be reached. */
     async startPlanCheckout(tenantId: TenantId, choice: PlanChoice): Promise<CheckoutResult> {

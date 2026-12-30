@@ -39,3 +39,74 @@ export function creditMonthIndex(anchor: Date, intervalMonths: number, now: Date
   }
   return undefined;
 }
+
+const dayMs = 86_400_000;
+const failedDodoStatuses = new Set(["on_hold", "past_due", "failed"]);
+
+export type SubscriptionFacts = {
+  dodoStatus: string;
+  cancelAtPeriodEnd: boolean;
+  periodEnd: Date;
+  endedAt: Date | null;
+  latestPaymentReversed: boolean;
+  latestRenewalFailed: boolean;
+};
+
+export type EvaluatedSubscriptionState = {
+  state: "none" | "active" | "ending" | "grace" | "ended";
+  paidAccess: boolean;
+  entitlement: "active" | "expired";
+  renewalStatus: "ok" | "confirming" | "failed" | "cancelled";
+  periodEnd?: Date;
+  graceEndsAt?: Date;
+};
+
+function evaluatePastPeriod(
+  facts: SubscriptionFacts,
+  options: { graceDays: number; now: Date },
+  cancelled: boolean,
+): EvaluatedSubscriptionState {
+  const { periodEnd } = facts;
+  if (cancelled) {
+    return { state: "ended", paidAccess: false, entitlement: "expired", renewalStatus: "cancelled", periodEnd };
+  }
+  const graceEndsAt = new Date(periodEnd.getTime() + options.graceDays * dayMs);
+  const failed = facts.latestRenewalFailed || failedDodoStatuses.has(facts.dodoStatus);
+  if (options.now.getTime() < graceEndsAt.getTime()) {
+    const renewalStatus = failed ? "failed" : "confirming";
+    return { state: "grace", paidAccess: true, entitlement: "active", renewalStatus, periodEnd, graceEndsAt };
+  }
+  return {
+    state: "ended",
+    paidAccess: false,
+    entitlement: "expired",
+    renewalStatus: "failed",
+    periodEnd,
+    graceEndsAt,
+  };
+}
+
+/** Computes paid access from stored subscription facts, the grace setting and a clock. */
+export function evaluateSubscriptionState(
+  facts: SubscriptionFacts | undefined,
+  options: { graceDays: number; now: Date },
+): EvaluatedSubscriptionState {
+  if (facts === undefined) {
+    return { state: "none", paidAccess: false, entitlement: "expired", renewalStatus: "ok" };
+  }
+  const { periodEnd } = facts;
+  const cancelled = facts.cancelAtPeriodEnd || facts.dodoStatus === "cancelled";
+  if (facts.endedAt !== null || facts.latestPaymentReversed) {
+    return { state: "ended", paidAccess: false, entitlement: "expired", renewalStatus: "cancelled", periodEnd };
+  }
+  if (options.now.getTime() < periodEnd.getTime()) {
+    return {
+      state: cancelled ? "ending" : "active",
+      paidAccess: true,
+      entitlement: "active",
+      renewalStatus: cancelled ? "cancelled" : "ok",
+      periodEnd,
+    };
+  }
+  return evaluatePastPeriod(facts, options, cancelled);
+}

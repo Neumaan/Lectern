@@ -1,0 +1,132 @@
+import type { Database, TenantTransaction } from "@acme/db";
+import type { TenantId } from "@acme/ids";
+import { z } from "zod";
+import { evaluateSubscriptionState, type EvaluatedSubscriptionState } from "./access.ts";
+import { lockAccount } from "./accounts.ts";
+import type { DodoSettings } from "./dodo-client.ts";
+import { cancelDodoSubscription } from "./dodo-records.ts";
+import { bigintSchema } from "./pricing.ts";
+
+const lostDisputes = new Set(["dispute_lost", "dispute_accepted", "dispute_expired"]);
+
+const subFactSchema = z.object({
+  id: z.string(),
+  dodo_subscription_id: z.string(),
+  dodo_status: z.string(),
+  cancel_at_period_end: z.boolean(),
+  ended_at: z.date().nullable(),
+  plan_key: z.string(),
+  interval_months: bigintSchema,
+  monthly_credits: bigintSchema,
+  period_end: z.date(),
+  refund_status: z.string().nullable(),
+  dispute_status: z.string().nullable(),
+  renewal_failed: z.boolean(),
+});
+
+export type AccountSubscriptionState = EvaluatedSubscriptionState & {
+  subscriptionId?: string;
+  dodoSubscriptionId?: string;
+  planKey?: string;
+  intervalMonths?: number;
+  monthlyCredits?: number;
+  endedAt?: Date | null;
+};
+
+const subscriptionFactSql = `
+  SELECT sub.id, sub.dodo_subscription_id, sub.dodo_status, sub.cancel_at_period_end, sub.ended_at,
+      term.plan_key, term.interval_months, term.monthly_credits, term.ends_at AS period_end,
+      pay.refund_status, pay.dispute_status,
+      EXISTS (
+        SELECT 1 FROM app.payments AS rp
+        WHERE rp.tenant_id = sub.tenant_id
+          AND rp.dodo_subscription_id = sub.dodo_subscription_id
+          AND rp.status = 'failed'
+          AND rp.charged_at >= term.ends_at
+      ) AS renewal_failed
+    FROM app.subscriptions AS sub
+    JOIN LATERAL (
+      SELECT * FROM app.subscription_terms AS t
+      WHERE t.tenant_id = sub.tenant_id AND t.subscription_id = sub.id
+      ORDER BY t.ends_at DESC LIMIT 1
+    ) AS term ON true
+    JOIN app.payments AS pay
+      ON pay.tenant_id = term.tenant_id AND pay.dodo_payment_id = term.dodo_payment_id
+    WHERE sub.tenant_id = app.current_tenant_id()
+    ORDER BY (sub.ended_at IS NULL) DESC, term.ends_at DESC
+    LIMIT 1`;
+
+/** Reads the account's current subscription state and paid-access decision inside a tenant transaction. */
+export async function readSubscriptionState(
+  tx: TenantTransaction,
+  options: { graceDays: number; now: Date },
+): Promise<AccountSubscriptionState> {
+  const [row] = await tx.execute(subscriptionFactSql);
+  if (row === undefined) return evaluateSubscriptionState(undefined, options);
+  const fact = subFactSchema.parse(row);
+  const reversed =
+    fact.refund_status === "full" || (fact.dispute_status !== null && lostDisputes.has(fact.dispute_status));
+  const evaluated = evaluateSubscriptionState(
+    {
+      dodoStatus: fact.dodo_status,
+      cancelAtPeriodEnd: fact.cancel_at_period_end,
+      periodEnd: fact.period_end,
+      endedAt: fact.ended_at,
+      latestPaymentReversed: reversed,
+      latestRenewalFailed: fact.renewal_failed,
+    },
+    options,
+  );
+  return {
+    ...evaluated,
+    subscriptionId: fact.id,
+    dodoSubscriptionId: fact.dodo_subscription_id,
+    planKey: fact.plan_key,
+    intervalMonths: fact.interval_months,
+    monthlyCredits: fact.monthly_credits,
+    endedAt: fact.ended_at,
+  };
+}
+
+export type GraceEndOptions = {
+  database: Pick<Database, "withTenant">;
+  dodo: DodoSettings;
+  deadlineMs: number;
+  now: () => Date;
+};
+
+/** Cancels a live subscription in Dodo once its grace window has ended, then marks it ended locally. */
+export async function endExpiredGrace(
+  options: GraceEndOptions,
+  tenantId: TenantId,
+  graceDays: number,
+): Promise<{ ended: boolean }> {
+  const state = await options.database.withTenant(tenantId, (tx) =>
+    readSubscriptionState(tx, { graceDays, now: options.now() }),
+  );
+  if (
+    state.state !== "ended" ||
+    state.endedAt !== null ||
+    state.subscriptionId === undefined ||
+    state.dodoSubscriptionId === undefined
+  ) {
+    return { ended: false };
+  }
+  const key = `end-grace-${state.subscriptionId}`;
+  await cancelDodoSubscription(
+    options.dodo,
+    state.dodoSubscriptionId,
+    key,
+    AbortSignal.timeout(options.deadlineMs),
+  );
+  const now = options.now();
+  await options.database.withTenant(tenantId, async (tx) => {
+    await lockAccount(tx);
+    await tx.execute(
+      `UPDATE app.subscriptions SET dodo_status = 'cancelled', ended_at = COALESCE(ended_at, $2)
+        WHERE tenant_id = app.current_tenant_id() AND id = $1`,
+      [state.subscriptionId, now],
+    );
+  });
+  return { ended: true };
+}

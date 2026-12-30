@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { z } from "zod";
 import { refuse, type DodoAnswer } from "./dodo-idempotency.ts";
 
 export type FakeDodoPayment = {
@@ -75,10 +76,41 @@ function createReadGate() {
   return { failures, reads, pause, check };
 }
 
+const patchSubSchema = z.object({
+  status: z
+    .enum(["pending", "active", "on_hold", "paused", "cancelled", "failed", "expired", "past_due"])
+    .optional(),
+  cancel_at_next_billing_date: z.boolean().optional(),
+});
+
+async function applySubscriptionPatch(
+  gate: ReturnType<typeof createReadGate>,
+  subscriptions: Map<string, FakeDodoSubscription>,
+  id: string,
+  body: string,
+): Promise<DodoAnswer> {
+  const failed = await gate.check(`/subscriptions/${id}`);
+  if (failed !== undefined) return failed;
+  const sub = subscriptions.get(id);
+  if (sub === undefined) return refuse(404, "NOT_FOUND", "Item not found");
+  const patch = patchSubSchema.safeParse(JSON.parse(body));
+  if (!patch.success) return refuse(400, "INVALID_REQUEST", "Invalid subscription update");
+  const updated: FakeDodoSubscription = {
+    ...sub,
+    ...(patch.data.status !== undefined && { status: patch.data.status }),
+    ...(patch.data.cancel_at_next_billing_date !== undefined && {
+      cancel_at_next_billing_date: patch.data.cancel_at_next_billing_date,
+    }),
+  };
+  subscriptions.set(id, updated);
+  return { status: 200, body: updated };
+}
+
 /**
- * In-memory subscriptions and payments matching Dodo's GET endpoints.
+ * In-memory subscriptions and payments matching Dodo's GET and PATCH endpoints.
  * Sources:
  * - https://docs.dodopayments.com/api-reference/subscriptions/get-subscriptions.md
+ * - https://docs.dodopayments.com/api-reference/subscriptions/patch-subscriptions.md
  * - https://docs.dodopayments.com/api-reference/payments/get-payments.md
  * - https://docs.dodopayments.com/api-reference/payments/list-payments.md
  */
@@ -116,5 +148,6 @@ export function createDodoRecords() {
     readSubscription,
     readPayment,
     listPayments,
+    patchSubscription: (id: string, body: string) => applySubscriptionPatch(gate, subscriptions, id, body),
   };
 }

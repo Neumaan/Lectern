@@ -1,6 +1,6 @@
 import { UpstreamFailure } from "@acme/errors";
 import { z } from "zod";
-import { readDodo, requestDodo, type DodoSettings } from "./dodo-client.ts";
+import { changeDodo, readDodo, requestDodo, type DodoSettings } from "./dodo-client.ts";
 
 const metadataSchema = z.record(z.string(), z.unknown()).default({});
 
@@ -128,4 +128,22 @@ export async function readSubscriptionPayments(
     signal,
   });
   return page.items;
+}
+
+/** Source: https://docs.dodopayments.com/api-reference/subscriptions/patch-subscriptions.md */
+export async function cancelDodoSubscription(
+  dodo: DodoSettings,
+  subscriptionId: string,
+  idempotencyKey: string,
+  signal: AbortSignal,
+): Promise<void> {
+  if (!safeId(subscriptionId)) return;
+  await changeDodo(dodo, {
+    method: "PATCH",
+    path: `/subscriptions/${subscriptionId}`,
+    json: { status: "cancelled" },
+    idempotencyKey,
+    schema: z.object({ subscription_id: z.string() }),
+    signal,
+  });
 }
