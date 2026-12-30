@@ -1,3 +1,4 @@
+import { startDodo } from "../fakes/dodo.ts";
 import { runStack } from "../../tooling/stack/stack.ts";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -139,7 +140,9 @@ async function createBrowserApi(path: string, token: string) {
     isStaff: (userId: Parameters<typeof listStaffPermissions>[1]) =>
       database.withTenant(operationsTenantId, async (tx) => (await listStaffPermissions(tx, userId)).length > 0),
   };
+  const dodo = await startDodo();
   const api = createApi(undefined, {
+    dodo: dodo.options,
     workspaceOrigin,
     workspaceAuth: (accounts) => createClerkWorkspaceAuth(session, clerk.provider, accounts),
     siteOrigin: `http://${host}:${ports.site}`,
@@ -148,6 +151,7 @@ async function createBrowserApi(path: string, token: string) {
     staffAuthorization,
     database,
   });
+  api.addHook("onClose", dodo.close);
   registerSessionFixtureRoute(api, token, clerk.setSessionStatus);
   await grantBrowserStaffPermissions(api, database, clerk.staff, staffPermissions);
   await grantBrowserStaffPermissions(api, database, clerk.staffNoHistory, ["config:publish"]);

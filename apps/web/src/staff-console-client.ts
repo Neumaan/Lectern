@@ -52,7 +52,7 @@ export type StaffCommonError =
   | { readonly kind: "reverification-required"; readonly requestId?: string }
   | { readonly kind: "rate-limited"; readonly retryAfterSeconds?: number; readonly requestId?: string }
   | { readonly kind: "conflict"; readonly requestId?: string }
-  | { readonly kind: "error"; readonly requestId?: string };
+  | { readonly kind: "error"; readonly requestId?: string; readonly offer?: string };
 
 export type ConfigHistoryResult =
   | { readonly kind: "ok"; readonly data: ConfigHistory }
@@ -138,6 +138,13 @@ async function sendStaffRaw(
   return result.isOk() ? result.value : undefined;
 }
 
+function actionError(bytes: Uint8Array) {
+  const payload = parseErrorPayload(bytes);
+  const error = withRequestId("error", payload?.requestId);
+  const issue = payload?.issues?.find(({ path }) => path === "billing");
+  return issue ? { ...error, offer: issue.message } : error;
+}
+
 async function sendStaffJson<T>(
   path: string,
   method: "GET" | "POST",
@@ -153,7 +160,7 @@ async function sendStaffJson<T>(
   if (common !== undefined) return common;
   const okStatuses = options.okStatuses ?? [200];
   if (!okStatuses.includes(response.status)) {
-    return withRequestId("error", parseErrorPayload(response.bytes)?.requestId);
+    return actionError(response.bytes);
   }
   const data = decode(decodeJson(response.bytes));
   return data === undefined ? { kind: "error" } : { kind: "ok", data };

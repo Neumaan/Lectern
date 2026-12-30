@@ -1,4 +1,4 @@
-import { AUDIT_REASON_MAX_LENGTH, type PublicCopy } from "@acme/config";
+import { AUDIT_REASON_MAX_LENGTH, formatCopy, type PublicCopy } from "@acme/config";
 import {
   Alert,
   Badge,
@@ -18,7 +18,18 @@ import type { ConfigHistory, ConfigReviewResponse } from "./staff-console-client
 
 type BusyAction = "review" | "publish" | "rollback" | "repair" | "readiness" | undefined;
 
+function unavailablePrices(copy: PublicCopy, { candidate: { billing } }: ConfigReviewResponse) {
+  if (!billing) return [];
+  const plans = billing.plans.flatMap(({ label, prices }) =>
+    prices
+      .filter((p) => !p.dodoProductId)
+      .map((p) => formatCopy(copy.staffConsolePlanInterval, { plan: label, months: p.intervalMonths })),
+  );
+  return [...plans, ...billing.packs.filter((p) => !p.dodoProductId).map((p) => p.label)];
+}
+
 function ReviewSummary({ copy, review }: { copy: PublicCopy; review: ConfigReviewResponse }) {
+  const unavailable = unavailablePrices(copy, review);
   return (
     <Card className="mt-4">
       <CardHeader>
@@ -28,6 +39,11 @@ function ReviewSummary({ copy, review }: { copy: PublicCopy; review: ConfigRevie
         </CardDescription>
       </CardHeader>
       <CardContent>
+        {unavailable.length > 0 && (
+          <Alert variant="warning" title={copy.staffConsoleNotForSale}>
+            {unavailable.join(", ")}
+          </Alert>
+        )}
         {review.changedFields.length === 0 ? (
           <p className="text-muted-foreground">{copy.staffConsoleNoChangesMessage}</p>
         ) : (

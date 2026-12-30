@@ -68,7 +68,10 @@ function mapActionError(
   if (result.kind === "rate-limited") return { feedback: { variant: "rate-limited", ...ref, retry } };
   if (result.kind === "conflict") return { feedback: { variant: "conflict", ...ref } };
   if (result.kind === "reverification-required") return { reverification: { ...ref, retry } };
-  return { feedback: { variant: "destructive", title: copy.staffConsoleActionErrorMessage, ...ref } };
+  const title = result.offer
+    ? formatCopy(copy.staffConsolePriceError, { offer: result.offer })
+    : copy.staffConsoleActionErrorMessage;
+  return { feedback: { variant: "destructive", title, ...ref } };
 }
 
 export function useStaffActionRunner(copy: PublicCopy) {
