@@ -1,37 +1,38 @@
 import { expect, test } from "vitest";
-import { lockAccount, requestCustomer, saveCustomer } from "../../lib/accounts.ts";
 import { checkoutAccounts } from "../checkout-fixture.ts";
 
 const openAccount = checkoutAccounts();
+const stored = `SELECT dodo_customer_id, customer_request_key, customer_request_address, customer_requested_at
+  FROM app.billing_accounts`;
 
 test("an account keeps its first Dodo customer and forgets the request for it", async () => {
   const account = await openAccount();
-  const now = account.dodo.clock.now;
-  const asked = await account.inTenant((tx) => requestCustomer(tx, { address: "first@example.com", now }));
-  const again = await account.inTenant((tx) => requestCustomer(tx, { address: "second@example.com", now }));
-  expect(again).toEqual(asked);
-  expect(again).toMatchObject({ request: { address: "first@example.com", requestedAt: now } });
-  expect(await account.inTenant((tx) => saveCustomer(tx, account.customerId(1)))).toBe(account.customerId(1));
-  expect(await account.inTenant((tx) => saveCustomer(tx, account.customerId(2)))).toBe(account.customerId(1));
-  expect(await account.inTenant(lockAccount)).toEqual({ customerId: account.customerId(1), request: undefined });
+  await account.buy(1);
+  expect(await account.buy(2, { address: "moved@example.com" })).toEqual(account.page(2));
+  expect([...account.dodo.customers.values()].map((customer) => customer.email)).toEqual([account.address]);
+  expect(await account.rows(stored)).toEqual([
+    {
+      dodo_customer_id: account.customerId(1),
+      customer_request_key: null,
+      customer_request_address: null,
+      customer_requested_at: null,
+    },
+  ]);
 });
 
-test("only the caller that names the spent key replaces the request", async () => {
+test("two purchases that find the same spent request replace it once", async () => {
   const account = await openAccount();
-  const now = account.dodo.clock.now;
-  const ask = (spentKey?: string) =>
-    account.inTenant((tx) => requestCustomer(tx, { address: "one@example.com", now, spentKey }));
-  const keyOf = (asked: Awaited<ReturnType<typeof ask>>) =>
-    asked.customerId === undefined ? asked.request.key : undefined;
-  const first = keyOf(await ask());
-  const second = keyOf(await ask(first));
-  expect(second).not.toBe(first);
-  expect(keyOf(await ask(first))).toBe(second);
+  const failed = account.whileRefused("/customers", 500, () => account.buy(1));
+  await expect(failed).rejects.toMatchObject({ code: "UPSTREAM_ERROR" });
+  const before = account.sentKeys("/customers").size;
+  await Promise.all([account.buy(1), account.buy(2)]);
+  expect(account.sentKeys("/customers").size).toBe(before + 1);
+  expect(account.dodo.customers.size).toBe(1);
 });
 
 test("the database refuses half a customer request", async () => {
   const account = await openAccount();
-  await account.inTenant(lockAccount);
+  await account.buy(1);
   await expect(
     account.rows("UPDATE app.billing_accounts SET customer_request_address = 'one@example.com'"),
   ).rejects.toMatchObject({ code: "23514" });

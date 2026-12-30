@@ -1,16 +1,8 @@
-import {
-  createDatabase,
-  parseAppDatabaseEnv,
-  provisionAccount,
-  type Database,
-  type DatabasePool,
-  type TenantTransaction,
-} from "@acme/db";
+import type { Database, TenantTransaction } from "@acme/db";
 import type { TenantId } from "@acme/ids";
 import { createLogger } from "@acme/logger";
-import { afterAll, beforeAll } from "vitest";
-import { createMigratedPglitePool } from "../../../tests/fakes/runtime-config-harness.ts";
 import { createWork, grantCredits, readWallet, type CreditRules, type NewGrant } from "../index.ts";
+import { provisionedAccounts } from "./account-fixture.ts";
 
 export const start = new Date("2026-12-01T09:30:00.000Z");
 export const hoursLater = (hours: number) => new Date(start.getTime() + hours * 3_600_000);
@@ -82,22 +74,12 @@ function openAccount(database: Database, tenantId: TenantId) {
   };
 }
 
-/**
- * Migrates one database per test file. Returns a function that opens a new account on it as the application role,
- * with a clock the test moves.
- */
+/** Returns a function that opens a new account in this file's database, with a clock the test moves. */
 export function creditAccounts() {
-  let pool: DatabasePool;
-  let accounts = 0;
-  beforeAll(async () => {
-    pool = await createMigratedPglitePool({ useRuntimeRole: true });
-  }, 60_000);
-  afterAll(() => pool.end());
+  const addAccount = provisionedAccounts();
   return async () => {
-    accounts += 1;
-    const identity = { provider: "clerk" as const, subject: `user_${accounts}` };
-    const { tenantId } = await provisionAccount(pool, { ...identity, settings: {}, now: start });
-    return openAccount(createDatabase(parseAppDatabaseEnv({ APP_PROFILE: "local" }), pool), tenantId);
+    const { database, tenantId } = await addAccount(start);
+    return openAccount(database, tenantId);
   };
 }
 

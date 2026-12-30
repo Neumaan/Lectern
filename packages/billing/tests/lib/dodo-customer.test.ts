@@ -20,7 +20,7 @@ test.each(["/customers", "/checkouts"])("a timeout on %s and a retry end in one 
   expect(await retried).toEqual(account.page(1));
   expect(await account.buy(1)).toEqual(account.page(1));
   expect([account.dodo.customers.size, account.dodo.sessions.size]).toEqual([1, 1]);
-  expect(new Set(sent().map((change) => change.key)).size).toBe(1);
+  expect(account.sentKeys(path).size).toBe(1);
 });
 
 test("two requests at once with one key share one customer, order and checkout", async () => {
@@ -61,13 +61,11 @@ test("after Dodo forgets the key, a retry looks for the customer at the address 
 
 test("a customer Dodo never made is requested again with a new key and the current address", async () => {
   const account = await openAccount();
-  account.dodo.refusals.set("/customers", 500);
-  await expect(account.buy(1)).rejects.toMatchObject({ code: "UPSTREAM_ERROR" });
-  account.dodo.refusals.clear();
+  const failed = account.whileRefused("/customers", 500, () => account.buy(1));
+  await expect(failed).rejects.toMatchObject({ code: "UPSTREAM_ERROR" });
   expect(await account.buy(1, { address: "current@example.com" })).toEqual(account.page(1));
   expect([...account.dodo.customers.values()].map((customer) => customer.email)).toEqual(["current@example.com"]);
-  const keys = account.dodo.changes.filter(({ path }) => path === "/customers").map(({ key }) => key);
-  expect(new Set(keys).size).toBe(3);
+  expect(account.sentKeys("/customers").size).toBe(3);
 });
 
 test("another business's customer with the same address is not adopted", async () => {
@@ -83,10 +81,8 @@ test.each([400, 422, 500])(
   "a checkout that Dodo answers with %i closes, and a new request works",
   async (status) => {
     const account = await openAccount();
-    account.dodo.refusals.set("/checkouts", status);
     const closed = { status: "refused", reason: "checkout_closed" };
-    expect(await account.buy(1)).toEqual(closed);
-    account.dodo.refusals.clear();
+    expect(await account.whileRefused("/checkouts", status, () => account.buy(1))).toEqual(closed);
     expect(await account.buy(1)).toEqual(closed);
     expect(await account.buy(2)).toEqual(account.page(1));
   },
@@ -96,9 +92,8 @@ test.each([429, 503])(
   "a checkout that Dodo answers with %i opens on a retry with the same key",
   async (status) => {
     const account = await openAccount();
-    account.dodo.refusals.set("/checkouts", status);
-    await expect(account.buy(1)).rejects.toMatchObject(unavailable);
-    account.dodo.refusals.clear();
+    const refused = account.whileRefused("/checkouts", status, () => account.buy(1));
+    await expect(refused).rejects.toMatchObject(unavailable);
     expect(await account.buy(1)).toEqual(account.page(1));
   },
 );

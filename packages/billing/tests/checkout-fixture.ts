@@ -1,16 +1,9 @@
-import {
-  createDatabase,
-  parseAppDatabaseEnv,
-  provisionAccount,
-  type Database,
-  type DatabasePool,
-  type TenantTransaction,
-} from "@acme/db";
+import type { Database, TenantTransaction } from "@acme/db";
 import type { TenantId } from "@acme/ids";
-import { afterAll, beforeAll, onTestFinished } from "vitest";
+import { onTestFinished } from "vitest";
 import { startDodo } from "../../../tests/fakes/dodo.ts";
-import { createMigratedPglitePool } from "../../../tests/fakes/runtime-config-harness.ts";
-import { createCustomer, type PlanCatalog } from "../lib/customer.ts";
+import { createCustomer, type PlanCatalog } from "../index.ts";
+import { provisionedAccounts } from "./account-fixture.ts";
 
 const monthly = { intervalMonths: 1, usdCents: 1_500, taxIncluded: false, dodoProductId: "starter-1" };
 const annual = { intervalMonths: 12, usdCents: 14_400, taxIncluded: false, dodoProductId: "starter-12" };
@@ -44,6 +37,23 @@ type Buyer = {
   deadlineMs: number;
 };
 
+/** What a test asks of the fake Dodo by path, such as `/customers`. */
+function pathControls({ changes, refusals }: Buyer["dodo"]["checkout"]) {
+  return {
+    /** The distinct request keys Dodo has seen on a path. */
+    sentKeys: (path: string) => new Set(changes.filter((change) => change.path === path).map(({ key }) => key)),
+    /** Runs the work while Dodo answers every change on a path with this status. */
+    whileRefused: async <T>(path: string, status: number, work: () => Promise<T>) => {
+      refusals.set(path, status);
+      try {
+        return await work();
+      } finally {
+        refusals.delete(path);
+      }
+    },
+  };
+}
+
 function openBuyer({ database, tenantId, dodo, label, deadlineMs }: Buyer) {
   dodo.checkout.ids.label = label;
   const state = { catalog: plansOf() };
@@ -66,6 +76,7 @@ function openBuyer({ database, tenantId, dodo, label, deadlineMs }: Buyer) {
     state,
     customer,
     dodo: dodo.checkout,
+    ...pathControls(dodo.checkout),
     /** The result that opens the account's nth payment page. */
     page: (n: number) => ({ status: "open", url: `${origin}/session/${sessionId(n)}` }),
     customerId: (n: number) => `cus_${label}_${n}`,
@@ -82,24 +93,14 @@ function openBuyer({ database, tenantId, dodo, label, deadlineMs }: Buyer) {
 }
 
 /**
- * Migrates one database per test file. Returns a function that opens a new account on it as the application role,
- * against its own fake Dodo. The account shares the fake's clock, which the test moves.
+ * Returns a function that opens a new account in this file's database, against its own fake Dodo. The account shares
+ * the fake's clock, which the test moves.
  */
 export function checkoutAccounts() {
-  let pool: DatabasePool;
-  let accounts = 0;
-  beforeAll(async () => {
-    pool = await createMigratedPglitePool({ useRuntimeRole: true });
-  }, 60_000);
-  afterAll(() => pool.end());
+  const addAccount = provisionedAccounts();
   return async ({ deadlineMs = 5_000 } = {}) => {
-    accounts += 1;
-    const label = `buyer${accounts}`;
     const dodo = await startDodo();
     onTestFinished(dodo.close);
-    const identity = { provider: "clerk" as const, subject: label };
-    const { tenantId } = await provisionAccount(pool, { ...identity, settings: {}, now: dodo.checkout.clock.now });
-    const database = createDatabase(parseAppDatabaseEnv({ APP_PROFILE: "local" }), pool);
-    return openBuyer({ database, tenantId, dodo, label, deadlineMs });
+    return openBuyer({ ...(await addAccount(dodo.checkout.clock.now)), dodo, deadlineMs });
   };
 }
