@@ -1,13 +1,20 @@
 // @vitest-environment jsdom
 // The provider's browser client only sends requests where it finds a DOM.
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createFetchHarness } from "../../../../tests/fakes/fetch-harness.ts";
 import { createClerkEmailChallenge, createClerkSignIn } from "../../index.ts";
 
 const publishableKey = `pk_test_${btoa("clerk.lectern.test$")}`;
 const fetchHarness = createFetchHarness();
 
+// The provider's client keeps retrying its storage lock after a test ends. Restoring the real clock drops
+// those timers, which would otherwise fire once the DOM is gone and fail the whole run.
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   fetchHarness.reset();
   fetchHarness.restore();
