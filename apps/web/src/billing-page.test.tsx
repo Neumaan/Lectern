@@ -8,7 +8,7 @@ const harness = setupPageHarness(async () => (await import("./billing-page.tsx")
 
 test("announces loading, a retryable failure and the empty catalog", async () => {
   let retry = false;
-  harness.respondWith(() => (retry ? rpcJson({ plans: [] }) : rpcJson({}, 500)));
+  harness.respondWith(() => (retry ? rpcJson({ salesOpen: true, plans: [] }) : rpcJson({}, 500)));
   const Page = harness.state.page;
   render(<Page />);
   expect(screen.getByRole("status").textContent).toBe("Loading");
@@ -33,11 +33,11 @@ test("uses published copy and each price's tax setting, even for additional inte
     label: "Custom",
     monthlyCredits: 1456,
     prices: [
-      { intervalMonths: 1, usdCents: 1701, taxIncluded: true },
-      { intervalMonths: 3, usdCents: 4900, taxIncluded: false },
+      { intervalMonths: 1, usdCents: 1701, taxIncluded: true, forSale: true },
+      { intervalMonths: 3, usdCents: 4900, taxIncluded: false, forSale: false },
     ],
   };
-  harness.respondWith(() => rpcJson({ plans: [plan] }), content);
+  harness.respondWith(() => rpcJson({ salesOpen: true, plans: [plan] }), content);
   const Page = harness.state.page;
   render(<Page />);
   await screen.findByRole("heading", { name: "Membership", level: 1 });
@@ -45,7 +45,16 @@ test("uses published copy and each price's tax setting, even for additional inte
   expect(screen.getByText("1,456 credits per month").textContent).toBe("1,456 credits per month");
   expect(screen.getAllByRole("definition").map((item) => item.textContent)).toEqual([
     "$17.01 incl. VAT",
+    "Choose Custom (Monthly)",
     "$49.00 plus tax",
+    "Not available yet",
+  ]);
+  const [buy, ...others] = screen.getAllByRole("button", { name: /Custom/u });
+  expect(others).toEqual([]);
+  const descriptions = buy?.getAttribute("aria-describedby")?.split(" ") ?? [];
+  expect(descriptions.map((id) => document.getElementById(id)?.textContent)).toEqual([
+    "$17.01 incl. VAT",
+    "Unused credits are final.",
   ]);
   expect(screen.getByText("Every 3 months").tagName).toBe("DT");
   expect(screen.getByText("Unused credits are final.").tagName).toBe("P");

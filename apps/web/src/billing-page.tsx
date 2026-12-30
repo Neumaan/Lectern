@@ -8,15 +8,19 @@ import {
   type PublicCopy,
   type PublicLocalization,
 } from "@acme/config";
-import { Card, CardContent, Spinner } from "@acme/ui";
+import { Alert, Button, Card, CardContent, Spinner } from "@acme/ui";
 import { useQuery } from "@tanstack/react-query";
 import { createLazyRoute } from "@tanstack/react-router";
-import { createWorkspaceAccountClient, workspaceClient } from "./workspace-client.ts";
+import { useId } from "react";
+import { CheckoutProblem, useCheckout, type Checkout } from "./billing-checkout.tsx";
+import { billingOverviewQueryKey, createWorkspaceAccountClient, workspaceClient } from "./workspace-client.ts";
 import { AccountErrorAlert } from "./workspace-recovery.tsx";
 import { useRuntimeShell, WorkspaceScreen } from "./workspace-screen.tsx";
 
 export const billingPage = createLazyRoute(APP_ROUTES.billing)({ component: BillingPage });
-type Plan = Awaited<ReturnType<PrivateAccountClient["billing"]["overview"]>>["plans"][number];
+type Overview = Awaited<ReturnType<PrivateAccountClient["billing"]["overview"]>>;
+type Plan = Overview["plans"][number];
+type Price = Plan["prices"][number];
 
 function intervalLabel(copy: PublicCopy, months: number, localization: PublicLocalization) {
   if (months === 1) return copy.billingMonthlyLabel;
@@ -25,10 +29,53 @@ function intervalLabel(copy: PublicCopy, months: number, localization: PublicLoc
 }
 
 type PlanCopy = { copy: PublicCopy; localization: PublicLocalization };
+type Offers = PlanCopy & { checkout: Checkout; salesOpen: boolean; refundRuleId: string };
 
-function PlanCard({ plan, copy, localization }: PlanCopy & { plan: Plan }) {
+function BuyAction({ plan, price, priceId, ...offers }: Offers & { plan: Plan; price: Price; priceId: string }) {
+  const { copy, localization, checkout, salesOpen, refundRuleId } = offers;
+  if (!salesOpen) return null;
+  if (!price.forSale) return <dd className="text-sm text-muted-foreground">{copy.billingNotForSaleMessage}</dd>;
+  const { intervalMonths } = price;
+  const { opening } = checkout;
+  const isOpening = opening?.planKey === plan.key && opening.intervalMonths === intervalMonths;
+  const interval = intervalLabel(copy, intervalMonths, localization);
+  return (
+    <dd className="mt-2">
+      <Button
+        aria-describedby={`${priceId} ${refundRuleId}`}
+        className="h-auto min-h-9 w-full whitespace-normal"
+        disabled={opening !== undefined}
+        focusableWhenDisabled
+        onClick={() => checkout.start({ planKey: plan.key, intervalMonths })}
+        type="button"
+      >
+        {isOpening
+          ? copy.billingCheckoutPending
+          : formatCopy(copy.billingBuyLabel, { plan: plan.label, interval })}
+      </Button>
+    </dd>
+  );
+}
+
+function PriceRow({ price, ...offers }: Offers & { plan: Plan; price: Price }) {
+  const { copy, localization } = offers;
+  const priceId = useId();
   // The catalog stores US cents, whatever currency the published localization names.
   const usd = { ...localization, currency: "USD" };
+  return (
+    <div>
+      <dt className="text-sm text-muted-foreground">{intervalLabel(copy, price.intervalMonths, localization)}</dt>
+      <dd className="text-sm" id={priceId}>
+        <span className="text-xl font-semibold tabular-nums">{formatCurrency(price.usdCents, usd)}</span>{" "}
+        {price.taxIncluded ? copy.taxIncludedLabel : copy.plusTaxLabel}
+      </dd>
+      <BuyAction {...offers} price={price} priceId={priceId} />
+    </div>
+  );
+}
+
+function PlanCard({ plan, ...offers }: Offers & { plan: Plan }) {
+  const { copy, localization } = offers;
   return (
     <Card className="h-full">
       <CardContent>
@@ -37,16 +84,8 @@ function PlanCard({ plan, copy, localization }: PlanCopy & { plan: Plan }) {
           {formatCopy(copy.billingMonthlyCredits, { credits: formatNumber(plan.monthlyCredits, localization) })}
         </p>
         <dl className="mt-5 space-y-4">
-          {plan.prices.map(({ intervalMonths, usdCents, taxIncluded }) => (
-            <div key={intervalMonths}>
-              <dt className="text-sm text-muted-foreground">
-                {intervalLabel(copy, intervalMonths, localization)}
-              </dt>
-              <dd className="text-sm">
-                <span className="text-xl font-semibold tabular-nums">{formatCurrency(usdCents, usd)}</span>{" "}
-                {taxIncluded ? copy.taxIncludedLabel : copy.plusTaxLabel}
-              </dd>
-            </div>
+          {plan.prices.map((price) => (
+            <PriceRow {...offers} key={price.intervalMonths} plan={plan} price={price} />
           ))}
         </dl>
       </CardContent>
@@ -54,19 +93,34 @@ function PlanCard({ plan, copy, localization }: PlanCopy & { plan: Plan }) {
   );
 }
 
-function Plans({ plans, copy, localization }: PlanCopy & { plans: Plan[] }) {
-  if (plans.length === 0) return <output>{copy.billingEmptyMessage}</output>;
+function Plans({ overview, copy, localization }: PlanCopy & { overview: Overview }) {
+  const { plans, salesOpen } = overview;
+  const checkout = useCheckout();
+  const refundRuleId = useId();
+  const offers = { copy, localization, checkout, salesOpen, refundRuleId };
+  const salesNotice = !salesOpen && checkout.refusal === undefined && plans.length > 0;
   return (
     <>
-      <p>{copy.billingIntro}</p>
-      <ul className="my-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {plans.map((plan) => (
-          <li className="min-w-0 wrap-anywhere" key={plan.key}>
-            <PlanCard copy={copy} localization={localization} plan={plan} />
-          </li>
-        ))}
-      </ul>
-      <p className="text-sm">{copy.billingRefundRule}</p>
+      <CheckoutProblem checkout={checkout} copy={copy} />
+      {checkout.opening !== undefined && <output className="sr-only">{copy.billingCheckoutPending}</output>}
+      {salesNotice && <Alert className="my-6" title={copy.billingSalesClosedMessage} />}
+      {plans.length === 0 ? (
+        <output>{copy.billingEmptyMessage}</output>
+      ) : (
+        <>
+          <p>{copy.billingIntro}</p>
+          <p className="mt-2 text-sm" id={refundRuleId}>
+            {copy.billingRefundRule}
+          </p>
+          <ul className="my-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {plans.map((plan) => (
+              <li className="min-w-0 wrap-anywhere" key={plan.key}>
+                <PlanCard {...offers} plan={plan} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </>
   );
 }
@@ -78,7 +132,7 @@ export function BillingPage() {
   } = useRuntimeShell();
   const overview = useQuery(
     {
-      queryKey: ["billing", "overview"],
+      queryKey: billingOverviewQueryKey,
       queryFn: ({ signal }) => createWorkspaceAccountClient().billing.overview({}, { signal }),
     },
     workspaceClient.queryClient,
@@ -95,7 +149,7 @@ export function BillingPage() {
           signInHref={BILLING_SIGN_IN_PATH}
         />
       )}
-      {overview.isSuccess && <Plans plans={overview.data.plans} copy={copy} localization={screen.localization} />}
+      {overview.isSuccess && <Plans overview={overview.data} copy={copy} localization={screen.localization} />}
     </WorkspaceScreen>
   );
 }
