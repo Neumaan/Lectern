@@ -45,6 +45,10 @@ export type ConsumerLimits = {
   catalogCheck: { deadlineMs: number; maxParallel: number };
   /** How long the customer has to pay after choosing an offer. */
   checkout: { sessionMinutes: number };
+  /** One deadline for every Dodo read of a sync, repeats included. */
+  purchaseSync: { deadlineMs: number };
+  /** How far a signed Dodo webhook's timestamp may be from the API's clock. */
+  dodoWebhook: { toleranceSeconds: number };
   emailDelivery: { maxAttempts: number; baseRetryMs: number; maxRetryMs: number; claimMs: number };
   eventStream: { maxHistory: number };
   /** The Render workspace allowance the API draws on, and how long Render waits before suspending it. */
@@ -106,6 +110,8 @@ const consumerOptions: { readonly [C in LimitConsumer]: (read: ReadLimit) => Con
     maxParallel: read("catalogCheckMaxParallel"),
   }),
   checkout: (read) => ({ sessionMinutes: read("checkoutSessionMinutes") }),
+  purchaseSync: (read) => ({ deadlineMs: read("purchaseSyncDeadlineMs") }),
+  dodoWebhook: (read) => ({ toleranceSeconds: read("dodoWebhookToleranceSeconds") }),
   emailDelivery: (read) => ({
     maxAttempts: read("emailMaxAttempts"),
     baseRetryMs: read("emailBaseRetryMs"),
@@ -132,6 +138,8 @@ export const limitConsumers: readonly LimitConsumer[] = [
   "settingsDelivery",
   "catalogCheck",
   "checkout",
+  "purchaseSync",
+  "dodoWebhook",
   "emailDelivery",
   "eventStream",
   "renderBudget",
