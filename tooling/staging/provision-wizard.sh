@@ -45,6 +45,28 @@ infisical_add() {
   step "In Infisical (staging environment, path $(declared infisical.secretPath)), add ${BOLD}$1${RESET}: $2"
 }
 
+# values COMMAND [NAME] runs wizard-values.ts with the saved inventory and the answers given so far.
+values() {
+  local answer=""
+  if [[ -n "${2:-}" ]]; then answer="${!2}"; fi
+  ( set -a
+    if [[ -f "$ENV_FILE" ]]; then . "$ENV_FILE"; fi
+    if [[ -n "${2:-}" ]]; then printf -v "$2" '%s' "$answer"; fi # a new answer replaces the saved one
+    node tooling/staging/wizard-values.ts "$@" )
+}
+
+# ask_checked KEY "Prompt" asks until the staging inventory accepts the value, then saves it.
+ask_checked() {
+  while ask "$1" "$2"; do
+    if values check "$1"; then write_env "$1" "${!1}"; return 0; fi
+    warn "The staging inventory does not accept that value. Check for typing errors, spaces or a wrong field."
+  done
+  return 1
+}
+
+# The secrets release.yml reads. A test compares this list with the workflow.
+GITHUB_SECRETS=(APP_DATABASE_URL MIGRATION_DATABASE_URL PRODUCT_SETTINGS_JSON PUBLIC_SETTINGS_R2_ACCESS_KEY_ID PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY RENDER_API_KEY CLOUDFLARE_API_TOKEN)
+
 run_wizard() {
 
 if [[ ! -f packages/config/defaults/staging.json ]]; then
@@ -52,7 +74,7 @@ if [[ ! -f packages/config/defaults/staging.json ]]; then
   exit 1
 fi
 
-TOTAL_STAGES=12
+TOTAL_STAGES=14
 
 banner "Lectern staging provisioning"
 
@@ -62,27 +84,28 @@ step "Have the password manager open. Provider credentials and recovery codes st
 step "Use only development or staging credentials. Never paste a production value."
 step "Every step that could add a charge stops and asks first."
 note "Nonsecret identifiers are saved to $ENV_FILE."
+note "On Windows this wizard can say it couldn't open a browser when the page did open."
 pause
 
 stage "Infisical: project and staging environment"
 open_url "https://app.infisical.com"
 step "Open or create the Lectern project. Keep the development, staging and production environments."
 step "Leave production empty. Put staging secrets in staging at path $(declared infisical.secretPath)."
-step "Access Control → Machine Identities → create one for the staging sync, with Universal Auth."
-step "Give it read access to the staging environment only."
-step "Store its Client ID and Client Secret in the password manager. Do not paste them here."
+step "Organization → Access Control → Machine Identities → Create one for the staging sync."
+step "In its Universal Auth, choose Add Client Secret."
+step "Store the Client ID and Client Secret in the password manager. Do not paste them here."
+step "Project → Access Control → Machine Identities → Add Machine Identity to Project → Assign Existing."
+step "Give it a custom role that reads the staging environment only."
+note "Custom roles depend on the plan. Without them, use a separate project that holds only staging, with the Viewer role."
 step "Project Settings → copy the Project ID."
-ask INFISICAL_PROJECT_ID "Paste the Infisical Project ID:"
-write_env INFISICAL_PROJECT_ID "$INFISICAL_PROJECT_ID"
+ask_checked INFISICAL_PROJECT_ID "Paste the Infisical Project ID:"
 
 stage "Cloudflare: account and base domain"
 open_url "https://dash.cloudflare.com"
 step "Confirm the owner's base domain is a zone on this account, so Workers can use custom domains."
 step "On the account home page, copy the Account ID."
-ask STAGING_BASE_DOMAIN "Base domain (for example example.com, without https://):"
-ask CLOUDFLARE_ACCOUNT_ID "Cloudflare Account ID:"
-write_env STAGING_BASE_DOMAIN "$STAGING_BASE_DOMAIN"
-write_env CLOUDFLARE_ACCOUNT_ID "$CLOUDFLARE_ACCOUNT_ID"
+ask_checked STAGING_BASE_DOMAIN "Base domain (for example example.com, without https://):"
+ask_checked CLOUDFLARE_ACCOUNT_ID "Cloudflare Account ID:"
 note "Staging hosts: $(host site), $(host guest), $(host workspace), $(host api)."
 
 stage "Cloudflare: two private R2 buckets"
@@ -108,56 +131,69 @@ stage "Neon: isolated staging database"
 paid_gate "Neon project on the Free plan."
 open_url "https://console.neon.tech"
 step "Create a project for Lectern staging in AWS US East 1 (N. Virginia). Load synthetic data only."
-step "Roles → add ${BOLD}$(fact migratorRole)${RESET} for migrations and ${BOLD}$(fact appRole)${RESET} for the API runtime."
-step "Connect → role $(fact appRole), Connection pooling ON → copy the pooled connection string."
-infisical_add APP_DATABASE_URL "the pooled $(fact appRole) string (its host ends in $(declared neon.poolerSuffix)$(declared neon.hostSuffix))"
+step "Roles → add ${BOLD}$(fact migratorRole)${RESET}, for migrations only."
 step "Connect → role $(fact migratorRole), Connection pooling OFF → copy the direct connection string."
-infisical_add MIGRATION_DATABASE_URL "the direct $(fact migratorRole) string"
-step "From the direct string, copy the host (ep-…$(declared neon.hostSuffix)) and the database name."
-ask NEON_STAGING_HOST "Direct Neon host:"
-ask NEON_STAGING_DATABASE "Database name:"
-write_env NEON_STAGING_HOST "$NEON_STAGING_HOST"
-write_env NEON_STAGING_DATABASE "$NEON_STAGING_DATABASE"
+infisical_add MIGRATION_DATABASE_URL "that direct string"
+step "From it, copy the host (ep-…$(declared neon.hostSuffix)) and the database name."
+ask_checked NEON_STAGING_HOST "Direct Neon host:"
+ask_checked NEON_STAGING_DATABASE "Database name:"
+
+stage "Neon: restricted role for the API"
+warn "Do not add $(fact appRole) on the Roles page. Neon gives those roles neon_superuser, which can bypass tenant isolation."
+step "Generate its password in a private terminal, and store it in the password manager:"
+step "  node -p 'crypto.randomBytes(24).toString(\"base64url\")'"
+open_url "https://console.neon.tech"
+step "SQL Editor → database $NEON_STAGING_DATABASE → run this with that password:"
+say "  CREATE ROLE $(fact appRole) WITH LOGIN PASSWORD '<password>' NOINHERIT;"
+step "Then run this check. Both columns must be false:"
+say "  SELECT rolbypassrls, pg_has_role(oid, 'neon_superuser', 'member') AS elevated"
+say "  FROM pg_roles WHERE rolname = '$(fact appRole)';"
+if ! confirm "Are both columns false?"; then
+  SKIPPED+=("Neon: $(fact appRole) is not restricted. Drop it, create it again with the SQL above and re-run")
+  finish
+  exit 1
+fi
+step "Connect → Connection pooling ON → copy the pooled string. Replace its user with $(fact appRole) and its password."
+infisical_add APP_DATABASE_URL "that edited string (its host ends in $(declared neon.poolerSuffix)$(declared neon.hostSuffix))"
+note "The SQL Editor can keep the first query in its history. Clear it there if it does."
+pause "Press Enter once the pooled string is in Infisical."
 
 stage "Clerk: dedicated development instance"
 open_url "https://dashboard.clerk.com"
 step "Create a separate application for Lectern staging. Use its Development instance only."
 step "Never reuse the local-testing instance or the owner's main Clerk account."
-step "Enable email verification codes and Google. Set sign-up to Invite-only (Restrictions)."
+step "Enable email verification codes and Google. Set Access mode to Invite-only and save."
 step "Create a user for each approved tester."
 step "Redirects: allow https://$(host workspace) with the return path $(fact googleCallbackPath)."
 note "Clerk's redirect settings move between releases. Follow docs/testing.md#manual-local-sign-in."
 step "API keys → copy the Frontend API URL and the Publishable key (pk_test_…)."
-ask CLERK_STAGING_ISSUER "Frontend API URL (https://….clerk.accounts.dev):"
-ask CLERK_STAGING_PUBLISHABLE_KEY "Publishable key:"
-write_env CLERK_STAGING_ISSUER "$CLERK_STAGING_ISSUER"
-write_env CLERK_STAGING_PUBLISHABLE_KEY "$CLERK_STAGING_PUBLISHABLE_KEY"
+ask_checked CLERK_STAGING_ISSUER "Frontend API URL (https://….clerk.accounts.dev):"
+ask_checked CLERK_STAGING_PUBLISHABLE_KEY "Publishable key:"
 infisical_add CLERK_SECRET_KEY "the Secret key (sk_test_…)"
 infisical_add CLERK_JWT_KEY "the JWT public key in PEM form (API keys → Show JWT public key)"
 step "In Clerk Webhooks, add https://$(host api)/webhooks/clerk and subscribe to user.updated and user.deleted."
 infisical_add CLERK_WEBHOOK_SIGNING_SECRET "the signing secret from that webhook endpoint"
+pause "Press Enter once all three values are in Infisical."
 
 stage "Render: staging API from render.yaml"
 paid_gate "Render web service on the Free instance type, region Virginia."
 open_url "https://dashboard.render.com/blueprints"
-step "New Blueprint Instance → connect the repository → branch stage → it reads render.yaml."
+step "New → Blueprint → Connect the repository → branch stage → it reads render.yaml."
 step "Confirm one service, $(declared render.service), Free, Virginia, health check $(declared render.healthCheckPath)."
 step "If Render asks for the variables marked sync: false, leave them empty when it allows."
 note "Not checked here: whether the Blueprint form accepts empty values. If it refuses, stop and record it in ticket 12."
+note "The first deploy fails until the secret sync and the first release supply its settings. That is expected."
 step "Service → Settings → Custom Domains → add $(host api). Add the DNS record Render shows in Cloudflare."
-step "Account Settings → API Keys → create a key for the sync. Store it in the password manager."
+step "Account Settings → API Keys → create a key for the sync and releases. Store it as RENDER_API_KEY in the password manager."
 step "Copy the service ID (srv-…) from the service URL."
-ask RENDER_SERVICE_ID "Render service ID:"
-write_env RENDER_SERVICE_ID "$RENDER_SERVICE_ID"
-ask STAGING_API_TRUST_PROXY "Verified Render ingress proxy IPs/CIDRs (comma-separated, or false when unverified):"
-write_env STAGING_API_TRUST_PROXY "$STAGING_API_TRUST_PROXY"
+ask_checked RENDER_SERVICE_ID "Render service ID:"
+ask_checked STAGING_API_TRUST_PROXY "Verified Render ingress proxy IPs/CIDRs (comma-separated, or false when unverified):"
 
-stage "Operations tenant and workspace proxy secret"
+stage "Operations tenant, shared secret and product settings"
 say "Staff grants, the settings history and webhook receipts live in one operations tenant."
 step "Reuse the operations tenant ID recorded for staging. For a new staging database, generate one:"
-step "  node -e 'console.log(crypto.randomUUID())'"
-ask STAGING_OPERATIONS_TENANT_ID "Operations tenant ID (a UUID):"
-write_env STAGING_OPERATIONS_TENANT_ID "$STAGING_OPERATIONS_TENANT_ID"
+step "  node -p 'crypto.randomUUIDv7()'"
+ask_checked STAGING_OPERATIONS_TENANT_ID "Operations tenant ID (a version 7 UUID):"
 say "The workspace Worker and the API share one secret, so the API can trust a forwarded visitor address."
 step "Generate it in a private terminal, and store it in the password manager:"
 step "  node -e 'console.log(crypto.randomBytes(32).toString(\"base64url\"))'"
@@ -165,24 +201,49 @@ infisical_add WORKSPACE_PROXY_SECRET "that value"
 step "After the first Worker deploy, give the Worker the same value. Paste it only into Wrangler's prompt:"
 step "  pnpm staging:wrangler secret put WORKSPACE_PROXY_SECRET --name $(declared workers.workspace.name)"
 note "The Worker keeps the secret across deploys. Until both sides have it, all visitors share one sign-in limit."
-pause
-
-stage "Infisical: remaining staging values"
-open_url "https://app.infisical.com"
 infisical_add PRODUCT_SETTINGS_JSON "the staging product settings JSON (start from packages/config/defaults/product.json)"
-note "The secret sync reports any name that is still missing."
-pause
+pause "Press Enter once both values are in Infisical."
 
-stage "Sentry and Upstash: confirm account access"
+stage "Sentry and Upstash"
 paid_gate "Sentry Developer and Upstash Free plans. Create no paid resource."
 open_url "https://sentry.io"
-step "Confirm you can open the Sentry organization and create or open a project for the staging API."
-note "Ticket 16 wires the DSN and verifies a sanitized event."
+step "Create or open a project for the staging API. Then open its settings → Client Keys (DSN)."
+infisical_add SENTRY_DSN "that DSN. The secret sync writes nothing while it is missing"
 open_url "https://console.upstash.com"
 step "Create a Redis database on the Free plan for staging rate limiting."
 infisical_add UPSTASH_API_BASE_URL "the REST URL of the staging Redis database (https://….upstash.io)"
 infisical_add UPSTASH_REDIS_REST_TOKEN "the REST token of the staging Redis database"
-pause
+pause "Press Enter once all three values are in Infisical."
+
+stage "Cloudflare: deploy token"
+open_url "https://dash.cloudflare.com/profile/api-tokens"
+step "Create token → use the ${BOLD}Edit Cloudflare Workers${RESET} template."
+step "Limit it to the staging account and the zone $STAGING_BASE_DOMAIN."
+step "Remove the KV and R2 permissions. No staging Worker uses either."
+step "Continue to summary → Create token. Cloudflare shows it once."
+step "Store it as CLOUDFLARE_API_TOKEN in the password manager. The next stage copies it to GitHub."
+note "Not checked here: whether this template may attach custom domains. If the first release refuses, record it in ticket 14."
+pause "Press Enter once the token is stored."
+
+stage "GitHub: release variables and secrets"
+local repository line variables
+repository=$(git remote get-url origin | sed -E 's#^.*github\.com[:/]##; s#\.git$##')
+variables=$(values variables)
+say "These nonsecret values become repository variables on $repository. Release logs can show them:"
+while IFS= read -r line; do note "$line"; done <<< "$variables"
+if confirm "Save them to GitHub now?"; then
+  # Git Bash would rewrite a value that starts with / as a Windows path.
+  while IFS= read -r line; do MSYS_NO_PATHCONV=1 set_var "${line%%=*}" "${line#*=}"; done <<< "$variables"
+else
+  SKIPPED+=("GitHub repository variables")
+fi
+open_url "https://github.com/$repository/settings/environments"
+step "Sign in as the repository owner. Only the owner can change environments."
+step "New environment → name it ${BOLD}staging${RESET} → Deployment branches → Selected branches and tags → add branch stage."
+step "Under Environment secrets, add each of these from Infisical or the password manager:"
+for line in "${GITHUB_SECRETS[@]}"; do say "    $line"; done
+note "Environments work here only while the repository is public or on a paid plan."
+confirm "Are all ${#GITHUB_SECRETS[@]} secrets saved?" || SKIPPED+=("GitHub staging environment secrets: ${GITHUB_SECRETS[*]}")
 
 stage "Check the definitions and run a dry secret sync"
 say "This checks the committed definitions, then compares Infisical with Render. It prints names only."

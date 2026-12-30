@@ -49,3 +49,12 @@ On 2026-12-26, this branch was merged with `stage` at `slides@4500f64` and recon
 - **Generated files.** `render.yaml` and both `wrangler.jsonc` files are unchanged, and `node tooling/staging/definitions.ts check` reports no drift.
 
 On 2026-12-26, ticket 14's release identity was wired through these definitions on branch `t3/manual-release-gate-smoke`. The API reads Render's `RENDER_GIT_COMMIT`, and `deploy-args` adds `--var RELEASE:<sha>` from the deploy job's `RELEASE_IDENTITY`. The generated files are unchanged. [Ticket 14](14-manual-release.md#2026-12-26--release-identity-supplied-through-the-staging-deploy-path)
+
+On 2026-12-30, the wizard was corrected and extended before its first live run. No box is ticked, because the owner has not run it.
+
+- **Runtime role.** The wizard asked for `slides_app` on Neon's Roles page. Neon makes those roles members of [`neon_superuser`](https://neon.com/docs/manage/roles), which includes `BYPASSRLS`. It now creates the role with SQL and stops unless a query shows that the role is restricted.
+- **Operations tenant.** The suggested command made a version 4 UUID, and `tenantIdSchema` accepts only version 7. It now uses `crypto.randomUUIDv7()`.
+- **Sentry.** `SENTRY_DSN` is a declared API secret, so the sync writes nothing without it. The wizard now collects it.
+- **Checks on entry.** `tooling/staging/wizard-values.ts` checks each identifier with the inventory's own rules and asks again when one is refused.
+- **GitHub.** New stages create the Workers deploy token, save the 14 variables that `release.yml` reads and list its 7 secrets for the protected `staging` environment. A test compares both lists with the workflow.
+- **Not verified.** No provider call was made. The wizard was rehearsed with synthetic answers, a stand-in browser and a stand-in `gh`. Whether the Edit Cloudflare Workers token template may attach custom domains, and whether the Infisical plan allows a role limited to one environment, still need the live run.
