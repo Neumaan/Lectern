@@ -49,7 +49,7 @@ test("renders composable Command and filters entries", async () => {
   expect(
     screen.getByRole("option", { name: /Open/u }).querySelector('[data-slot="command-shortcut"]')?.textContent,
   ).toBe("O");
-  await user.type(screen.getByRole("combobox", { name: "Palette" }), "zzz");
+  await user.type(screen.getByRole("combobox", { name: "Search palette" }), "zzz");
   expect(screen.getByText("Nothing").getAttribute("data-slot")).toBe("command-empty");
 });
 
