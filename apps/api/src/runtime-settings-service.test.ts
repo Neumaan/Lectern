@@ -210,6 +210,7 @@ test("reviews every product settings field the schema declares", async () => {
     "rateLimits",
     "branding",
     "termsVersion",
+    "billing",
   ]);
   await service.publish(operator, { expectedVersion: 0, idempotencyKey: "review-fields", settings: published });
   const candidate = {
