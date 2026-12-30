@@ -8,6 +8,9 @@ export function cn(...inputs: ClassValue[]) {
 export const focusRingClass =
   "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid";
 
+/** Grows a control to the 44px touch size in `docs/design.md`. A mouse keeps the compact size. */
+export const touchTargetClass = "pointer-coarse:min-h-11 pointer-coarse:min-w-11";
+
 export const controlBorderClass = "border border-input bg-input-bg text-foreground";
 
 export const overlaySurfaceClass = "rounded-lg border border-border bg-popover text-popover-foreground shadow-md";

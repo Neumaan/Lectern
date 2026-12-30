@@ -24,7 +24,7 @@ import {
 } from "react";
 import { buttonVariants } from "./button.tsx";
 import { useUiLabels, useUiLocalization } from "./ui-kit.tsx";
-import { cn, focusRingClass } from "./utils.ts";
+import { cn, focusRingClass, touchTargetClass } from "./utils.ts";
 
 export { createCarouselController };
 
@@ -230,7 +230,8 @@ export function CarouselThumbnail({ controller, page, className, ...props }: Car
     <button
       aria-pressed={isCurrent}
       className={cn(
-        "block min-h-6 min-w-6 pointer-coarse:min-h-11 pointer-coarse:min-w-11 w-full overflow-hidden rounded-sm border-2 border-border text-foreground transition-colors aria-pressed:border-primary",
+        "block min-h-6 min-w-6 w-full overflow-hidden rounded-sm border-2 border-border text-foreground transition-colors aria-pressed:border-primary",
+        touchTargetClass,
         focusRingClass,
         className,
       )}
