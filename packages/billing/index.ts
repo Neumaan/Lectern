@@ -1,4 +1,18 @@
-export { addUtcMonths, creditMonthEnd, creditMonthIndex, creditMonthKey } from "./lib/access.ts";
+export {
+  addUtcMonths,
+  creditMonthEnd,
+  creditMonthIndex,
+  creditMonthKey,
+  evaluateSubscriptionState,
+  type EvaluatedSubscriptionState,
+  type SubscriptionFacts,
+} from "./lib/access.ts";
+export {
+  endExpiredGrace,
+  readSubscriptionState,
+  type AccountSubscriptionState,
+  type GraceEndOptions,
+} from "./lib/subscription-state.ts";
 export { checkCatalog, offersNotForSale, type BillingSettings, type CatalogRefusal } from "./lib/catalog.ts";
 export type { CheckoutResult } from "./lib/checkout.ts";
 export { createCustomer, type CustomerOptions, type PlanCatalog, type PlanChoice } from "./lib/customer.ts";

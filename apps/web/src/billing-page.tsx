@@ -4,6 +4,7 @@ import {
   BILLING_SIGN_IN_PATH,
   formatCopy,
   formatCurrency,
+  formatDateTime,
   formatNumber,
   type PublicCopy,
   type PublicLocalization,
@@ -93,14 +94,63 @@ function PlanCard({ plan, ...offers }: Offers & { plan: Plan }) {
   );
 }
 
+type Subscription = NonNullable<Overview["subscription"]>;
+
+function keptActionsText(copy: PublicCopy, actions: Subscription["keptActions"]) {
+  const labels = {
+    view: copy.billingKeptActionViewLabel,
+    delete: copy.billingKeptActionDeleteLabel,
+    revoke: copy.billingKeptActionRevokeLabel,
+  } as const;
+  return formatCopy(copy.billingKeptActionsMessage, {
+    actions: actions.map((action) => labels[action]).join(", "),
+  });
+}
+
+function SubscriptionNotice({ subscription, copy, localization }: PlanCopy & { subscription: Subscription }) {
+  const kept = keptActionsText(copy, subscription.keptActions);
+  if (subscription.state === "grace" && subscription.renewalStatus === "confirming") {
+    return <Alert className="mb-6" title={copy.billingConfirmingRenewalMessage} />;
+  }
+  if (subscription.state === "grace" && subscription.graceEndsAt !== undefined) {
+    const date = formatDateTime(subscription.graceEndsAt, localization);
+    const body = `${formatCopy(copy.billingPaymentProblemBody, { date })} ${kept}`;
+    return (
+      <Alert className="mb-6" title={copy.billingPaymentProblemHeading} variant="destructive">
+        {body}
+      </Alert>
+    );
+  }
+  if (subscription.state === "ending" && subscription.periodEnd !== undefined) {
+    const date = formatDateTime(subscription.periodEnd, localization);
+    const body = `${formatCopy(copy.billingEndingBody, { date })} ${kept}`;
+    return (
+      <Alert className="mb-6" title={copy.billingEndingHeading}>
+        {body}
+      </Alert>
+    );
+  }
+  if (subscription.state === "ended") {
+    return (
+      <Alert className="mb-6" title={copy.billingEndedHeading}>
+        {kept}
+      </Alert>
+    );
+  }
+  return null;
+}
+
 function Plans({ overview, copy, localization }: PlanCopy & { overview: Overview }) {
-  const { plans, salesOpen } = overview;
+  const { plans, salesOpen, subscription } = overview;
   const checkout = useCheckout();
   const refundRuleId = useId();
   const offers = { copy, localization, checkout, salesOpen, refundRuleId };
   const salesNotice = !salesOpen && checkout.refusal === undefined && plans.length > 0;
   return (
     <>
+      {subscription !== undefined && (
+        <SubscriptionNotice subscription={subscription} copy={copy} localization={localization} />
+      )}
       <CheckoutProblem checkout={checkout} copy={copy} />
       {checkout.opening !== undefined && <output className="sr-only">{copy.billingCheckoutPending}</output>}
       {salesNotice && <Alert className="my-6" title={copy.billingSalesClosedMessage} />}

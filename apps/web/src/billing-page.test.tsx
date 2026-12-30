@@ -67,3 +67,41 @@ test("an expired session signs in again on the way back to billing", async () =>
   const link = await screen.findByRole("link", { name: "Sign in again" });
   expect(link.getAttribute("href")).toBe("/sign-in#billing");
 });
+
+test("shows confirming renewal during grace without a payment problem", async () => {
+  const subscription = {
+    state: "grace",
+    planKey: "starter",
+    intervalMonths: 1,
+    monthlyCredits: 300,
+    renewalStatus: "confirming",
+    periodEnd: "2027-02-10T09:00:00.000Z",
+    graceEndsAt: "2027-02-17T09:00:00.000Z",
+    keptActions: ["view", "delete", "revoke"],
+  };
+  harness.respondWith(() => rpcJson({ salesOpen: false, plans: [], subscription }));
+  const Page = harness.state.page;
+  render(<Page />);
+  await screen.findByText(/Your renewal is being confirmed/u);
+  expect(screen.queryByText("Payment problem")).toBeNull();
+});
+
+test("shows payment problem, grace end date and kept actions after a failed renewal", async () => {
+  const subscription = {
+    state: "grace",
+    planKey: "starter",
+    intervalMonths: 1,
+    monthlyCredits: 300,
+    renewalStatus: "failed",
+    periodEnd: "2027-02-10T09:00:00.000Z",
+    graceEndsAt: "2027-02-17T09:00:00.000Z",
+    keptActions: ["view", "delete"],
+  };
+  harness.respondWith(() => rpcJson({ salesOpen: false, plans: [], subscription }));
+  const Page = harness.state.page;
+  render(<Page />);
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("Payment problem");
+  expect(alert.textContent).toContain("2027");
+  expect(alert.textContent).toContain("view decks, delete decks");
+});

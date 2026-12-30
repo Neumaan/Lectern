@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { addUtcMonths, creditMonthEnd, creditMonthIndex, creditMonthKey } from "../../index.ts";
+import {
+  addUtcMonths,
+  creditMonthEnd,
+  creditMonthIndex,
+  creditMonthKey,
+  evaluateSubscriptionState,
+} from "../../index.ts";
 
 test("clamps credit months across 29th, 30th, 31st and leap years", () => {
   const jan31 = new Date("2027-01-31T10:00:00.000Z");
@@ -26,4 +32,66 @@ test("finds the current credit month index across month-end anchors and rejects 
   const leapAnchor = new Date("2028-01-30T08:00:00.000Z");
   expect(creditMonthIndex(leapAnchor, 12, new Date("2028-02-28T08:00:00.000Z"))).toBe(0);
   expect(creditMonthIndex(leapAnchor, 12, new Date("2028-02-29T08:00:00.000Z"))).toBe(1);
+});
+
+const periodEnd = new Date("2027-02-10T09:00:00.000Z");
+const graceEnd = new Date("2027-02-17T09:00:00.000Z");
+const baseFacts = {
+  dodoStatus: "active",
+  cancelAtPeriodEnd: false,
+  periodEnd,
+  endedAt: null,
+  latestPaymentReversed: false,
+  latestRenewalFailed: false,
+};
+
+test("computes active, confirming grace, failed grace and ended boundaries to the second", () => {
+  const beforeEnd = new Date("2027-02-10T08:59:59.000Z");
+  const atEnd = periodEnd;
+  const beforeGraceEnd = new Date("2027-02-17T08:59:59.000Z");
+  expect(evaluateSubscriptionState(baseFacts, { graceDays: 7, now: beforeEnd })).toMatchObject({
+    state: "active",
+    paidAccess: true,
+    entitlement: "active",
+    renewalStatus: "ok",
+  });
+  expect(evaluateSubscriptionState(baseFacts, { graceDays: 7, now: atEnd })).toMatchObject({
+    state: "grace",
+    paidAccess: true,
+    renewalStatus: "confirming",
+    graceEndsAt: graceEnd,
+  });
+  const failed = { ...baseFacts, latestRenewalFailed: true };
+  expect(evaluateSubscriptionState(failed, { graceDays: 7, now: beforeGraceEnd })).toMatchObject({
+    state: "grace",
+    paidAccess: true,
+    renewalStatus: "failed",
+    graceEndsAt: graceEnd,
+  });
+  expect(evaluateSubscriptionState(failed, { graceDays: 7, now: graceEnd })).toMatchObject({
+    state: "ended",
+    paidAccess: false,
+    entitlement: "expired",
+    renewalStatus: "failed",
+  });
+});
+
+test("cancelled and reversed subscriptions end paid access without grace", () => {
+  const ending = { ...baseFacts, cancelAtPeriodEnd: true };
+  expect(
+    evaluateSubscriptionState(ending, { graceDays: 7, now: new Date("2027-02-10T08:59:59.000Z") }),
+  ).toMatchObject({ state: "ending", paidAccess: true, renewalStatus: "cancelled" });
+  expect(evaluateSubscriptionState(ending, { graceDays: 7, now: periodEnd })).toMatchObject({
+    state: "ended",
+    paidAccess: false,
+    entitlement: "expired",
+  });
+  const reversed = { ...baseFacts, latestPaymentReversed: true };
+  expect(
+    evaluateSubscriptionState(reversed, { graceDays: 7, now: new Date("2027-02-01T00:00:00.000Z") }),
+  ).toMatchObject({ state: "ended", paidAccess: false, entitlement: "expired" });
+  expect(evaluateSubscriptionState(baseFacts, { graceDays: 0, now: periodEnd })).toMatchObject({
+    state: "ended",
+    paidAccess: false,
+  });
 });

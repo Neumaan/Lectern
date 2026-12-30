@@ -25,11 +25,15 @@ export type ShareGrant = {
   };
 };
 
+export type KeptArtifactAction = "view" | "delete" | "revoke";
+
 export type OwnerActor = {
   kind: "owner";
   userId: UserId;
   tenantId: TenantId;
   entitlement: "active" | "expired";
+  /** Actions allowed after paid access ends. Defaults to view, delete and revoke. */
+  keptActions?: readonly KeptArtifactAction[];
 };
 
 export type GuestActor = {
@@ -60,12 +64,19 @@ function deny(reason: DenialReason): AccessDecision {
   return { allowed: false, reason };
 }
 
+const defaultKeptActions: readonly KeptArtifactAction[] = ["view", "delete", "revoke"];
+
+function isKeptAction(action: ArtifactAction): action is KeptArtifactAction {
+  return action === "view" || action === "delete" || action === "revoke";
+}
+
 // Source: .scratch/phase-7-billing-and-credits/decisions.md#d-025--billing-and-metering (expired owners may view, delete, or revoke; not edit/download/publish)
 function evaluateOwner(actor: OwnerActor, target: ArtifactTarget, action: ArtifactAction): AccessDecision {
   if (actor.tenantId !== target.tenantId) return deny("TENANT_MISMATCH");
   if (actor.userId !== target.ownerId) return deny("NOT_OWNER");
   if (actor.entitlement === "active") return { allowed: true };
-  if (action === "view" || action === "delete" || action === "revoke") return { allowed: true };
+  const kept = actor.keptActions ?? defaultKeptActions;
+  if (isKeptAction(action) && kept.includes(action)) return { allowed: true };
   return deny("ENTITLEMENT_EXPIRED");
 }
 
