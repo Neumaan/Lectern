@@ -4,7 +4,7 @@ Status: ready-for-agent
 
 **What to build** — An owner opens `/app/create`, writes a **Brief** and sees what will be possible.
 
-**Blocked by** — None — can start immediately
+**Blocked by** — The editor can start immediately. To finish, use Phase 7 [access grants](../../phase-7-billing-and-credits/issues/05-grant-access-and-credits.md), [access changes](../../phase-7-billing-and-credits/issues/07-grace-and-ended-access.md) and the [credit balance](../../phase-7-billing-and-credits/issues/09-show-credits-and-history.md).
 
 [Decisions](../decisions.md#signup-and-first-creation) Q10 · [Decisions](../decisions.md#round-3-creation-and-guidance) Q44, Q47–Q48 · [Phase 8 · Signed-in workspace](../spec.md#signed-in-workspace)
 
