@@ -101,6 +101,7 @@ export const configAuditRecordSchema = z
 
 export const configHistoryResponseSchema = z
   .object({
+    billingDefaults: productSettingsSchema.shape.billing,
     activeVersion: z.number().int().min(0),
     versions: z.array(configVersionRecordSchema),
     audit: z.array(configAuditRecordSchema),
