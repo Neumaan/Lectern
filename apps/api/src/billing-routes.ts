@@ -1,6 +1,6 @@
 import { billingContract } from "@acme/api-contract";
 import type { Principal, WorkspaceAuth } from "@acme/auth";
-import { createCustomer, type BillingSettings, type PlanCatalog } from "@acme/billing";
+import { createCustomer, createOperations, type BillingSettings, type PlanCatalog } from "@acme/billing";
 import { APP_ROUTES, billingCatalogFor } from "@acme/config";
 import { getActiveConfigEnvelope, type Database } from "@acme/db";
 import type { TenantId } from "@acme/ids";
@@ -39,7 +39,8 @@ async function activeCatalog({
 }
 
 function customerFace(options: BillingRouterOptions) {
-  const { database, billing, workspaceOrigin } = options;
+  const { database, billing, workspaceOrigin, operationsTenantId } = options;
+  const now = () => new Date();
   const selling =
     billing === undefined || workspaceOrigin === undefined
       ? undefined
@@ -48,11 +49,22 @@ function customerFace(options: BillingRouterOptions) {
           ...billing.checkout,
           returnUrl: new URL(APP_ROUTES.billing, workspaceOrigin).href,
         };
+  const operations =
+    billing === undefined || operationsTenantId === undefined
+      ? undefined
+      : createOperations({
+          database,
+          operationsTenantId,
+          dodo: billing.dodo,
+          deadlineMs: billing.purchaseSync.deadlineMs,
+          now,
+        });
   return createCustomer({
     database,
-    now: () => new Date(),
+    now,
     catalog: () => activeCatalog(options),
     selling,
+    syncPurchase: operations === undefined ? undefined : (target) => operations.syncPurchase(target),
   });
 }
 
@@ -61,7 +73,7 @@ export function createBillingRouter(options: BillingRouterOptions) {
   const os = implement(billingContract).$context<BillingContext>();
   const customer = customerFace(options);
   return os.router({
-    overview: os.overview.handler(() => customer.overview()),
+    overview: os.overview.handler(({ context: { principal } }) => customer.overview(principal.tenantId)),
     checkout: {
       plan: os.checkout.plan.handler(async ({ input, context: { principal, authorization } }) => {
         const address = await readVerifiedAddress(options.auth, authorization);
