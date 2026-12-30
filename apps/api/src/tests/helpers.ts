@@ -33,6 +33,7 @@ export async function createTwoAccountRpcApi(params: {
   first: ReturnType<typeof clerkFixture>;
   second: ReturnType<typeof clerkFixture>;
   productSettings: ProductSettings;
+  operationsTenantId?: TenantId;
   logger?: ReturnType<typeof createLogger>;
   sentry?: SentryReporter | undefined;
 }) {
@@ -41,6 +42,10 @@ export async function createTwoAccountRpcApi(params: {
   const api = createApi(params.logger, {
     database,
     productSettings: params.productSettings,
+    staffAuthorization: params.operationsTenantId && {
+      operationsTenantId: params.operationsTenantId,
+      ...loadOutboundBudgets({}).staffAuthorization,
+    },
     workspaceOrigin: params.origin,
     ...(params.sentry === undefined ? {} : { sentry: params.sentry }),
     workspaceAuth: (accounts: AccountDirectory, isStaff?: StaffMembershipCheck): WorkspaceAuth =>

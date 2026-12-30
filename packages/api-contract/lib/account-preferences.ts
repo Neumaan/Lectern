@@ -19,7 +19,8 @@ const preferencesPath = `${privateRpcPrefix}/account/preferences` as const;
 const profilePath = `${privateRpcPrefix}/account/profile` as const;
 const preferencesReadPath = `${preferencesPath}/get` as const;
 const profileReadPath = `${profilePath}/get` as const;
-const privateRpcReadPaths: ReadonlySet<string> = new Set([preferencesReadPath, profileReadPath]);
+const overviewPath = `${privateRpcPrefix}/billing/overview` as const;
+const privateRpcReadPaths: ReadonlySet<string> = new Set([preferencesReadPath, profileReadPath, overviewPath]);
 
 /** Whether a path is a private procedure, or the prefix itself. */
 export function isPrivateRpcPath(path: string): boolean {
@@ -82,7 +83,26 @@ const emailVerifyInputSchema = z.strictObject({
   code: z.string().trim().min(1).max(16),
 });
 
+const planPrice = z.strictObject({
+  intervalMonths: z.int().positive(),
+  usdCents: z.int().positive(),
+  taxIncluded: z.boolean(),
+});
+const visiblePlan = z.strictObject({
+  key: z.string().min(1),
+  label: z.string().min(1),
+  monthlyCredits: z.int().positive(),
+  prices: z.array(planPrice).min(1),
+});
+
 export const privateAccountContract = {
+  billing: {
+    overview: oc
+      .route({ method: "POST", path: overviewPath, summary: "Read billing overview" })
+      .errors(contractErrors)
+      .input(z.strictObject({}).optional())
+      .output(z.strictObject({ plans: z.array(visiblePlan) })),
+  },
   account: {
     preferences: {
       get: oc

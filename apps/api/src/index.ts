@@ -173,6 +173,7 @@ function registerDatabaseRoutes<TLogger extends FastifyBaseLogger>(
   if (database === undefined) return;
   registerAccountPreferencesRoutes(api, {
     database,
+    operationsTenantId: options.staffAuthorization?.operationsTenantId,
     settingsStore: store,
     auth,
     emailChangeSignInWindowSeconds: options.emailChangeSignInWindowSeconds,
