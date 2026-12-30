@@ -3,6 +3,7 @@ import { expect, test } from "../playwright/workspace.ts";
 import { localStack as local } from "@acme/local-stack";
 import { defaultProductSettings, defaultPublicContent } from "@acme/config";
 import { z } from "zod";
+import { sellablePlans } from "../fakes/dodo.ts";
 
 const api = `http://${local.host}:${local.ports.api}`;
 const web = `http://${local.workspaceHost}:${local.ports.web}`;
@@ -30,9 +31,11 @@ async function publish(
   expectedVersion: number,
   settings: typeof defaultProductSettings,
 ) {
+  // Other specs buy a plan, so a version published here keeps the plans linked.
+  const linked = { billing: sellablePlans(), ...settings };
   const response = await request.post(`${api}/internal/config/publish`, {
     headers,
-    data: { expectedVersion, settings, idempotencyKey: `browser-publish-${expectedVersion}` },
+    data: { expectedVersion, settings: linked, idempotencyKey: `browser-publish-${expectedVersion}` },
   });
   expect(response.status()).toBe(200);
   expect(await response.json()).toMatchObject({ status: "delivered", resultingVersion: expectedVersion + 1 });

@@ -1,4 +1,4 @@
-import { startDodo } from "../fakes/dodo.ts";
+import { sellablePlans, startDodo } from "../fakes/dodo.ts";
 import { runStack } from "../../tooling/stack/stack.ts";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -126,7 +126,8 @@ async function grantBrowserStaffPermissions(
 }
 
 async function createBrowserApi(path: string, token: string) {
-  await initializePublicCopy(path, defaultProductSettings, "2026-12-23T10:00:00.000Z");
+  const settings = { ...defaultProductSettings, billing: sellablePlans() };
+  await initializePublicCopy(path, settings, "2026-12-23T10:00:00.000Z");
   const { host, ports } = localStack;
   const database = await createMigratedPgliteDatabase();
   const workspaceOrigin = `http://${localStack.workspaceHost}:${ports.web}`;
@@ -142,6 +143,7 @@ async function createBrowserApi(path: string, token: string) {
   };
   const dodo = await startDodo();
   const api = createApi(undefined, {
+    productSettings: settings,
     billing: dodo.billing,
     workspaceOrigin,
     workspaceAuth: (accounts) => createClerkWorkspaceAuth(session, clerk.provider, accounts),

@@ -5,6 +5,7 @@ import { CONFIG_INTERNAL_PREFIX, defaultProductSettings, publicSettingsSchema } 
 import { localStack as local } from "@acme/local-stack";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { z } from "zod";
+import { sellablePlans } from "../../../tests/fakes/dodo.ts";
 import {
   staffSessionToken,
   staffWithoutHistorySessionToken,
@@ -164,7 +165,7 @@ async function readHistory(request: APIRequestContext, staffToken: string) {
   return configHistoryResponseSchema.parse(await response.json());
 }
 
-/** A fresh database has no version to roll back to, so the approved defaults become its first version. */
+/** A fresh database has no version to roll back to, so its initial settings become the first version. */
 async function ensurePublishedBaseline(request: APIRequestContext, staffToken: string) {
   const history = await readHistory(request, staffToken);
   if (history.activeVersion > 0) return history;
@@ -172,7 +173,7 @@ async function ensurePublishedBaseline(request: APIRequestContext, staffToken: s
     headers: { authorization: `Bearer ${staffToken}` },
     data: configPublishRequestSchema.parse({
       expectedVersion: history.activeVersion,
-      settings: defaultProductSettings,
+      settings: { ...defaultProductSettings, billing: sellablePlans() },
       idempotencyKey: randomUUID(),
       reason: "E2E baseline",
     }),

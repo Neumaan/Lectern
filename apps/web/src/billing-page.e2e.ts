@@ -1,12 +1,10 @@
+import { defaultProviders } from "@acme/config";
 import { expect } from "@playwright/test";
 import { approvedTester, fixtureCodes } from "../../../tests/fakes/clerk-frontend-api.ts";
 import { workspaceOrigin } from "../../../tests/playwright/workspace.ts";
 import { enterCode, requestCode, test } from "../tests/sign-in-e2e-helpers.ts";
 
-test("billing returns from email sign-in and compares plans without offering purchases", async ({
-  page,
-  frontendApi,
-}) => {
+test("billing returns from email sign-in and compares the plans for sale", async ({ page, frontendApi }) => {
   await page.goto("/app/billing?private=1");
   await expect(page).toHaveURL(workspaceOrigin + "/sign-in#billing");
   await requestCode(page, approvedTester);
@@ -18,9 +16,40 @@ test("billing returns from email sign-in and compares plans without offering pur
   const starter = main.getByRole("listitem").first();
   await expect(starter).toContainText("300 credits per month");
   await expect(starter.getByRole("term")).toHaveText(["Monthly", "Annual"]);
-  await expect(starter.getByRole("definition")).toHaveText(["$15.00 plus tax", "$144.00 plus tax"]);
+  await expect(starter.getByRole("definition")).toHaveText([
+    "$15.00 plus tax",
+    "Choose Starter (Monthly)",
+    "$144.00 plus tax",
+    "Choose Starter (Annual)",
+  ]);
   await expect(main.getByText(/Unused credits are nonrefundable/)).toBeVisible();
-  await expect(main.getByRole("button")).toHaveCount(0);
+  await expect(main.getByRole("button", { name: /^Choose / })).toHaveCount(6);
+});
+
+test("an owner chooses a plan with the keyboard and reaches Dodo's payment page", async ({
+  page,
+  frontendApi,
+}) => {
+  const paymentPages: string[] = [];
+  // Dodo hosts the payment page, so the test answers for it and nothing leaves this machine.
+  await page.route(`${defaultProviders.dodo.checkoutOrigin}/**`, (route) => {
+    paymentPages.push(route.request().url());
+    return route.fulfill({ contentType: "text/html", body: "<title>Payment page</title>" });
+  });
+  await page.goto("/app/billing");
+  await requestCode(page, approvedTester);
+  await enterCode(page, fixtureCodes.valid);
+  await expect(page).toHaveURL(workspaceOrigin + "/app/billing");
+  expect(frontendApi.calls).toContain("POST /v1/client/sign_ins");
+  const annual = page.getByRole("button", { name: "Choose Starter (Annual)" });
+  await expect(annual).toHaveAccessibleDescription(/^\$144\.00 plus tax Unused credits are nonrefundable\./);
+  await annual.press("Enter");
+  await expect(page).toHaveTitle("Payment page");
+  expect(paymentPages).toEqual([
+    expect.stringMatching(/^https:\/\/test\.checkout\.dodopayments\.com\/session\/cks_offline_\d+$/),
+  ]);
+  await page.goBack();
+  await expect(annual).toBeEnabled();
 });
 
 test("sign-in ignores a destination the link names", async ({ page, frontendApi }) => {

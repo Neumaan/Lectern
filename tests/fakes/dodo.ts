@@ -43,6 +43,16 @@ function localProducts() {
   return products;
 }
 
+/** The default catalog with every plan linked to its local product. Its packs stay unlinked and cannot be sold. */
+export function sellablePlans() {
+  const catalog = billingCatalogFor();
+  const linked = catalog.plans.map((plan) => ({
+    ...plan,
+    prices: plan.prices.map((price) => ({ ...price, dodoProductId: `${plan.key}-${price.intervalMonths}` })),
+  }));
+  return { ...catalog, plans: linked };
+}
+
 // Source: https://docs.dodopayments.com/api-reference/products/get-products-1.md, API version 1.128.19.
 function productBody(id: string, price: Price) {
   return {
