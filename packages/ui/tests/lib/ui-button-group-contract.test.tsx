@@ -16,9 +16,11 @@ test("renders horizontal ButtonGroup default classes and data attributes", () =>
   expect(group.getAttribute("data-slot")).toBe("button-group");
   const className = group.className;
   expect(className).toContain("flex w-fit items-stretch has-[>[data-slot=button-group]]:gap-2");
-  expect(className).toContain("[&>*]:focus-visible:relative [&>*]:focus-visible:z-10");
   expect(className).toContain(
-    "[&>*:not(:first-child)]:rounded-s-none [&>*:not(:first-child)]:border-s-0 [&>*:not(:last-child)]:rounded-e-none",
+    "[&>*:not([popover])]:focus-visible:relative [&>*:not([popover])]:focus-visible:z-10",
+  );
+  expect(className).toContain(
+    "[&>*:not([popover],:first-child)]:rounded-s-none [&>*:not([popover],:first-child)]:border-s-0 [&>*:not([popover]):has(~:not([popover]))]:rounded-e-none",
   );
 });
 
@@ -30,12 +32,14 @@ test("renders vertical ButtonGroup classes and exposes variant classes directly"
   );
   const className = screen.getByRole("group").className;
   expect(className).toContain(
-    "flex-col [&>*:not(:first-child)]:rounded-t-none [&>*:not(:first-child)]:border-t-0 [&>*:not(:last-child)]:rounded-b-none",
+    "flex-col [&>*:not([popover],:first-child)]:rounded-t-none [&>*:not([popover],:first-child)]:border-t-0 [&>*:not([popover]):has(~:not([popover]))]:rounded-b-none",
   );
   expect(buttonGroupVariants()).toContain("has-[>[data-slot=button-group]]:gap-2");
-  expect(buttonGroupVariants({ orientation: "horizontal" })).toContain("[&>*:not(:first-child)]:rounded-s-none");
+  expect(buttonGroupVariants({ orientation: "horizontal" })).toContain(
+    "[&>*:not([popover],:first-child)]:rounded-s-none",
+  );
   expect(buttonGroupVariants({ orientation: "vertical" })).toContain(
-    "flex-col [&>*:not(:first-child)]:rounded-t-none",
+    "flex-col [&>*:not([popover],:first-child)]:rounded-t-none",
   );
 });
 

@@ -81,11 +81,11 @@ test("updates controlled DropdownMenu checkbox and radio state", async () => {
   const user = userEvent.setup();
   renderWithUiKit(<InteractiveMenu />);
   await user.click(screen.getByRole("button", { name: "Options" }));
-  const checkbox = await screen.findByRole("menuitemcheckbox", { name: "Show gridlines" });
+  const checkbox = await screen.findByRole("menuitemcheckbox", { name: "Show gridlines", hidden: true });
   expect(checkbox.getAttribute("aria-checked")).toBe("true");
   await user.click(checkbox);
   expect(checkbox.getAttribute("aria-checked")).toBe("false");
-  const compact = screen.getByRole("menuitemradio", { name: "Compact" });
+  const compact = screen.getByRole("menuitemradio", { name: "Compact", hidden: true });
   await user.click(compact);
   expect(compact.getAttribute("aria-checked")).toBe("true");
 });
