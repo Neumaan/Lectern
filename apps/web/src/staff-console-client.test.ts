@@ -66,8 +66,15 @@ const newerSettings = { ...defaultProductSettings, uiLabels: { close: "Shut", do
 test("loads history from a newer API and keeps the settings this build does not know", async () => {
   const history = twoVersionHistory(2);
   const versions = history.versions.map((entry) => ({ ...entry, settings: newerSettings }));
-  fetchHarness.respondWith(() => jsonResponse({ ...history, versions }));
+  const accepts: (string | null)[] = [];
+  fetchHarness.respondWith((input, init) => {
+    accepts.push(
+      new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get("accept"),
+    );
+    return jsonResponse({ ...history, versions });
+  });
   const result = await client.fetchConfigHistory();
+  expect(accepts).toEqual(["application/json; profile=labels"]);
   expect(result).toEqual({ kind: "ok", data: { ...history, versions } });
 });
 

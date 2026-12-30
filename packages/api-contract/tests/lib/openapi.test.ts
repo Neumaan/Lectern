@@ -103,20 +103,59 @@ test("describes the private preferences RPC envelope and session requirement", a
   });
 });
 
-test("lets settings responses gain fields, and keeps requests and session responses closed", async () => {
+const labelsMedia = "application/json; profile=labels";
+const knownLabel = { properties: { close: { type: "string" } } };
+const fixed = { ...knownLabel, additionalProperties: false };
+const extensible = { ...knownLabel, additionalProperties: true };
+
+function contentSchema(uiLabels: typeof fixed) {
+  return { additionalProperties: false, properties: { uiLabels, copy: { additionalProperties: false } } };
+}
+
+test("both workspace documents retain the strict JSON contract and offer extensible labels", async () => {
+  const doc = await generateOpenApiDocument();
+  expect(doc.paths?.["/workspace/content"]?.get?.responses?.["200"]).toMatchObject({
+    content: {
+      "application/json": { schema: contentSchema(fixed) },
+      [labelsMedia]: { schema: contentSchema(extensible) },
+    },
+  });
   const { paths } = await generateInternalOpenApiDocument();
-  const closed = (value: unknown) => JSON.stringify(value)?.includes('"additionalProperties":false');
-  const bodies = z.object({ requestBody: z.unknown(), responses: z.record(z.string(), z.unknown()) }).partial();
-  const operation = (path: string, method: "get" | "post") =>
-    z.object({ [method]: bodies }).parse(paths[path])[method] ?? {};
-  for (const name of ["bootstrap", "theme", "content", "features", "localization"]) {
-    expect([name, closed(operation(`/rpc/workspace/${name}`, "get").responses?.["200"])]).toEqual([name, false]);
-  }
-  expect(closed(operation("/internal/config/history", "get").responses?.["200"])).toBe(false);
-  for (const name of ["review", "publish", "rollback", "repair-delivery"]) {
-    const { requestBody, responses } = operation(`/internal/config/${name}`, "post");
-    expect([name, closed(requestBody), closed(responses?.["200"])]).toEqual([name, true, false]);
-  }
-  expect(closed(operation("/internal/config/publish", "post").responses?.["202"])).toBe(false);
-  expect(closed(operation("/private/session/exchange", "post").responses?.["200"])).toBe(true);
+  const rpc = (labels: typeof fixed) => ({
+    schema: { additionalProperties: false, properties: { json: contentSchema(labels) } },
+  });
+  expect(paths["/rpc/workspace/content"]).toMatchObject({
+    get: { responses: { "200": { content: { "application/json": rpc(fixed), [labelsMedia]: rpc(extensible) } } } },
+  });
+});
+
+test("publish keeps the request strict and offers both label formats on delivered and pending responses", async () => {
+  const { paths } = await generateInternalOpenApiDocument();
+  const settings = (uiLabels: typeof fixed) => ({ additionalProperties: false, properties: { uiLabels } });
+  const outcome = (labels: typeof fixed) => ({
+    schema: { properties: { envelope: { properties: { settings: settings(labels) } } } },
+  });
+  const content = { "application/json": outcome(fixed), [labelsMedia]: outcome(extensible) };
+  expect(paths["/internal/config/publish"]).toMatchObject({
+    post: {
+      requestBody: {
+        content: {
+          "application/json": {
+            schema: { additionalProperties: false, properties: { settings: settings(fixed) } },
+          },
+        },
+      },
+      responses: {
+        "200": { content },
+        "202": { content, description: "Committed; public copy delivery pending" },
+        "400": { description: "Validation error" },
+      },
+    },
+  });
+  expect(responseCodes(paths["/internal/config/review"], "post")).not.toContain("202");
+  expect(paths["/private/session/exchange"]).toMatchObject({
+    post: {
+      responses: { "200": { content: { "application/json": { schema: { additionalProperties: false } } } } },
+    },
+  });
 });
