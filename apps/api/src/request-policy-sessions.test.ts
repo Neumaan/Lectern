@@ -210,7 +210,7 @@ async function setupMultiDeviceApi() {
     workspaceOrigin,
     database: await createMigratedPgliteDatabase({ useRuntimeRole: true }),
     workspaceAuth: (accounts) =>
-      createClerkWorkspaceAuth({ ...other.options, ...sessionLimits }, provider, accounts),
+      createClerkWorkspaceAuth({ ...other.options, ...sessionLimits, now: other.now }, provider, accounts),
   });
   onTestFinished(() => api.close());
   for (const fixture of [...sessions, other]) await exchangeBrowserSession(api, fixture.browserToken);
