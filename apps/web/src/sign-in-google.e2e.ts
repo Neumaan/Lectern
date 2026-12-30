@@ -42,6 +42,26 @@ test("a new customer continues with Google from /sign-up and recovers with email
   expect(frontendApi.calls.filter((call) => call === "POST /v1/client/sign_ups")).toHaveLength(1);
 });
 
+test("a customer who signed up with an email code continues with Google into the same account", async ({
+  page,
+  context,
+  frontendApi,
+}) => {
+  await page.goto("/sign-up");
+  await requestCode(page, newCustomer);
+  await enterCode(page, fixtureCodes.valid);
+  await expect(page).toHaveURL(`${workspaceOrigin}/app`);
+  const usersAfterSignUp = frontendApi.users.list();
+  expect(usersAfterSignUp).toHaveLength(2);
+  await context.clearCookies();
+  frontendApi.useGoogleOutcome("new");
+  await page.goto("/sign-in");
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect(page).toHaveURL(`${workspaceOrigin}/app`);
+  expect(frontendApi.users.list()).toEqual(usersAfterSignUp);
+  expect(frontendApi.calls.filter((call) => call === "POST /v1/client/sign_ups")).toHaveLength(1);
+});
+
 for (const [outcome, message] of [
   ["unapproved", "We can't create an account with this email"],
   ["cancelled", "Google sign-in was cancelled"],
