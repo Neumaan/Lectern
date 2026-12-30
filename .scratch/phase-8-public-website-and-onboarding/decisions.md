@@ -19,7 +19,7 @@ The owner answered Q1–Q71 and Q74–Q92 in grilling rounds 1–6 on 2026-12-30
 
 - **Q15.** Offer both Google and email verification codes through Clerk in Lectern's existing interface. Keep signup minimal, with no questionnaire. [Phase 6 account rules](../phase-6-accounts-and-access/decisions.md#round-1-decisions)
 - **Q5, Q16, Q17.** Show plan selection at `/app` after signup. If the visitor chose a **Plan** and interval on pricing, keep that choice, allow changes and recheck the price before checkout. Leaving before purchase keeps the **Account**. When the owner returns without completing a first purchase, resume plan selection. [Phase 7 checkout and orders](../phase-7-billing-and-credits/spec.md#checkout-and-orders)
-- **Q10.** The first confirmed subscription opens `/app/create` with a prominent prompt, optional example briefs and skippable guidance. Add upload and template actions when functional. [Phase 7 checkout return](../phase-7-billing-and-credits/spec.md#screens) · [Phase 9 first message](../phase-9-chats-artifacts-and-library/spec.md#phase-work)
+- **Q10.** The first confirmed subscription opens `/app/create` with a prominent brief field, optional example briefs and skippable guidance. Add upload and template actions when functional. [Phase 7 checkout return](../phase-7-billing-and-credits/spec.md#screens) · [Phase 9 first message](../phase-9-chats-artifacts-and-library/spec.md#phase-work)
 
 Keep the selected offer and template separate from routing. [Phase 5 Q53](../phase-5-environments-ci-and-staging/decisions.md#round-5-decisions) always opens `/app` after sign-in. [Phase 6 Q22](../phase-6-accounts-and-access/decisions.md#round-2-decisions) allows only the Clerk invitation ticket on signup. [Phase 7 ticket 31](../phase-7-billing-and-credits/issues/31-show-plans.md) now follows this rule.
 
@@ -54,9 +54,9 @@ Keep the selected offer and template separate from routing. [Phase 5 Q53](../pha
 
 ### Round 3 creation and guidance
 
-- **Q44.** Center creation on the prompt. Show example prompts and available credits. Reveal uploads, links, template selection, language and presentation preferences progressively as capabilities ship.
+- **Q44.** Center creation on the brief. Show example briefs and available credits. Reveal uploads, links, template selection, language and presentation preferences progressively as capabilities ship.
 - **Q45, Q46.** Use contextual explanations and dismissible hints. Save guidance progress to the account across devices and let the owner reopen it.
-- **Q47, Q48.** Choosing an example fills the editable prompt without submitting it or spending credits. Phase 8 supports composing a brief and exploring guidance. Enable submission when the [chat workflow](../phase-9-chats-artifacts-and-library/spec.md#phase-work) works. Enable [AI generation](../phase-11-slide-format-and-ai-workflow/spec.md#phase-work) when available. Never simulate results.
+- **Q47, Q48.** Choosing an example fills the editable brief without submitting it or spending credits. Phase 8 supports composing a brief and exploring guidance. Enable submission when the [chat workflow](../phase-9-chats-artifacts-and-library/spec.md#phase-work) works. Enable [AI generation](../phase-11-slide-format-and-ai-workflow/spec.md#phase-work) when available. Never simulate results.
 
 ### Round 3 publishing and operations
 

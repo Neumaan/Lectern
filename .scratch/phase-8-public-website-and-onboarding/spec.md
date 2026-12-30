@@ -36,7 +36,7 @@ Use the real stack and approved staging tests for the [Phase 8 gate](../../docs/
 
 ## Implementation tickets
 
-Start with 04, 07, 11, 20, 21 and 22. They need neither the design nor Phase 7. Ticket 01 is done, so 14 waits only for 04 and 11. Before any page ticket, read the [design spec](marketing-site-spec.md) and its [skills list](marketing-site-spec.md#skills-to-read-first). A ticket is ready when everything in its last column is done. The status does not grant provider access, dependency approval or permission to edit protected files.
+Start with 04, 11, 20, 21 and 22. They need neither the design nor Phase 7. The brief editor in 07 can start alongside them. Completing 07 requires live access checks and the credit balance from Phase 7. Ticket 01 is done, so 14 waits only for 04 and 11. Before any page ticket, read the [design spec](marketing-site-spec.md) and its [skills list](marketing-site-spec.md#skills-to-read-first). A ticket is ready when everything in its last column is done. The status does not grant provider access, dependency approval or permission to edit protected files.
 
 | Ticket | Status | Blocked by |
 | --- | --- | --- |
@@ -46,7 +46,7 @@ Start with 04, 07, 11, 20, 21 and 22. They need neither the design nor Phase 7. 
 | [04 Show Open workspace to signed-in customers](issues/04-signed-in-flag.md) | ready-for-agent | None |
 | [05 Follow a pending payment to its result](issues/05-pending-payment.md) | ready-for-agent | Phase 7 · 32 |
 | [06 Recover from a failed or abandoned checkout](issues/06-failed-checkout.md) | ready-for-agent | 05 |
-| [07 Write a brief on the creation screen](issues/07-compose-brief.md) | ready-for-agent | None |
+| [07 Write a brief on the creation screen](issues/07-compose-brief.md) | ready-for-agent | Phase 7 ? 05, 07 and 09 |
 | [08 Keep an unfinished brief for seven days](issues/08-save-brief.md) | ready-for-agent | 07 |
 | [09 Open creation after the first payment](issues/09-first-run.md) | ready-for-agent | 05, 07 |
 | [10 Start work from the dashboard](issues/10-dashboard.md) | ready-for-agent | 02, 07 |
