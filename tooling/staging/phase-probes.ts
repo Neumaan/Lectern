@@ -9,6 +9,7 @@ import {
   stagingRehearsalLimits,
 } from "@acme/config";
 import { z } from "zod";
+import { unavailableGuestPath } from "../release/settings.ts";
 import { createHttpTransport, identityProbes, type SmokeTransport } from "../release/smoke.ts";
 
 const settings = z.object({
@@ -27,7 +28,7 @@ function stagingSettings(raw: unknown) {
 export function makeStagingProbes(raw: unknown): Probe[] {
   const { STAGING_BASE_DOMAIN: domain } = stagingSettings(raw);
   const { origins } = stagingAddresses(domain);
-  return identityProbes("/unavailable-artifact/unavailable-content").map(({ surface, path, status }) => ({
+  return identityProbes(unavailableGuestPath).map(({ surface, path, status }) => ({
     surface,
     url: `${origins[surface]}${path}`,
     status,
