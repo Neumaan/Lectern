@@ -1,7 +1,5 @@
 import { z } from "zod";
-import { safeFetch, type HttpBudget } from "@acme/http";
-
-export type DodoSettings = HttpBudget & { apiBaseUrl: string; apiKey: string };
+import { requestDodo, type DodoSettings } from "./dodo-client.ts";
 
 type Price = { usdCents: number; taxIncluded: boolean; dodoProductId?: string | undefined };
 type Offer = { key: string; label: string };
@@ -17,47 +15,82 @@ function prices(catalog: Catalog) {
   return [...plans, ...catalog.packs.map((pack) => ({ ...pack, intervalMonths: undefined }))];
 }
 
-const product = z.object({
-  product_id: z.string(),
-  pricing_mode: z.null().optional(),
-  is_recurring: z.boolean(),
-  price: z.object({
-    type: z.enum(["one_time_price", "recurring_price"]),
-    currency: z.literal("USD"),
-    price: z.int(),
-    tax_inclusive: z.boolean(),
-    trial_period_days: z.literal(0).optional(),
-    payment_frequency_interval: z.enum(["Month", "Year"]).optional(),
-    payment_frequency_count: z.int().positive().optional(),
-    discount: z.literal(0).optional(),
-    discount_bps: z.literal(0).nullish(),
-    pay_what_you_want: z.literal(false).optional(),
-    purchasing_power_parity: z.literal(false).optional(),
-  }),
-});
-
 type Entry = ReturnType<typeof prices>[number];
+type LinkedEntry = Entry & { dodoProductId: string };
 
-async function matches(item: Entry, id: string, settings: DodoSettings) {
-  if (!/^[\w-]+$/u.test(id)) return false;
-  const { apiBaseUrl, apiKey, ...budget } = settings;
-  const response = await safeFetch(`${apiBaseUrl}/products/${encodeURIComponent(id)}`, {
-    ...budget,
-    method: "GET",
-    schema: product,
-    headers: { authorization: `Bearer ${apiKey}` },
-  });
-  if (response.isErr()) return false;
-  const { product_id, is_recurring, price } = response.value;
-  if (product_id !== id || price.price !== item.usdCents || price.tax_inclusive !== item.taxIncluded) return false;
-  return matchesInterval(item, is_recurring, price);
+function isLinked(item: Entry): item is LinkedEntry {
+  return item.dodoProductId !== undefined;
 }
 
-function matchesInterval(item: Entry, recurring: boolean, price: z.infer<typeof product>["price"]) {
-  if (item.intervalMonths === undefined) return !recurring && price.type === "one_time_price";
-  const { payment_frequency_interval: unit, payment_frequency_count: count } = price;
-  if (!recurring || price.type !== "recurring_price" || !unit || !count) return false;
-  return count * (unit === "Year" ? 12 : 1) === item.intervalMonths;
+const monthsPerUnit = { Day: 0, Week: 0, Month: 1, Year: 12 };
+const unit = z.enum(["Day", "Week", "Month", "Year"]);
+const charge = {
+  price: z.int(),
+  currency: z.string(),
+  tax_inclusive: z.boolean().nullish(),
+  discount: z.number().nullish(),
+  discount_bps: z.int().nullish(),
+  purchasing_power_parity: z.boolean().nullish(),
+};
+const oneTimePrice = z.object({
+  type: z.literal("one_time_price"),
+  ...charge,
+  pay_what_you_want: z.boolean().nullish(),
+});
+const recurringPrice = z.object({
+  type: z.literal("recurring_price"),
+  ...charge,
+  trial_period_days: z.int().nullish(),
+  payment_frequency_interval: unit,
+  payment_frequency_count: z.int(),
+  subscription_period_interval: unit,
+  subscription_period_count: z.int(),
+});
+// Source: https://docs.dodopayments.com/api-reference/products/get-products-1.md
+const productSchema = z.object({
+  product_id: z.string(),
+  is_recurring: z.boolean(),
+  pricing_mode: z.string().nullish(),
+  price: z.discriminatedUnion("type", [
+    oneTimePrice,
+    recurringPrice,
+    z.object({ type: z.literal("usage_based_price") }),
+  ]),
+});
+
+type Product = z.infer<typeof productSchema>;
+type FixedPrice = z.infer<typeof oneTimePrice> | z.infer<typeof recurringPrice>;
+
+/** The customer pays exactly the listed amount: no discount and no price by country or currency. */
+function chargesListedPrice(item: Entry, price: FixedPrice) {
+  const varies = [price.discount, price.discount_bps, price.purchasing_power_parity].some(Boolean);
+  const sameAmount = price.price === item.usdCents && price.currency === "USD";
+  return !varies && sameAmount && price.tax_inclusive === item.taxIncluded;
+}
+
+/** A plan renews at its own interval from the first day. A pack is paid once at a fixed amount. */
+function billsOnSchedule(item: Entry, recurring: boolean, price: FixedPrice) {
+  if (price.type === "one_time_price") {
+    return item.intervalMonths === undefined && !recurring && !price.pay_what_you_want;
+  }
+  const cycle = price.payment_frequency_count * monthsPerUnit[price.payment_frequency_interval];
+  // Dodo ends the subscription with this period, so one no longer than a cycle would never renew.
+  const period = price.subscription_period_count * monthsPerUnit[price.subscription_period_interval];
+  return recurring && !price.trial_period_days && cycle === item.intervalMonths && period > cycle;
+}
+
+function matchesProduct(item: LinkedEntry, product: Product) {
+  const { price } = product;
+  if (price.type === "usage_based_price" || product.pricing_mode) return false;
+  if (product.product_id !== item.dodoProductId) return false;
+  return chargesListedPrice(item, price) && billsOnSchedule(item, product.is_recurring, price);
+}
+
+async function confirmedByDodo(item: LinkedEntry, dodo: DodoSettings) {
+  const id = item.dodoProductId;
+  if (!/^[\w-]+$/u.test(id)) return false;
+  const read = await requestDodo(dodo, { path: `/products/${id}`, schema: productSchema });
+  return read.isOk() && matchesProduct(item, read.value);
 }
 
 function sameTerms(a: Entry, b: Entry) {
@@ -69,11 +102,11 @@ function sameTerms(a: Entry, b: Entry) {
   );
 }
 
-function reused(previous: Entry[], item: Entry) {
-  return previous.some((p) => p.dodoProductId === item.dodoProductId && !sameTerms(p, item));
+function sharesProduct(a: Entry, b: Entry) {
+  return a.dodoProductId === b.dodoProductId;
 }
 
-/** Check only changed offers. A product keeps its terms even if removed and later restored. */
+/** Checks only changed offers. A product keeps its terms even if removed and later restored. */
 export async function checkCatalog(
   active: Catalog,
   next: Catalog,
@@ -82,14 +115,14 @@ export async function checkCatalog(
 ) {
   const current = prices(active);
   const candidate = prices(next);
-  let previous: Entry[] | undefined;
-  for (const item of candidate) {
-    if (!item.dodoProductId) continue;
-    const id = item.dodoProductId;
-    if (current.some((p) => p.dodoProductId === id && sameTerms(p, item))) continue;
-    if (!settings || !(await matches(item, id, settings))) return item.label;
-    previous ??= [...current, ...candidate, ...((await history?.()) ?? []).flatMap(prices)];
-    if (reused(previous, item)) return item.label;
+  const changed = candidate
+    .filter(isLinked)
+    .filter((item) => !current.some((p) => sharesProduct(p, item) && sameTerms(p, item)));
+  if (changed.length === 0) return undefined;
+  const previous = [...current, ...candidate, ...((await history?.()) ?? []).flatMap(prices)];
+  for (const item of changed) {
+    if (previous.some((p) => sharesProduct(p, item) && !sameTerms(p, item))) return item.label;
+    if (!settings || !(await confirmedByDodo(item, settings))) return item.label;
   }
   return undefined;
 }

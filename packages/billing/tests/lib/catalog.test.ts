@@ -1,52 +1,63 @@
 import { expect, onTestFinished, test } from "vitest";
-import { startDodo } from "../../../../tests/fakes/dodo.ts";
+import { oneTimePrice, recurringPrice, startDodo } from "../../../../tests/fakes/dodo.ts";
 import { checkCatalog } from "../../index.ts";
 
-const annual = {
-  type: "recurring_price",
-  price: 2500,
-  currency: "USD",
-  tax_inclusive: false,
-  payment_frequency_interval: "Year",
-  payment_frequency_count: 1,
-};
+const empty = { plans: [], packs: [] };
 
-test("compares a yearly product with the full published price and rejects uncertain charges", async () => {
+async function openDodo() {
   const fake = await startDodo();
   onTestFinished(fake.close);
-  const price = { intervalMonths: 12, dodoProductId: "pdt_year", usdCents: 2500, taxIncluded: false };
-  const plan = { key: "custom", label: "Custom", prices: [price] };
-  const active = { plans: [], packs: [] };
+  return fake;
+}
+
+const annual = recurringPrice(2500, "Year");
+const annualPrice = { intervalMonths: 12, dodoProductId: "pdt_year", usdCents: 2500, taxIncluded: false };
+const plan = { key: "custom", label: "Custom", prices: [annualPrice] };
+
+test("compares a yearly product with the full published price and rejects uncertain charges", async () => {
+  const fake = await openDodo();
   const candidate = { plans: [plan], packs: [] };
   fake.products.set("pdt_year", annual);
-  expect(await checkCatalog(active, candidate, fake.options)).toBeUndefined();
-  expect(await checkCatalog(active, candidate)).toBe("Custom");
-  const previous = { ...plan, prices: [{ ...price, usdCents: 2400 }] };
-  expect(await checkCatalog({ ...active, plans: [previous] }, candidate, fake.options)).toBe("Custom");
-  const monthly = { ...plan, prices: [{ ...price, intervalMonths: 1 }] };
-  expect(await checkCatalog({ ...active, plans: [monthly] }, candidate, fake.options)).toBe("Custom");
-  fake.overrides.set("pdt_year", { pricing_mode: "by_country" });
-  expect(await checkCatalog(active, candidate, fake.options)).toBe("Custom");
-  fake.overrides.set("pdt_year", { is_recurring: false });
-  expect(await checkCatalog(active, candidate, fake.options)).toBe("Custom");
-  fake.overrides.set("pdt_year", { price: { ...annual, type: "one_time_price" } });
-  expect(await checkCatalog(active, candidate, fake.options)).toBe("Custom");
+  expect(await checkCatalog(empty, candidate, fake.options)).toBeUndefined();
+  for (const change of [{ usdCents: 2400 }, { intervalMonths: 1 }]) {
+    const previous = { plans: [{ ...plan, prices: [{ ...annualPrice, ...change }] }], packs: [] };
+    expect(await checkCatalog(previous, candidate, fake.options)).toBe("Custom");
+  }
+  for (const override of [{ pricing_mode: "by_country" }, { is_recurring: false }]) {
+    fake.overrides.set("pdt_year", override);
+    expect(await checkCatalog(empty, candidate, fake.options)).toBe("Custom");
+  }
   fake.overrides.clear();
   for (const difference of [
     { price: 2501 },
     { currency: "EUR" },
     { type: "one_time_price" },
+    { type: "usage_based_price" },
     { payment_frequency_interval: "Month" },
     { payment_frequency_count: 2 },
     { tax_inclusive: true },
     { tax_inclusive: null },
     { trial_period_days: 5 },
     { purchasing_power_parity: true },
+    { discount: 1 },
     { discount_bps: 100 },
   ]) {
     fake.products.set("pdt_year", { ...annual, ...difference });
-    expect(await checkCatalog(active, candidate, fake.options), JSON.stringify(difference)).toBe("Custom");
+    expect(await checkCatalog(empty, candidate, fake.options), JSON.stringify(difference)).toBe("Custom");
   }
+});
+
+test("refuses a subscription that Dodo ends before its first renewal", async () => {
+  const fake = await openDodo();
+  const candidate = { plans: [plan], packs: [] };
+  fake.products.set("pdt_year", { ...annual, subscription_period_count: 1 });
+  expect(await checkCatalog(empty, candidate, fake.options)).toBe("Custom");
+  fake.products.set("pdt_year", {
+    ...annual,
+    subscription_period_interval: "Month",
+    subscription_period_count: 24,
+  });
+  expect(await checkCatalog(empty, candidate, fake.options)).toBeUndefined();
 });
 
 const pack = {
@@ -56,28 +67,20 @@ const pack = {
   taxIncluded: true,
   dodoProductId: "pdt_pack",
 };
+const packPrice = { ...oneTimePrice(120), tax_inclusive: true };
 
 test("verifies linked packs by ID and terms while skipping unchanged or malformed IDs", async () => {
-  const fake = await startDodo();
-  onTestFinished(fake.close);
+  const fake = await openDodo();
   const catalog = { plans: [], packs: [pack] };
-  const empty = { plans: [], packs: [] };
-  const price = {
-    type: "one_time_price",
-    price: 120,
-    currency: "USD",
-    tax_inclusive: true,
-    pay_what_you_want: false,
-  };
-  fake.products.set("pdt_pack", price);
+  fake.products.set("pdt_pack", { ...packPrice, pay_what_you_want: false });
   expect(await checkCatalog(empty, catalog, fake.options)).toBeUndefined();
   expect(await checkCatalog(catalog, catalog, fake.options)).toBeUndefined();
   expect(fake.requests).toEqual(["pdt_pack"]);
   for (const override of [
     { product_id: "another" },
     { is_recurring: true },
-    { price: { ...price, type: "recurring_price" } },
-    { price: { ...price, pay_what_you_want: true } },
+    { price: { ...packPrice, ...recurringPrice(120, "Month"), tax_inclusive: true } },
+    { price: { ...packPrice, pay_what_you_want: true } },
   ]) {
     fake.overrides.set("pdt_pack", override);
     expect(await checkCatalog(empty, catalog, fake.options)).toBe("Add credits");
@@ -94,14 +97,12 @@ test("verifies linked packs by ID and terms while skipping unchanged or malforme
 });
 
 test("checks replacement products even at the same price and keeps IDs tied to their offer", async () => {
-  const fake = await startDodo();
-  onTestFinished(fake.close);
+  const fake = await openDodo();
   const active = { plans: [], packs: [pack] };
   const replacement = { ...pack, dodoProductId: "new_product" };
   const next = { plans: [], packs: [replacement] };
   expect(await checkCatalog(active, next, fake.options)).toBe("Add credits");
-  const terms = { type: "one_time_price", price: 120, currency: "USD", tax_inclusive: true };
-  fake.products.set("new_product", terms);
+  fake.products.set("new_product", packPrice);
   const other = { ...pack, key: "another", usdCents: 200, dodoProductId: "another_product" };
   const current = { plans: [], packs: [pack, other] };
   const revised = { plans: [], packs: [replacement, other] };
@@ -111,12 +112,10 @@ test("checks replacement products even at the same price and keeps IDs tied to t
 });
 
 test("accepts a custom billing interval only when Dodo matches it", async () => {
-  const fake = await startDodo();
-  onTestFinished(fake.close);
+  const fake = await openDodo();
   const price = { intervalMonths: 3, dodoProductId: "quarter", usdCents: 2500, taxIncluded: false };
   const next = { plans: [{ key: "custom", label: "Quarterly", prices: [price] }], packs: [] };
-  const empty = { plans: [], packs: [] };
-  const terms = { ...annual, payment_frequency_interval: "Month", payment_frequency_count: 3 };
+  const terms = recurringPrice(2500, "Month", 3);
   fake.products.set("quarter", { ...terms, purchasing_power_parity: false });
   expect(await checkCatalog(empty, next, fake.options)).toBeUndefined();
   fake.products.set("quarter", { ...terms, payment_frequency_interval: "Week" });
