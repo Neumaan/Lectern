@@ -78,7 +78,7 @@ export async function expectIsolatedSession(context: BrowserContext, frontendApi
   });
   expect(workspaceCookies.filter(({ name }) => name.startsWith("__session"))).toEqual([]);
   const publicHosts = [
-    `http://${local.host}:${local.ports.site}`,
+    `http://${local.siteHost}:${local.ports.site}`,
     `http://${local.guestHost}:${local.ports.site}`,
     `http://${local.host}:${local.ports.api}`,
   ];

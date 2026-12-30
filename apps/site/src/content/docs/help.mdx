@@ -5,7 +5,7 @@ template: splash
 import { LinkButton } from "@astrojs/starlight/components";
 import AnchorHeading from "@astrojs/starlight/components/AnchorHeading.astro";
 import { APP_ROUTES } from "@acme/config";
-import { PUBLIC_WORKSPACE_URL } from "astro:env/server";
+import WorkspaceLinks from "../../components/WorkspaceLinks.astro";
 import { builtSettings } from "../../built-settings.ts";
 import { headingIds } from "../../heading-ids.ts";
 
@@ -17,7 +17,12 @@ export const [openId, recoveryId] = headingIds(headings);
   {content.copy.helpOpenHeading}
 </AnchorHeading>
 
-<p data-config-copy="helpOpenBody">{content.copy.helpOpenBody}</p>
+<p data-config-copy="helpSignedOutBody" data-signed-out>
+  {content.copy.helpSignedOutBody}
+</p>
+<p data-config-copy="helpOpenBody" data-signed-in hidden>
+  {content.copy.helpOpenBody}
+</p>
 
 <AnchorHeading level={2} id={recoveryId} data-config-copy="helpRecoveryHeading">
   {content.copy.helpRecoveryHeading}
@@ -29,7 +34,5 @@ export const [openId, recoveryId] = headingIds(headings);
   <LinkButton data-config-nav="homeLabel" href={APP_ROUTES.home} variant="secondary">
     {content.navigation.homeLabel}
   </LinkButton>
-  <LinkButton data-config-nav="openWorkspaceLabel" href={PUBLIC_WORKSPACE_URL ?? APP_ROUTES.workspace}>
-    {content.navigation.openWorkspaceLabel}
-  </LinkButton>
+  <WorkspaceLinks />
 </nav>

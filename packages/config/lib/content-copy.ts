@@ -32,6 +32,7 @@ export const publicCopySchema = z
     helpDescription: safeTextSchema(240),
     helpOpenHeading: safeTextSchema(120),
     helpOpenBody: safeTextSchema(400),
+    helpSignedOutBody: safeTextSchema(400),
     helpRecoveryHeading: safeTextSchema(120),
     helpRecoveryBody: safeTextSchema(400),
     workspaceHeading: safeTextSchema(80),

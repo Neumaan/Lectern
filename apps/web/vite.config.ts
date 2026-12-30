@@ -33,8 +33,7 @@ export const visualizerOptions = {
 /** The workspace access limits are deployment settings, tuned through the env vars named after them. */
 const deploymentEnv = limitKeysFor("workspaceAccess").map(limitEnvName);
 
-type WorkspaceAccess = {
-  apiOrigin: string;
+type WorkspaceAccess = Pick<WebEnv, "apiOrigin" | "publicSiteOrigin"> & {
   limits: ConsumerLimits["workspaceAccess"];
   release: string | undefined;
   proxySecret: string | undefined;
@@ -134,7 +133,7 @@ export default defineConfig(({ mode }) => {
       react({ compiler: true }),
       tailwindcss(),
       workspaceShellPlugin(),
-      workspaceAccessPlugin({ apiOrigin: webEnv.apiOrigin, limits, release, proxySecret }),
+      workspaceAccessPlugin({ ...webEnv, limits, release, proxySecret }),
       mode === "analyze" && visualizer(visualizerOptions),
     ],
   };

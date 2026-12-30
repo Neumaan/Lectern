@@ -35,6 +35,7 @@ test("serves the shell documents from the asset binding only after the access ch
   const { assets, visit } = startWorkerFixture();
   const workspace = await visit("/app", { headers: signedIn });
   expect([workspace.status, await workspace.text()]).toEqual([200, "workspace shell"]);
+  expect(workspace.headers.get("referrer-policy")).toBe("same-origin");
   expect(workspace.headers.get("cache-control")).toBe("no-store");
   expect(workspace.headers.get("x-robots-tag")).toBe("noindex, nofollow");
   expect(workspace.headers.get("x-release-identity")).toBe(testRelease);
@@ -84,9 +85,8 @@ test("requires an HTTPS API origin and the deployed revision in staging, and def
       RELEASE: testRelease,
     }),
   ).toThrow("API_ORIGIN");
-  expect(() => loadWorkspaceWorkerEnv({ APP_ENVIRONMENT: "staging", API_ORIGIN: workerApiOrigin })).toThrow(
-    "RELEASE_IDENTITY",
-  );
+  const origins = { API_ORIGIN: workerApiOrigin, PUBLIC_SITE_ORIGIN: "https://site.example.test" };
+  expect(() => loadWorkspaceWorkerEnv({ APP_ENVIRONMENT: "staging", ...origins })).toThrow("RELEASE_IDENTITY");
   expect(loadWorkspaceWorkerEnv({ APP_ENVIRONMENT: "local" })).toMatchObject({
     apiOrigin: "http://127.0.0.1:3000",
     release: undefined,
@@ -104,6 +104,7 @@ test("the deployed entry reports fallbacks through workerd's global reportError"
     ASSETS: createAssetsBinding({}),
     APP_ENVIRONMENT: "staging",
     API_ORIGIN: workerApiOrigin,
+    PUBLIC_SITE_ORIGIN: "https://site.example.test",
     RELEASE: testRelease,
     WORKSPACE_PROXY_SECRET: testProxySecret,
   };

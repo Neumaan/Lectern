@@ -13,6 +13,7 @@ import { guardRequest, type WorkspaceGuard } from "./workspace-guard.ts";
 
 const fetchHarness = createFetchHarness();
 const guard = (now?: () => Date): WorkspaceGuard => ({
+  publicSiteOrigin: "https://site.example.test",
   apiOrigin: "http://127.0.0.1:3999",
   development: false,
   limits: defaultGuardLimits,
@@ -47,6 +48,20 @@ function trackPaths(handler: (path: string) => Response) {
   fetchHarness.install();
   return calls;
 }
+
+test("the public site sees true when the workspace silently renews an expired customer token", async () => {
+  const calls = trackPaths(() => Response.json(renewedBody));
+  const { decision, headers } = await visitAt(28_860, "/sign-in/session/status", {
+    ...cookieHeader,
+    origin: "https://site.example.test",
+  });
+  if (decision.kind !== "response") throw new Error("Expected a session flag");
+  expect(await decision.response.json()).toBe(true);
+  expect(calls).toEqual(["/private/session/renew"]);
+  expect(headers.getSetCookie()).toEqual([
+    "lectern_session=renewed-jwt; Path=/; HttpOnly; SameSite=Lax; Max-Age=590400; Secure",
+  ]);
+});
 
 test("checks /private/session while fresh and renews proactively below half lifetime", async () => {
   const freshCalls = trackPaths(() => new Response(null, { status: 204 }));

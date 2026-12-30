@@ -45,6 +45,7 @@ test("lists the site's Astro templates and MDX pages", async () => {
   expect(files.toSorted()).toEqual([
     "guest/GuestUnavailable.astro",
     "src/components/RuntimeHead.astro",
+    "src/components/WorkspaceLinks.astro",
     "src/content/docs/help.mdx",
     "src/content/docs/index.mdx",
   ]);

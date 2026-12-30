@@ -12,7 +12,14 @@ applyTitleTemplate(Astro.locals.starlightRoute, {
 <Head />
 
 <script>
-  import { APP_ROUTES, PUBLIC_SITE_ROUTE_METADATA, publicSiteRouteSchema } from "@acme/config";
+  import { safeFetch } from "@acme/http";
+  import {
+    APP_ROUTES,
+    SESSION_STATUS_PATH,
+    sessionStatusSchema,
+    PUBLIC_SITE_ROUTE_METADATA,
+    publicSiteRouteSchema,
+  } from "@acme/config";
   import { PUBLIC_API_ORIGIN } from "astro:env/client";
   import { applyBranding } from "./runtime-branding.ts";
   import {
@@ -116,5 +123,28 @@ applyTitleTemplate(Astro.locals.starlightRoute, {
     applyDocumentTitle(document, content ? content.copy.titleTemplate : __BUILT_TITLE_TEMPLATE__);
   }
 
+  async function showWorkspace() {
+    const workspace = document.querySelector<HTMLAnchorElement>("a[data-session-deadline]");
+    if (!workspace) return;
+    const result = await safeFetch(new URL(SESSION_STATUS_PATH, workspace.href).href, {
+      schema: sessionStatusSchema,
+      includeCredentials: true,
+      deadlineMs: Number(workspace.dataset.sessionDeadline),
+      maxAttempts: 1,
+    });
+    if (result.isErr()) {
+      reportError(new Error(result.error.code));
+      return;
+    }
+    if (!result.value) return;
+    updateLinkVisibility(workspace, true);
+    for (const element of document.querySelectorAll<HTMLElement>("[data-signed-in]")) element.hidden = false;
+    for (const element of document.querySelectorAll<HTMLElement>("[data-signed-out]")) {
+      if (element === document.activeElement) workspace.focus({ preventScroll: true });
+      updateLinkVisibility(element, false);
+    }
+  }
+
   void refreshRuntimeConfig();
+  void showWorkspace();
 </script>

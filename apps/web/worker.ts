@@ -22,7 +22,7 @@ const visitorAddressHeader = "cf-connecting-ip";
 export function loadWorkspaceWorkerEnv(env: EnvRecord) {
   return {
     proxySecret: parseWorkspaceProxySecretEnv(env),
-    apiOrigin: parseWorkspaceWorkerEnv(env).apiOrigin,
+    ...parseWorkspaceWorkerEnv(env),
     limits: limitsFor("workspaceAccess", parseLimitsEnv(env)),
     // The deploy passes the revision as the RELEASE binding, as it does for the site Worker.
     release: parseReleaseIdentity({ APP_ENVIRONMENT: env["APP_ENVIRONMENT"], RELEASE_IDENTITY: env["RELEASE"] }),

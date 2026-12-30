@@ -16,7 +16,7 @@ const base = { appName: "Studio", artifactTypes: [{ key: "slides", label: "Slide
 
 test("builds every local origin from the local stack, with the workspace on its own host", () => {
   expect(localOrigins).toEqual({
-    site: "http://127.0.0.1:4321",
+    site: "http://site.workspace.localhost:4321",
     guest: "http://localhost:4321",
     workspace: "http://workspace.localhost:5173",
     workspaceUrl: "http://workspace.localhost:5173/app",

@@ -74,6 +74,7 @@ export function startWorkerFixture(bindings: Record<string, string | undefined> 
     ASSETS: assets,
     APP_ENVIRONMENT: "staging",
     API_ORIGIN: workerApiOrigin,
+    PUBLIC_SITE_ORIGIN: "https://site.example.test",
     RELEASE: testRelease,
     WORKSPACE_PROXY_SECRET: testProxySecret,
     ...bindings,

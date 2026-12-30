@@ -128,7 +128,7 @@ test("resolves local and production API environments with exact validation messa
 test("resolves site environments with exact defaults and validation messages", () => {
   expect(parseSiteEnv({ APP_PROFILE: "local" })).toEqual({
     profile: "local",
-    siteOrigin: "http://127.0.0.1:4321",
+    siteOrigin: "http://site.workspace.localhost:4321",
     workspaceUrl: "http://workspace.localhost:5173/app",
     productSettings: defaultProductSettings,
   });
@@ -161,7 +161,7 @@ test("resolves site environments with exact defaults and validation messages", (
 test("resolves web environments with exact local defaults and validation messages", () => {
   expect(parseWebEnv({ APP_PROFILE: "local" })).toEqual({
     profile: "local",
-    publicSiteOrigin: "http://127.0.0.1:4321",
+    publicSiteOrigin: "http://site.workspace.localhost:4321",
     apiOrigin: "http://127.0.0.1:3000",
     clerkPublishableKey: `pk_test_${btoa("clerk.lectern.test$")}`,
   });

@@ -42,8 +42,8 @@ test("enforces route-specific performance, accessibility and SEO budgets", () =>
   assert.deepEqual(
     gate.assertMatrix.map(({ matchingUrlPattern }) => matchingUrlPattern),
     [
-      "^http://127\\.0\\.0\\.1:4321/$",
-      "^http://127\\.0\\.0\\.1:4321/help/?$",
+      "^http://site\\.workspace\\.localhost:4321/$",
+      "^http://site\\.workspace\\.localhost:4321/help/?$",
       "^http://workspace\\.localhost:5173/app/?$",
     ],
   );

@@ -1,0 +1,36 @@
+---
+import { APP_ROUTES } from "@acme/config";
+import { LinkButton } from "@astrojs/starlight/components";
+import { builtSettings } from "../built-settings.ts";
+
+const { workspaceUrl, content } = builtSettings;
+---
+
+<style>
+  /* Keep both entry actions on the same line as Help while the session check runs. */
+  [data-signed-out] {
+    padding-inline: 0.5rem;
+    margin-inline-end: 0.5rem;
+  }
+</style>
+
+<LinkButton
+  data-signed-out
+  data-config-nav="signInLabel"
+  href={new URL(APP_ROUTES.signIn, workspaceUrl).href}
+  variant="secondary"
+>
+  {content.navigation.signInLabel}
+</LinkButton>
+<LinkButton data-signed-out data-config-nav="getStartedLabel" href={new URL(APP_ROUTES.signUp, workspaceUrl).href}>
+  {content.navigation.getStartedLabel}
+</LinkButton>
+<LinkButton
+  data-session-deadline={builtSettings.sessionCheckDeadlineMs}
+  data-config-nav="openWorkspaceLabel"
+  href={workspaceUrl}
+  hidden
+  style="display: none"
+>
+  {content.navigation.openWorkspaceLabel}
+</LinkButton>

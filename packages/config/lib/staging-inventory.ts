@@ -247,7 +247,6 @@ function deriveTargets(declaration: StagingDeclaration, input: StagingInputs, or
   return { endpoint: shared.endpoint, targets };
 }
 
-// The same keys as `localOrigins`. `guest` is the host that serves share links to Guests.
 type Surface = Exclude<keyof typeof localOrigins, "workspaceUrl">;
 type Origins = Record<Surface, string>;
 export type TargetName = "api" | "migration" | "objects" | "site" | "workspace";
@@ -274,6 +273,7 @@ export function parseStagingInventory(env: EnvRecord, declarationInput: unknown 
   const { hosts, origins } = stagingAddresses(input.STAGING_BASE_DOMAIN, declaration);
   const { endpoint, targets } = deriveTargets(declaration, input, origins);
   const { workers } = declaration;
+  const workspaceVars = { API_ORIGIN: origins.api, PUBLIC_SITE_ORIGIN: origins.site };
   return {
     environment: declaration.environment,
     hosts,
@@ -284,7 +284,7 @@ export function parseStagingInventory(env: EnvRecord, declarationInput: unknown 
         routes: [hosts.site, hosts.guest],
         vars: { PUBLIC_HOST: hosts.site, SHARE_HOST: hosts.guest, API_ORIGIN: origins.api },
       },
-      workspace: { ...workers.workspace, routes: [hosts.workspace], vars: { API_ORIGIN: origins.api } },
+      workspace: { ...workers.workspace, routes: [hosts.workspace], vars: workspaceVars },
       keepAwake: { ...workers.keepAwake, routes: [], vars: { KEEP_AWAKE_TARGET_ORIGIN: origins.api } },
     },
     render: { ...declaration.render, customDomain: hosts.api },

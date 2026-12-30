@@ -43,6 +43,7 @@ beforeAll(async () => {
   };
   vi.stubEnv("APP_PROFILE", "local");
   vi.stubEnv("HTTP_DEADLINE_MS", "4321");
+  vi.stubEnv("SESSION_CHECK_DEADLINE_MS", "1234");
   vi.stubEnv("PUBLIC_WORKSPACE_URL", workspaceUrl);
   vi.stubEnv("PRODUCT_SETTINGS_JSON", JSON.stringify(settings));
   try {
@@ -97,6 +98,10 @@ test("home serves usable HTML with links to help and the workspace", async () =>
   expect(response.text).toContain("Pick up where your team left off.");
   expect(response.text).toContain('aria-label="Site navigation"');
   expect(response.text).toContain('href="/help"');
+  expect(response.text).toContain('href="http://127.0.0.1:5555/sign-in"');
+  expect(response.text).toContain('href="http://127.0.0.1:5555/sign-up"');
+  expect(response.text).toContain("Get started");
+  expect(response.text).toContain('data-session-deadline="1234"');
   expect(response.text).toContain(`href="${workspaceUrl}"`);
 });
 

@@ -31,7 +31,8 @@ export const accountPages: readonly AccountPage[] = [
 ];
 
 export function appOrigin(app: keyof typeof local.ports) {
-  return `http://${app === "web" ? local.workspaceHost : local.host}:${local.ports[app]}`;
+  const hosts = { web: local.workspaceHost, site: local.siteHost, api: local.host };
+  return `http://${hosts[app]}:${local.ports[app]}`;
 }
 
 export function publishedRoutes(contentRoot = new URL("../apps/site/src/content/docs/", import.meta.url)) {
