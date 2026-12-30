@@ -1,7 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 import { contractErrors } from "./errors.ts";
-import { privateRpcPrefix } from "./private-rpc.ts";
+import { privateRpcPrefix } from "./private-rpc-paths.ts";
 
 const billingPath = `${privateRpcPrefix}/billing` as const;
 const overviewPath = `${billingPath}/overview` as const;

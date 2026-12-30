@@ -5,7 +5,7 @@ import { z } from "zod";
 import { privateAccountContract } from "./account-preferences.ts";
 import { operatorConfigContract } from "./config-contract.ts";
 import { publicErrorPayloadSchema, serviceErrorPayloadSchema } from "./errors.ts";
-import { privateRpcPrefix } from "./private-rpc.ts";
+import { privateRpcPrefix } from "./private-rpc-paths.ts";
 import {
   privateSessionOpenApiPaths,
   privateUnauthorizedResponse,

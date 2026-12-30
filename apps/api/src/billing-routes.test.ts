@@ -39,26 +39,27 @@ test("a committed visibility change takes effect even while public settings deli
   expect(response.json()).toEqual({ json: { plans: [] } });
 }, 30_000);
 
+const monthly = { intervalMonths: 1, usdCents: 1701, taxIncluded: true };
+const annual = { intervalMonths: 12, usdCents: 17400, taxIncluded: false };
+const base = { visible: true, monthlyCredits: 333, prices: [annual] };
+const billing = {
+  ...billingCatalogFor(),
+  plans: [
+    { ...base, key: "last", label: "Last", order: 10 },
+    { ...base, key: "hidden", label: "Hidden", order: 1, visible: false },
+    {
+      ...base,
+      key: "first",
+      label: "First",
+      order: 2,
+      prices: [{ ...monthly, dodoProductId: "private" }, annual],
+    },
+  ],
+};
+
 test("owners see only visible plans in configured order, without provider or internal pricing data", async () => {
   const first = clerkFixture(origin, "active", "plansfirst", "user_plans_first");
   const second = clerkFixture(origin, "active", "planssecond", "user_plans_second");
-  const monthly = { intervalMonths: 1, usdCents: 1701, taxIncluded: true };
-  const annual = { intervalMonths: 12, usdCents: 17400, taxIncluded: false };
-  const base = { visible: true, monthlyCredits: 333, prices: [annual] };
-  const billing = {
-    ...billingCatalogFor(),
-    plans: [
-      { ...base, key: "last", label: "Last", order: 10 },
-      { ...base, key: "hidden", label: "Hidden", order: 1, visible: false },
-      {
-        ...base,
-        key: "first",
-        label: "First",
-        order: 2,
-        prices: [{ ...monthly, dodoProductId: "private" }, annual],
-      },
-    ],
-  };
   const { api, secondAccount } = await createTwoAccountRpcApi({
     origin,
     first,

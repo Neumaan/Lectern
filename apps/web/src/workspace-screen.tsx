@@ -28,21 +28,11 @@ const navLinkClass = "rounded-sm text-link hover:text-link-hover hover:underline
 
 const AccountCommands = lazy(() => import("./account-commands.tsx"));
 
-/** The account pages, and the form that ends the session on this device. */
-function AccountNavigation({
-  navigation,
-  searchCommands,
-}: {
-  navigation: PublicNavigation;
-  searchCommands: string;
-}) {
+type AccountLink = { href: string; label: string };
+
+/** Opens the command palette of the account pages, from its button or with Control+K or Command+K. */
+function CommandButton({ links, label }: { links: AccountLink[]; label: string }) {
   const [open, setOpen] = useState(false);
-  const links = [
-    { href: APP_ROUTES.preferences, label: navigation.preferencesLabel },
-    { href: APP_ROUTES.profile, label: navigation.profileLabel },
-    { href: APP_ROUTES.security, label: navigation.securityLabel },
-    { href: APP_ROUTES.billing, label: navigation.billingLabel },
-  ];
   useEffect(() => {
     function showCommands(event: KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
@@ -54,6 +44,41 @@ function AccountNavigation({
     return () => window.removeEventListener("keydown", showCommands);
   }, []);
   return (
+    <>
+      <Button
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Control+k Meta+k"
+        onClick={() => setOpen(true)}
+        size="sm"
+        type="button"
+        variant="outline"
+      >
+        {label}
+      </Button>
+      {open && (
+        <Suspense fallback={null}>
+          <AccountCommands links={links} label={label} onOpenChange={setOpen} />
+        </Suspense>
+      )}
+    </>
+  );
+}
+
+/** The account pages, and the form that ends the session on this device. */
+function AccountNavigation({
+  navigation,
+  searchCommands,
+}: {
+  navigation: PublicNavigation;
+  searchCommands: string;
+}) {
+  const links: AccountLink[] = [
+    { href: APP_ROUTES.preferences, label: navigation.preferencesLabel },
+    { href: APP_ROUTES.profile, label: navigation.profileLabel },
+    { href: APP_ROUTES.security, label: navigation.securityLabel },
+    { href: APP_ROUTES.billing, label: navigation.billingLabel },
+  ];
+  return (
     <nav
       aria-label={navigation.accountNavLabel}
       className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium"
@@ -63,21 +88,7 @@ function AccountNavigation({
           {label}
         </a>
       ))}
-      <Button
-        aria-haspopup="dialog"
-        aria-keyshortcuts="Control+k Meta+k"
-        onClick={() => setOpen(true)}
-        size="sm"
-        type="button"
-        variant="outline"
-      >
-        {searchCommands}
-      </Button>
-      {open && (
-        <Suspense fallback={null}>
-          <AccountCommands links={links} label={searchCommands} onOpenChange={setOpen} />
-        </Suspense>
-      )}
+      <CommandButton label={searchCommands} links={links} />
       <form action={SIGN_OUT_PATH} method="post">
         <Button size="sm" type="submit" variant="outline">
           {navigation.signOutLabel}

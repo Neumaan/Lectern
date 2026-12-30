@@ -14,7 +14,7 @@ import { z } from "zod";
 import { billingContract, billingReadPaths } from "./billing.ts";
 import { contractErrors } from "./errors.ts";
 import { serviceContractErrors } from "./config-contract.ts";
-import { privateRpcPrefix } from "./private-rpc.ts";
+import { privateRpcPrefix } from "./private-rpc-paths.ts";
 
 const preferencesPath = `${privateRpcPrefix}/account/preferences` as const;
 const profilePath = `${privateRpcPrefix}/account/profile` as const;
@@ -25,11 +25,6 @@ const privateRpcReadPaths: ReadonlySet<string> = new Set([
   profileReadPath,
   ...billingReadPaths,
 ]);
-
-/** Whether a path is a private procedure, or the prefix itself. */
-export function isPrivateRpcPath(path: string): boolean {
-  return path === privateRpcPrefix || path.startsWith(`${privateRpcPrefix}/`);
-}
 
 /** Whether a procedure may change an account. Every procedure counts as a write unless it is a known read. */
 export function isPrivateRpcWritePath(path: string): boolean {
