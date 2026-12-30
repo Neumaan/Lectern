@@ -1,6 +1,8 @@
 import { tenantIdSchema } from "@acme/ids";
 import { z } from "zod";
 
+export const keptActionSchema = z.enum(["view", "delete", "revoke"]);
+
 export type EnvRecord = Readonly<Record<string, string | undefined>>;
 
 export function parseOperationsTenantEnv(env: EnvRecord) {

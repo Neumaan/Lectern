@@ -31,6 +31,7 @@ export function browserForbiddenNames() {
  * match none of them, so they are the only Clerk and address values a bundle may carry.
  */
 const secretShapes: Readonly<Record<string, RegExp>> = {
+  "billing-economics": /(?:providerCostMicrosPerCredit|estimateMarginPercent)["']?\s*:\s*\d/u,
   "clerk-secret-key": /\bsk_(?:test|live)_[A-Za-z0-9]{16,}/u,
   "webhook-signing-secret": /\bwhsec_[A-Za-z0-9+/=]{16,}/u,
   "pem-key": /-----BEGIN [A-Z ]*KEY-----/u,
