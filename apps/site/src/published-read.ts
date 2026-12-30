@@ -1,4 +1,4 @@
-import { httpOriginSchema } from "@acme/config";
+import { httpOriginSchema, ignoreUnknownFields } from "@acme/config";
 import { safeFetch, type SafeFetchJsonOptions, type SingleAttemptBudget } from "@acme/http";
 
 export type PublishedReadOptions = {
@@ -23,7 +23,11 @@ export function createPublishedRead({ reader, origin, budget, report }: Publishe
       report(new Error(`${reader} uses the build's ${path}: ${origin.name} is missing or invalid.`));
       return undefined;
     }
-    const result = await safeFetch(new URL(path, apiOrigin.data).href, { schema, ...budget });
+    // The API can be deployed before this build, so a setting it added must not hide the rest.
+    const result = await safeFetch(new URL(path, apiOrigin.data).href, {
+      schema: ignoreUnknownFields(schema),
+      ...budget,
+    });
     if (result.isOk()) return result.value;
     report(new Error(`${reader} uses the build's ${path}: the read failed with ${result.error.code}.`));
     return undefined;

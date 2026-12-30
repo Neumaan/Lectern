@@ -60,6 +60,22 @@ test("reads published content, localization and branding from the API origin", a
   expect(warnings).toEqual([]);
 });
 
+test("shows the published copy when a newer API sends settings this server does not know", async () => {
+  const copy = { ...defaultPublicContent.copy, notFoundHeading: "Nothing here" };
+  const uiLabels = { ...defaultPublicContent.uiLabels, dockPanel: "Dock panel" };
+  publicReads({
+    [publicContentPath]: () => Response.json({ ...defaultPublicContent, copy, uiLabels }),
+    [publicLocalizationPath]: () =>
+      Response.json({ ...defaultLocalization, locale: "fr-FR", calendar: "gregory" }),
+    [publicBrandingPath]: () => Response.json({ ...defaultBranding, appName: "Studio", logoUrl: "/logo.svg" }),
+  });
+  const { reply, warnings } = render();
+  const html = await (await reply).text();
+  expect(html).toContain('<html lang="fr-FR" dir="ltr">');
+  expect(html).toContain("<title>Nothing here | Studio</title>");
+  expect(warnings).toEqual([]);
+});
+
 test("falls back only for the published read that failed and names its error code", async () => {
   publicReads({
     [publicContentPath]: () => Response.json(defaultPublicContent),
