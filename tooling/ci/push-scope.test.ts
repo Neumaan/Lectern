@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { gitFixture } from "./git-fixture.ts";
 import { docsOnly, gitDiff, pushedPaths, pushScope, remoteBoundary } from "./push-scope.ts";
 
@@ -91,7 +91,12 @@ test("remoteBoundary finds the pushed commit that a stack of new branches starts
   const second = await commit("second");
   expect(remoteBoundary([first, second], repo)).toEqual([pushed]);
   expect(remoteBoundary([pushed], repo)).toEqual([]);
+  const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+  onTestFinished(() => stderr.mockRestore());
   expect(remoteBoundary(["f".repeat(pushed.length)], repo)).toEqual([]);
+  expect(stderr.mock.calls).toEqual([
+    [expect.stringMatching(/^Git cannot compare the push\. fatal: bad object f+/u)],
+  ]);
   git("checkout", "-q", "--detach", first);
   expect(remoteBoundary([first], repo)).toEqual([pushed]);
   expect(remoteBoundary([first, second], repo)).toEqual([]);

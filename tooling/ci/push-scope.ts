@@ -29,11 +29,8 @@ export function gitDiff(from: string, to: string, cwd = process.cwd()) {
 export function remoteBoundary(commits: string[], cwd = process.cwd()) {
   const missing = git(["rev-list", "--max-count=1", ...commits, "--not", "HEAD"], cwd);
   const result = git(["rev-list", "--boundary", ...commits, "--not", "--remotes=origin"], cwd);
-  if (missing.status !== 0 || result.status !== 0) {
-    process.stderr.write(`Checking everything: git cannot compare the push. ${missing.stderr || result.stderr}`);
-    return [];
-  }
-  if (missing.stdout !== "") return [];
+  if (result.status !== 0) process.stderr.write(`Git cannot compare the push. ${result.stderr}`);
+  if (result.status !== 0 || missing.status !== 0 || missing.stdout !== "") return [];
   const lines = result.stdout.split(/\r?\n/u);
   return lines.filter((line) => line.startsWith("-")).map((line) => line.slice(1));
 }
