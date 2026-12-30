@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { DodoSettings } from "@acme/billing";
 import type { ConfigActor } from "@acme/authz";
 import { defaultLimits, limitsFor } from "@acme/config";
 import { tenantIdSchema, userIdSchema } from "@acme/ids";
@@ -35,10 +36,11 @@ export async function setupServiceEnv() {
 }
 
 /** A service over a fresh database and file copy, with an operator who may read history and publish. */
-export async function setupPublisher() {
+export async function setupPublisher(dodo?: DodoSettings) {
   const { filePath, database } = await setupServiceEnv();
   const service = createRuntimeSettingsService({
     database,
+    dodo,
     publicCopy: createFilePublicSettingsStore(delivery, filePath),
   });
   return { filePath, service, operator: staff(["config:history", "config:publish", "config:repair"]) };

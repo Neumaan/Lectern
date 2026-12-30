@@ -275,6 +275,14 @@ To run the steps by hand, set the same variables plus `GITHUB_EVENT_NAME`, `GITH
 
 ## Access and billing checks
 
+### Verify a catalog change locally
+
+`pnpm dev`, `pnpm start` and Playwright use a loopback Dodo server. It reads the default catalog once at startup. In the staff settings draft, use the pack key as its product ID or join the plan key and interval in months with a hyphen, such as `starter-12`. Leave the ID out to publish an offer that cannot be sold. Change the cents on a linked offer to see the rejection, then restore the configured amount and publish.
+
+Outside the local stack the API reads `DODO_API_BASE_URL`, `DODO_DEADLINE_MS` and `DODO_MAX_ATTEMPTS` through the provider settings. The default endpoint is Dodo test mode. Only the API receives `DODO_API_KEY`. Without a key, linked price changes fail verification. Other settings can still be published.
+
+### Account and payment scenarios
+
 - Exercise the access rules at the API and database boundaries. Verify accounts cannot access each other's decks, uploads, exports, billing or credits. Verify valid view and comment grants, denied actions under view-only grants, and denial after revocation. Verify Postgres row-level security using the application role.
 - Use fast-check and real Postgres to cover duplicate and out-of-order provider events and concurrent credit settlement. Assert the resulting entitlement, credit balance, reservation state and ledger entries.
 - Complete an approved action with a saved result and a missing usage report. Verify settlement charges the approved estimate exactly once and closes the reservation automatically. Deliver a late usage report and verify the customer charge stays the same.

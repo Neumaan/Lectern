@@ -173,7 +173,16 @@ function validateMutationBase(input: { actorId: UserId; expectedVersion: number;
   return { actorId: actor.data, idempotencyKey: key.data };
 }
 
-async function prepareMutation(
+export async function previousBillingCatalogs(tx: TenantTransaction, tenantId: TenantId) {
+  const tenant = await assertTenantContext(tx, tenantId);
+  const rows = await tx.execute(
+    "SELECT DISTINCT payload->'billing' AS billing FROM app.config_versions WHERE tenant_id = $1 AND payload ? 'billing'",
+    [tenant],
+  );
+  return rows.map((row) => productSettingsSchema.shape.billing.unwrap().parse(row["billing"]));
+}
+
+export async function prepareConfigMutation(
   tx: TenantTransaction,
   input: {
     tenantId: TenantId;
@@ -183,6 +192,7 @@ async function prepareMutation(
     expectedVersion: number;
   },
 ): Promise<{ replay: ConfigMutationResult } | { active: number }> {
+  await assertTenantContext(tx, input.tenantId);
   await tx.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`config:${input.tenantId}`]);
   const replay = await lookupConfigReceipt(tx, input);
   if (replay) return { replay };
@@ -212,7 +222,7 @@ export async function publishConfigVersion(
     settings: settings.data,
     reason: normalizedReason,
   });
-  const prep = await prepareMutation(tx, {
+  const prep = await prepareConfigMutation(tx, {
     tenantId,
     operation: "publish",
     ...base,
@@ -250,7 +260,7 @@ export async function rollbackConfigVersion(
     sourceVersion: input.sourceVersion,
     reason: reason.data,
   });
-  const prep = await prepareMutation(tx, {
+  const prep = await prepareConfigMutation(tx, {
     tenantId,
     operation: "rollback",
     ...base,

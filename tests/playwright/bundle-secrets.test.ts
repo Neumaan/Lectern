@@ -31,6 +31,7 @@ test("names the server secrets that neither browser target receives, so not PROD
     "CLERK_SECRET_KEY",
     "CLERK_WEBHOOK_SIGNING_SECRET",
     "CLOUDFLARE_API_TOKEN",
+    "DODO_API_KEY",
     "INFISICAL_CLIENT_SECRET",
     "MIGRATION_DATABASE_URL",
     "PUBLIC_SETTINGS_R2_ACCESS_KEY_ID",

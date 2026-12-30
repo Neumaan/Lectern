@@ -1,4 +1,5 @@
 {
+  "dodo": { "apiBaseUrl": "https://test.dodopayments.com", "deadlineMs": 2000, "maxAttempts": 1 },
   "clerk": { "apiBaseUrl": "https://api.clerk.com/v1", "deadlineMs": 1500, "maxAttempts": 1 },
   "r2": { "deadlineMs": 5000, "maxAttempts": 1 },
   "sentry": { "deadlineMs": 1500, "maxAttempts": 1 },

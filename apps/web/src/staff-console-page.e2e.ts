@@ -106,6 +106,24 @@ test("signed-out visitor redirects to /sign-in and cross-site forwarder is refus
   expect(await refused.text()).not.toContain(staffToken);
 });
 
+async function correctRejectedDraft(page: Page, baselineSettings: typeof defaultProductSettings) {
+  await page.goto(`${workspace}/admin/config`);
+  const draft = page.getByLabel("Settings JSON");
+  const { billing } = configPublishRequestSchema.shape.settings.parse(JSON.parse(await draft.inputValue()));
+  if (!billing) throw new Error("Missing billing catalog in staff settings");
+  const [pack] = billing.packs;
+  if (!pack) throw new Error("Missing configured pack");
+  pack.dodoProductId = pack.key;
+  pack.usdCents += 1;
+  await draft.fill(JSON.stringify({ ...baselineSettings, billing }));
+  await page.getByRole("button", { name: "Review changes" }).click();
+  await expect(page.getByText(/Not for sale/u)).toBeVisible();
+  await page.getByRole("button", { name: "Publish version" }).click();
+  await expect(page.getByText(`Could not verify the Dodo price for ${pack.label}.`)).toBeVisible();
+  pack.usdCents -= 1;
+  return { billing, draft };
+}
+
 async function runPublishAndRollback(
   page: Page,
   request: APIRequestContext,
@@ -113,10 +131,7 @@ async function runPublishAndRollback(
   activeVersion: number,
 ) {
   const updatedAppName = "Lectern E2E Publish";
-  await page.goto(`${workspace}/admin/config`);
-  const draft = page.getByLabel("Settings JSON");
-  const { billing } = configPublishRequestSchema.shape.settings.parse(JSON.parse(await draft.inputValue()));
-  if (!billing) throw new Error("Missing billing catalog in staff settings");
+  const { billing, draft } = await correctRejectedDraft(page, baselineSettings);
   billing.newSalesAllowed = !billing.newSalesAllowed;
   await draft.fill(JSON.stringify({ ...baselineSettings, billing, appName: updatedAppName }, null, 2));
   await page.locator("#staff-publish-reason").fill("E2E publish check");

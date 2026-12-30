@@ -56,6 +56,10 @@ const sentryDsn = z
       /^\/\d+$/u.test(url.pathname),
   );
 
+export function loadDodoKey(env: NodeJS.ProcessEnv) {
+  return readEnv(z.object({ DODO_API_KEY: z.string().trim().min(1).optional() }), env).DODO_API_KEY;
+}
+
 export function loadSentryEnv(env: NodeJS.ProcessEnv) {
   const { SENTRY_DSN: dsn } = readEnv(z.object({ SENTRY_DSN: sentryDsn.optional() }), env);
   if (dsn === undefined) return undefined;

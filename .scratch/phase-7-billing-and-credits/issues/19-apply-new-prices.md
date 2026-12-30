@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 
-**What to build** — The project owner publishes a price, and every subscriber moves to it at their next renewal after one email.
+**What to build** — Publishing a price schedules it for each subscriber's next renewal and queues one email. Delivery does not delay the change.
 
 **Blocked by** — [16 Downgrade or shorten the plan at renewal](16-change-at-renewal.md), [18 Run billing checks once a day](18-daily-billing-run.md)
 
