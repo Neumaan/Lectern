@@ -8,10 +8,12 @@ import {
   staffReverificationSessionId,
 } from "../../../../tests/fakes/clerk-staff-reverify.ts";
 import { createFetchHarness } from "../../../../tests/fakes/fetch-harness.ts";
+import { clearLeftoverTimers } from "../../../../tests/fakes/leftover-timers.ts";
 import { createClerkSecondFactorReverification } from "../../index.ts";
 
 const publishableKey = `pk_test_${btoa("clerk.lectern.test$")}`;
 const fetchHarness = createFetchHarness();
+clearLeftoverTimers();
 
 afterEach(() => {
   fetchHarness.reset();

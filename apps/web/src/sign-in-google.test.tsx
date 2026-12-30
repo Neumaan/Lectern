@@ -13,9 +13,11 @@ import { frontendClerkToken } from "../../../tests/fakes/clerk.ts";
 import * as fake from "../../../tests/fakes/clerk-frontend-api.ts";
 import { secondFactorCodes } from "../../../tests/fakes/clerk-second-factor.ts";
 import { createFetchHarness } from "../../../tests/fakes/fetch-harness.ts";
+import { clearLeftoverTimers } from "../../../tests/fakes/leftover-timers.ts";
 import "./sign-in-form.tsx";
 
 const fetchHarness = createFetchHarness();
+clearLeftoverTimers();
 /** The callback page waits for the page module's cold import and the provider client's load on a busy machine. */
 const settleMs = 5_000;
 const copy = defaultPublicContent.signIn;
