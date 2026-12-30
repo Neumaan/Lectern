@@ -20,6 +20,7 @@ import { registerConfigRoutes } from "./config-routes.ts";
 import { resolveRequestId, sendSanitizedFastifyError } from "./error-handler.ts";
 import type { EventStateSource } from "./event-stream.ts";
 import { registerEventStreamRoutes } from "./event-stream-routes.ts";
+import { sendLabelProfile } from "./label-profile.ts";
 import { livenessPath, readinessHandler, readinessPath } from "./probes.ts";
 import {
   createPublicRequestHook,
@@ -209,6 +210,7 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
   });
   api.setErrorHandler((error, request, reply) => sendSanitizedFastifyError(error, request.id, request.log, reply));
   attachSentryHooks(api, options.sentry);
+  api.addHook("onSend", sendLabelProfile);
   const handler = createPublicRpcHandler(store, options.extraRouter);
   api.addHook(
     "onRequest",

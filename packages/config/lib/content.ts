@@ -134,6 +134,60 @@ export const uiLabelsSchema = z
   })
   .strict();
 
+/** The original JSON representation has a fixed key set. Add future labels only to uiLabelsSchema. */
+const originalLabelNames: ReadonlySet<string> = new Set([
+  "close",
+  "back",
+  "loading",
+  "selectDate",
+  "previous",
+  "next",
+  "previousPage",
+  "nextPage",
+  "morePages",
+  "pagination",
+  "breadcrumb",
+  "more",
+  "toggleSidebar",
+  "copy",
+  "copyCode",
+  "copied",
+  "filterRows",
+  "selectAllRows",
+  "messages",
+  "jumpToLatest",
+  "details",
+  "trace",
+  "resizePanels",
+  "resizeDrawer",
+  "searchCommands",
+  "noCommands",
+  "noMatches",
+  "carousel",
+  "slide",
+  "calendarNavigation",
+  "previousMonth",
+  "nextMonth",
+  "sidebar",
+  "removeItem",
+  "messageFrom",
+  "selectRow",
+  "pageOfTotal",
+  "slidePosition",
+  "sliderThumb",
+  "labelledSliderThumb",
+  "otpDigit",
+  "labelledOtpDigit",
+] satisfies (keyof UiLabels)[]);
+
+export function isOriginalUiLabel(key: string) {
+  return originalLabelNames.has(key);
+}
+
+export function originalUiLabels<T>(labels: Record<string, T>) {
+  return Object.fromEntries(Object.entries(labels).filter(([key]) => isOriginalUiLabel(key)));
+}
+
 export const publicContentSchema = z
   .object({
     navigation: publicNavigationSchema,

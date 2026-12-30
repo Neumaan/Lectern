@@ -2,6 +2,7 @@ import type { ConfigActor } from "@acme/authz";
 import {
   CONFIG_HISTORY_PATH,
   CONFIG_HISTORY_ACCEPT,
+  LABELS_MEDIA_TYPE,
   CONFIG_PUBLISH_PATH,
   CONFIG_REPAIR_PATH,
   CONFIG_REVIEW_PATH,
@@ -63,7 +64,10 @@ export function registerConfigRoutes(
 
   api.get(CONFIG_HISTORY_PATH, async (request, reply) => {
     const actor = await guard(request, reply, { permission: "config:history", effect: "read" });
-    return actor ? service.getHistory(actor, request.headers.accept === CONFIG_HISTORY_ACCEPT) : reply;
+    const accept = request.headers.accept;
+    return actor
+      ? service.getHistory(actor, accept === CONFIG_HISTORY_ACCEPT || accept === LABELS_MEDIA_TYPE)
+      : reply;
   });
 
   // A review changes nothing, so it does not ask for a recent second factor.
@@ -74,7 +78,9 @@ export function registerConfigRoutes(
 
   api.post(CONFIG_PUBLISH_PATH, async (request, reply) => {
     const actor = await guard(request, reply, { permission: "config:publish", effect: "change" });
-    return actor ? sendOutcome(reply, await service.publish(actor, request.body)) : reply;
+    if (!actor) return reply;
+    const extended = request.headers.accept === LABELS_MEDIA_TYPE;
+    return sendOutcome(reply, await service.publish(actor, request.body, extended));
   });
 
   api.post(CONFIG_ROLLBACK_PATH, async (request, reply) => {

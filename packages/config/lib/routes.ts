@@ -26,6 +26,7 @@ export const ADMIN_CONFIG_PATH = "/admin/config";
 /** The internal configuration prefix and the paths under it, forwarded by the workspace host. */
 export const CONFIG_INTERNAL_PREFIX = "/internal/config";
 export const CONFIG_HISTORY_PATH = `${CONFIG_INTERNAL_PREFIX}/history`;
+export const LABELS_MEDIA_TYPE = "application/json; profile=labels";
 export const CONFIG_HISTORY_ACCEPT = "application/json; profile=billing";
 export const CONFIG_REVIEW_PATH = `${CONFIG_INTERNAL_PREFIX}/review`;
 export const CONFIG_PUBLISH_PATH = `${CONFIG_INTERNAL_PREFIX}/publish`;

@@ -27,6 +27,7 @@ import {
 } from "@acme/db";
 import { ForbiddenFailure, NotFoundFailure, ValidationFailure } from "@acme/errors";
 import type { TenantId } from "@acme/ids";
+import { requireVisibleLabels } from "./label-profile.ts";
 import type { DeliveryResult, PublicSettingsStore } from "./public-settings-store.ts";
 
 const publishRequestSchema = configPublishRequestSchema;
@@ -140,7 +141,7 @@ async function executeReview(deps: ServiceDeps, actor: ConfigActor | undefined, 
   };
 }
 
-async function executePublish(deps: ServiceDeps, actor: ConfigActor | undefined, raw: unknown) {
+async function executePublish(deps: ServiceDeps, actor: ConfigActor | undefined, raw: unknown, extended: boolean) {
   const authorized = requireConfigAction(actor, "publish");
   const parsed = publishRequestSchema.safeParse(raw);
   if (!parsed.success) throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["publish"] });
@@ -157,7 +158,11 @@ async function executePublish(deps: ServiceDeps, actor: ConfigActor | undefined,
     { tenantId: authorized.tenantId, operation: "publish", idempotencyKey: input.idempotencyKey, requestHash },
     () =>
       deps.database.withTenant(authorized.tenantId, (tx) =>
-        publishConfigVersion(tx, command, (active, next) => retainsBillingKeys(active ?? deps.initial, next)),
+        publishConfigVersion(tx, command, (active, next) => {
+          const current = active ?? deps.initial;
+          requireVisibleLabels(current?.uiLabels, extended);
+          return retainsBillingKeys(current, next);
+        }),
       ),
   );
   return finalizeDelivery(deps, authorized.tenantId, committed);
@@ -217,7 +222,8 @@ export function createRuntimeSettingsService(deps: ServiceDeps) {
       return includeDefaults ? { ...history, billingDefaults: billingCatalogFor(seed) } : history;
     },
     review: (actor: ConfigActor | undefined, raw: unknown) => executeReview(deps, actor, raw),
-    publish: (actor: ConfigActor | undefined, raw: unknown) => executePublish(deps, actor, raw),
+    publish: (actor: ConfigActor | undefined, raw: unknown, extended = false) =>
+      executePublish(deps, actor, raw, extended),
     rollback: (actor: ConfigActor | undefined, raw: unknown) => executeRollback(deps, actor, raw),
     repairDelivery: (actor: ConfigActor | undefined, raw: unknown = {}) => executeRepair(deps, actor, raw),
     resolveVersion(tenantId: TenantId, pinnedVersion?: number) {
