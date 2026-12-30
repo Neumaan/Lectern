@@ -33,6 +33,7 @@ const reviewedDefaults = {
   settingsDeliveryMaxAttempts: 3,
   catalogCheckDeadlineMs: 2000,
   catalogCheckMaxParallel: 10,
+  checkoutSessionMinutes: 1380,
   emailMaxAttempts: 12,
   emailBaseRetryMs: 60000,
   emailMaxRetryMs: 21600000,

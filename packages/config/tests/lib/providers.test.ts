@@ -11,7 +11,12 @@ import {
 
 test("declares each provider's endpoint and call budget", () => {
   expect(defaultProviders).toEqual({
-    dodo: { apiBaseUrl: "https://test.dodopayments.com", deadlineMs: 2000, maxAttempts: 1 },
+    dodo: {
+      apiBaseUrl: "https://test.dodopayments.com",
+      checkoutOrigin: "https://test.checkout.dodopayments.com",
+      deadlineMs: 2000,
+      maxAttempts: 1,
+    },
     brevo: { apiBaseUrl: "https://api.brevo.com/v3", deadlineMs: 3000, maxAttempts: 1 },
     clerk: { apiBaseUrl: "https://api.clerk.com/v1", deadlineMs: 1500, maxAttempts: 1 },
     r2: { deadlineMs: 5000, maxAttempts: 1 },
@@ -25,9 +30,19 @@ test("declares each provider's endpoint and call budget", () => {
 });
 
 test("Dodo takes the deployment endpoint and must fit the process budget", () => {
-  const env = { DODO_API_BASE_URL: "http://localhost:9010/", DODO_DEADLINE_MS: "800", DODO_MAX_ATTEMPTS: "2" };
+  const env = {
+    DODO_API_BASE_URL: "http://localhost:9010/",
+    DODO_CHECKOUT_ORIGIN: "https://checkout.dodopayments.com/",
+    DODO_DEADLINE_MS: "800",
+    DODO_MAX_ATTEMPTS: "2",
+  };
   const { dodo } = parseProvidersEnv(env);
-  expect(dodo).toEqual({ apiBaseUrl: "http://localhost:9010", deadlineMs: 800, maxAttempts: 2 });
+  expect(dodo).toEqual({
+    apiBaseUrl: "http://localhost:9010",
+    checkoutOrigin: "https://checkout.dodopayments.com",
+    deadlineMs: 800,
+    maxAttempts: 2,
+  });
   expect(() => parseProvidersEnv({ ...env, APP_ENVIRONMENT: "staging" })).toThrow("DODO_API_BASE_URL");
   expect(() => parseOutboundEnv({ ...env, HTTP_MAX_ATTEMPTS: "1" }, ["dodo"])).toThrow(ProviderBudgetError);
 });

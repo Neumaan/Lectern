@@ -39,6 +39,9 @@ export const limitsBounds = {
   catalogCheckDeadlineMs: { min: 200, max: 10_000 },
   // Dodo allows a business 40 requests a second, and every other billing call shares that allowance.
   catalogCheckMaxParallel: { min: 1, max: 20 },
+  // Dodo accepts 15 minutes to 24 hours. An hour less keeps every retry inside the 24 hours it remembers a key.
+  // Source: https://docs.dodopayments.com/api-reference/checkout-sessions/create.md
+  checkoutSessionMinutes: { min: 15, max: 1_380 },
   emailMaxAttempts: { min: 1, max: 20 },
   emailBaseRetryMs: { min: 1_000, max: 3_600_000 },
   emailMaxRetryMs: { min: 1_000, max: 86_400_000 },
@@ -86,6 +89,7 @@ const limitsObjectSchema = z
     settingsDeliveryMaxAttempts: boundedLimit(limitsBounds.settingsDeliveryMaxAttempts),
     catalogCheckDeadlineMs: boundedLimit(limitsBounds.catalogCheckDeadlineMs),
     catalogCheckMaxParallel: boundedLimit(limitsBounds.catalogCheckMaxParallel),
+    checkoutSessionMinutes: boundedLimit(limitsBounds.checkoutSessionMinutes),
     emailMaxAttempts: boundedLimit(limitsBounds.emailMaxAttempts),
     emailBaseRetryMs: boundedLimit(limitsBounds.emailBaseRetryMs),
     emailMaxRetryMs: boundedLimit(limitsBounds.emailMaxRetryMs),
