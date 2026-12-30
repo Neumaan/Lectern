@@ -8,10 +8,12 @@ Status: ready-for-agent
 
 [Spec](../ui-sdk-migration-spec.md) · [Implementation decisions](../ui-sdk-migration-spec.md#implementation-decisions) · [Testing decisions](../ui-sdk-migration-spec.md#testing-decisions)
 
-- [ ] Both UI SDK packages are pinned to `0.1.0-beta.26` in `@acme/ui`, and no other package depends on them.
-- [ ] The kit publishes one stylesheet that loads UI SDK's cascade layer. The workspace and Storybook import it before Tailwind. The optional default theme is not loaded.
-- [ ] Collapsible runs on UI SDK. It animates its height, unmounts when closed, and passes through `hiddenUntilFound`, `keepMounted` and `onOpenChangeComplete`.
-- [ ] Accordion animates its height.
-- [ ] Progress with no value shows a partial moving bar.
+- [x] Both UI SDK packages are pinned to `0.1.0-beta.26` in `@acme/ui`, and no other package depends on them.
+- [x] The kit publishes one stylesheet that loads UI SDK's cascade layer. The workspace and Storybook import it before Tailwind. The optional default theme is not loaded.
+- [x] Collapsible runs on UI SDK. It animates its height, unmounts when closed, and passes through `hiddenUntilFound`, `keepMounted` and `onOpenChangeComplete`.
+- [x] Accordion animates its height.
+- [x] Progress with no value shows a partial moving bar.
 
 ## Comments
+
+Accordion padding sits on an inner element. On the panel itself it did not shrink with the height, so the content jumped 12 pixels.

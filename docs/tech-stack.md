@@ -30,7 +30,7 @@ The four files are `techstack-final.md`, `techstack-verified.md`, `techstack (8)
 | Errors | better-result for typed Results, Zod boundary validation, oRPC public error contract, Fastify request context and Pino logging | D-022, D-032 |
 | Secrets and env | Infisical, `@t3-oss/env-core`, Zod-validated env | D-032 |
 | Frontends | Astro + Starlight for marketing, docs and the guest viewer. Vite + React for chat, panel, editor and dashboard. A2UI for clarification and brand or template conflicts. Hosted on Cloudflare. | D-020 |
-| Routing and UI | TanStack Router and Query, Zustand + Immer, XState, Tiptap, react-moveable, Recharts, shadcn/ui with Base UI, Tailwind v4, Lucide. Use shadcn AI Elements for supported chat patterns. | D-027 |
+| Routing and UI | TanStack Router and Query, Zustand + Immer, XState, Tiptap, react-moveable, Recharts, shadcn/ui with Base UI, UI SDK for [selected controls](../.scratch/phase-2-shared-packages/ui-sdk-migration-spec.md), Tailwind v4, Lucide. Use shadcn AI Elements for supported chat patterns. | D-027 |
 | dnd-kit | Deferred until a real use appears | D-027 |
 | API | Fastify + oRPC + Zod in one contract package | D-022 |
 | Outbound HTTP | `ky` in `safeFetch` with an eight-second timeout, GET-only retries | D-022 |
