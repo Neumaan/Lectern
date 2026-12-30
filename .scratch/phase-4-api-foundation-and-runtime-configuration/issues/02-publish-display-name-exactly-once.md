@@ -1,6 +1,6 @@
 # 02. Publish a display-name change exactly once
 
-Status: ready-for-agent
+Status: done
 
 ## What to build
 
@@ -20,8 +20,12 @@ Local authenticated Fastify commands, real Postgres, and both built browsers.
 
 ## Acceptance criteria
 
-- [ ] Review a complete candidate against the active version. Reject malformed or invalid input with a correlated typed error, and reject stale review after a competing publication. Assert invalid or stale requests create no new settings version or audit entry.
-- [ ] Resolve actor identity and applicable tenant context on the server. Verify that the local harness must be explicitly enabled, untrusted inputs cannot supply permissions, and an actor with history access alone cannot publish.
-- [ ] Publish through the real Fastify contract backed by local Postgres. Observe the new name on the next load of both built apps without rebuilding. Verify the audit identifies the actor and previous and resulting published settings versions.
-- [ ] Send identical concurrent requests and replay after success. Observe one committed result, one new version, and one audit entry. Verify changed input under the same scoped key conflicts and replay after revoking permission is denied.
-- [ ] Prove a request whose commit outcome is uncertain is reconciled with the durable receipt before the write is attempted again. Verify no second version or audit entry.
+- [x] Review a complete candidate against the active version. Reject malformed or invalid input with a correlated typed error, and reject stale review after a competing publication. Assert invalid or stale requests create no new settings version or audit entry.
+- [x] Resolve actor identity and applicable tenant context on the server. Verify that the local harness must be explicitly enabled, untrusted inputs cannot supply permissions, and an actor with history access alone cannot publish.
+- [x] Publish through the real Fastify contract backed by local Postgres. Observe the new name on the next load of both built apps without rebuilding. Verify the audit identifies the actor and previous and resulting published settings versions.
+- [x] Send identical concurrent requests and replay after success. Observe one committed result, one new version, and one audit entry. Verify changed input under the same scoped key conflicts and replay after revoking permission is denied.
+- [x] Prove a request whose commit outcome is uncertain is reconciled with the durable receipt before the write is attempted again. Verify no second version or audit entry.
+
+## Comments
+
+- 2026-12-30: Audited against `stage` at `ace3657`. Evidence: the [Phase 4 result](../../../docs/roadmap.md#phase-4-api-foundation-and-runtime-configuration) and `tests/e2e/workspace-settings.e2e.ts`, `packages/db/tests/lib/runtime-config.test.ts` and `apps/api/src/runtime-settings-service.test.ts`. Staff identity replaced the local operator harness in Phase 6.

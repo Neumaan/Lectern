@@ -1,6 +1,6 @@
 # 08. Recover event state through reconnect and polling
 
-Status: ready-for-agent
+Status: done
 
 ## What to build
 
@@ -20,6 +20,10 @@ Actual Fastify SSE and polling HTTP with deterministic source and cursor control
 
 ## Acceptance criteria
 
-- [ ] Drive a deterministic event source through actual SSE HTTP. Disconnect after a known event and reconnect after later updates. Assert the restored current state and subsequent delivery.
-- [ ] Expire a cursor deterministically and show that reconnect returns the current state and resumes from it.
-- [ ] Exercise stream unavailability and poll the same state. Verify the polled result equals the recovered stream state for the same source state. Keep feature-specific payloads and retention with the jobs and comments workflows.
+- [x] Drive a deterministic event source through actual SSE HTTP. Disconnect after a known event and reconnect after later updates. Assert the restored current state and subsequent delivery.
+- [x] Expire a cursor deterministically and show that reconnect returns the current state and resumes from it.
+- [x] Exercise stream unavailability and poll the same state. Verify the polled result equals the recovered stream state for the same source state. Keep feature-specific payloads and retention with the jobs and comments workflows.
+
+## Comments
+
+- 2026-12-30: Audited against `stage` at `ace3657`. Evidence: the [Phase 4 result](../../../docs/roadmap.md#phase-4-api-foundation-and-runtime-configuration) and `apps/api/src/event-stream-routes.test.ts` and `apps/api/src/event-stream.test.ts`.

@@ -1,6 +1,6 @@
 # 09. Exercise generated HTTP and establish the OpenAPI baseline
 
-Status: ready-for-agent
+Status: done
 
 ## What to build
 
@@ -20,6 +20,10 @@ Generated HTTP routes on a disposable Fastify stack.
 
 ## Acceptance criteria
 
-- [ ] Generate the internal client-facing contract and OpenAPI artifact from the shared oRPC and Zod contract. Verify the built artifact describes workspace bootstrap, the applicable operator contract, and typed public errors.
-- [ ] Run the generated HTTP surface on a disposable local stack under the intended public and local operator profiles. Exercise it with Schemathesis and save the run evidence.
-- [ ] Review and record the initial OpenAPI baseline. Document how subsequent revisions compare against it with oasdiff. Keep the artifact internal.
+- [x] Generate the internal client-facing contract and OpenAPI artifact from the shared oRPC and Zod contract. Verify the built artifact describes workspace bootstrap, the applicable operator contract, and typed public errors.
+- [x] Run the generated HTTP surface on a disposable local stack under the intended public and local operator profiles. Exercise it with Schemathesis and save the run evidence.
+- [x] Review and record the initial OpenAPI baseline. Document how subsequent revisions compare against it with oasdiff. Keep the artifact internal.
+
+## Comments
+
+- 2026-12-30: Audited against `stage` at `ace3657`. Evidence: the [Phase 4 result](../../../docs/roadmap.md#phase-4-api-foundation-and-runtime-configuration) and `packages/api-contract/tests/lib/openapi.test.ts` and `openapi-phase-4-baseline.json`.

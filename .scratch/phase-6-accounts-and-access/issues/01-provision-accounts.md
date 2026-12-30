@@ -1,6 +1,6 @@
 # 01. Provision an internal account for a verified identity
 
-Status: ready-for-agent
+Status: done
 
 **What to build** — A verified provider identity maps to exactly one internal user and one personal tenant owned by that user.
 
@@ -17,3 +17,4 @@ Status: ready-for-agent
 ## Comments
 
 - 2026-12-28: Built on `t3/p6-01-provision-accounts`. `resolveAccount` and `provisionAccount` take a `DatabasePool` because they run before a tenant context exists. Verified by `packages/db/tests/lib/accounts.test.ts` (PGlite, application role, fast-check) and `tooling/db/accounts.evidence.e2e.ts` in `pnpm db:verify:pg` on Postgres 18; the concurrency property fails without the advisory lock. `pnpm db:squawk` reports 0 issues. Ticket 02 wires the session exchange.
+- 2026-12-30: Audited against `stage` at `ace3657`. Evidence: the entry above.
