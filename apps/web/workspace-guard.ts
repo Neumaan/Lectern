@@ -283,9 +283,9 @@ export async function guardRequest(
   }
   const headers = guardHeaders(guard);
   if (path === SESSION_STATUS_PATH) {
-    const secure = new URL(request.url).protocol === "https:";
-    const cookie = request.headers.get("cookie");
-    const check = async () => (await checkWorkspaceSession(guard, cookie, secure, headers)) === "active";
+    const authorization = workspaceCookieAuthorization(request.headers.get("cookie") ?? undefined);
+    const check = async () =>
+      authorization !== undefined && (await probeSession(guard, authorization)) === "active";
     return { decision: answer(await sessionStatus(guard.publicSiteOrigin, request, check)), headers };
   }
   const apiResponse = await routeApiRequest(guard, request, path);

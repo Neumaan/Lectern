@@ -5,9 +5,9 @@ import {
   ADMIN_PATH,
   APP_ROUTES,
   defaultPublicContent,
+  localOrigins,
   publicSiteRouteSchema,
 } from "@acme/config";
-import { localStack as local } from "@acme/local-stack";
 
 export const uiRoutes = [
   { id: "home", app: "site", path: "/", heading: "Home", javascriptKiB: 100 },
@@ -30,9 +30,8 @@ export const accountPages: readonly AccountPage[] = [
   { path: ADMIN_CONFIG_PATH, visitor: "staff", heading: copy.staffConsoleHeading },
 ];
 
-export function appOrigin(app: keyof typeof local.ports) {
-  const hosts = { web: local.workspaceHost, site: local.siteHost, api: local.host };
-  return `http://${hosts[app]}:${local.ports[app]}`;
+export function appOrigin(app: UiRoute["app"]) {
+  return app === "web" ? localOrigins.workspace : localOrigins[app];
 }
 
 export function publishedRoutes(contentRoot = new URL("../apps/site/src/content/docs/", import.meta.url)) {
@@ -45,7 +44,7 @@ export function publishedRoutes(contentRoot = new URL("../apps/site/src/content/
 
 export type UiRoute = {
   id: string;
-  app: keyof typeof local.ports;
+  app: "web" | "site" | "api";
   path: string;
   heading: string;
   javascriptKiB: number;

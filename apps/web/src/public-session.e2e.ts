@@ -22,9 +22,20 @@ test("the public site shows workspace access only while signed in", async ({ pag
   await expect(open).toBeVisible();
   await expect(signIn).toBeHidden();
   await expect(start).toBeHidden();
+
+  const statusUrl = `${workspaceOrigin}/sign-in/session/status`;
+  await setClerkSessionStatus(site.request, "unavailable");
+  const unavailable = site.waitForResponse(statusUrl);
+  await site.reload();
+  expect(await (await unavailable).json()).toBe(false);
+  await expect(open).toBeHidden();
+  await expect(signIn).toBeVisible();
+  await expect(start).toBeVisible();
+  await setClerkSessionStatus(site.request, "active");
+
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page).toHaveURL(`${workspaceOrigin}/sign-in`);
-  const status = site.waitForResponse((reply) => reply.url() === `${workspaceOrigin}/sign-in/session/status`);
+  const status = site.waitForResponse(statusUrl);
   await site.reload();
   expect(await (await status).json()).toBe(false);
   await expect(open).toBeHidden();

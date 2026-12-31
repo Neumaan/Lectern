@@ -40,8 +40,5 @@ test.each([401, 503])("a failed session check returning %i cannot expose account
   });
   expect(await reply.json()).toBe(false);
   expect(reply.headers.getSetCookie()).toEqual([]);
-  expect(calls).toEqual([
-    "GET /private/session Bearer session-token",
-    ...(status === 401 ? ["POST /private/session/renew Bearer session-token"] : []),
-  ]);
+  expect(calls).toEqual(["GET /private/session Bearer session-token"]);
 });

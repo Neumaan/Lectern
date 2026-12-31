@@ -26,6 +26,7 @@ const { workspaceUrl, content } = builtSettings;
   {content.navigation.getStartedLabel}
 </LinkButton>
 <LinkButton
+  data-open-workspace
   data-session-deadline={builtSettings.sessionCheckDeadlineMs}
   data-config-nav="openWorkspaceLabel"
   href={workspaceUrl}
@@ -34,3 +35,33 @@ const { workspaceUrl, content } = builtSettings;
 >
   {content.navigation.openWorkspaceLabel}
 </LinkButton>
+
+<script>
+  import { SESSION_STATUS_PATH, sessionStatusSchema } from "@acme/config";
+  import { safeFetch } from "@acme/http";
+  import { updateLinkVisibility } from "./runtime-copy.ts";
+
+  async function showWorkspace() {
+    const workspace = document.querySelector<HTMLAnchorElement>("a[data-open-workspace]");
+    if (!workspace) return;
+    const result = await safeFetch(new URL(SESSION_STATUS_PATH, workspace.href).href, {
+      schema: sessionStatusSchema,
+      includeCredentials: true,
+      deadlineMs: Number(workspace.dataset.sessionDeadline),
+      maxAttempts: 1,
+    });
+    if (result.isErr()) {
+      reportError(new Error(result.error.code));
+      return;
+    }
+    if (!result.value) return;
+    updateLinkVisibility(workspace, true);
+    for (const element of document.querySelectorAll<HTMLElement>("[data-signed-in]")) element.hidden = false;
+    for (const element of document.querySelectorAll<HTMLElement>("[data-signed-out]")) {
+      if (element === document.activeElement) workspace.focus({ preventScroll: true });
+      updateLinkVisibility(element, false);
+    }
+  }
+
+  void showWorkspace();
+</script>
