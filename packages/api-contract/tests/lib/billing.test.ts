@@ -7,11 +7,11 @@ const plan = { key: "starter", label: "Starter", monthlyCredits: 300, prices: [p
 
 test("the overview carries plans and refuses a product ID, provider cost or margin at any level", () => {
   const accepts = (value: unknown) => outputSchema?.safeParse(value).success;
-  expect(accepts({ salesOpen: true, plans: [plan] })).toBe(true);
+  expect(accepts({ salesOpen: true, plans: [plan], packs: [] })).toBe(true);
   expect([
-    accepts({ salesOpen: true, plans: [{ ...plan, prices: [{ ...price, dodoProductId: "pdt_1" }] }] }),
-    accepts({ salesOpen: true, plans: [{ ...plan, providerCostMicrosPerCredit: 1 }] }),
-    accepts({ salesOpen: true, plans: [plan], estimateMarginPercent: 20 }),
+    accepts({ salesOpen: true, plans: [{ ...plan, prices: [{ ...price, dodoProductId: "pdt_1" }] }], packs: [] }),
+    accepts({ salesOpen: true, plans: [{ ...plan, providerCostMicrosPerCredit: 1 }], packs: [] }),
+    accepts({ salesOpen: true, plans: [plan], packs: [], estimateMarginPercent: 20 }),
   ]).toEqual([false, false, false]);
 });
 
