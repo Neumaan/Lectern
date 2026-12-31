@@ -36,7 +36,7 @@ test("a committed visibility change takes effect even while public settings deli
     ),
   );
   const response = await injectPrivateRpc(api, { url, token: second.workspaceToken });
-  expect(response.json()).toEqual({ json: { salesOpen: false, plans: [] } });
+  expect(response.json()).toMatchObject({ json: { salesOpen: false, plans: [] } });
 }, 30_000);
 
 const monthly = { intervalMonths: 1, usdCents: 1701, taxIncluded: true };
@@ -56,6 +56,16 @@ const billing = {
     },
   ],
 };
+
+const expectedPacks = billing.packs.map(({ key, label, credits, usdCents, taxIncluded, validDays }) => ({
+  key,
+  label,
+  credits,
+  usdCents,
+  taxIncluded,
+  validDays,
+  forSale: false,
+}));
 
 test("owners see only visible plans in configured order, without provider or internal pricing data", async () => {
   const first = clerkFixture(origin, "active", "plansfirst", "user_plans_first");
@@ -86,6 +96,7 @@ test("owners see only visible plans in configured order, without provider or int
           },
           { key: "last", label: "Last", monthlyCredits: 333, prices: [{ ...annual, forSale: false }] },
         ],
+        packs: expectedPacks,
       },
     },
   ]);

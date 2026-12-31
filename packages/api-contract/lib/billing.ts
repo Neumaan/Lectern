@@ -23,6 +23,15 @@ const visiblePlanSchema = z.strictObject({
   monthlyCredits: z.int().positive(),
   prices: z.array(planPriceSchema).min(1),
 });
+const visiblePackSchema = z.strictObject({
+  key: z.string().min(1),
+  label: z.string().min(1),
+  credits: z.int().positive(),
+  usdCents: z.int().positive(),
+  taxIncluded: z.boolean(),
+  validDays: z.int().positive(),
+  forSale: z.boolean(),
+});
 
 const planCheckoutInputSchema = z.strictObject({
   /** The browser makes one key per purchase and repeats it after a failure, so a retry opens the same checkout. */
@@ -30,8 +39,12 @@ const planCheckoutInputSchema = z.strictObject({
   planKey: z.string().min(1).max(255),
   intervalMonths: z.int().positive(),
 });
+const packCheckoutInputSchema = z.strictObject({
+  requestKey: z.uuid(),
+  packKey: z.string().min(1).max(255),
+});
 /** `checkout_closed` means that this request key is used up. The next attempt needs a new one. */
-const checkoutRefusalSchema = z.enum(["sales_closed", "not_for_sale", "checkout_closed"]);
+const checkoutRefusalSchema = z.enum(["sales_closed", "not_for_sale", "checkout_closed", "paid_access_required"]);
 export type CheckoutRefusal = z.infer<typeof checkoutRefusalSchema>;
 const checkoutOutputSchema = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("open"), url: z.url({ protocol: /^https$/u }) }),
@@ -59,6 +72,11 @@ const cardUpdateOutputSchema = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("refused"), reason: cardUpdateRefusalSchema }),
 ]);
 
+const creditsSummarySchema = z.strictObject({
+  available: z.int().nonnegative(),
+  usable: z.boolean(),
+});
+
 export const billingContract = {
   overview: oc
     .route({ method: "POST", path: overviewPath, summary: "Read billing overview" })
@@ -68,7 +86,9 @@ export const billingContract = {
       z.strictObject({
         salesOpen: z.boolean(),
         plans: z.array(visiblePlanSchema),
+        packs: z.array(visiblePackSchema),
         subscription: subscriptionSummarySchema.optional(),
+        credits: creditsSummarySchema.optional(),
       }),
     ),
   checkout: {
@@ -76,6 +96,15 @@ export const billingContract = {
       .route({ method: "POST", path: `${billingPath}/checkout/plan`, summary: "Start checkout for a plan" })
       .errors(serviceContractErrors)
       .input(planCheckoutInputSchema)
+      .output(checkoutOutputSchema),
+    pack: oc
+      .route({
+        method: "POST",
+        path: `${billingPath}/checkout/pack`,
+        summary: "Start checkout for a credit pack",
+      })
+      .errors(serviceContractErrors)
+      .input(packCheckoutInputSchema)
       .output(checkoutOutputSchema),
   },
   card: {

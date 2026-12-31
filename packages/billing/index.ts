@@ -20,6 +20,7 @@ export {
   createCustomer,
   type CardUpdateResult,
   type CustomerOptions,
+  type PackChoice,
   type PlanCatalog,
   type PlanChoice,
 } from "./lib/customer.ts";

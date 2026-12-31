@@ -6,13 +6,14 @@ import { lockAccount } from "./accounts.ts";
 import { ensureCustomer, type DodoWriter } from "./dodo-customer.ts";
 import { changeDodo } from "./dodo-client.ts";
 import { findOrder, insertOrder, settleCheckout, type Offer, type Order } from "./orders.ts";
+import { readSubscriptionState } from "./subscription-state.ts";
 
 export type CheckoutResult =
   | { status: "open"; url: string }
   | {
       status: "refused";
       /** `checkout_closed` means that this request key is used up, so buying needs a new one. */
-      reason: "sales_closed" | "not_for_sale" | "checkout_closed";
+      reason: "sales_closed" | "not_for_sale" | "checkout_closed" | "paid_access_required";
     };
 
 export type CheckoutOptions = DodoWriter & {
@@ -28,9 +29,11 @@ export type CheckoutRequest = {
   /** The verified sign-in address. It is used only to create the account's Dodo customer. */
   address: string;
   /** What the customer chose, to recognize a key that is reused for something else. */
-  chosen: Pick<Offer, "kind" | "key" | "intervalMonths">;
+  chosen: { kind: "plan"; key: string; intervalMonths: number } | { kind: "pack"; key: string };
   /** The terms to offer for it, or `undefined` when it is not for sale. */
   offer: Offer | undefined;
+  /** When set, refuse the checkout unless the account currently has paid access. */
+  requirePaidAccess?: { graceDays: number } | undefined;
 };
 
 export const refused = (reason: Extract<CheckoutResult, { status: "refused" }>["reason"]): CheckoutResult => ({
@@ -40,7 +43,9 @@ export const refused = (reason: Extract<CheckoutResult, { status: "refused" }>["
 
 function assertSameChoice(order: Order, chosen: CheckoutRequest["chosen"]) {
   const same =
-    order.kind === chosen.kind && order.key === chosen.key && order.intervalMonths === chosen.intervalMonths;
+    order.kind === chosen.kind &&
+    order.key === chosen.key &&
+    (chosen.kind === "pack" || order.intervalMonths === chosen.intervalMonths);
   if (!same) throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["requestKey"] });
 }
 
@@ -53,16 +58,24 @@ function currentResult(order: Order, now: Date): CheckoutResult | undefined {
 /** Finds or records the order under the account lock, so parallel requests with one key share one order. */
 async function placeOrder(
   tx: TenantTransaction,
-  { requestKey, chosen, offer }: CheckoutRequest,
+  { requestKey, chosen, offer, requirePaidAccess }: CheckoutRequest,
   { now, sessionMinutes }: { now: Date; sessionMinutes: number },
 ) {
   const { customerId } = await lockAccount(tx);
   const first = await findOrder(tx, requestKey);
   if (first !== undefined) {
     assertSameChoice(first, chosen);
+    if (requirePaidAccess !== undefined) {
+      const state = await readSubscriptionState(tx, { graceDays: requirePaidAccess.graceDays, now });
+      if (!state.paidAccess) return { refused: "paid_access_required" as const };
+    }
     return { order: first, customerId };
   }
-  if (offer === undefined) return undefined;
+  if (requirePaidAccess !== undefined) {
+    const state = await readSubscriptionState(tx, { graceDays: requirePaidAccess.graceDays, now });
+    if (!state.paidAccess) return { refused: "paid_access_required" as const };
+  }
+  if (offer === undefined) return { refused: "not_for_sale" as const };
   const order = await insertOrder(tx, offer, { requestKey, now, minutes: sessionMinutes });
   return { order, customerId };
 }
@@ -127,7 +140,7 @@ export async function startCheckout(
   const placed = await database.withTenant(tenantId, (tx) =>
     placeOrder(tx, request, { now: now(), sessionMinutes }),
   );
-  if (placed === undefined) return refused("not_for_sale");
+  if ("refused" in placed) return refused(placed.refused);
   const current = currentResult(placed.order, now());
   if (current !== undefined) return current;
   const customerId = placed.customerId ?? (await ensureCustomer(options, tenantId, request.address));

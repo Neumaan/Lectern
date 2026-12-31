@@ -26,7 +26,7 @@ async function openBilling(subscription: Record<string, unknown>, ...answers: (R
   const sent: Record<string, unknown>[] = [];
   harness.respondWith(async (request) => {
     if (routePath(request).endsWith("/billing/overview")) {
-      return rpcJson({ salesOpen: false, plans: [], subscription });
+      return rpcJson({ salesOpen: false, plans: [], packs: [], subscription });
     }
     sent.push(sentSchema.parse(await request.json()).json);
     const answer = answers.shift();
