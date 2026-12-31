@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import { ChartContainer, ChartLegendContent, ChartStyle, ChartTooltipContent } from "../../index.ts";
+import { Chart, ChartContainer, ChartLegendContent, ChartStyle, ChartTooltipContent } from "../../index.ts";
 import { installJsdomObservers } from "../../../../tests/fakes/jsdom-observers.ts";
 
 installJsdomObservers();
@@ -31,4 +31,12 @@ test("guards ChartTooltipContent and ChartLegendContent outside ChartContainer",
   expect(() => render(<ChartLegendContent />)).toThrow(
     "Chart subcomponents must be used within a <ChartContainer />",
   );
+});
+
+test("lets a keyboard user focus the scroll area of a wide Chart", () => {
+  render(<Chart series={[{ label: "Slides", value: 12 }]} title="Usage" />);
+  const scrollArea = document.querySelector('[data-slot="chart"] .overflow-x-auto');
+  if (!(scrollArea instanceof HTMLElement)) throw new Error("Expected HTMLElement chart scroll area");
+  scrollArea.focus();
+  expect(document.activeElement).toBe(scrollArea);
 });

@@ -104,6 +104,8 @@ function SimpleCodeBlock({ code, language, className }: Pick<CodeBlockProps, "co
       )}
       data-language={language}
       data-slot="code-block"
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users scroll a wide code block by focusing it. https://github.com/Neumaan/Lectern/blob/stage/.scratch/phase-6-accounts-and-access/issues/33-keyboard-scroll-areas.md
+      tabIndex={0}
     >
       <code>{code}</code>
     </pre>
@@ -135,6 +137,8 @@ function FramedCodeBlock({
         className="overflow-x-auto p-3 font-mono text-xs text-foreground"
         data-language={language}
         data-slot="code-block"
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users scroll a wide code block by focusing it. https://github.com/Neumaan/Lectern/blob/stage/.scratch/phase-6-accounts-and-access/issues/33-keyboard-scroll-areas.md
+        tabIndex={0}
       >
         <CodeLines code={code} showLineNumbers={showLineNumbers} />
       </pre>
