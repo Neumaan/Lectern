@@ -89,6 +89,9 @@ export const signInCopySchema = z
 /** Accessible names and visible labels of the shared UI kit. */
 export const uiLabelsSchema = z
   .object({
+    siteSignIn: label,
+    siteGetStarted: label,
+    siteSignInHelp: safeTextSchema(400),
     close: label,
     back: label,
     loading: label,

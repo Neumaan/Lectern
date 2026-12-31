@@ -17,7 +17,9 @@ export const [openId, recoveryId] = headingIds(headings);
   {content.copy.helpOpenHeading}
 </AnchorHeading>
 
-<p data-signed-out>{builtSettings.workspaceEntryCopy.helpSignedOutBody}</p>
+<p data-signed-out data-config-ui-label="siteSignInHelp">
+  {content.uiLabels.siteSignInHelp}
+</p>
 <p data-config-copy="helpOpenBody" data-signed-in hidden>
   {content.copy.helpOpenBody}
 </p>

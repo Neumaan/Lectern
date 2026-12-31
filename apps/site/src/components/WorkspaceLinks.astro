@@ -3,7 +3,7 @@ import { APP_ROUTES } from "@acme/config";
 import { LinkButton } from "@astrojs/starlight/components";
 import { builtSettings } from "../built-settings.ts";
 
-const { workspaceUrl, content, workspaceEntryCopy } = builtSettings;
+const { workspaceUrl, content } = builtSettings;
 ---
 
 <style>
@@ -14,11 +14,20 @@ const { workspaceUrl, content, workspaceEntryCopy } = builtSettings;
   }
 </style>
 
-<LinkButton data-signed-out href={new URL(APP_ROUTES.signIn, workspaceUrl).href} variant="secondary">
-  {workspaceEntryCopy.signInLabel}
+<LinkButton
+  data-signed-out
+  data-config-ui-label="siteSignIn"
+  href={new URL(APP_ROUTES.signIn, workspaceUrl).href}
+  variant="secondary"
+>
+  {content.uiLabels.siteSignIn}
 </LinkButton>
-<LinkButton data-signed-out href={new URL(APP_ROUTES.signUp, workspaceUrl).href}>
-  {workspaceEntryCopy.getStartedLabel}
+<LinkButton
+  data-signed-out
+  data-config-ui-label="siteGetStarted"
+  href={new URL(APP_ROUTES.signUp, workspaceUrl).href}
+>
+  {content.uiLabels.siteGetStarted}
 </LinkButton>
 <LinkButton
   data-open-workspace

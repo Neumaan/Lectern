@@ -74,10 +74,11 @@ applyTitleTemplate(Astro.locals.starlightRoute, {
   function applyContent(content: {
     navigation: Record<string, string> & { skipToContentLabel: string };
     copy: Record<string, string>;
-    uiLabels: { previous: string; next: string };
+    uiLabels: Record<string, string> & { previous: string; next: string };
   }) {
     applyTextMap("[data-config-copy]", "data-config-copy", content.copy);
     applyTextMap("[data-config-nav]", "data-config-nav", content.navigation);
+    applyTextMap("[data-config-ui-label]", "data-config-ui-label", content.uiLabels);
     applyNavLabels(content.navigation);
     applyStarlightLabels(document, {
       skipToContentLabel: content.navigation.skipToContentLabel,
