@@ -10,21 +10,23 @@ Status: needs-triage
 
 ## Planned slices
 
-| Owning phase                    | Components                                                                                        | Stability in `0.1.0-beta.26` | Notes                                                                                                                                                   |
-| ------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Phase 9 (chat composer)         | `Token Input` + `Trigger Menu` (+ optional `ChatTextarea`)                                        | `@stable`                    | `@slide` / `@source` mentions, IME-safe submit, async `AbortSignal` loader. Keep form `Textarea` in `forms.tsx`.                                        |
-| Phase 10 (sources & brand kits) | `File Input`                                                                                      | `@stable`                    | Picker + dropzone + paste target + validation rules. **Keep `Attachment`** for display. Avoid installing `react-dropzone`.                              |
-| Phase 10 (sources & brand kits) | `Color Picker`                                                                                    | `@experimental`              | Brand/slide colors (`oklch`, `p3`, eyedropper, alpha, `onValueCommit`). Wrap tightly in `@acme/ui`.                                                     |
-| Phase 10 (sources & brand kits) | `Segmented Control`                                                                               | `@experimental`              | Always-one-selected radio semantics with `followHover` indicator. **Keep `ToggleGroup`** for multi-select formatting.                                   |
-| Phase 12 (Slides editor)        | `Image Cropper`                                                                                   | `@experimental`              | `box`/`frame`, ratios, circle/rect, flip, quarter-turn rotate, `onCropCommit`. Avoid installing `react-easy-crop`.                                      |
-| Phase 12 (Slides editor)        | `Tree`                                                                                            | `@stable`                    | Slide layers and future Docs outlines (`loadChildren`, `find-in-page`, keyboard reveal).                                                                |
-| Phase 12 (canvas spike)         | `createViewport`, `createSelection`, `createLasso`, `createMove`, `createResize`, `createReorder` | Core behaviors               | Evaluate against `react-moveable` (one owner per gesture; check free-angle rotation, zoom coordinates, grouping, touch/keyboard, one undo per gesture). |
+| Owning phase                    | Components                                                                                        | Stability in `0.1.0-beta.26` | Ticket                                                                                         |
+| ------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------- |
+| Phase 9 (chat composer)         | `Token Input` + `Trigger Menu` (+ optional `ChatTextarea`)                                        | `@stable`                    | [01](../../phase-9-chats-artifacts-and-library/issues/01-chat-token-input-and-trigger-menu.md) |
+| Phase 10 (sources & brand kits) | `File Input`                                                                                      | `@stable`                    | [01](../../phase-10-sources-themes-and-brand-kits/issues/01-source-file-input.md)              |
+| Phase 10 (sources & brand kits) | `Color Picker`                                                                                    | `@experimental`              | [02](../../phase-10-sources-themes-and-brand-kits/issues/02-brand-color-picker.md)             |
+| Phase 10 (sources & brand kits) | `Segmented Control`                                                                               | `@experimental`              | [03](../../phase-10-sources-themes-and-brand-kits/issues/03-segmented-control.md)              |
+| Phase 12 (Slides editor)        | `Image Cropper`                                                                                   | `@experimental`              | [01](../../phase-12-editor-presenter-and-fidelity/issues/01-image-cropper.md)                  |
+| Phase 12 (Slides editor)        | `Tree`                                                                                            | `@stable`                    | [02](../../phase-12-editor-presenter-and-fidelity/issues/02-outline-and-layers-tree.md)        |
+| Phase 12 (canvas spike)         | `createViewport`, `createSelection`, `createLasso`, `createMove`, `createResize`, `createReorder` | Core behaviors               | [03](../../phase-12-editor-presenter-and-fidelity/issues/03-canvas-behaviors-spike.md)         |
 
 ## Acceptance criteria
 
-- [ ] Each slice splits into its own ticket under its owning phase before implementation.
+- [x] Each slice splits into its own ticket under its owning phase before implementation.
 - [ ] Experimental exports (`Color Picker`, `Segmented Control`, `Image Cropper`) stay wrapped inside `@acme/ui` with contract tests.
 - [ ] Neither `react-easy-crop` nor `react-dropzone` is installed when `Image Cropper` and `File Input` cover the workflow.
 - [ ] Each slice verifies keyboard navigation, RTL, Light/Dark tokens, reduced motion, and mobile touch targets before merging.
 
 ## Comments
+
+- 2026-12-31: Split all 7 slices into `needs-triage` tickets under Phases 9, 10, and 12. Remaining criteria stay open until each owning phase ships its slice.
