@@ -32,7 +32,7 @@ test("pins the Starlight shell, workspace link default, and strict preview ports
   vi.stubEnv("APP_PROFILE", "local");
   const loaded = await import("./astro.config.mjs");
   const config = loaded.default;
-  expect(config.site).toBe("http://127.0.0.1:4321");
+  expect(config.site).toBe("http://site.workspace.localhost:4321");
   expect(config.prefetch).toBe(false);
   expect(config.vite).toEqual({
     plugins: [expect.objectContaining({ name: "site-native-markdown", enforce: "pre" })],
@@ -144,7 +144,7 @@ test("validates PUBLIC_WORKSPACE_URL strictly as an HTTP(S) URL", async () => {
   vi.stubEnv("APP_PROFILE", "local");
   vi.stubEnv("PUBLIC_WORKSPACE_URL", "https://slides.example/app");
   const loaded = await import("./astro.config.mjs");
-  expect(loaded.default.site).toBe("http://127.0.0.1:4321");
+  expect(loaded.default.site).toBe("http://site.workspace.localhost:4321");
   for (const workspaceUrl of [
     "xhttp://slides.example",
     "httpsfoo://slides.example",

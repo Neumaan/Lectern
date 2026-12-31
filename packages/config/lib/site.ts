@@ -47,7 +47,7 @@ const workspaceOrigin = origin(localStack.workspaceHost, localStack.ports.web);
  * session cookie stays separate from the site, guest viewer and API.
  */
 export const localOrigins = {
-  site: origin(localStack.host, localStack.ports.site),
+  site: origin(localStack.siteHost, localStack.ports.site),
   guest: origin(localStack.guestHost, localStack.ports.site),
   workspace: workspaceOrigin,
   workspaceUrl: `${workspaceOrigin}${APP_ROUTES.workspace}`,

@@ -15,7 +15,8 @@ function localPublicCopyFile(): string {
 }
 
 export function childEnv(app: { name: AppName }, settings: EnvironmentSettings): NodeJS.ProcessEnv {
-  const siteOrigin = `http://${settings.host}:${settings.ports.site}`;
+  const siteHost = settings.workspaceHost === localStack.workspaceHost ? localStack.siteHost : settings.host;
+  const siteOrigin = `http://${siteHost}:${settings.ports.site}`;
   const webOrigin = `http://${settings.workspaceHost}:${settings.ports.web}`;
   const apiOrigin = `http://${settings.host}:${settings.ports.api}`;
   if (app.name === "api") {

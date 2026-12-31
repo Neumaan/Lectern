@@ -232,6 +232,10 @@ test("observes redirects and error statuses exactly when asked, without followin
     unavailable.isOk() ? [unavailable.value.status, unavailable.value.headers.get("cache-control")] : 0,
   ).toEqual([503, "no-store"]);
   expect(calls).toBe(2);
-  const followed = await safeFetch(`${base}/down`, { raw: true, deadlineMs: budget.deadlineMs, maxAttempts: 1 });
+  const once = { raw: true, deadlineMs: budget.deadlineMs, maxAttempts: 1 } as const;
+  const followed = await safeFetch(`${base}/down`, once);
   expect(followed.isErr() && followed.error._tag === "UpstreamFailure" ? followed.error.status : -1).toBe(503);
+  const credentialed = await safeFetch(`${base}/private`, { ...once, includeCredentials: true });
+  expect(credentialed.isErr() && credentialed.error.code).toBe("CONNECTION_FAILED");
+  expect(calls).toBe(4);
 });

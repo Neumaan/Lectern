@@ -14,6 +14,8 @@ export const APP_ROUTES = {
 export const GOOGLE_SIGN_IN_CALLBACK_PATH = "/sign-in/google";
 /** The workspace server route that turns a verified sign-in into a workspace session cookie. */
 export const SIGN_IN_SESSION_PATH = "/sign-in/session";
+export const SESSION_STATUS_PATH = `${SIGN_IN_SESSION_PATH}/status`;
+export const sessionStatusSchema = z.boolean();
 /** Updates the verified second factor of an existing staff workspace session. */
 export const SIGN_IN_SESSION_REVERIFY_PATH = `${SIGN_IN_SESSION_PATH}/reverify`;
 /** The workspace server route that revokes the current session and clears its host cookie. */

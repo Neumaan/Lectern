@@ -1,9 +1,8 @@
 import { expect, test } from "../playwright/workspace.ts";
-import { localStack as local } from "@acme/local-stack";
+import { localOrigins } from "@acme/config";
 
 test("starts all applications before the browser suite navigates across them", async ({ page }) => {
-  const site = `http://${local.host}:${local.ports.site}`;
-  const workspace = `http://${local.workspaceHost}:${local.ports.web}/app`;
+  const { site, workspaceUrl: workspace } = localOrigins;
   await page.goto(site);
   await page
     .getByRole("link", { name: /workspace/i })

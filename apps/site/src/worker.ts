@@ -1,4 +1,5 @@
 import { parseSiteWorkerBindings } from "@acme/config";
+import { localStack } from "@acme/local-stack";
 import type { HttpBudget } from "@acme/http";
 import { astro, FetchState } from "astro/fetch";
 import { createGuestCopyReader, type GuestUnavailablePage } from "./guest-copy.ts";
@@ -15,8 +16,16 @@ declare const __SITE_HTTP_BUDGET__: HttpBudget;
 const guestPath = /^\/[^/]+\/[^/]+\/?$/u;
 const assetPath = /^\/_astro\//u;
 
+// Stack readiness and Node clients connect by address because Windows only resolves *.localhost in browsers.
+function isPublicHost(url: URL, hosts: SiteHosts) {
+  return (
+    url.host === hosts.publicHost ||
+    (hosts.publicHost === `${localStack.siteHost}:${url.port}` && url.hostname === localStack.host)
+  );
+}
+
 async function serve(request: Request, url: URL, env: SiteBindings, hosts: SiteHosts) {
-  if (url.host === hosts.publicHost) return env.ASSETS.fetch(request);
+  if (isPublicHost(url, hosts)) return env.ASSETS.fetch(request);
   const copy = createGuestCopyReader({
     apiOrigin: hosts.apiOrigin,
     http: __SITE_HTTP_BUDGET__,
@@ -38,7 +47,7 @@ export default {
     const url = new URL(request.url);
     const response = await serve(request, url, env, hosts);
     return withSiteHeaders(response, url, {
-      publicSite: url.host === hosts.publicHost,
+      publicSite: isPublicHost(url, hosts),
       staging: hosts.staging,
       release: hosts.release,
     });

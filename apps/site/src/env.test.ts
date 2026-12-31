@@ -106,7 +106,7 @@ test("reads the process environment when no environment is passed", () => {
   vi.stubEnv("APP_PROFILE", "local");
   vi.stubEnv("PUBLIC_API_ORIGIN", "http://127.0.0.1:9912");
   expect(loadSiteWorkerEnv()).toMatchObject({
-    publicHost: "127.0.0.1:4321",
+    publicHost: "site.workspace.localhost:4321",
     shareHost: "localhost:4321",
     apiOrigin: "http://127.0.0.1:9912",
     staging: false,

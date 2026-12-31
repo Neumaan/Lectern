@@ -31,6 +31,7 @@ export type HttpError =
 
 export type SafeFetchBaseOptions = CallBudget & {
   method?: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
+  includeCredentials?: true;
   headers?: Readonly<Record<string, string>>;
   json?: unknown;
   body?: Uint8Array<ArrayBuffer>;
@@ -163,6 +164,7 @@ async function parseResponse<T>(
 function buildRequestOptions<T>(state: RetryState<T>, remainingMs: number, attemptSignal: AbortSignal) {
   return {
     method: state.method,
+    ...(state.options.includeCredentials ? { credentials: "include" as const, redirect: "error" as const } : {}),
     timeout: Math.max(1, Math.floor(remainingMs)),
     retry: 0,
     signal: attemptSignal,

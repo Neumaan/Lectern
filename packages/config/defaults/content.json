@@ -237,6 +237,9 @@
     "recoveryNotice": "If one sign-in method stops working, use the other method with the same verified email address. Lost email addresses cannot be recovered in V1."
   },
   "uiLabels": {
+    "siteSignIn": "Sign in",
+    "siteGetStarted": "Get started",
+    "siteSignInHelp": "Select Sign in below to open your workspace. To create an account, select Get started.",
     "close": "Close",
     "back": "Back",
     "loading": "Loading",
