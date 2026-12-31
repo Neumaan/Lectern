@@ -31,13 +31,16 @@ async function setup() {
 }
 
 test("adds credits once with operator, time and reason, and refuses removing too many", async () => {
+  const previousExitCode = process.exitCode;
+  onTestFinished(() => {
+    process.exitCode = previousExitCode;
+  });
   const { db, tenantId, output, options } = await setup();
   const addArgs = [tenantId, "50", "corr-1", "owner", "Billing mistake", expiry];
   await runCreditsCli(addArgs, options);
   await runCreditsCli(addArgs, options);
   await runCreditsCli([tenantId, "-80", "corr-2", "owner", "Over-removal"], options);
   expect(process.exitCode).toBe(1);
-  process.exitCode = undefined;
 
   const entries = await db.withTenant(tenantId, (tx) =>
     tx.execute("SELECT amount::int AS amount, operator, reason, correction_key FROM app.credit_entries"),
@@ -63,4 +66,18 @@ test("rejects missing expiry on positive credits and blank reasons before openin
   await expect(
     runCreditsCli([tenant, "-5", "k2", "owner", "   "], { env, openDatabase: failOpen }),
   ).rejects.toThrow("Invalid correction arguments: reason");
+  await expect(
+    runCreditsCli([tenant, "10", "k3", "owner", "Past expiry", "2026-01-01T00:00:00.000Z"], {
+      env,
+      now: () => now,
+      openDatabase: failOpen,
+    }),
+  ).rejects.toThrow("Invalid correction arguments: expiresAt");
+  await expect(
+    runCreditsCli([tenant, "-5", "k4", "owner", "Unexpected expiry", expiry], {
+      env,
+      now: () => now,
+      openDatabase: failOpen,
+    }),
+  ).rejects.toThrow("Invalid correction arguments: expiresAt");
 });

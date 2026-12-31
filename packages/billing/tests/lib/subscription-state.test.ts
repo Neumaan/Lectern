@@ -175,3 +175,60 @@ test("sync invokes onAccessEnded inside the transaction and delivers after commi
   expect(events[0]).toMatch(/^queue:/u);
   expect(events[1]).toBe(`deliver:${ctx.tenantId}`);
 }, 30_000);
+
+test("endExpiredGrace does not end locally when Dodo refuses cancellation", async () => {
+  const ctx = await setupAccount("0199f0c0-0000-7000-8000-000000000404", "g4");
+  const afterGrace = new Date("2027-02-17T09:00:00.000Z");
+  ctx.clock.set(afterGrace);
+  ctx.dodo.records.failures.set(`/subscriptions/${ctx.subId}`, 422);
+  const result = await endExpiredGrace(
+    { database: ctx.database, dodo: ctx.dodo.options, deadlineMs: 5_000, now: ctx.clock.now },
+    ctx.tenantId,
+    7,
+  );
+  expect(result).toEqual({ ended: false });
+  const [live] = await ctx.database.withTenant(ctx.tenantId, (tx) =>
+    tx.execute("SELECT COUNT(*)::int AS n FROM app.subscriptions WHERE ended_at IS NULL"),
+  );
+  expect(live?.["n"]).toBe(1);
+}, 30_000);
+
+test("sync delivers queued accessEnded even when recording an unknown renewal product mismatch", async () => {
+  const ctx = await setupAccount("0199f0c0-0000-7000-8000-000000000405", "g5");
+  const afterGrace = new Date("2027-03-20T09:00:00.000Z");
+  const sub = ctx.dodo.records.subscriptions.get(ctx.subId);
+  if (sub === undefined) throw new Error("Expected seeded subscription");
+  ctx.dodo.records.subscriptions.set(ctx.subId, { ...sub, product_id: "mystery-product" });
+  seedDodoSub(ctx.dodo, {
+    orderId: ctx.orderId,
+    tenantId: ctx.tenantId,
+    subId: ctx.subId,
+    payId: "pay_g52",
+    start: feb10,
+    end: mar10,
+    status: "succeeded",
+  });
+  const mysteryPay = ctx.dodo.records.payments.get("pay_g52");
+  if (mysteryPay === undefined) throw new Error("Expected seeded payment");
+  ctx.dodo.records.payments.set("pay_g52", {
+    ...mysteryPay,
+    product_cart: [{ product_id: "mystery-product", quantity: 1 }],
+  });
+  const delivered: string[] = [];
+  const ops = createOperations({
+    database: ctx.database,
+    operationsTenantId,
+    dodo: ctx.dodo.options,
+    deadlineMs: 5_000,
+    now: () => afterGrace,
+    graceDays: 7,
+    onAccessEnded: () => Promise.resolve(true),
+    deliverNotices: (tenantId) => {
+      delivered.push(tenantId);
+      return Promise.resolve();
+    },
+  });
+  const outcome = await ops.syncPurchase({ kind: "payment", id: "pay_g52" });
+  expect(outcome).toEqual({ status: "mismatch", kind: "unknown_renewal_product" });
+  expect(delivered).toEqual([ctx.tenantId]);
+}, 30_000);

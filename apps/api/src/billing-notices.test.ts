@@ -59,12 +59,8 @@ async function setup(notices = billingCatalogFor().notices) {
 
 test("queues and delivers accessEnded once and keeps addresses and bodies out of logs", async () => {
   const { database, brevo, tenantId, address, lines, billingNotices } = await setup();
-  const first = await database.withTenant(tenantId, (tx) =>
-    billingNotices.onAccessEnded(tx, "sub_ended_1", baseTime),
-  );
-  const second = await database.withTenant(tenantId, (tx) =>
-    billingNotices.onAccessEnded(tx, "sub_ended_1", baseTime),
-  );
+  const first = await database.withTenant(tenantId, (tx) => billingNotices.onAccessEnded(tx, "sub_ended_1"));
+  const second = await database.withTenant(tenantId, (tx) => billingNotices.onAccessEnded(tx, "sub_ended_1"));
   expect([first, second]).toEqual([true, false]);
   await billingNotices.deliverNotices(tenantId);
   expect(brevo.outbox).toHaveLength(1);
@@ -78,9 +74,7 @@ test("does not queue or send accessEnded when the notice is switched off", async
   const notices = billingCatalogFor().notices;
   const disabled = { ...notices, accessEnded: { ...notices.accessEnded, enabled: false } };
   const { database, brevo, tenantId, billingNotices } = await setup(disabled);
-  const queued = await database.withTenant(tenantId, (tx) =>
-    billingNotices.onAccessEnded(tx, "sub_ended_2", baseTime),
-  );
+  const queued = await database.withTenant(tenantId, (tx) => billingNotices.onAccessEnded(tx, "sub_ended_2"));
   expect(queued).toBe(false);
   await billingNotices.deliverNotices(tenantId);
   expect(brevo.outbox).toHaveLength(0);

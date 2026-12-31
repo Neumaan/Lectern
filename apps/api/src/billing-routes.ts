@@ -60,6 +60,7 @@ function customerFace(options: BillingRouterOptions) {
           dodo: billing.dodo,
           deadlineMs: billing.purchaseSync.deadlineMs,
           now,
+          graceDays: async () => (await activeCatalog(options)).graceDays ?? 0,
           ...(options.billingNotices ?? {}),
         });
   return createCustomer({

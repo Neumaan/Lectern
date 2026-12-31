@@ -42,6 +42,7 @@ export function creditMonthIndex(anchor: Date, intervalMonths: number, now: Date
 
 const dayMs = 86_400_000;
 const failedDodoStatuses = new Set(["on_hold", "past_due", "failed"]);
+export const lostDisputeStatuses = new Set(["dispute_lost", "dispute_accepted", "dispute_expired"]);
 
 export type SubscriptionFacts = {
   dodoStatus: string;
@@ -97,7 +98,8 @@ export function evaluateSubscriptionState(
   const { periodEnd } = facts;
   const cancelled = facts.cancelAtPeriodEnd || facts.dodoStatus === "cancelled";
   if (facts.endedAt !== null || facts.latestPaymentReversed) {
-    return { state: "ended", paidAccess: false, entitlement: "expired", renewalStatus: "cancelled", periodEnd };
+    const renewalStatus = cancelled || facts.latestPaymentReversed ? "cancelled" : "failed";
+    return { state: "ended", paidAccess: false, entitlement: "expired", renewalStatus, periodEnd };
   }
   if (options.now.getTime() < periodEnd.getTime()) {
     return {
