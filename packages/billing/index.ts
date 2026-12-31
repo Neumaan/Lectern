@@ -16,7 +16,13 @@ export {
 } from "./lib/subscription-state.ts";
 export { checkCatalog, offersNotForSale, type BillingSettings, type CatalogRefusal } from "./lib/catalog.ts";
 export type { CheckoutResult } from "./lib/checkout.ts";
-export { createCustomer, type CustomerOptions, type PlanCatalog, type PlanChoice } from "./lib/customer.ts";
+export {
+  createCustomer,
+  type CustomerOptions,
+  type PackChoice,
+  type PlanCatalog,
+  type PlanChoice,
+} from "./lib/customer.ts";
 export { requestDodo, type DodoSettings } from "./lib/dodo-client.ts";
 export { parseDodoWebhookEvent, type DodoEventHint } from "./lib/dodo-webhook.ts";
 export {

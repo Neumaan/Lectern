@@ -39,5 +39,6 @@ test("the overview lists visible plans in order and says which prices can be bou
       },
       { key: "unlinked", label: "Unlinked", monthlyCredits: 1_800, prices: [{ ...price, forSale: false }] },
     ],
+    packs: [],
   });
 });

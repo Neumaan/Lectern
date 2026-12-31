@@ -23,7 +23,8 @@ async function openPlans(...answers: (Response | Promise<Response>)[]) {
   const sales = { open: true };
   const sent: Record<string, unknown>[] = [];
   harness.respondWith(async (request) => {
-    if (routePath(request).endsWith("/billing/overview")) return rpcJson({ salesOpen: sales.open, plans });
+    if (routePath(request).endsWith("/billing/overview"))
+      return rpcJson({ salesOpen: sales.open, plans, packs: [] });
     sent.push(sentSchema.parse(await request.json()).json);
     const answer = answers.shift();
     if (answer === undefined) throw new Error("The page sent a checkout request the test did not expect.");

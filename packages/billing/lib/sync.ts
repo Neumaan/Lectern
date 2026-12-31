@@ -12,6 +12,7 @@ import {
 } from "./dodo-records.ts";
 import { readSubscriptionState } from "./subscription-state.ts";
 import {
+  applyPackGrant,
   applyPlanGrant,
   lastReadSchema,
   liveSubSchema,
@@ -105,7 +106,7 @@ async function prepareOrderAndFreshness(
   if (tenantRow === undefined) return { status: "unknown_order" };
   await lockAccount(tx);
   const [orderRow] = await tx.execute(
-    `SELECT id, kind, offer_key, interval_months, usd_cents, tax_included, credits, dodo_product_id, settings_version
+    `SELECT id, kind, offer_key, interval_months, valid_days, usd_cents, tax_included, credits, dodo_product_id, settings_version
       FROM app.billing_orders WHERE tenant_id = app.current_tenant_id() AND id = $1`,
     [ctx.orderId],
   );
@@ -175,7 +176,10 @@ async function applyInTenant(
   const sorted = ctx.fetched.payments.toSorted((a, b) => a.chargedAt.getTime() - b.chargedAt.getTime());
   for (const payment of sorted) await upsertPayment(tx, order.id, payment);
   const latestSucceeded = sorted.findLast((payment) => payment.status === "succeeded");
-  if (latestSucceeded !== undefined) await markOrderPaid(tx, order.id, ctx.now);
+  if (latestSucceeded !== undefined) {
+    await markOrderPaid(tx, order.id, ctx.now);
+    if (order.kind === "pack") await applyPackGrant(tx, { order, payment: latestSucceeded }, ctx.now);
+  }
   const { subscription } = ctx.fetched;
   if (subscription === undefined) return { status: "synced" };
   const conflict = await findSecondSubscription(tx, subscription.subscriptionId, ctx.tenantId);

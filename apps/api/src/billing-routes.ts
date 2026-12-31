@@ -87,6 +87,10 @@ export function createBillingRouter(options: BillingRouterOptions) {
         const address = await readVerifiedAddress(options.auth, authorization);
         return customer.startPlanCheckout(principal.tenantId, { ...input, address });
       }),
+      pack: os.checkout.pack.handler(async ({ input, context: { principal, authorization } }) => {
+        const address = await readVerifiedAddress(options.auth, authorization);
+        return customer.startPackCheckout(principal.tenantId, { ...input, address });
+      }),
     },
   });
 }

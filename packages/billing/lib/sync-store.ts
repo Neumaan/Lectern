@@ -19,6 +19,7 @@ export const orderTermsSchema = z.object({
   kind: z.enum(["plan", "pack", "upgrade"]),
   offer_key: z.string(),
   interval_months: bigintSchema.nullable(),
+  valid_days: bigintSchema.nullable(),
   usd_cents: bigintSchema,
   tax_included: z.boolean(),
   credits: bigintSchema,
@@ -225,4 +226,30 @@ export async function applyPlanGrant(
   };
   if (grant.expiresAt > now) await grantCredits(tx, grant, now);
   return unknownProduct ? { mismatch: { kind: "unknown_renewal_product", reference: payment.paymentId } } : {};
+}
+
+const dayMs = 86_400_000;
+
+/** Grants a credit pack once per payment, with expiry counted from the purchase date. */
+export async function applyPackGrant(
+  tx: TenantTransaction,
+  input: { order: OrderTerms; payment: DodoPayment },
+  now: Date,
+): Promise<void> {
+  const { order, payment } = input;
+  if (order.valid_days === null) return;
+  const expiresAt = new Date(payment.chargedAt.getTime() + order.valid_days * dayMs);
+  if (expiresAt <= now) return;
+  await grantCredits(
+    tx,
+    {
+      source: "pack",
+      key: payment.paymentId,
+      credits: order.credits,
+      startsAt: payment.chargedAt,
+      expiresAt,
+      paymentId: payment.paymentId,
+    },
+    now,
+  );
 }

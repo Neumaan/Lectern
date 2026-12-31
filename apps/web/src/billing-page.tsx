@@ -14,6 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createLazyRoute } from "@tanstack/react-router";
 import { useId } from "react";
 import { CheckoutProblem, useCheckout, type Checkout } from "./billing-checkout.tsx";
+import { CreditPacksSection, CreditsNotice } from "./billing-packs.tsx";
 import { billingOverviewQueryKey, createWorkspaceAccountClient, workspaceClient } from "./workspace-client.ts";
 import { AccountErrorAlert } from "./workspace-recovery.tsx";
 import { useRuntimeShell, WorkspaceScreen } from "./workspace-screen.tsx";
@@ -38,7 +39,8 @@ function BuyAction({ plan, price, priceId, ...offers }: Offers & { plan: Plan; p
   if (!price.forSale) return <dd className="text-sm text-muted-foreground">{copy.billingNotForSaleMessage}</dd>;
   const { intervalMonths } = price;
   const { opening } = checkout;
-  const isOpening = opening?.planKey === plan.key && opening.intervalMonths === intervalMonths;
+  const isOpening =
+    opening?.kind === "plan" && opening.planKey === plan.key && opening.intervalMonths === intervalMonths;
   const interval = intervalLabel(copy, intervalMonths, localization);
   return (
     <dd className="mt-2">
@@ -47,7 +49,7 @@ function BuyAction({ plan, price, priceId, ...offers }: Offers & { plan: Plan; p
         className="h-auto min-h-9 w-full whitespace-normal"
         disabled={opening !== undefined}
         focusableWhenDisabled
-        onClick={() => checkout.start({ planKey: plan.key, intervalMonths })}
+        onClick={() => checkout.start({ kind: "plan", planKey: plan.key, intervalMonths })}
         type="button"
       >
         {isOpening
@@ -141,19 +143,21 @@ function SubscriptionNotice({ subscription, copy, localization }: PlanCopy & { s
   return null;
 }
 
+const paidStates = new Set<Subscription["state"]>(["active", "ending", "grace"]);
+
 function Plans({ overview, copy, localization }: PlanCopy & { overview: Overview }) {
-  const { plans, salesOpen, subscription } = overview;
+  const { plans, packs, salesOpen, subscription, credits } = overview;
   const checkout = useCheckout();
   const refundRuleId = useId();
   const offers = { copy, localization, checkout, salesOpen, refundRuleId };
-  const salesNotice = !salesOpen && checkout.refusal === undefined && plans.length > 0;
+  const hasPaidAccess = subscription !== undefined && paidStates.has(subscription.state);
+  const salesNotice = !salesOpen && checkout.refusal === undefined && (plans.length > 0 || packs.length > 0);
   return (
     <>
-      {subscription !== undefined && (
-        <SubscriptionNotice subscription={subscription} copy={copy} localization={localization} />
-      )}
+      {subscription && <SubscriptionNotice subscription={subscription} copy={copy} localization={localization} />}
+      {credits && <CreditsNotice credits={credits} copy={copy} localization={localization} />}
       <CheckoutProblem checkout={checkout} copy={copy} />
-      {checkout.opening !== undefined && <output className="sr-only">{copy.billingCheckoutPending}</output>}
+      {checkout.opening && <output className="sr-only">{copy.billingCheckoutPending}</output>}
       {salesNotice && <Alert className="my-6" title={copy.billingSalesClosedMessage} />}
       {plans.length === 0 ? (
         <output>{copy.billingEmptyMessage}</output>
@@ -172,6 +176,12 @@ function Plans({ overview, copy, localization }: PlanCopy & { overview: Overview
           </ul>
         </>
       )}
+      <CreditPacksSection
+        {...offers}
+        hasPaidAccess={hasPaidAccess}
+        packs={packs}
+        showRefundRule={plans.length === 0}
+      />
     </>
   );
 }

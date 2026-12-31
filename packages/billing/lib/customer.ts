@@ -6,6 +6,7 @@ import { syncCustomerAddress } from "./dodo-customer.ts";
 import type { Offer } from "./orders.ts";
 import { readSubscriptionState } from "./subscription-state.ts";
 import type { AccessEndedNotifier, SyncTarget } from "./sync.ts";
+import { readWallet } from "./wallet.ts";
 
 type PlanPrice = {
   intervalMonths: number;
@@ -14,7 +15,19 @@ type PlanPrice = {
   dodoProductId?: string | undefined;
 };
 
-/** The plans of one published settings version. */
+type PackOffer = {
+  key: string;
+  label: string;
+  visible: boolean;
+  order: number;
+  credits: number;
+  usdCents: number;
+  taxIncluded: boolean;
+  validDays: number;
+  dodoProductId?: string | undefined;
+};
+
+/** The plans and credit packs of one published settings version. */
 export type PlanCatalog = {
   version: number;
   newSalesAllowed: boolean;
@@ -28,6 +41,7 @@ export type PlanCatalog = {
     monthlyCredits: number;
     prices: PlanPrice[];
   }[];
+  packs?: PackOffer[] | undefined;
 };
 
 export type CustomerOptions = Pick<AccessEndedNotifier, "onAccessEnded" | "deliverNotices"> & {
@@ -50,6 +64,14 @@ export type PlanChoice = {
   address: string;
 };
 
+export type PackChoice = {
+  /** Unique per purchase. Repeating it returns the same checkout. */
+  requestKey: string;
+  packKey: string;
+  /** The owner's verified sign-in address, which becomes the Dodo customer's address. */
+  address: string;
+};
+
 function planOffer(catalog: PlanCatalog, { planKey, intervalMonths }: PlanChoice): Offer | undefined {
   const plan = catalog.plans.find((item) => item.key === planKey && item.visible);
   const price = plan?.prices.find((item) => item.intervalMonths === intervalMonths);
@@ -62,6 +84,21 @@ function planOffer(catalog: PlanCatalog, { planKey, intervalMonths }: PlanChoice
     taxIncluded: price.taxIncluded,
     credits: plan.monthlyCredits,
     productId: price.dodoProductId,
+    settingsVersion: catalog.version,
+  };
+}
+
+function packOffer(catalog: PlanCatalog, packKey: string): Offer | undefined {
+  const pack = (catalog.packs ?? []).find((item) => item.key === packKey && item.visible);
+  if (pack?.dodoProductId === undefined) return undefined;
+  return {
+    kind: "pack",
+    key: pack.key,
+    validDays: pack.validDays,
+    usdCents: pack.usdCents,
+    taxIncluded: pack.taxIncluded,
+    credits: pack.credits,
+    productId: pack.dodoProductId,
     settingsVersion: catalog.version,
   };
 }
@@ -81,6 +118,21 @@ function visiblePlans({ plans }: PlanCatalog) {
         taxIncluded,
         forSale: dodoProductId !== undefined,
       })),
+    }));
+}
+
+function visiblePacks({ packs = [] }: PlanCatalog) {
+  return packs
+    .filter((pack) => pack.visible)
+    .toSorted((a, b) => a.order - b.order)
+    .map(({ key, label, credits, usdCents, taxIncluded, validDays, dodoProductId }) => ({
+      key,
+      label,
+      credits,
+      usdCents,
+      taxIncluded,
+      validDays,
+      forSale: dodoProductId !== undefined,
     }));
 }
 
@@ -139,58 +191,89 @@ function toSubscriptionSummary(
   };
 }
 
-async function overviewSubscription(
+async function overviewState(
   options: Pick<CustomerOptions, "database" | "onAccessEnded" | "deliverNotices">,
   tenantId: TenantId | undefined,
   catalog: PlanCatalog,
   now: Date,
 ) {
-  if (tenantId === undefined) return undefined;
+  if (tenantId === undefined) return { subscription: undefined, credits: undefined };
   const result = await options.database.withTenant(tenantId, async (tx) => {
     const sub = await readSubscriptionState(tx, { graceDays: catalog.graceDays ?? 0, now });
     const queued =
       sub.state === "ended" && sub.subscriptionId !== undefined && options.onAccessEnded !== undefined
         ? await options.onAccessEnded(tx, sub.subscriptionId)
         : false;
-    return { sub, queued };
+    const wallet = await readWallet(tx, now);
+    return { sub, queued, available: wallet.available };
   });
   if (result.queued && options.deliverNotices !== undefined) await options.deliverNotices(tenantId);
-  return toSubscriptionSummary(result.sub, catalog.keptActions);
+  return {
+    subscription: toSubscriptionSummary(result.sub, catalog.keptActions),
+    credits: result.available > 0 ? { available: result.available, usable: result.sub.paidAccess } : undefined,
+  };
+}
+
+async function startOfferCheckout(
+  options: CustomerOptions,
+  tenantId: TenantId,
+  request: Omit<Parameters<typeof startCheckout>[2], "offer"> & {
+    resolveOffer: (catalog: PlanCatalog) => Parameters<typeof startCheckout>[2]["offer"];
+    paidAccess?: boolean;
+  },
+): Promise<CheckoutResult> {
+  const catalog = await options.catalog();
+  if (options.selling === undefined || !catalog.newSalesAllowed) return refused("sales_closed");
+  return startCheckout({ database: options.database, now: options.now, ...options.selling }, tenantId, {
+    requestKey: request.requestKey,
+    address: request.address,
+    chosen: request.chosen,
+    offer: request.resolveOffer(catalog),
+    ...(request.paidAccess ? { requirePaidAccess: { graceDays: catalog.graceDays ?? 0 } } : {}),
+  });
+}
+
+async function readOverview(options: CustomerOptions, tenantId?: TenantId, address?: string) {
+  if (tenantId !== undefined && address !== undefined) {
+    await syncCustomerAddress({ database: options.database, dodo: options.selling?.dodo }, tenantId, address);
+  }
+  await syncIfPeriodEnded(options, tenantId);
+  const catalog = await options.catalog();
+  const { subscription, credits } = await overviewState(options, tenantId, catalog, options.now());
+  return {
+    salesOpen: options.selling !== undefined && catalog.newSalesAllowed,
+    plans: visiblePlans(catalog),
+    packs: visiblePacks(catalog),
+    ...(subscription !== undefined ? { subscription } : {}),
+    ...(credits !== undefined ? { credits } : {}),
+  };
 }
 
 /** What an account owner can see and change about their own billing. */
 export function createCustomer(options: CustomerOptions) {
-  const { database, now, selling } = options;
+  const { database, selling } = options;
   return {
-    /** The plans on offer. `salesOpen` is false while nothing can be bought. */
-    async overview(tenantId?: TenantId, address?: string) {
-      if (tenantId !== undefined && address !== undefined) {
-        await syncCustomerAddress({ database, dodo: selling?.dodo }, tenantId, address);
-      }
-      await syncIfPeriodEnded(options, tenantId);
-      const catalog = await options.catalog();
-      const subscription = await overviewSubscription(options, tenantId, catalog, now());
-      return {
-        salesOpen: selling !== undefined && catalog.newSalesAllowed,
-        plans: visiblePlans(catalog),
-        ...(subscription !== undefined ? { subscription } : {}),
-      };
-    },
+    /** The plans and packs on offer. `salesOpen` is false while nothing can be bought. */
+    overview: (tenantId?: TenantId, address?: string) => readOverview(options, tenantId, address),
     /** Stores the verified sign-in address for notices and updates Dodo when the account has a customer. */
-    syncBillingAddress(tenantId: TenantId, address: string) {
-      return syncCustomerAddress({ database, dodo: selling?.dodo }, tenantId, address);
-    },
+    syncBillingAddress: (tenantId: TenantId, address: string) =>
+      syncCustomerAddress({ database, dodo: selling?.dodo }, tenantId, address),
     /** Records what is offered and answers Dodo's payment page for it. It throws when Dodo cannot be reached. */
-    async startPlanCheckout(tenantId: TenantId, choice: PlanChoice): Promise<CheckoutResult> {
-      const catalog = await options.catalog();
-      if (selling === undefined || !catalog.newSalesAllowed) return refused("sales_closed");
-      const { requestKey, address, planKey, intervalMonths } = choice;
-      return startCheckout({ database, now, ...selling }, tenantId, {
-        requestKey,
-        address,
-        chosen: { kind: "plan", key: planKey, intervalMonths },
-        offer: planOffer(catalog, choice),
-      });
-    },
+    startPlanCheckout: (tenantId: TenantId, choice: PlanChoice) =>
+      startOfferCheckout(options, tenantId, {
+        requestKey: choice.requestKey,
+        address: choice.address,
+        chosen: { kind: "plan", key: choice.planKey, intervalMonths: choice.intervalMonths },
+        resolveOffer: (catalog) => planOffer(catalog, choice),
+      }),
+    /** Records a credit pack offer for an owner with paid access and answers Dodo's payment page for it. */
+    startPackCheckout: (tenantId: TenantId, choice: PackChoice) =>
+      startOfferCheckout(options, tenantId, {
+        requestKey: choice.requestKey,
+        address: choice.address,
+        chosen: { kind: "pack", key: choice.packKey },
+        resolveOffer: (catalog) => packOffer(catalog, choice.packKey),
+        paidAccess: true,
+      }),
   };
 }

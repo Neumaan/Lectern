@@ -8,7 +8,7 @@ const harness = setupPageHarness(async () => (await import("./billing-page.tsx")
 
 test("announces loading, a retryable failure and the empty catalog", async () => {
   let retry = false;
-  harness.respondWith(() => (retry ? rpcJson({ salesOpen: true, plans: [] }) : rpcJson({}, 500)));
+  harness.respondWith(() => (retry ? rpcJson({ salesOpen: true, plans: [], packs: [] }) : rpcJson({}, 500)));
   const Page = harness.state.page;
   render(<Page />);
   expect(screen.getByRole("status").textContent).toBe("Loading");
@@ -37,7 +37,7 @@ test("uses published copy and each price's tax setting, even for additional inte
       { intervalMonths: 3, usdCents: 4900, taxIncluded: false, forSale: false },
     ],
   };
-  harness.respondWith(() => rpcJson({ salesOpen: true, plans: [plan] }), content);
+  harness.respondWith(() => rpcJson({ salesOpen: true, plans: [plan], packs: [] }), content);
   const Page = harness.state.page;
   render(<Page />);
   await screen.findByRole("heading", { name: "Membership", level: 1 });
@@ -79,7 +79,7 @@ test("shows confirming renewal during grace without a payment problem", async ()
     graceEndsAt: "2027-02-17T09:00:00.000Z",
     keptActions: ["view", "delete", "revoke"],
   };
-  harness.respondWith(() => rpcJson({ salesOpen: false, plans: [], subscription }));
+  harness.respondWith(() => rpcJson({ salesOpen: false, plans: [], packs: [], subscription }));
   const Page = harness.state.page;
   render(<Page />);
   await screen.findByText(/Your renewal is being confirmed/u);
@@ -97,7 +97,7 @@ test("shows payment problem, grace end date and kept actions after a failed rene
     graceEndsAt: "2027-02-17T09:00:00.000Z",
     keptActions: ["view", "delete"],
   };
-  harness.respondWith(() => rpcJson({ salesOpen: false, plans: [], subscription }));
+  harness.respondWith(() => rpcJson({ salesOpen: false, plans: [], packs: [], subscription }));
   const Page = harness.state.page;
   render(<Page />);
   const alert = await screen.findByRole("alert");

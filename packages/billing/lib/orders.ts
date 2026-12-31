@@ -3,18 +3,30 @@ import { z } from "zod";
 import { bigintSchema } from "./pricing.ts";
 
 /** What the customer was offered. An order keeps these terms whatever the catalog says later. */
-export type Offer = {
-  kind: "plan";
-  /** The plan's key in the catalog. */
-  key: string;
-  intervalMonths: number;
-  usdCents: number;
-  taxIncluded: boolean;
-  /** Credits per month for a plan. */
-  credits: number;
-  productId: string;
-  settingsVersion: number;
-};
+export type Offer =
+  | {
+      kind: "plan";
+      /** The plan's key in the catalog. */
+      key: string;
+      intervalMonths: number;
+      usdCents: number;
+      taxIncluded: boolean;
+      /** Credits per month for a plan. */
+      credits: number;
+      productId: string;
+      settingsVersion: number;
+    }
+  | {
+      kind: "pack";
+      /** The pack's key in the catalog. */
+      key: string;
+      validDays: number;
+      usdCents: number;
+      taxIncluded: boolean;
+      credits: number;
+      productId: string;
+      settingsVersion: number;
+    };
 
 const orderSchema = z
   .object({
@@ -22,6 +34,7 @@ const orderSchema = z
     kind: z.enum(["plan", "pack", "upgrade"]),
     offer_key: z.string(),
     interval_months: bigintSchema.nullable(),
+    valid_days: bigintSchema.nullable(),
     dodo_product_id: z.string(),
     dodo_request_key: z.string(),
     checkout_url: z.string().nullable(),
@@ -34,6 +47,7 @@ const orderSchema = z
     kind: row.kind,
     key: row.offer_key,
     intervalMonths: row.interval_months ?? undefined,
+    validDays: row.valid_days ?? undefined,
     productId: row.dodo_product_id,
     dodoRequestKey: row.dodo_request_key,
     checkoutUrl: row.checkout_url ?? undefined,
@@ -43,7 +57,7 @@ const orderSchema = z
   }));
 export type Order = z.infer<typeof orderSchema>;
 
-const columns = `id, kind, offer_key, interval_months, dodo_product_id, dodo_request_key, checkout_url, status,
+const columns = `id, kind, offer_key, interval_months, valid_days, dodo_product_id, dodo_request_key, checkout_url, status,
   created_at, expires_at`;
 
 export async function findOrder(tx: TenantTransaction, requestKey: string): Promise<Order | undefined> {
@@ -62,16 +76,17 @@ export async function insertOrder(
 ): Promise<Order> {
   const [row] = await tx.execute(
     `INSERT INTO app.billing_orders
-        (tenant_id, request_key, kind, offer_key, interval_months, usd_cents, tax_included, credits,
+        (tenant_id, request_key, kind, offer_key, interval_months, valid_days, usd_cents, tax_included, credits,
           dodo_product_id, settings_version, created_at, expires_at)
-      VALUES (app.current_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::timestamptz,
-        $10::timestamptz + make_interval(mins => $11::integer))
+      VALUES (app.current_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz,
+        $11::timestamptz + make_interval(mins => $12::integer))
       RETURNING ${columns}`,
     [
       requestKey,
       offer.kind,
       offer.key,
-      offer.intervalMonths,
+      offer.kind === "plan" ? offer.intervalMonths : null,
+      offer.kind === "pack" ? offer.validDays : null,
       offer.usdCents,
       offer.taxIncluded,
       offer.credits,
