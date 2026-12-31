@@ -29,3 +29,19 @@ test("renders plain CodeBlock without frame or copy button by default", () => {
   expect(pre?.getAttribute("data-language")).toBe("js");
   expect(pre?.textContent).toBe("const x = 1;");
 });
+
+test("lets a keyboard user focus the scroll area of plain and framed CodeBlock", () => {
+  renderWithUiKit(
+    <div>
+      <CodeBlock code="const wide = 'simple';" language="ts" />
+      <CodeBlock code="const wide = 'framed';" filename="wide.ts" language="ts" />
+    </div>,
+  );
+  const blocks = document.querySelectorAll('[data-slot="code-block"]');
+  expect(blocks).toHaveLength(2);
+  for (const block of blocks) {
+    if (!(block instanceof HTMLElement)) throw new Error("Expected HTMLElement code block");
+    block.focus();
+    expect(document.activeElement).toBe(block);
+  }
+});

@@ -224,7 +224,11 @@ export function Chart({ title, series }: { title: string; series: readonly { lab
   return (
     <figure className="rounded-md border border-border bg-surface-elevated p-4" data-slot="chart">
       <figcaption className="mb-3 text-sm font-medium text-foreground">{title}</figcaption>
-      <div className="overflow-x-auto">
+      <div
+        className="overflow-x-auto"
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users scroll a wide chart by focusing it. https://github.com/Neumaan/Lectern/blob/stage/.scratch/phase-6-accounts-and-access/issues/33-keyboard-scroll-areas.md
+        tabIndex={0}
+      >
         <BarChart data={data} height={180} width={360}>
           <XAxis dataKey="label" fontSize={12} stroke="var(--muted-foreground)" />
           <YAxis fontSize={12} stroke="var(--muted-foreground)" />
