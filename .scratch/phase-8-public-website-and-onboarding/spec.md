@@ -43,7 +43,7 @@ Start with 04, 11, 20, 21 and 22. They need neither the design nor Phase 7. The 
 | [01 Choose the marketing design](issues/01-choose-design.md) | done | None |
 | [02 Remember a chosen plan through sign-up](issues/02-remember-choices.md) | ready-for-agent | Phase 7 · 31 |
 | [03 Choose a plan at /app before the first purchase](issues/03-plan-selection.md) | ready-for-agent | 02, Phase 7 · 04 |
-| [04 Show Open workspace to signed-in customers](issues/04-signed-in-flag.md) | ready-for-agent | None |
+| [04 Show Open workspace to signed-in customers](issues/04-signed-in-flag.md) | done | None |
 | [05 Follow a pending payment to its result](issues/05-pending-payment.md) | ready-for-agent | Phase 7 · 32 |
 | [06 Recover from a failed or abandoned checkout](issues/06-failed-checkout.md) | ready-for-agent | 05 |
 | [07 Write a brief on the creation screen](issues/07-compose-brief.md) | ready-for-agent | Phase 7 tickets 05, 07 and 09 |
