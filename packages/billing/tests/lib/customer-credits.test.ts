@@ -2,7 +2,7 @@ import type { TenantId } from "@acme/ids";
 import { expect, test } from "vitest";
 import { createCustomer } from "../../index.ts";
 import { provisionedAccounts } from "../account-fixture.ts";
-import { creditAccounts, daysLater, start, steps } from "../credit-fixture.ts";
+import { creditAccounts, daysLater, hoursLater, rules, start, steps } from "../credit-fixture.ts";
 
 const addAccount = provisionedAccounts();
 const createAccount = creditAccounts();
@@ -78,4 +78,18 @@ test("customer.credits pages settled history and isolates tenants", async () => 
     batches: [],
     history: { entries: [] },
   });
+});
+
+test("customer.credits exposes unknown-cost reservations and their ISO release deadline", async () => {
+  const { first, customer } = await setupAccounts();
+  await first.work.hold(first.tenantId, { key: "deck-unknown", steps, approvedCredits: 50 });
+  await first.work.startStep(first.tenantId, "deck-unknown", "research");
+  await first.work.settle(first.tenantId, "deck-unknown", { result: "failed_unknown_cost" });
+
+  const page = await customer.credits(first.tenantId, { limit: 5 });
+  expect([page.available, page.held, page.checking]).toEqual([
+    750,
+    50,
+    [{ credits: 50, until: hoursLater(rules.unknownCostHoldHours).toISOString() }],
+  ]);
 });
