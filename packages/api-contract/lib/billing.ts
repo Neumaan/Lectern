@@ -6,9 +6,10 @@ import { privateRpcPrefix } from "./private-rpc-paths.ts";
 
 const billingPath = `${privateRpcPrefix}/billing` as const;
 const overviewPath = `${billingPath}/overview` as const;
+const creditsPath = `${billingPath}/credits` as const;
 
 /** Billing procedures that change nothing. Any other billing path counts as an account write. */
-export const billingReadPaths: readonly string[] = [overviewPath];
+export const billingReadPaths: readonly string[] = [overviewPath, creditsPath];
 
 // Strict, so a product ID, provider cost or margin added upstream fails here instead of reaching a browser.
 const planPriceSchema = z.strictObject({
@@ -91,6 +92,49 @@ const cancellationOutputSchema = z.discriminatedUnion("status", [
   }),
   z.strictObject({ status: z.literal("refused"), reason: cancellationRefusalSchema }),
 ]);
+
+const creditSourceSchema = z.enum(["plan", "upgrade", "pack", "correction"]);
+const creditEntryKindSchema = z.enum(["grant", "hold", "release", "charge", "expiry", "reversal", "correction"]);
+const creditBatchSchema = z.strictObject({
+  source: creditSourceSchema,
+  credits: z.int().nonnegative(),
+  remaining: z.int().nonnegative(),
+  startsAt: z.iso.datetime(),
+  expiresAt: z.iso.datetime(),
+  frozen: z.boolean(),
+});
+const creditHistoryEntrySchema = z.strictObject({
+  id: z.uuid(),
+  kind: creditEntryKindSchema,
+  amount: z.int(),
+  at: z.iso.datetime(),
+  reason: z.string().optional(),
+  batch: z.strictObject({ source: creditSourceSchema, expiresAt: z.iso.datetime() }),
+  action: z
+    .strictObject({
+      key: z.string().min(1),
+      estimate: z.int().nonnegative(),
+      charge: z.int().nonnegative().optional(),
+    })
+    .optional(),
+});
+const creditsInputSchema = z
+  .strictObject({
+    limit: z.int().min(1).max(100).optional(),
+    before: z.uuid().optional(),
+  })
+  .optional();
+const creditsOutputSchema = z.strictObject({
+  available: z.int().nonnegative(),
+  held: z.int().nonnegative(),
+  checking: z.array(z.strictObject({ credits: z.int().nonnegative(), until: z.iso.datetime() })),
+  batches: z.array(creditBatchSchema),
+  history: z.strictObject({
+    entries: z.array(creditHistoryEntrySchema),
+    next: z.uuid().optional(),
+  }),
+  subscription: subscriptionSummarySchema.optional(),
+});
 export const billingContract = {
   overview: oc
     .route({ method: "POST", path: overviewPath, summary: "Read billing overview" })
@@ -105,6 +149,11 @@ export const billingContract = {
         credits: creditsSummarySchema.optional(),
       }),
     ),
+  credits: oc
+    .route({ method: "POST", path: creditsPath, summary: "Read credits, expiry and ledger history" })
+    .errors(contractErrors)
+    .input(creditsInputSchema)
+    .output(creditsOutputSchema),
   checkout: {
     plan: oc
       .route({ method: "POST", path: `${billingPath}/checkout/plan`, summary: "Start checkout for a plan" })

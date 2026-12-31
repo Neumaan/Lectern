@@ -7,6 +7,7 @@ import { syncCustomerAddress } from "./dodo-customer.ts";
 import type { Offer } from "./orders.ts";
 import { readSubscriptionState } from "./subscription-state.ts";
 import type { AccessEndedNotifier, SyncTarget } from "./sync.ts";
+import { readCustomerCredits, toSubscriptionSummary } from "./customer-credits.ts";
 import { readWallet } from "./wallet.ts";
 
 export type { CardUpdateResult };
@@ -168,32 +169,6 @@ async function syncIfPeriodEnded(
   }
 }
 
-const defaultKept: readonly ("view" | "delete" | "revoke")[] = ["view", "delete", "revoke"];
-
-function toSubscriptionSummary(
-  sub: Awaited<ReturnType<typeof readSubscriptionState>>,
-  keptActions: PlanCatalog["keptActions"],
-) {
-  if (
-    sub.state === "none" ||
-    sub.planKey === undefined ||
-    sub.intervalMonths === undefined ||
-    sub.monthlyCredits === undefined
-  ) {
-    return undefined;
-  }
-  return {
-    state: sub.state,
-    planKey: sub.planKey,
-    intervalMonths: sub.intervalMonths,
-    monthlyCredits: sub.monthlyCredits,
-    renewalStatus: sub.renewalStatus,
-    ...(sub.periodEnd !== undefined ? { periodEnd: sub.periodEnd.toISOString() } : {}),
-    ...(sub.graceEndsAt !== undefined ? { graceEndsAt: sub.graceEndsAt.toISOString() } : {}),
-    keptActions: [...(keptActions ?? defaultKept)],
-  };
-}
-
 async function overviewState(
   options: Pick<CustomerOptions, "database" | "onAccessEnded" | "deliverNotices">,
   tenantId: TenantId | undefined,
@@ -260,6 +235,9 @@ export function createCustomer(options: CustomerOptions) {
   return {
     /** The plans and packs on offer. `salesOpen` is false while nothing can be bought. */
     overview: (tenantId?: TenantId, address?: string) => readOverview(options, tenantId, address),
+    /** The owner's credit balance, unspent batches and one page of ledger history. */
+    credits: (tenantId: TenantId, page: { limit?: number | undefined; before?: string | undefined } = {}) =>
+      readCustomerCredits(options, tenantId, page),
     /** Stores the verified sign-in address for notices and updates Dodo when the account has a customer. */
     syncBillingAddress: (tenantId: TenantId, address: string) =>
       syncCustomerAddress({ database, dodo: selling?.dodo }, tenantId, address),

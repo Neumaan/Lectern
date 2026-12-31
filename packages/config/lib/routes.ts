@@ -5,6 +5,7 @@ export const APP_ROUTES = {
   help: "/help",
   workspace: "/app",
   billing: "/app/billing",
+  billingCredits: "/app/billing/credits",
   preferences: "/app/settings/preferences",
   profile: "/app/settings/profile",
   security: "/app/settings/security",
