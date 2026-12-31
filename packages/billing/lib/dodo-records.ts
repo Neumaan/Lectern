@@ -150,3 +150,41 @@ export async function cancelDodoSubscription(
   });
   return confirmed !== undefined;
 }
+
+function paymentMethodUpdateSchema(checkoutOrigin: string) {
+  const { origin } = new URL(checkoutOrigin);
+  const isDodoPage = (value: string) => {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.origin === origin;
+  };
+  return z
+    .object({
+      payment_link: z.url({ abort: true }).max(2_048).refine(isDodoPage),
+      payment_id: z.string().min(1).max(200).nullish(),
+    })
+    .transform((result) => ({ url: result.payment_link, paymentId: result.payment_id ?? undefined }));
+}
+
+/**
+ * Asks Dodo for a hosted page where the owner replaces their card and returns to `returnUrl`.
+ * Source: https://docs.dodopayments.com/api-reference/subscriptions/update-payment-method.md
+ */
+export function requestPaymentMethodUpdate(
+  dodo: DodoSettings,
+  {
+    subscriptionId,
+    returnUrl,
+    idempotencyKey,
+  }: { subscriptionId: string; returnUrl: string; idempotencyKey: string },
+) {
+  if (!safeDodoId(subscriptionId)) {
+    throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["subscriptionId"] });
+  }
+  return changeDodo(dodo, {
+    method: "POST",
+    path: `/subscriptions/${subscriptionId}/update-payment-method`,
+    json: { type: "new", return_url: returnUrl, allowed_payment_method_types: ["card"] },
+    idempotencyKey,
+    schema: paymentMethodUpdateSchema(dodo.checkoutOrigin),
+  });
+}

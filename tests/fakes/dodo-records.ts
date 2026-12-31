@@ -106,48 +106,97 @@ async function applySubscriptionPatch(
   return { status: 200, body: updated };
 }
 
+const updatePaymentMethodSchema = z.strictObject({
+  type: z.literal("new"),
+  return_url: z.url(),
+  allowed_payment_method_types: z.array(z.enum(["card"])).optional(),
+});
+
+export type RecordedPaymentMethodUpdate = {
+  subscriptionId: string;
+  idempotencyKey: string | undefined;
+  returnUrl: string;
+  paymentLink: string;
+  paymentId: string | null;
+};
+
+type PaymentMethodUpdateState = {
+  gate: ReturnType<typeof createReadGate>;
+  subscriptions: Map<string, FakeDodoSubscription>;
+  updates: RecordedPaymentMethodUpdate[];
+  checkoutOrigin: string;
+};
+
+async function applyPaymentMethodUpdate(
+  state: PaymentMethodUpdateState,
+  id: string,
+  idempotencyKey: string | undefined,
+  body: string,
+): Promise<DodoAnswer> {
+  const failed = await state.gate.check(`/subscriptions/${id}/update-payment-method`);
+  if (failed !== undefined) return failed;
+  const sub = state.subscriptions.get(id);
+  if (sub === undefined) return refuse(404, "NOT_FOUND", "Item not found");
+  if (sub.status === "cancelled" || sub.status === "expired") {
+    return refuse(422, "INVALID_REQUEST", "Cannot update payment method for an ended subscription");
+  }
+  const parsed = updatePaymentMethodSchema.safeParse(JSON.parse(body));
+  if (!parsed.success) return refuse(400, "INVALID_REQUEST", "Invalid payment method update request");
+  const seq = state.updates.length + 1;
+  const paymentLink = `${state.checkoutOrigin}/update-payment-method/pmu_${seq}`;
+  const paymentId = sub.status === "on_hold" || sub.status === "past_due" ? `pay_retry_${seq}` : null;
+  state.updates.push({
+    subscriptionId: id,
+    idempotencyKey,
+    returnUrl: parsed.data.return_url,
+    paymentLink,
+    paymentId,
+  });
+  return { status: 200, body: { payment_id: paymentId, payment_link: paymentLink, client_secret: null } };
+}
+
 /**
- * In-memory subscriptions and payments matching Dodo's GET and PATCH endpoints.
+ * In-memory subscriptions and payments matching Dodo's GET, PATCH, and update-payment-method endpoints.
  * Sources:
  * - https://docs.dodopayments.com/api-reference/subscriptions/get-subscriptions.md
  * - https://docs.dodopayments.com/api-reference/subscriptions/patch-subscriptions.md
+ * - https://docs.dodopayments.com/api-reference/subscriptions/update-payment-method.md
  * - https://docs.dodopayments.com/api-reference/payments/get-payments.md
  * - https://docs.dodopayments.com/api-reference/payments/list-payments.md
  */
-export function createDodoRecords() {
+export function createDodoRecords(checkoutOrigin = "https://checkout.dodopayments.com") {
   const subscriptions = new Map<string, FakeDodoSubscription>();
   const payments = new Map<string, FakeDodoPayment>();
+  const paymentMethodUpdates: RecordedPaymentMethodUpdate[] = [];
   const gate = createReadGate();
-
   const readOne = async <T>(path: string, map: Map<string, T>): Promise<DodoAnswer> => {
     const failed = await gate.check(path);
     if (failed !== undefined) return failed;
     const item = map.get(path.slice(path.lastIndexOf("/") + 1));
     return item ? { status: 200, body: item } : refuse(404, "NOT_FOUND", "Item not found");
   };
-  const readSubscription = (id: string) => readOne(`/subscriptions/${id}`, subscriptions);
-  const readPayment = (id: string) => readOne(`/payments/${id}`, payments);
-
   async function listPayments(query: URLSearchParams): Promise<DodoAnswer> {
     const subscriptionId = query.get("subscription_id");
-    const path = subscriptionId ? `/payments?subscription_id=${subscriptionId}` : "/payments";
-    const failed = await gate.check(path);
+    const failed = await gate.check(subscriptionId ? `/payments?subscription_id=${subscriptionId}` : "/payments");
     if (failed !== undefined) return failed;
     const items = [...payments.values()].filter(
-      (payment) => subscriptionId === null || payment.subscription_id === subscriptionId,
+      (p) => subscriptionId === null || p.subscription_id === subscriptionId,
     );
     return { status: 200, body: { items } };
   }
-
+  const updateState = { gate, subscriptions, updates: paymentMethodUpdates, checkoutOrigin };
   return {
     subscriptions,
     payments,
+    paymentMethodUpdates,
     failures: gate.failures,
     reads: gate.reads,
     pause: gate.pause,
-    readSubscription,
-    readPayment,
+    readSubscription: (id: string) => readOne(`/subscriptions/${id}`, subscriptions),
+    readPayment: (id: string) => readOne(`/payments/${id}`, payments),
     listPayments,
+    updatePaymentMethod: (id: string, key: string | undefined, body: string) =>
+      applyPaymentMethodUpdate(updateState, id, key, body),
     patchSubscription: (id: string, body: string) => applySubscriptionPatch(gate, subscriptions, id, body),
   };
 }

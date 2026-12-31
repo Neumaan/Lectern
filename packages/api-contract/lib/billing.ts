@@ -49,6 +49,16 @@ const subscriptionSummarySchema = z.strictObject({
   keptActions: z.array(z.enum(["view", "delete", "revoke"])),
 });
 
+const cardUpdateInputSchema = z.strictObject({
+  requestKey: z.uuid(),
+});
+const cardUpdateRefusalSchema = z.enum(["unavailable", "no_subscription", "subscription_ended"]);
+export type CardUpdateRefusal = z.infer<typeof cardUpdateRefusalSchema>;
+const cardUpdateOutputSchema = z.discriminatedUnion("status", [
+  z.strictObject({ status: z.literal("open"), url: z.url({ protocol: /^https$/u }) }),
+  z.strictObject({ status: z.literal("refused"), reason: cardUpdateRefusalSchema }),
+]);
+
 export const billingContract = {
   overview: oc
     .route({ method: "POST", path: overviewPath, summary: "Read billing overview" })
@@ -67,5 +77,16 @@ export const billingContract = {
       .errors(serviceContractErrors)
       .input(planCheckoutInputSchema)
       .output(checkoutOutputSchema),
+  },
+  card: {
+    update: oc
+      .route({
+        method: "POST",
+        path: `${billingPath}/card/update`,
+        summary: "Open Dodo page to update the payment card",
+      })
+      .errors(serviceContractErrors)
+      .input(cardUpdateInputSchema)
+      .output(cardUpdateOutputSchema),
   },
 };
