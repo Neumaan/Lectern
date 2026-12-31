@@ -4,7 +4,7 @@ import { z } from "zod";
 import { evaluateSubscriptionState, lostDisputeStatuses, type EvaluatedSubscriptionState } from "./access.ts";
 import { lockAccount } from "./accounts.ts";
 import type { DodoSettings } from "./dodo-client.ts";
-import { cancelDodoSubscription } from "./dodo-records.ts";
+import { cancelDodoSubscription, setDodoCancelAtPeriodEnd } from "./dodo-records.ts";
 import { bigintSchema } from "./pricing.ts";
 
 const subFactSchema = z.object({
@@ -132,5 +132,78 @@ export async function endExpiredGrace(
       [state.subscriptionId, now],
     );
     return { ended: true };
+  });
+}
+
+export type CancellationResult =
+  | { status: "ok"; state: "active" | "ending"; periodEnd: string }
+  | { status: "refused"; reason: "not_available" | "period_ended" };
+
+export type CancellationOptions = GraceEndOptions & { graceDays: number };
+
+function checkCancellable(
+  state: AccountSubscriptionState,
+  targetState: "active" | "ending",
+): CancellationResult | { subscriptionId: string; dodoSubscriptionId: string } {
+  if (state.state === "ended") return { status: "refused", reason: "period_ended" };
+  const live = state.state === "active" || state.state === "ending";
+  if (!live || !state.subscriptionId || !state.dodoSubscriptionId || !state.periodEnd) {
+    return { status: "refused", reason: "not_available" };
+  }
+  if (state.state === targetState) {
+    return { status: "ok", state: targetState, periodEnd: state.periodEnd.toISOString() };
+  }
+  return { subscriptionId: state.subscriptionId, dodoSubscriptionId: state.dodoSubscriptionId };
+}
+
+async function applyCancellationLocal(
+  options: CancellationOptions,
+  tenantId: TenantId,
+  update: { subscriptionId: string; cancelAtPeriodEnd: boolean; targetState: "active" | "ending" },
+): Promise<CancellationResult> {
+  const updatedAt = options.now();
+  return options.database.withTenant(tenantId, async (tx) => {
+    await lockAccount(tx);
+    const current = await readSubscriptionState(tx, { graceDays: options.graceDays, now: updatedAt });
+    if (
+      current.state === "ended" ||
+      current.subscriptionId !== update.subscriptionId ||
+      current.periodEnd === undefined
+    ) {
+      return { status: "refused", reason: "period_ended" };
+    }
+    await tx.execute(
+      `UPDATE app.subscriptions SET cancel_at_period_end = $2
+        WHERE tenant_id = app.current_tenant_id() AND id = $1`,
+      [update.subscriptionId, update.cancelAtPeriodEnd],
+    );
+    return { status: "ok", state: update.targetState, periodEnd: current.periodEnd.toISOString() };
+  });
+}
+
+/** Stops renewal at period end or undoes a scheduled cancellation inside the paid period. */
+export async function setSubscriptionCancellation(
+  options: CancellationOptions,
+  tenantId: TenantId,
+  input: { cancelAtPeriodEnd: boolean; requestKey: string },
+): Promise<CancellationResult> {
+  const { cancelAtPeriodEnd, requestKey } = input;
+  const targetState = cancelAtPeriodEnd ? "ending" : "active";
+  const state = await options.database.withTenant(tenantId, (tx) =>
+    readSubscriptionState(tx, { graceDays: options.graceDays, now: options.now() }),
+  );
+  const ready = checkCancellable(state, targetState);
+  if ("status" in ready) return ready;
+  const idempotencyKey = `sub-${cancelAtPeriodEnd ? "cancel" : "undo"}-${ready.subscriptionId}-${requestKey}`;
+  const confirmed = await setDodoCancelAtPeriodEnd(
+    options.dodo,
+    { subscriptionId: ready.dodoSubscriptionId, cancelAtPeriodEnd, idempotencyKey },
+    AbortSignal.timeout(options.deadlineMs),
+  );
+  if (!confirmed) return { status: "refused", reason: "not_available" };
+  return applyCancellationLocal(options, tenantId, {
+    subscriptionId: ready.subscriptionId,
+    cancelAtPeriodEnd,
+    targetState,
   });
 }

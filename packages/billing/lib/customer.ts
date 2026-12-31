@@ -1,7 +1,7 @@
 import type { Database } from "@acme/db";
 import type { TenantId } from "@acme/ids";
 import { z } from "zod";
-import { openCardUpdate, type CardUpdateResult } from "./card-update.ts";
+import { openCardUpdate, toggleCancellation, type CardUpdateResult } from "./card-update.ts";
 import { refused, startCheckout, type CheckoutOptions, type CheckoutResult } from "./checkout.ts";
 import { syncCustomerAddress } from "./dodo-customer.ts";
 import type { Offer } from "./orders.ts";
@@ -255,6 +255,8 @@ async function readOverview(options: CustomerOptions, tenantId?: TenantId, addre
 /** What an account owner can see and change about their own billing. */
 export function createCustomer(options: CustomerOptions) {
   const { database, selling } = options;
+  const toggle = (cancelAtPeriodEnd: boolean) => (tenantId: TenantId, choice: { requestKey: string }) =>
+    toggleCancellation(options, tenantId, { cancelAtPeriodEnd, requestKey: choice.requestKey });
   return {
     /** The plans and packs on offer. `salesOpen` is false while nothing can be bought. */
     overview: (tenantId?: TenantId, address?: string) => readOverview(options, tenantId, address),
@@ -281,5 +283,7 @@ export function createCustomer(options: CustomerOptions) {
     /** Opens Dodo's hosted card update page for the tenant's live subscription and returns to billing. */
     updatePaymentMethod: (tenantId: TenantId, input: { requestKey: string }) =>
       openCardUpdate(options, tenantId, input.requestKey),
+    cancelSubscription: toggle(true),
+    undoCancellation: toggle(false),
   };
 }

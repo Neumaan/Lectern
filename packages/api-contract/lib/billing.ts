@@ -77,6 +77,20 @@ const creditsSummarySchema = z.strictObject({
   usable: z.boolean(),
 });
 
+const cancellationInputSchema = z.strictObject({
+  /** Generated per cancel or undo attempt and reused on retry until settled. */
+  requestKey: z.uuid(),
+});
+const cancellationRefusalSchema = z.enum(["not_available", "period_ended"]);
+export type CancellationRefusal = z.infer<typeof cancellationRefusalSchema>;
+const cancellationOutputSchema = z.discriminatedUnion("status", [
+  z.strictObject({
+    status: z.literal("ok"),
+    state: z.enum(["active", "ending"]),
+    periodEnd: z.iso.datetime(),
+  }),
+  z.strictObject({ status: z.literal("refused"), reason: cancellationRefusalSchema }),
+]);
 export const billingContract = {
   overview: oc
     .route({ method: "POST", path: overviewPath, summary: "Read billing overview" })
@@ -117,5 +131,25 @@ export const billingContract = {
       .errors(serviceContractErrors)
       .input(cardUpdateInputSchema)
       .output(cardUpdateOutputSchema),
+  },
+  subscription: {
+    cancel: oc
+      .route({
+        method: "POST",
+        path: `${billingPath}/subscription/cancel`,
+        summary: "Cancel a plan at period end",
+      })
+      .errors(serviceContractErrors)
+      .input(cancellationInputSchema)
+      .output(cancellationOutputSchema),
+    undo: oc
+      .route({
+        method: "POST",
+        path: `${billingPath}/subscription/undo`,
+        summary: "Undo a scheduled cancellation",
+      })
+      .errors(serviceContractErrors)
+      .input(cancellationInputSchema)
+      .output(cancellationOutputSchema),
   },
 };

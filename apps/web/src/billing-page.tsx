@@ -16,6 +16,7 @@ import { useId } from "react";
 import { CardUpdateProblem, UpdateCardAction, useCardUpdate } from "./billing-card-update.tsx";
 import { CheckoutProblem, useCheckout, type Checkout } from "./billing-checkout.tsx";
 import { CreditPacksSection, CreditsNotice } from "./billing-packs.tsx";
+import { keptActionsText, SubscriptionPanel, type Subscription } from "./billing-subscription.tsx";
 import { billingOverviewQueryKey, createWorkspaceAccountClient, workspaceClient } from "./workspace-client.ts";
 import { AccountErrorAlert } from "./workspace-recovery.tsx";
 import { useRuntimeShell, WorkspaceScreen } from "./workspace-screen.tsx";
@@ -97,20 +98,6 @@ function PlanCard({ plan, ...offers }: Offers & { plan: Plan }) {
   );
 }
 
-type Subscription = NonNullable<Overview["subscription"]>;
-
-function keptActionsText(copy: PublicCopy, actions: Subscription["keptActions"]) {
-  if (actions.length === 0) return "";
-  const labels = {
-    view: copy.billingKeptActionViewLabel,
-    delete: copy.billingKeptActionDeleteLabel,
-    revoke: copy.billingKeptActionRevokeLabel,
-  } as const;
-  return formatCopy(copy.billingKeptActionsMessage, {
-    actions: actions.map((action) => labels[action]).join(", "),
-  });
-}
-
 function SubscriptionNotice({ subscription, copy, localization }: PlanCopy & { subscription: Subscription }) {
   const kept = keptActionsText(copy, subscription.keptActions);
   if (subscription.state === "grace" && subscription.renewalStatus === "confirming") {
@@ -125,19 +112,10 @@ function SubscriptionNotice({ subscription, copy, localization }: PlanCopy & { s
       </Alert>
     );
   }
-  if (subscription.state === "ending" && subscription.periodEnd !== undefined) {
-    const date = formatDateTime(subscription.periodEnd, localization);
-    const body = `${formatCopy(copy.billingEndingBody, { date })} ${kept}`;
-    return (
-      <Alert className="mb-6" title={copy.billingEndingHeading}>
-        {body}
-      </Alert>
-    );
-  }
   if (subscription.state === "ended") {
     return (
       <Alert className="mb-6" title={copy.billingEndedHeading}>
-        {kept}
+        {`${copy.billingPeriodEndedMessage} ${kept}`}
       </Alert>
     );
   }
@@ -156,7 +134,6 @@ function BillingNotices({
   const canUpdateCard = subscription !== undefined && subscription.state !== "ended";
   return (
     <>
-      {subscription && <SubscriptionNotice subscription={subscription} copy={copy} localization={localization} />}
       {credits && <CreditsNotice credits={credits} copy={copy} localization={localization} />}
       {canUpdateCard && <CardUpdateProblem cardUpdate={cardUpdate} copy={copy} />}
       {canUpdateCard && <UpdateCardAction cardUpdate={cardUpdate} copy={copy} />}
@@ -184,27 +161,43 @@ function PlanCatalogSection({ plans, offers }: { plans: Overview["plans"]; offer
   );
 }
 
+function isLiveSubscription(subscription: Overview["subscription"]): subscription is Subscription {
+  return subscription !== undefined && (subscription.state === "active" || subscription.state === "ending");
+}
+
+function SubscriptionSection({ overview, copy, localization }: PlanCopy & { overview: Overview }) {
+  const { subscription, plans } = overview;
+  if (isLiveSubscription(subscription)) {
+    return <SubscriptionPanel copy={copy} localization={localization} plans={plans} subscription={subscription} />;
+  }
+  return subscription ? (
+    <SubscriptionNotice subscription={subscription} copy={copy} localization={localization} />
+  ) : null;
+}
+
 function Plans({ overview, copy, localization }: PlanCopy & { overview: Overview }) {
   const { plans, packs, salesOpen, subscription } = overview;
   const checkout = useCheckout();
   const cardUpdate = useCardUpdate();
   const refundRuleId = useId();
   const offers = { copy, localization, checkout, salesOpen, refundRuleId };
+  const live = isLiveSubscription(subscription);
   const hasPaidAccess = subscription !== undefined && paidStates.has(subscription.state);
   const hasOffers = plans.length > 0 || packs.length > 0;
   const salesNotice = !salesOpen && checkout.refusal === undefined && hasOffers;
   return (
     <>
+      <SubscriptionSection overview={overview} copy={copy} localization={localization} />
       <BillingNotices overview={overview} cardUpdate={cardUpdate} copy={copy} localization={localization} />
       <CheckoutProblem checkout={checkout} copy={copy} />
       {checkout.opening && <output className="sr-only">{copy.billingCheckoutPending}</output>}
       {salesNotice && <Alert className="my-6" title={copy.billingSalesClosedMessage} />}
-      <PlanCatalogSection offers={offers} plans={plans} />
+      {!live && <PlanCatalogSection offers={offers} plans={plans} />}
       <CreditPacksSection
         {...offers}
         hasPaidAccess={hasPaidAccess}
         packs={packs}
-        showRefundRule={plans.length === 0}
+        showRefundRule={live || plans.length === 0}
       />
     </>
   );
