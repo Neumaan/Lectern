@@ -88,6 +88,11 @@ export function createBillingRouter(options: BillingRouterOptions) {
         return customer.startPlanCheckout(principal.tenantId, { ...input, address });
       }),
     },
+    card: {
+      update: os.card.update.handler(({ input, context: { principal } }) =>
+        customer.updatePaymentMethod(principal.tenantId, input),
+      ),
+    },
   });
 }
 

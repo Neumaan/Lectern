@@ -3,9 +3,14 @@ import type { TenantId } from "@acme/ids";
 import { z } from "zod";
 import { refused, startCheckout, type CheckoutOptions, type CheckoutResult } from "./checkout.ts";
 import { syncCustomerAddress } from "./dodo-customer.ts";
+import { requestPaymentMethodUpdate } from "./dodo-records.ts";
 import type { Offer } from "./orders.ts";
 import { readSubscriptionState } from "./subscription-state.ts";
 import type { AccessEndedNotifier, SyncTarget } from "./sync.ts";
+
+export type CardUpdateResult =
+  | { status: "open"; url: string }
+  | { status: "refused"; reason: "unavailable" | "no_subscription" | "subscription_ended" };
 
 type PlanPrice = {
   intervalMonths: number;
@@ -158,6 +163,30 @@ async function overviewSubscription(
   return toSubscriptionSummary(result.sub, catalog.keptActions);
 }
 
+async function openCardUpdate(
+  options: Pick<CustomerOptions, "database" | "now" | "catalog" | "selling">,
+  tenantId: TenantId,
+  requestKey: string,
+): Promise<CardUpdateResult> {
+  if (options.selling === undefined) return { status: "refused", reason: "unavailable" };
+  const catalog = await options.catalog();
+  const state = await options.database.withTenant(tenantId, (tx) =>
+    readSubscriptionState(tx, { graceDays: catalog.graceDays ?? 0, now: options.now() }),
+  );
+  if (state.state === "none" || state.dodoSubscriptionId === undefined) {
+    return { status: "refused", reason: "no_subscription" };
+  }
+  if (state.state === "ended" || state.endedAt !== null) {
+    return { status: "refused", reason: "subscription_ended" };
+  }
+  const result = await requestPaymentMethodUpdate(options.selling.dodo, {
+    subscriptionId: state.dodoSubscriptionId,
+    returnUrl: options.selling.returnUrl,
+    idempotencyKey: requestKey,
+  });
+  return result === undefined ? { status: "refused", reason: "unavailable" } : { status: "open", url: result.url };
+}
+
 /** What an account owner can see and change about their own billing. */
 export function createCustomer(options: CustomerOptions) {
   const { database, now, selling } = options;
@@ -192,5 +221,8 @@ export function createCustomer(options: CustomerOptions) {
         offer: planOffer(catalog, choice),
       });
     },
+    /** Opens Dodo's hosted card update page for the tenant's live subscription and returns to billing. */
+    updatePaymentMethod: (tenantId: TenantId, input: { requestKey: string }) =>
+      openCardUpdate(options, tenantId, input.requestKey),
   };
 }

@@ -145,7 +145,7 @@ function routePatch(
 export async function startDodo() {
   const { shown, read, release } = createProducts();
   const checkout = createDodoCheckout(defaultProviders.dodo.checkoutOrigin, (id) => shown.products.has(id));
-  const records = createDodoRecords();
+  const records = createDodoRecords(defaultProviders.dodo.checkoutOrigin);
   const apiKey = "offline-dodo";
   const server = createLocalHttpServerHarness();
   const answer = async (req: IncomingMessage): Promise<DodoAnswer> => {
@@ -154,6 +154,8 @@ export async function startDodo() {
     if (req.headers.authorization !== `Bearer ${apiKey}`) return refuse(401, "UNAUTHORIZED", "Unauthorized");
     if (req.method === "POST") {
       const key = typeof req.headers["idempotency-key"] === "string" ? req.headers["idempotency-key"] : undefined;
+      const updateSubId = /^\/subscriptions\/([\w-]+)\/update-payment-method$/u.exec(url.pathname)?.[1];
+      if (updateSubId !== undefined) return records.updatePaymentMethod(updateSubId, key, text);
       return (await checkout.change(url.pathname, key, text)) ?? refuse(404, "NOT_FOUND", "Item not found");
     }
     if (req.method === "PATCH") return routePatch(url, text, checkout, records);

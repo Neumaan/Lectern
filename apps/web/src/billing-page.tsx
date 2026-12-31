@@ -13,6 +13,7 @@ import { Alert, Button, Card, CardContent, Spinner } from "@acme/ui";
 import { useQuery } from "@tanstack/react-query";
 import { createLazyRoute } from "@tanstack/react-router";
 import { useId } from "react";
+import { CardUpdateProblem, UpdateCardAction, useCardUpdate } from "./billing-card-update.tsx";
 import { CheckoutProblem, useCheckout, type Checkout } from "./billing-checkout.tsx";
 import { billingOverviewQueryKey, createWorkspaceAccountClient, workspaceClient } from "./workspace-client.ts";
 import { AccountErrorAlert } from "./workspace-recovery.tsx";
@@ -144,14 +145,18 @@ function SubscriptionNotice({ subscription, copy, localization }: PlanCopy & { s
 function Plans({ overview, copy, localization }: PlanCopy & { overview: Overview }) {
   const { plans, salesOpen, subscription } = overview;
   const checkout = useCheckout();
+  const cardUpdate = useCardUpdate();
   const refundRuleId = useId();
   const offers = { copy, localization, checkout, salesOpen, refundRuleId };
   const salesNotice = !salesOpen && checkout.refusal === undefined && plans.length > 0;
+  const canUpdateCard = subscription !== undefined && subscription.state !== "ended";
   return (
     <>
       {subscription !== undefined && (
         <SubscriptionNotice subscription={subscription} copy={copy} localization={localization} />
       )}
+      {canUpdateCard && <CardUpdateProblem cardUpdate={cardUpdate} copy={copy} />}
+      {canUpdateCard && <UpdateCardAction cardUpdate={cardUpdate} copy={copy} />}
       <CheckoutProblem checkout={checkout} copy={copy} />
       {checkout.opening !== undefined && <output className="sr-only">{copy.billingCheckoutPending}</output>}
       {salesNotice && <Alert className="my-6" title={copy.billingSalesClosedMessage} />}
