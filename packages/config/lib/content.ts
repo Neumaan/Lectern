@@ -12,8 +12,6 @@ export const publicNavigationSchema = z
     homeLabel: safeTextSchema(60),
     helpLabel: safeTextSchema(60),
     getHelpLabel: safeTextSchema(60),
-    signInLabel: safeTextSchema(60),
-    getStartedLabel: safeTextSchema(60),
     openWorkspaceLabel: safeTextSchema(60),
     publicSiteLabel: safeTextSchema(60),
     skipToContentLabel: safeTextSchema(60),
