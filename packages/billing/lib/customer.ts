@@ -4,7 +4,11 @@ import { z } from "zod";
 import { refused, startCheckout, type CheckoutOptions, type CheckoutResult } from "./checkout.ts";
 import { syncCustomerAddress } from "./dodo-customer.ts";
 import type { Offer } from "./orders.ts";
-import { readSubscriptionState } from "./subscription-state.ts";
+import {
+  readSubscriptionState,
+  setSubscriptionCancellation,
+  type CancellationResult,
+} from "./subscription-state.ts";
 import type { AccessEndedNotifier, SyncTarget } from "./sync.ts";
 
 type PlanPrice = {
@@ -158,9 +162,31 @@ async function overviewSubscription(
   return toSubscriptionSummary(result.sub, catalog.keptActions);
 }
 
+async function toggleCancellation(
+  options: Pick<CustomerOptions, "database" | "now" | "catalog" | "selling">,
+  tenantId: TenantId,
+  input: { cancelAtPeriodEnd: boolean; requestKey: string },
+): Promise<CancellationResult> {
+  if (options.selling === undefined) return { status: "refused", reason: "not_available" };
+  const catalog = await options.catalog();
+  return setSubscriptionCancellation(
+    {
+      database: options.database,
+      dodo: options.selling.dodo,
+      deadlineMs: options.selling.dodo.deadlineMs,
+      now: options.now,
+      graceDays: catalog.graceDays ?? 0,
+    },
+    tenantId,
+    input,
+  );
+}
+
 /** What an account owner can see and change about their own billing. */
 export function createCustomer(options: CustomerOptions) {
   const { database, now, selling } = options;
+  const toggle = (cancelAtPeriodEnd: boolean) => (tenantId: TenantId, choice: { requestKey: string }) =>
+    toggleCancellation(options, tenantId, { cancelAtPeriodEnd, requestKey: choice.requestKey });
   return {
     /** The plans on offer. `salesOpen` is false while nothing can be bought. */
     async overview(tenantId?: TenantId, address?: string) {
@@ -192,5 +218,7 @@ export function createCustomer(options: CustomerOptions) {
         offer: planOffer(catalog, choice),
       });
     },
+    cancelSubscription: toggle(true),
+    undoCancellation: toggle(false),
   };
 }

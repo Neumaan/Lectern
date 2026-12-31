@@ -2,6 +2,7 @@
 import { mergePublicContent } from "@acme/config";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
+import { z } from "zod";
 import { rpcJson, setupPageHarness } from "./tests/page-helpers.ts";
 
 const harness = setupPageHarness(async () => (await import("./billing-page.tsx")).BillingPage);
@@ -104,4 +105,99 @@ test("shows payment problem, grace end date and kept actions after a failed rene
   expect(alert.textContent).toContain("Payment problem");
   expect(alert.textContent).toContain("2027");
   expect(alert.textContent).toContain("view decks, delete decks");
+});
+
+const requestKeyBodySchema = z.object({ json: z.object({ requestKey: z.string() }) });
+
+async function readRequestKey(request: Request) {
+  return requestKeyBodySchema.parse(await request.json()).json.requestKey;
+}
+
+const starterPlan = {
+  key: "starter",
+  label: "Starter",
+  monthlyCredits: 300,
+  prices: [{ intervalMonths: 1, usdCents: 1500, taxIncluded: false, forSale: true }],
+};
+
+const activeSub = {
+  state: "active",
+  planKey: "starter",
+  intervalMonths: 1,
+  monthlyCredits: 300,
+  renewalStatus: "ok",
+  periodEnd: "2027-02-10T09:00:00.000Z",
+  keptActions: ["view", "delete", "revoke"],
+};
+
+test("cancelling asks for confirmation with end date and kept actions, then calls cancel and refreshes", async () => {
+  let cancelled = false;
+  const seenKeys: string[] = [];
+  harness.respondWith(async (request) => {
+    if (request.url.endsWith("/billing/subscription/cancel")) {
+      seenKeys.push(await readRequestKey(request));
+      cancelled = true;
+      return rpcJson({ status: "ok", state: "ending", periodEnd: activeSub.periodEnd });
+    }
+    const subscription = cancelled ? { ...activeSub, state: "ending", renewalStatus: "cancelled" } : activeSub;
+    return rpcJson({ salesOpen: true, plans: [starterPlan], subscription });
+  });
+  const Page = harness.state.page;
+  render(<Page />);
+  await screen.findByRole("heading", { name: "Starter plan", level: 2 });
+  expect(screen.queryByRole("button", { name: /Choose Starter/u })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel plan" }));
+  const confirm = await screen.findByRole("heading", { name: "Cancel your plan?" });
+  expect(confirm.parentElement?.textContent).toContain("view decks, delete decks, revoke guest links");
+  fireEvent.click(screen.getByRole("button", { name: "Keep plan" }));
+  expect(screen.queryByRole("heading", { name: "Cancel your plan?" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel plan" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Confirm cancellation" }));
+  await screen.findByRole("button", { name: "Undo cancellation" });
+  expect(seenKeys).toHaveLength(1);
+});
+
+test("retrying a failed cancellation reuses the same request key, and undo restores the plan", async () => {
+  const ending = { ...activeSub, state: "ending", renewalStatus: "cancelled" };
+  let attempts = 0;
+  let restored = false;
+  const undoKeys: string[] = [];
+  harness.respondWith(async (request) => {
+    if (request.url.endsWith("/billing/subscription/undo")) {
+      undoKeys.push(await readRequestKey(request));
+      attempts += 1;
+      if (attempts === 1) return rpcJson({}, 503);
+      restored = true;
+      return rpcJson({ status: "ok", state: "active", periodEnd: ending.periodEnd });
+    }
+    const subscription = restored ? activeSub : ending;
+    return rpcJson({ salesOpen: true, plans: [starterPlan], subscription });
+  });
+  const Page = harness.state.page;
+  render(<Page />);
+  fireEvent.click(await screen.findByRole("button", { name: "Undo cancellation" }));
+  await screen.findByText("We couldn't restore your plan. Try again.");
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await screen.findByRole("button", { name: "Cancel plan" });
+  expect(undoKeys).toHaveLength(2);
+  expect(undoKeys[0]).toBe(undoKeys[1]);
+});
+
+test("after a plan has ended, the page offers the plans again", async () => {
+  const ended = {
+    state: "ended",
+    planKey: "starter",
+    intervalMonths: 1,
+    monthlyCredits: 300,
+    renewalStatus: "cancelled",
+    periodEnd: "2027-02-10T09:00:00.000Z",
+    keptActions: ["view", "delete", "revoke"],
+  };
+  harness.respondWith(() => rpcJson({ salesOpen: true, plans: [starterPlan], subscription: ended }));
+  const Page = harness.state.page;
+  render(<Page />);
+  await screen.findByText("Paid access has ended");
+  expect(screen.getByRole("button", { name: "Choose Starter (Monthly)" }).textContent).toBe(
+    "Choose Starter (Monthly)",
+  );
 });

@@ -12,6 +12,7 @@ export {
   endExpiredGrace,
   readSubscriptionState,
   type AccountSubscriptionState,
+  type CancellationResult,
   type GraceEndOptions,
 } from "./lib/subscription-state.ts";
 export { checkCatalog, offersNotForSale, type BillingSettings, type CatalogRefusal } from "./lib/catalog.ts";

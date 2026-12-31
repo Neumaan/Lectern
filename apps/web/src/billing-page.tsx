@@ -14,6 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createLazyRoute } from "@tanstack/react-router";
 import { useId } from "react";
 import { CheckoutProblem, useCheckout, type Checkout } from "./billing-checkout.tsx";
+import { keptActionsText, SubscriptionPanel, type Subscription } from "./billing-subscription.tsx";
 import { billingOverviewQueryKey, createWorkspaceAccountClient, workspaceClient } from "./workspace-client.ts";
 import { AccountErrorAlert } from "./workspace-recovery.tsx";
 import { useRuntimeShell, WorkspaceScreen } from "./workspace-screen.tsx";
@@ -94,20 +95,6 @@ function PlanCard({ plan, ...offers }: Offers & { plan: Plan }) {
   );
 }
 
-type Subscription = NonNullable<Overview["subscription"]>;
-
-function keptActionsText(copy: PublicCopy, actions: Subscription["keptActions"]) {
-  if (actions.length === 0) return "";
-  const labels = {
-    view: copy.billingKeptActionViewLabel,
-    delete: copy.billingKeptActionDeleteLabel,
-    revoke: copy.billingKeptActionRevokeLabel,
-  } as const;
-  return formatCopy(copy.billingKeptActionsMessage, {
-    actions: actions.map((action) => labels[action]).join(", "),
-  });
-}
-
 function SubscriptionNotice({ subscription, copy, localization }: PlanCopy & { subscription: Subscription }) {
   const kept = keptActionsText(copy, subscription.keptActions);
   if (subscription.state === "grace" && subscription.renewalStatus === "confirming") {
@@ -122,19 +109,10 @@ function SubscriptionNotice({ subscription, copy, localization }: PlanCopy & { s
       </Alert>
     );
   }
-  if (subscription.state === "ending" && subscription.periodEnd !== undefined) {
-    const date = formatDateTime(subscription.periodEnd, localization);
-    const body = `${formatCopy(copy.billingEndingBody, { date })} ${kept}`;
-    return (
-      <Alert className="mb-6" title={copy.billingEndingHeading}>
-        {body}
-      </Alert>
-    );
-  }
   if (subscription.state === "ended") {
     return (
       <Alert className="mb-6" title={copy.billingEndedHeading}>
-        {kept}
+        {`${copy.billingPeriodEndedMessage} ${kept}`}
       </Alert>
     );
   }
@@ -146,6 +124,9 @@ function Plans({ overview, copy, localization }: PlanCopy & { overview: Overview
   const checkout = useCheckout();
   const refundRuleId = useId();
   const offers = { copy, localization, checkout, salesOpen, refundRuleId };
+  if (subscription !== undefined && (subscription.state === "active" || subscription.state === "ending")) {
+    return <SubscriptionPanel copy={copy} localization={localization} plans={plans} subscription={subscription} />;
+  }
   const salesNotice = !salesOpen && checkout.refusal === undefined && plans.length > 0;
   return (
     <>

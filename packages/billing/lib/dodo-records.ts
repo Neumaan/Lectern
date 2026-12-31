@@ -150,3 +150,23 @@ export async function cancelDodoSubscription(
   });
   return confirmed !== undefined;
 }
+
+/** Source: https://docs.dodopayments.com/api-reference/subscriptions/patch-subscriptions.md */
+export async function setDodoCancelAtPeriodEnd(
+  dodo: DodoSettings,
+  target: { subscriptionId: string; cancelAtPeriodEnd: boolean; idempotencyKey: string },
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (!safeDodoId(target.subscriptionId)) {
+    throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["subscriptionId"] });
+  }
+  const confirmed = await changeDodo(dodo, {
+    method: "PATCH",
+    path: `/subscriptions/${target.subscriptionId}`,
+    json: { cancel_at_next_billing_date: target.cancelAtPeriodEnd },
+    idempotencyKey: target.idempotencyKey,
+    schema: z.object({ subscription_id: z.string(), cancel_at_next_billing_date: z.boolean() }),
+    signal,
+  });
+  return confirmed !== undefined && confirmed.cancel_at_next_billing_date === target.cancelAtPeriodEnd;
+}

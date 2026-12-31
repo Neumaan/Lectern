@@ -88,6 +88,14 @@ export function createBillingRouter(options: BillingRouterOptions) {
         return customer.startPlanCheckout(principal.tenantId, { ...input, address });
       }),
     },
+    subscription: {
+      cancel: os.subscription.cancel.handler(({ input, context: { principal } }) =>
+        customer.cancelSubscription(principal.tenantId, input),
+      ),
+      undo: os.subscription.undo.handler(({ input, context: { principal } }) =>
+        customer.undoCancellation(principal.tenantId, input),
+      ),
+    },
   });
 }
 
