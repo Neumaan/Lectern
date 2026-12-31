@@ -35,3 +35,4 @@ export const workspaceClient = createWorkspaceClient(__API_ORIGIN__);
 export const preferencesQueryKey = ["account", "preferences"] as const;
 export const profileQueryKey = ["account", "profile"] as const;
 export const billingOverviewQueryKey = ["billing", "overview"] as const;
+export const billingCreditsQueryKey = ["billing", "credits"] as const;

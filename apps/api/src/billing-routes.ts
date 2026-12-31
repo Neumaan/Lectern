@@ -82,6 +82,9 @@ export function createBillingRouter(options: BillingRouterOptions) {
       const profile = authorization === undefined ? undefined : await options.auth?.profile(authorization);
       return customer.overview(principal.tenantId, profile?.email ?? undefined);
     }),
+    credits: os.credits.handler(({ input, context: { principal } }) =>
+      customer.credits(principal.tenantId, input),
+    ),
     checkout: {
       plan: os.checkout.plan.handler(async ({ input, context: { principal, authorization } }) => {
         const address = await readVerifiedAddress(options.auth, authorization);
