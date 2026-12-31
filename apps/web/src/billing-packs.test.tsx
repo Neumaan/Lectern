@@ -18,6 +18,7 @@ const smallPack = {
 test("shows pack credits, price, expiry date and no-refund rule before checkout", async () => {
   const subscription = {
     state: "active",
+    paidAccess: true,
     planKey: "starter",
     intervalMonths: 1,
     monthlyCredits: 300,
@@ -41,6 +42,7 @@ test("shows pack credits, price, expiry date and no-refund rule before checkout"
 test("shows unusable credits notice after access ends and refuses pack purchase", async () => {
   const subscription = {
     state: "ended",
+    paidAccess: false,
     planKey: "starter",
     intervalMonths: 1,
     monthlyCredits: 300,
@@ -61,7 +63,7 @@ test("shows unusable credits notice after access ends and refuses pack purchase"
   render(<Page />);
   await screen.findByText(/100 credits remain, but cannot be used without paid access/u);
   expect(screen.queryByRole("button", { name: "Buy 100 credits" })).toBeNull();
-  expect(screen.getByText("An active plan is required to buy a credit pack.").textContent).toBe(
-    "An active plan is required to buy a credit pack.",
+  expect(screen.getByText("Paid access is required to buy a credit pack.").textContent).toBe(
+    "Paid access is required to buy a credit pack.",
   );
 });

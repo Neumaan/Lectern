@@ -65,10 +65,6 @@ async function placeOrder(
   const first = await findOrder(tx, requestKey);
   if (first !== undefined) {
     assertSameChoice(first, chosen);
-    if (requirePaidAccess !== undefined) {
-      const state = await readSubscriptionState(tx, { graceDays: requirePaidAccess.graceDays, now });
-      if (!state.paidAccess) return { refused: "paid_access_required" as const };
-    }
     return { order: first, customerId };
   }
   if (requirePaidAccess !== undefined) {

@@ -1,5 +1,6 @@
 import type { PrivateAccountClient } from "@acme/api-contract";
 import {
+  dayMs,
   formatCopy,
   formatCurrency,
   formatDateTime,
@@ -8,7 +9,7 @@ import {
   type PublicLocalization,
 } from "@acme/config";
 import { Alert, Button, Card, CardContent } from "@acme/ui";
-import { useId, useState } from "react";
+import { useId } from "react";
 import type { Checkout } from "./billing-checkout.tsx";
 
 type Overview = Awaited<ReturnType<PrivateAccountClient["billing"]["overview"]>>;
@@ -21,8 +22,6 @@ type OfferProps = {
   salesOpen: boolean;
   refundRuleId: string;
 };
-
-const dayMs = 86_400_000;
 
 export function CreditsNotice({
   credits,
@@ -114,9 +113,9 @@ export function CreditPacksSection({
   packs,
   hasPaidAccess,
   showRefundRule,
+  nowMs,
   ...offers
-}: OfferProps & { packs: Pack[]; hasPaidAccess: boolean; showRefundRule: boolean }) {
-  const [nowMs] = useState(() => Date.now());
+}: OfferProps & { packs: Pack[]; hasPaidAccess: boolean; showRefundRule: boolean; nowMs: number }) {
   if (packs.length === 0) return null;
   const { copy, refundRuleId } = offers;
   return (

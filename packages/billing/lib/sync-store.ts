@@ -1,7 +1,7 @@
 import { recordWebhookEventOnce, type Database, type TenantTransaction } from "@acme/db";
 import type { TenantId } from "@acme/ids";
 import { z } from "zod";
-import { creditMonthEnd, creditMonthKey } from "./access.ts";
+import { creditMonthEnd, creditMonthKey, dayMs } from "./access.ts";
 import type { DodoPayment, DodoSubscription } from "./dodo-records.ts";
 import { grantCredits } from "./ledger.ts";
 import { bigintSchema } from "./pricing.ts";
@@ -227,8 +227,6 @@ export async function applyPlanGrant(
   if (grant.expiresAt > now) await grantCredits(tx, grant, now);
   return unknownProduct ? { mismatch: { kind: "unknown_renewal_product", reference: payment.paymentId } } : {};
 }
-
-const dayMs = 86_400_000;
 
 /** Grants a credit pack once per payment, with expiry counted from the purchase date. */
 export async function applyPackGrant(

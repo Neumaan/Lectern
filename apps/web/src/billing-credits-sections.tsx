@@ -21,11 +21,11 @@ import {
   TableRow,
 } from "@acme/ui";
 import { useId } from "react";
+import { keptActionsText } from "./billing-subscription.tsx";
 
 export type CreditsData = Awaited<ReturnType<PrivateAccountClient["billing"]["credits"]>>;
 type Batch = CreditsData["batches"][number];
 type HistoryEntry = CreditsData["history"]["entries"][number];
-type Subscription = NonNullable<CreditsData["subscription"]>;
 
 type CopyLoc = { copy: PublicCopy; localization: PublicLocalization };
 
@@ -47,16 +47,6 @@ const movementLabel = (copy: PublicCopy, kind: HistoryEntry["kind"]) =>
     reversal: copy.billingCreditsKindReversalLabel,
     correction: copy.billingCreditsKindCorrectionLabel,
   })[kind];
-
-function keptActionsText(copy: PublicCopy, actions: Subscription["keptActions"]) {
-  if (actions.length === 0) return "";
-  const labels = {
-    view: copy.billingKeptActionViewLabel,
-    delete: copy.billingKeptActionDeleteLabel,
-    revoke: copy.billingKeptActionRevokeLabel,
-  } as const;
-  return formatCopy(copy.billingKeptActionsMessage, { actions: actions.map((a) => labels[a]).join(", ") });
-}
 
 function formatSignedCredits(amount: number, localization: PublicLocalization) {
   const formatted = formatNumber(Math.abs(amount), localization);
@@ -118,8 +108,8 @@ export function CreditsSummary({ data, copy, localization }: CopyLoc & { data: C
 function BatchRows({ batches, copy, localization }: CopyLoc & { batches: Batch[] }) {
   return (
     <TableBody>
-      {batches.map((batch) => (
-        <TableRow key={`${batch.source}-${batch.startsAt}-${batch.expiresAt}-${batch.credits}`}>
+      {batches.map((batch, index) => (
+        <TableRow key={`${batch.source}-${batch.startsAt}-${batch.expiresAt}-${batch.credits}-${index}`}>
           <TableCell>{sourceLabel(copy, batch.source)}</TableCell>
           <TableCell className="tabular-nums">
             {formatCopy(copy.billingCreditsRemainingOfTotal, {

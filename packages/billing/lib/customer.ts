@@ -1,7 +1,8 @@
 import type { Database } from "@acme/db";
 import type { TenantId } from "@acme/ids";
 import { z } from "zod";
-import { openCardUpdate, toggleCancellation, type CardUpdateResult } from "./card-update.ts";
+import { toggleCancellation } from "./cancellation.ts";
+import { openCardUpdate, type CardUpdateResult } from "./card-update.ts";
 import { refused, startCheckout, type CheckoutOptions, type CheckoutResult } from "./checkout.ts";
 import { syncCustomerAddress } from "./dodo-customer.ts";
 import type { Offer } from "./orders.ts";

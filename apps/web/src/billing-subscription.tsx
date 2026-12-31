@@ -1,4 +1,4 @@
-import type { PrivateAccountClient } from "@acme/api-contract";
+import type { CancellationRefusal, PrivateAccountClient } from "@acme/api-contract";
 import {
   BILLING_SIGN_IN_PATH,
   formatCopy,
@@ -17,7 +17,18 @@ type Overview = Awaited<ReturnType<PrivateAccountClient["billing"]["overview"]>>
 export type Subscription = NonNullable<Overview["subscription"]>;
 
 type PanelCopy = { copy: PublicCopy; localization: PublicLocalization };
-type ChangeState = { run: () => void; pending: boolean; error: Error | null; reset: () => void };
+type ChangeState = {
+  run: () => void;
+  pending: boolean;
+  error: Error | null;
+  refusal: CancellationRefusal | undefined;
+  reset: () => void;
+};
+
+const cancellationRefusalCopy = {
+  not_available: "billingCancelNotAvailableMessage",
+  period_ended: "billingCancelPeriodEndedMessage",
+} as const satisfies Record<CancellationRefusal, keyof PublicCopy>;
 
 export function keptActionsText(copy: PublicCopy, actions: Subscription["keptActions"]) {
   if (actions.length === 0) return "";
@@ -31,11 +42,11 @@ export function keptActionsText(copy: PublicCopy, actions: Subscription["keptAct
   });
 }
 
-function useSubscriptionChange(kind: "cancel" | "undo", onDone?: () => void): ChangeState {
+function useSubscriptionChange(kind: "cancel" | "undo"): ChangeState {
   const requestKey = useRef<string | undefined>(undefined);
   const mutation = useMutation(
     {
-      mutationFn: async () => {
+      mutationFn: async (): Promise<CancellationRefusal | undefined> => {
         const key = requestKey.current ?? crypto.randomUUID();
         requestKey.current = key;
         const client = createWorkspaceAccountClient().billing.subscription;
@@ -44,8 +55,7 @@ function useSubscriptionChange(kind: "cancel" | "undo", onDone?: () => void): Ch
           : client.undo({ requestKey: key }));
         requestKey.current = undefined;
         await workspaceClient.queryClient.invalidateQueries({ queryKey: billingOverviewQueryKey });
-        onDone?.();
-        return result;
+        return result.status === "refused" ? result.reason : undefined;
       },
     },
     workspaceClient.queryClient,
@@ -56,6 +66,7 @@ function useSubscriptionChange(kind: "cancel" | "undo", onDone?: () => void): Ch
     },
     pending: mutation.isPending,
     error: mutation.error,
+    refusal: mutation.data,
     reset: () => {
       requestKey.current = undefined;
       mutation.reset();
@@ -66,24 +77,53 @@ function useSubscriptionChange(kind: "cancel" | "undo", onDone?: () => void): Ch
 function ChangeError({
   copy,
   error,
+  refusal,
   fallback,
   onRetry,
 }: {
   copy: PublicCopy;
   error: Error | null;
+  refusal: CancellationRefusal | undefined;
   fallback: string;
   onRetry: () => void;
 }) {
-  if (error === null) return null;
+  if (error === null && refusal === undefined) return null;
   return (
     <div className="mt-4">
-      <AccountErrorAlert
-        copy={copy}
-        error={error}
-        fallbackMessage={fallback}
-        onRetry={onRetry}
-        signInHref={BILLING_SIGN_IN_PATH}
-      />
+      {refusal === undefined ? (
+        <AccountErrorAlert
+          copy={copy}
+          error={error}
+          fallbackMessage={fallback}
+          onRetry={onRetry}
+          signInHref={BILLING_SIGN_IN_PATH}
+        />
+      ) : (
+        <Alert title={copy[cancellationRefusalCopy[refusal]]} variant="destructive" />
+      )}
+    </div>
+  );
+}
+
+function CancelButtons({
+  copy,
+  pending,
+  onConfirm,
+  onKeep,
+}: {
+  copy: PublicCopy;
+  pending: boolean;
+  onConfirm: () => void;
+  onKeep: () => void;
+}) {
+  return (
+    <div className="mt-4 flex flex-wrap gap-3">
+      <Button disabled={pending} focusableWhenDisabled onClick={onConfirm} type="button" variant="destructive">
+        {pending ? copy.billingCancelPending : copy.billingCancelConfirmAction}
+      </Button>
+      <Button disabled={pending} onClick={onKeep} type="button" variant="outline">
+        {copy.billingCancelKeepAction}
+      </Button>
     </div>
   );
 }
@@ -108,21 +148,9 @@ function CancelConfirmation({
             error={change.error}
             fallback={copy.billingCancelErrorMessage}
             onRetry={change.run}
+            refusal={change.refusal}
           />
-          <div className="mt-4 flex flex-wrap gap-3">
-            <Button
-              disabled={change.pending}
-              focusableWhenDisabled
-              onClick={change.run}
-              type="button"
-              variant="destructive"
-            >
-              {change.pending ? copy.billingCancelPending : copy.billingCancelConfirmAction}
-            </Button>
-            <Button disabled={change.pending} onClick={onKeep} type="button" variant="outline">
-              {copy.billingCancelKeepAction}
-            </Button>
-          </div>
+          <CancelButtons copy={copy} onConfirm={change.run} onKeep={onKeep} pending={change.pending} />
         </CardContent>
       </Card>
     </section>
@@ -176,7 +204,13 @@ function EndingActions({
       <Alert className="mt-4" title={copy.billingEndingHeading}>
         {`${formatCopy(copy.billingEndingBody, { date })} ${kept}`}
       </Alert>
-      <ChangeError copy={copy} error={change.error} fallback={copy.billingUndoErrorMessage} onRetry={change.run} />
+      <ChangeError
+        copy={copy}
+        error={change.error}
+        fallback={copy.billingUndoErrorMessage}
+        onRetry={change.run}
+        refusal={change.refusal}
+      />
       <div className="mt-4">
         <Button disabled={change.pending} focusableWhenDisabled onClick={change.run} type="button">
           {change.pending ? copy.billingUndoPending : copy.billingUndoAction}

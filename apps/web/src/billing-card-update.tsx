@@ -2,19 +2,10 @@ import type { CardUpdateRefusal } from "@acme/api-contract";
 import { BILLING_SIGN_IN_PATH, type PublicCopy } from "@acme/config";
 import { Alert, Button } from "@acme/ui";
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
+import { focusReason, useRestoredPage } from "./billing-focus.ts";
 import { billingOverviewQueryKey, createWorkspaceAccountClient, workspaceClient } from "./workspace-client.ts";
 import { AccountErrorAlert } from "./workspace-recovery.tsx";
-
-function useRestoredPage(unlock: () => void) {
-  useEffect(() => {
-    const restore = (event: PageTransitionEvent) => {
-      if (event.persisted) unlock();
-    };
-    window.addEventListener("pageshow", restore);
-    return () => window.removeEventListener("pageshow", restore);
-  }, [unlock]);
-}
 
 /** Asks Dodo for a hosted card update page and redirects back to billing. Lectern never handles card details. */
 export function useCardUpdate() {
@@ -54,10 +45,6 @@ const refusalCopy = {
   no_subscription: "billingUpdateCardNoSubscriptionMessage",
   subscription_ended: "billingUpdateCardEndedMessage",
 } as const satisfies Record<CardUpdateRefusal, keyof PublicCopy>;
-
-function focusReason(node: HTMLElement | null) {
-  node?.focus();
-}
 
 export function UpdateCardAction({ cardUpdate, copy }: { cardUpdate: CardUpdate; copy: PublicCopy }) {
   return (

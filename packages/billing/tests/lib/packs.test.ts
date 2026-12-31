@@ -275,3 +275,22 @@ test("another account cannot read a pack order under the application role", asyn
   );
   expect(foreignOrders).toEqual([]);
 });
+
+test("retrying an open pack checkout with the same requestKey returns the existing session after access ends", async () => {
+  const { tenantId, database, dodo, customer, seedActivePlan } = await setup();
+  const planEnd = new Date(baseTime.getTime() + 30 * dayMs);
+  await seedActivePlan(baseTime, planEnd, "50");
+  const request = { requestKey: key(51), packKey: "small", address: "buyer@example.com" };
+  const first = await customer.startPackCheckout(tenantId, request);
+  expect(first.status).toBe("open");
+  const endedAt = new Date(planEnd.getTime() + 1_000);
+  await database.withTenant(tenantId, (tx) =>
+    tx.execute(
+      "UPDATE app.subscriptions SET dodo_status = 'cancelled', ended_at = $1 WHERE tenant_id = app.current_tenant_id() AND ended_at IS NULL",
+      [endedAt],
+    ),
+  );
+  dodo.checkout.clock.now = new Date(baseTime.getTime() + 5 * 60_000);
+  const retried = await customer.startPackCheckout(tenantId, request);
+  expect(retried).toEqual(first);
+});

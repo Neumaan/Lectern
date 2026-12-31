@@ -40,7 +40,7 @@ export function creditMonthIndex(anchor: Date, intervalMonths: number, now: Date
   return undefined;
 }
 
-const dayMs = 86_400_000;
+export const dayMs = 86_400_000;
 const failedDodoStatuses = new Set(["on_hold", "past_due", "failed"]);
 export const lostDisputeStatuses = new Set(["dispute_lost", "dispute_accepted", "dispute_expired"]);
 

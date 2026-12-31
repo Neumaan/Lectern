@@ -10,6 +10,7 @@ const creditsPath = `${billingPath}/credits` as const;
 
 /** Billing procedures that change nothing. Any other billing path counts as an account write. */
 export const billingReadPaths: readonly string[] = [overviewPath, creditsPath];
+export const defaultHistoryPageSize = 25;
 
 // Strict, so a product ID, provider cost or margin added upstream fails here instead of reaching a browser.
 const planPriceSchema = z.strictObject({
@@ -54,6 +55,7 @@ const checkoutOutputSchema = z.discriminatedUnion("status", [
 
 const subscriptionSummarySchema = z.strictObject({
   state: z.enum(["active", "ending", "grace", "ended"]),
+  paidAccess: z.boolean(),
   planKey: z.string().min(1),
   intervalMonths: z.int().positive(),
   monthlyCredits: z.int().positive(),

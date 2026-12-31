@@ -12,7 +12,7 @@ import {
 import { Alert, Button, Card, CardContent, Spinner } from "@acme/ui";
 import { useQuery } from "@tanstack/react-query";
 import { createLazyRoute } from "@tanstack/react-router";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { CardUpdateProblem, UpdateCardAction, useCardUpdate } from "./billing-card-update.tsx";
 import { CheckoutProblem, useCheckout, type Checkout } from "./billing-checkout.tsx";
 import { CreditPacksSection, CreditsNotice } from "./billing-packs.tsx";
@@ -122,8 +122,6 @@ function SubscriptionNotice({ subscription, copy, localization }: PlanCopy & { s
   return null;
 }
 
-const paidStates = new Set<Subscription["state"]>(["active", "ending", "grace"]);
-
 function BillingNotices({
   overview,
   cardUpdate,
@@ -131,10 +129,18 @@ function BillingNotices({
   localization,
 }: PlanCopy & { overview: Overview; cardUpdate: ReturnType<typeof useCardUpdate> }) {
   const { subscription, credits } = overview;
-  const canUpdateCard = subscription !== undefined && subscription.state !== "ended";
+  const canUpdateCard = isLiveSubscription(subscription);
   return (
     <>
       {credits && <CreditsNotice credits={credits} copy={copy} localization={localization} />}
+      <p className="mb-6 text-sm">
+        <a
+          className="rounded-sm font-medium text-link hover:text-link-hover hover:underline"
+          href={APP_ROUTES.billingCredits}
+        >
+          {copy.billingViewCreditsLabel}
+        </a>
+      </p>
       {canUpdateCard && <CardUpdateProblem cardUpdate={cardUpdate} copy={copy} />}
       {canUpdateCard && <UpdateCardAction cardUpdate={cardUpdate} copy={copy} />}
     </>
@@ -162,13 +168,20 @@ function PlanCatalogSection({ plans, offers }: { plans: Overview["plans"]; offer
 }
 
 function isLiveSubscription(subscription: Overview["subscription"]): subscription is Subscription {
-  return subscription !== undefined && (subscription.state === "active" || subscription.state === "ending");
+  return subscription !== undefined && subscription.state !== "ended";
 }
 
 function SubscriptionSection({ overview, copy, localization }: PlanCopy & { overview: Overview }) {
   const { subscription, plans } = overview;
   if (isLiveSubscription(subscription)) {
-    return <SubscriptionPanel copy={copy} localization={localization} plans={plans} subscription={subscription} />;
+    return (
+      <>
+        {subscription.state === "grace" && (
+          <SubscriptionNotice subscription={subscription} copy={copy} localization={localization} />
+        )}
+        <SubscriptionPanel copy={copy} localization={localization} plans={plans} subscription={subscription} />
+      </>
+    );
   }
   return subscription ? (
     <SubscriptionNotice subscription={subscription} copy={copy} localization={localization} />
@@ -180,9 +193,10 @@ function Plans({ overview, copy, localization }: PlanCopy & { overview: Overview
   const checkout = useCheckout();
   const cardUpdate = useCardUpdate();
   const refundRuleId = useId();
+  const [nowMs] = useState(() => Date.now());
   const offers = { copy, localization, checkout, salesOpen, refundRuleId };
   const live = isLiveSubscription(subscription);
-  const hasPaidAccess = subscription !== undefined && paidStates.has(subscription.state);
+  const hasPaidAccess = subscription?.paidAccess === true;
   const hasOffers = plans.length > 0 || packs.length > 0;
   const salesNotice = !salesOpen && checkout.refusal === undefined && hasOffers;
   return (
@@ -196,6 +210,7 @@ function Plans({ overview, copy, localization }: PlanCopy & { overview: Overview
       <CreditPacksSection
         {...offers}
         hasPaidAccess={hasPaidAccess}
+        nowMs={nowMs}
         packs={packs}
         showRefundRule={live || plans.length === 0}
       />

@@ -72,6 +72,7 @@ export {
   type RuntimeLimitsOverrides,
 } from "./lib/limits.ts";
 export {
+  dayMs,
   deckLanguageOverridesSchema,
   deckLanguageSchema,
   deckLanguageSettingsSchema,

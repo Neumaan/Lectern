@@ -29,6 +29,7 @@ export function toSubscriptionSummary(
   }
   return {
     state: sub.state,
+    paidAccess: sub.paidAccess,
     planKey: sub.planKey,
     intervalMonths: sub.intervalMonths,
     monthlyCredits: sub.monthlyCredits,

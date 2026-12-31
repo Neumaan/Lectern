@@ -12,6 +12,16 @@ const requestBodySchema = z.object({
 });
 
 const emptyPayload = { available: 0, held: 0, checking: [], batches: [], history: { entries: [] } };
+const emptyOverview = { salesOpen: true, plans: [], packs: [] };
+const smallPack = {
+  key: "small",
+  label: "100 credits",
+  credits: 100,
+  usdCents: 600,
+  taxIncluded: false,
+  validDays: 365,
+  forSale: true,
+};
 
 const walletPayload = {
   available: 750,
@@ -98,7 +108,10 @@ const page2 = {
 
 test("announces loading, retryable error, and empty credit state", async () => {
   let retry = false;
-  harness.respondWith(() => (retry ? rpcJson(emptyPayload) : rpcJson({}, 500)));
+  harness.respondWith((request) => {
+    if (request.url.endsWith("/billing/overview")) return rpcJson(emptyOverview);
+    return retry ? rpcJson(emptyPayload) : rpcJson({}, 500);
+  });
   const Page = harness.state.page;
   render(<Page />);
   expect(screen.getByRole("status").textContent).toBe("Loading");
@@ -118,16 +131,22 @@ test("an expired session links back to billing sign-in", async () => {
   expect(link.getAttribute("href")).toBe("/sign-in#billing");
 });
 
-test("shows available and held credits, batches with expiry, checking holds, and AI action Estimate and charge", async () => {
+test("shows available and reserved credits, batches with expiry, checking reservations, and AI action Estimate and charge", async () => {
   const content = mergePublicContent({
     copy: { billingCreditsHeading: "Credit wallet", billingCreditsSourcePackLabel: "Top-up pack" },
   });
-  harness.respondWith(() => rpcJson(walletPayload), content);
+  harness.respondWith(
+    (request) => (request.url.endsWith("/billing/overview") ? rpcJson(emptyOverview) : rpcJson(walletPayload)),
+    content,
+  );
   const Page = harness.state.page;
   render(<Page />);
   await screen.findByRole("heading", { name: "Credit wallet", level: 1 });
   expect([screen.getByText("750").textContent, screen.getByText("50").textContent]).toEqual(["750", "50"]);
-  expect(screen.getByRole("status").textContent).toContain("10 credits are held while provider cost is checked");
+  expect(screen.getByRole("status").textContent).toContain(
+    "10 credits are reserved while provider cost is checked",
+  );
+  expect(screen.getByText("Reserved credits").textContent).toBe("Reserved credits");
 
   const batchesTable = screen.getByRole("table", { name: "Credit batches" });
   expect(
@@ -152,6 +171,7 @@ test("shows available and held credits, batches with expiry, checking holds, and
 test("pages through ledger history with keyboard-accessible Previous and Next controls", async () => {
   const cursors: Array<string | undefined> = [];
   harness.respondWith(async (request) => {
+    if (request.url.endsWith("/billing/overview")) return rpcJson(emptyOverview);
     const before = requestBodySchema.parse(await request.json()).json?.before;
     cursors.push(before);
     return rpcJson(before === undefined ? page1 : page2);
@@ -177,6 +197,7 @@ test("shows ended-access alert with kept actions when paid access has ended", as
     available: 120,
     subscription: {
       state: "ended",
+      paidAccess: false,
       planKey: "starter",
       intervalMonths: 1,
       monthlyCredits: 300,
@@ -184,11 +205,36 @@ test("shows ended-access alert with kept actions when paid access has ended", as
       keptActions: ["view", "delete"],
     },
   };
-  harness.respondWith(() => rpcJson(payload));
+  harness.respondWith((request) =>
+    request.url.endsWith("/billing/overview") ? rpcJson(emptyOverview) : rpcJson(payload),
+  );
   const Page = harness.state.page;
   render(<Page />);
   const heading = await screen.findByText("Paid access has ended");
   const status = heading.closest("[role='status']");
   expect(status?.textContent).toContain("Your remaining credits cannot be used without paid access.");
   expect(status?.textContent).toContain("view decks, delete decks");
+});
+
+test("shows credit packs on the credits page", async () => {
+  const payload = {
+    ...emptyPayload,
+    subscription: {
+      state: "active",
+      paidAccess: true,
+      planKey: "starter",
+      intervalMonths: 1,
+      monthlyCredits: 300,
+      renewalStatus: "ok",
+      keptActions: ["view", "delete", "revoke"],
+    },
+  };
+  harness.respondWith((request) =>
+    request.url.endsWith("/billing/overview")
+      ? rpcJson({ salesOpen: true, plans: [], packs: [smallPack] })
+      : rpcJson(payload),
+  );
+  const Page = harness.state.page;
+  render(<Page />);
+  expect((await screen.findByRole("button", { name: "Buy 100 credits" })).textContent).toBe("Buy 100 credits");
 });

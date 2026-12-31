@@ -2,7 +2,8 @@ import type { CheckoutRefusal, PrivateAccountClient } from "@acme/api-contract";
 import { BILLING_SIGN_IN_PATH, type PublicCopy } from "@acme/config";
 import { Alert } from "@acme/ui";
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
+import { focusReason, useRestoredPage } from "./billing-focus.ts";
 import { billingOverviewQueryKey, createWorkspaceAccountClient, workspaceClient } from "./workspace-client.ts";
 import { AccountErrorAlert } from "./workspace-recovery.tsx";
 
@@ -12,19 +13,10 @@ export type CheckoutChoice =
   | ({ kind: "plan" } & Omit<PlanCheckoutInput, "requestKey">)
   | ({ kind: "pack" } & Omit<PackCheckoutInput, "requestKey">);
 
-/** The browser can restore a page as it was left, with its buttons still waiting for the payment page. */
-function useRestoredPage(unlock: () => void) {
-  useEffect(() => {
-    const restore = (event: PageTransitionEvent) => {
-      if (event.persisted) unlock();
-    };
-    window.addEventListener("pageshow", restore);
-    return () => window.removeEventListener("pageshow", restore);
-  }, [unlock]);
-}
-
 function offerKeyOf(choice: CheckoutChoice): string {
-  return choice.kind === "plan" ? `plan ${choice.planKey} ${choice.intervalMonths}` : `pack ${choice.packKey}`;
+  return JSON.stringify(
+    choice.kind === "plan" ? ["plan", choice.planKey, choice.intervalMonths] : ["pack", choice.packKey],
+  );
 }
 
 function sendCheckout(choice: CheckoutChoice, requestKey: string) {
@@ -78,11 +70,6 @@ const refusalCopy = {
   checkout_closed: "billingCheckoutClosedMessage",
   paid_access_required: "billingPaidAccessRequiredMessage",
 } as const satisfies Record<CheckoutRefusal, keyof PublicCopy>;
-
-/** Brings the reason into view, because the button that caused it can be far down the page. */
-function focusReason(node: HTMLElement | null) {
-  node?.focus();
-}
 
 /** Why the last checkout did not open. */
 export function CheckoutProblem({ checkout, copy }: { checkout: Checkout; copy: PublicCopy }) {
