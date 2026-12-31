@@ -9,13 +9,14 @@ import type { PublicSettingsStore } from "./public-settings-store.ts";
 export type BillingEmailConfig = Pick<EmailOptions, "brevo" | "delivery">;
 
 export type BillingNotices = {
-  onAccessEnded: (tx: TenantTransaction, subscriptionId: string, now: Date) => Promise<boolean>;
+  graceDays: () => Promise<number>;
+  onAccessEnded: (tx: TenantTransaction, subscriptionId: string) => Promise<boolean>;
   deliverNotices: (tenantId: TenantId) => Promise<void>;
 };
 
-async function readNotices(settingsStore: PublicSettingsStore): Promise<NoticeSettings> {
+async function readBilling(settingsStore: PublicSettingsStore) {
   const { settings } = await settingsStore.read();
-  return billingCatalogFor(settings).notices;
+  return billingCatalogFor(settings);
 }
 
 /** Composes `@acme/email` with billing's notice address reader and published notice templates. */
@@ -34,8 +35,11 @@ export function createBillingNotices(options: {
     logger: options.logger,
   });
   return {
+    async graceDays() {
+      return (await readBilling(options.settingsStore)).graceDays;
+    },
     async onAccessEnded(tx, subscriptionId) {
-      const notices = await readNotices(options.settingsStore);
+      const notices: NoticeSettings = (await readBilling(options.settingsStore)).notices;
       return email.queue(
         tx,
         { key: `access-ended:${subscriptionId}`, notice: "accessEnded", values: {} },
@@ -43,7 +47,7 @@ export function createBillingNotices(options: {
       );
     },
     async deliverNotices(tenantId) {
-      const notices = await readNotices(options.settingsStore);
+      const notices: NoticeSettings = (await readBilling(options.settingsStore)).notices;
       await email.deliver(tenantId, { notices, address: readNoticeAddress });
     },
   };

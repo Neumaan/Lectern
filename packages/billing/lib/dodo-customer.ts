@@ -5,6 +5,7 @@ import type { TenantId } from "@acme/ids";
 import { z } from "zod";
 import { requestCustomer, saveCustomer, updateNoticeAddress, type CustomerRequest } from "./accounts.ts";
 import { changeDodo, isKeyKept, readDodo, requestDodo, type DodoSettings } from "./dodo-client.ts";
+import { safeDodoId } from "./dodo-records.ts";
 
 export type DodoWriter = {
   database: Pick<Database, "withTenant">;
@@ -82,7 +83,7 @@ export async function syncCustomerAddress(
 ): Promise<{ synced: boolean }> {
   const customerId = await database.withTenant(tenantId, (tx) => updateNoticeAddress(tx, address));
   if (customerId === undefined || dodo === undefined) return { synced: true };
-  if (!/^[\w-]+$/u.test(customerId)) return { synced: false };
+  if (!safeDodoId(customerId)) return { synced: false };
   const result = await requestDodo(dodo, {
     method: "PATCH",
     path: `/customers/${customerId}`,

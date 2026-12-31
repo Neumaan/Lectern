@@ -142,7 +142,14 @@ export async function openWallet(tx: TenantTransaction, now: Date): Promise<void
   }
   await grantDueAnnualMonths(tx, now, async (grant) => {
     const id = await insertGrant(tx, grant, now);
-    if (id !== undefined) await post(tx, id, [{ kind: "grant", amount: grant.credits }], { now });
+    if (id === undefined) return;
+    await post(tx, id, [{ kind: "grant", amount: grant.credits }], { now });
+    if (grant.frozen) {
+      await tx.execute(
+        "UPDATE app.credit_grants SET frozen_at = $2 WHERE tenant_id = app.current_tenant_id() AND id = $1",
+        [id, now],
+      );
+    }
   });
 }
 

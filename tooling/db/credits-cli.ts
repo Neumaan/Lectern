@@ -37,7 +37,7 @@ const argsSchema = z
   })
   .refine((value) => value.credits < 0 || value.expiresAt !== undefined, { path: ["expiresAt"] });
 
-function parseArgs(args: readonly string[]): { tenantId: TenantId; correction: Correction } {
+function parseArgs(args: readonly string[], now: Date): { tenantId: TenantId; correction: Correction } {
   if (args.length < 5 || args.length > 6) throw new Error(usage);
   const [tenantId, credits, key, operator, reason, expiresAt] = args;
   const parsed = argsSchema.safeParse({ tenantId, credits, key, operator, reason, expiresAt });
@@ -46,19 +46,24 @@ function parseArgs(args: readonly string[]): { tenantId: TenantId; correction: C
     throw new Error(`Invalid correction arguments: ${fields.join(", ")}`);
   }
   const { tenantId: parsedTenant, ...correction } = parsed.data;
+  if (correction.credits > 0 && (correction.expiresAt === undefined || correction.expiresAt <= now)) {
+    throw new Error("Invalid correction arguments: expiresAt");
+  }
+  if (correction.credits < 0 && correction.expiresAt !== undefined) {
+    throw new Error("Invalid correction arguments: expiresAt");
+  }
   return { tenantId: parsedTenant, correction };
 }
 
 /** Runs an audited credit correction using the owner's direct database credentials. */
 export async function runCreditsCli(args: readonly string[], options: CreditsCliOptions = {}): Promise<void> {
-  const { tenantId, correction } = parseArgs(args);
+  const now = options.now?.() ?? new Date();
+  const { tenantId, correction } = parseArgs(args, now);
   const settings = parseDatabaseEnv(options.env ?? process.env);
   const db = (options.openDatabase ?? createDatabase)({ ...settings, appUrl: settings.migrationUrl });
   const write = options.write ?? ((message: string) => process.stdout.write(message));
   try {
-    const result = await db.withTenant(tenantId, (tx) =>
-      correctCredits(tx, correction, options.now?.() ?? new Date()),
-    );
+    const result = await db.withTenant(tenantId, (tx) => correctCredits(tx, correction, now));
     if (result.status === "refused") {
       write(`Refused: ${result.available} credits available, ${result.needed} needed.\n`);
       process.exitCode = 1;

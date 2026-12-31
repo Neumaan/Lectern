@@ -14,4 +14,5 @@ Status: done
 
 ## Comments
 
-- 2026-12-30. Built on local branch `phase7/billing-address` and merged into `integration/phase7-billing`. Added `updateNoticeAddress`, `syncCustomerAddress` (`PATCH /customers/:id` using `requestDodo` with zero email logging), Dodo fake `PATCH /customers/:id`, and wiring from `billing-routes.ts`, `account-preferences-routes.ts` email verification, and `apps/api/src/index.ts`.
+- 2026-12-30. Built on local branch `phase7/billing-address` and merged into `integration/phase7-billing`. Added `updateNoticeAddress`, `syncCustomerAddress` (`PATCH /customers/:id` using `requestDodo` with zero email logging), Dodo fake `PATCH /customers/:id`, and wiring from `billing-routes.ts`, `account-preferences-routes.ts` email verification, and `apps/api/src/index.ts`. Verified with 30/30 passing Vitest tests (`dodo-customer`, `accounts`, `customer`, `billing-routes`, `account-preferences-routes`, `account-profile`), `oxlint`, policy checks, and `tsc -b`.
+- 2026-12-31. Review fixes on `fix/phase7-review-findings`: reused `safeDodoId` from `dodo-records.ts` in `dodo-customer.ts`.

@@ -1,13 +1,11 @@
 import type { Database, TenantTransaction } from "@acme/db";
 import type { TenantId } from "@acme/ids";
 import { z } from "zod";
-import { evaluateSubscriptionState, type EvaluatedSubscriptionState } from "./access.ts";
+import { evaluateSubscriptionState, lostDisputeStatuses, type EvaluatedSubscriptionState } from "./access.ts";
 import { lockAccount } from "./accounts.ts";
 import type { DodoSettings } from "./dodo-client.ts";
 import { cancelDodoSubscription } from "./dodo-records.ts";
 import { bigintSchema } from "./pricing.ts";
-
-const lostDisputes = new Set(["dispute_lost", "dispute_accepted", "dispute_expired"]);
 
 const subFactSchema = z.object({
   id: z.string(),
@@ -65,7 +63,8 @@ export async function readSubscriptionState(
   if (row === undefined) return evaluateSubscriptionState(undefined, options);
   const fact = subFactSchema.parse(row);
   const reversed =
-    fact.refund_status === "full" || (fact.dispute_status !== null && lostDisputes.has(fact.dispute_status));
+    fact.refund_status === "full" ||
+    (fact.dispute_status !== null && lostDisputeStatuses.has(fact.dispute_status));
   const evaluated = evaluateSubscriptionState(
     {
       dodoStatus: fact.dodo_status,
@@ -113,20 +112,25 @@ export async function endExpiredGrace(
     return { ended: false };
   }
   const key = `end-grace-${state.subscriptionId}`;
-  await cancelDodoSubscription(
+  const confirmed = await cancelDodoSubscription(
     options.dodo,
     state.dodoSubscriptionId,
     key,
     AbortSignal.timeout(options.deadlineMs),
   );
+  if (!confirmed) return { ended: false };
   const now = options.now();
-  await options.database.withTenant(tenantId, async (tx) => {
+  return options.database.withTenant(tenantId, async (tx) => {
     await lockAccount(tx);
+    const current = await readSubscriptionState(tx, { graceDays, now });
+    if (current.state !== "ended" || current.endedAt !== null || current.subscriptionId !== state.subscriptionId) {
+      return { ended: false };
+    }
     await tx.execute(
       `UPDATE app.subscriptions SET dodo_status = 'cancelled', ended_at = COALESCE(ended_at, $2)
         WHERE tenant_id = app.current_tenant_id() AND id = $1`,
       [state.subscriptionId, now],
     );
+    return { ended: true };
   });
-  return { ended: true };
 }

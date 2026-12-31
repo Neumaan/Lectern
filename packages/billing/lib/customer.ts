@@ -150,7 +150,7 @@ async function overviewSubscription(
     const sub = await readSubscriptionState(tx, { graceDays: catalog.graceDays ?? 0, now });
     const queued =
       sub.state === "ended" && sub.subscriptionId !== undefined && options.onAccessEnded !== undefined
-        ? await options.onAccessEnded(tx, sub.subscriptionId, now)
+        ? await options.onAccessEnded(tx, sub.subscriptionId)
         : false;
     return { sub, queued };
   });

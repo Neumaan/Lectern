@@ -260,7 +260,10 @@ type ProcessResources = { database?: Database };
 function createApiFromEnv(env: NodeJS.ProcessEnv, logger = createLogger(), resources: ProcessResources = {}) {
   const startup = loadApiStartup(env, logger);
   const database = resources.database ?? createDatabase(startup.database, undefined, logger);
-  return { api: createApi(logger, { ...startup.options, database }), listen: startup.listen };
+  return {
+    api: createApi(logger, { ...startup.options, email: startup.email, database }),
+    listen: startup.listen,
+  };
 }
 
 export async function start(

@@ -1,4 +1,4 @@
-import { UpstreamFailure } from "@acme/errors";
+import { UpstreamFailure, ValidationFailure } from "@acme/errors";
 import { z } from "zod";
 import { changeDodo, readDodo, requestDodo, type DodoSettings } from "./dodo-client.ts";
 
@@ -91,7 +91,7 @@ const paymentListSchema = z.object({
   items: z.array(dodoPaymentSchema),
 });
 
-const safeId = (id: string) => /^[\w-]+$/u.test(id);
+export const safeDodoId = (id: string) => /^[\w-]+$/u.test(id);
 
 async function readOrMissing<T>(
   dodo: DodoSettings,
@@ -106,12 +106,12 @@ async function readOrMissing<T>(
 }
 
 export function readDodoPayment(dodo: DodoSettings, paymentId: string, signal: AbortSignal) {
-  if (!safeId(paymentId)) return Promise.resolve(undefined);
+  if (!safeDodoId(paymentId)) return Promise.resolve(undefined);
   return readOrMissing(dodo, `/payments/${paymentId}`, dodoPaymentSchema, signal);
 }
 
 export function readDodoSubscription(dodo: DodoSettings, subscriptionId: string, signal: AbortSignal) {
-  if (!safeId(subscriptionId)) return Promise.resolve(undefined);
+  if (!safeDodoId(subscriptionId)) return Promise.resolve(undefined);
   return readOrMissing(dodo, `/subscriptions/${subscriptionId}`, dodoSubscriptionSchema, signal);
 }
 
@@ -120,7 +120,7 @@ export async function readSubscriptionPayments(
   subscriptionId: string,
   signal: AbortSignal,
 ): Promise<DodoPayment[]> {
-  if (!safeId(subscriptionId)) return [];
+  if (!safeDodoId(subscriptionId)) return [];
   const query = encodeURIComponent(subscriptionId);
   const page = await readDodo(dodo, {
     path: `/payments?subscription_id=${query}`,
@@ -136,9 +136,11 @@ export async function cancelDodoSubscription(
   subscriptionId: string,
   idempotencyKey: string,
   signal: AbortSignal,
-): Promise<void> {
-  if (!safeId(subscriptionId)) return;
-  await changeDodo(dodo, {
+): Promise<boolean> {
+  if (!safeDodoId(subscriptionId)) {
+    throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["subscriptionId"] });
+  }
+  const confirmed = await changeDodo(dodo, {
     method: "PATCH",
     path: `/subscriptions/${subscriptionId}`,
     json: { status: "cancelled" },
@@ -146,4 +148,5 @@ export async function cancelDodoSubscription(
     schema: z.object({ subscription_id: z.string() }),
     signal,
   });
+  return confirmed !== undefined;
 }

@@ -10,6 +10,7 @@ const annualTermSchema = z.object({
   monthly_credits: bigintSchema,
   starts_at: z.date(),
   ends_at: z.date(),
+  frozen: z.boolean(),
 });
 
 export type AnnualGrant = {
@@ -19,11 +20,17 @@ export type AnnualGrant = {
   startsAt: Date;
   expiresAt: Date;
   paymentId: string;
+  frozen: boolean;
 };
 
 const activeAnnualTermsSql = `
   SELECT term.subscription_id, term.dodo_payment_id, term.interval_months, term.monthly_credits,
-      term.starts_at, term.ends_at
+      term.starts_at, term.ends_at,
+      EXISTS (
+        SELECT 1 FROM app.credit_grants AS g
+        WHERE g.tenant_id = term.tenant_id AND g.dodo_payment_id = term.dodo_payment_id
+          AND g.frozen_at IS NOT NULL
+      ) AS frozen
     FROM app.subscription_terms AS term
     JOIN app.subscriptions AS sub ON sub.tenant_id = term.tenant_id AND sub.id = term.subscription_id
     JOIN app.payments AS pay ON pay.tenant_id = term.tenant_id AND pay.dodo_payment_id = term.dodo_payment_id
@@ -31,6 +38,7 @@ const activeAnnualTermsSql = `
       AND term.interval_months > 1 AND term.starts_at <= $1 AND term.ends_at > $1
       AND sub.ended_at IS NULL AND pay.status = 'succeeded'
       AND COALESCE(pay.refund_status, '') <> 'full'
+      AND COALESCE(pay.dispute_status, '') NOT IN ('dispute_lost', 'dispute_accepted', 'dispute_expired')
       AND NOT EXISTS (
         SELECT 1 FROM app.credit_grants AS g
         WHERE g.tenant_id = term.tenant_id AND g.dodo_payment_id = term.dodo_payment_id
@@ -57,6 +65,7 @@ export async function grantDueAnnualMonths(
       startsAt,
       expiresAt,
       paymentId: term.dodo_payment_id,
+      frozen: term.frozen,
     });
   }
 }

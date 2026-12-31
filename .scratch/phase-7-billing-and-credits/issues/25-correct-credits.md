@@ -14,4 +14,5 @@ Status: done
 
 ## Comments
 
-- 2026-12-30. Built on local branch `phase7/correct-credits-cli` and merged into `integration/phase7-billing`. Added `tooling/db/credits-cli.ts` and `tooling/db/credits-cli.test.ts` mirroring `staff-cli.ts` and delegating to `@acme/billing`'s `correctCredits` using `migrationUrl`.
+- 2026-12-30. Built on local branch `phase7/correct-credits-cli` and merged into `integration/phase7-billing`. Added `tooling/db/credits-cli.ts` and `tooling/db/credits-cli.test.ts` mirroring `staff-cli.ts` and delegating to `@acme/billing`'s `correctCredits` using `migrationUrl`. Verified with 2/2 passing Vitest tests (`credits-cli.test.ts`), `oxlint`, policy checks, `deps:check` (983 modules, 0 violations), and `tsc -b`.
+- 2026-12-31. Review fixes on `fix/phase7-review-findings`: rejected `expiresAt <= now` for positive corrections and extra `expiresAt` for negative corrections before opening the database; restored `process.exitCode` via `onTestFinished`.

@@ -33,9 +33,10 @@ export type SyncResult =
   | { status: "mismatch"; kind: "unknown_purchase" | "second_subscription" | "unknown_renewal_product" };
 
 export type AccessEndedNotifier = {
-  graceDays?: number | undefined;
+  /** Number of grace days (or a reader run outside any DB transaction). */
+  graceDays?: number | (() => Promise<number>) | undefined;
   /** Runs inside the transaction that first finds paid access ended. Returns true when a notice was queued. */
-  onAccessEnded?: ((tx: TenantTransaction, subscriptionId: string, now: Date) => Promise<boolean>) | undefined;
+  onAccessEnded?: ((tx: TenantTransaction, subscriptionId: string) => Promise<boolean>) | undefined;
   /** Runs after commit when `onAccessEnded` returned true. */
   deliverNotices?: ((tenantId: TenantId) => Promise<void>) | undefined;
 };
@@ -73,6 +74,7 @@ type TenantSyncOutcome =
       kind: "second_subscription" | "unknown_renewal_product";
       reference: string;
       accountTenantId: TenantId;
+      noticeQueued?: boolean;
     };
 
 async function fetchPurchase(
@@ -133,18 +135,39 @@ async function prepareOrderAndFreshness(
 async function maybeQueueAccessEnded(
   tx: TenantTransaction,
   notifier: AccessEndedNotifier,
+  graceDays: number,
   now: Date,
 ): Promise<boolean> {
   if (notifier.onAccessEnded === undefined) return false;
-  const state = await readSubscriptionState(tx, { graceDays: notifier.graceDays ?? 0, now });
+  const state = await readSubscriptionState(tx, { graceDays, now });
   if (state.state !== "ended" || state.subscriptionId === undefined) return false;
-  return notifier.onAccessEnded(tx, state.subscriptionId, now);
+  return notifier.onAccessEnded(tx, state.subscriptionId);
+}
+
+async function resolveGraceDays(graceDays: AccessEndedNotifier["graceDays"]): Promise<number> {
+  return typeof graceDays === "function" ? graceDays() : (graceDays ?? 0);
+}
+
+async function findSecondSubscription(tx: TenantTransaction, subscriptionId: string, tenantId: TenantId) {
+  const [liveRow] = await tx.execute(
+    "SELECT id, dodo_subscription_id FROM app.subscriptions WHERE tenant_id = app.current_tenant_id() AND ended_at IS NULL LIMIT 1",
+  );
+  if (liveRow === undefined || liveSubSchema.parse(liveRow).dodo_subscription_id === subscriptionId) {
+    return undefined;
+  }
+  return {
+    status: "mismatch" as const,
+    kind: "second_subscription" as const,
+    reference: subscriptionId,
+    accountTenantId: tenantId,
+  };
 }
 
 async function applyInTenant(
   tx: TenantTransaction,
   ctx: SyncContext,
   notifier: AccessEndedNotifier,
+  graceDays: number,
 ): Promise<TenantSyncOutcome> {
   const gate = await prepareOrderAndFreshness(tx, ctx);
   if (gate.status !== "ready") return gate;
@@ -155,29 +178,17 @@ async function applyInTenant(
   if (latestSucceeded !== undefined) await markOrderPaid(tx, order.id, ctx.now);
   const { subscription } = ctx.fetched;
   if (subscription === undefined) return { status: "synced" };
-  const [liveRow] = await tx.execute(
-    "SELECT id, dodo_subscription_id FROM app.subscriptions WHERE tenant_id = app.current_tenant_id() AND ended_at IS NULL LIMIT 1",
-  );
-  if (liveRow !== undefined && liveSubSchema.parse(liveRow).dodo_subscription_id !== subscription.subscriptionId) {
-    return {
-      status: "mismatch",
-      kind: "second_subscription",
-      reference: subscription.subscriptionId,
-      accountTenantId: ctx.tenantId,
-    };
-  }
+  const conflict = await findSecondSubscription(tx, subscription.subscriptionId, ctx.tenantId);
+  if (conflict !== undefined) return conflict;
   const subId = await upsertSubscription(tx, order.id, subscription);
-  let mismatch: { kind: "unknown_renewal_product"; reference: string } | undefined;
-  if (order.kind === "plan" && latestSucceeded !== undefined) {
-    const applied = await applyPlanGrant(
-      tx,
-      { order, subId, sub: subscription, payment: latestSucceeded },
-      ctx.now,
-    );
-    mismatch = applied.mismatch;
+  const applied =
+    order.kind === "plan" && latestSucceeded !== undefined
+      ? await applyPlanGrant(tx, { order, subId, sub: subscription, payment: latestSucceeded }, ctx.now)
+      : {};
+  const noticeQueued = await maybeQueueAccessEnded(tx, notifier, graceDays, ctx.now);
+  if (applied.mismatch !== undefined) {
+    return { status: "mismatch", ...applied.mismatch, accountTenantId: ctx.tenantId, noticeQueued };
   }
-  const noticeQueued = await maybeQueueAccessEnded(tx, notifier, ctx.now);
-  if (mismatch !== undefined) return { status: "mismatch", ...mismatch, accountTenantId: ctx.tenantId };
   return { status: "synced", noticeQueued };
 }
 
@@ -200,6 +211,9 @@ async function recordOutcomeMismatch(
   await recordMismatch(database, operationsTenantId, mismatch, { now: now() });
   return { status: "mismatch", kind: outcome.kind };
 }
+
+const didQueueNotice = (outcome: TenantSyncOutcome) =>
+  (outcome.status === "synced" || outcome.status === "mismatch") && outcome.noticeQueued === true;
 
 /**
  * Syncs one payment or subscription from Dodo's current state into Lectern.
@@ -228,12 +242,12 @@ export async function syncPurchase(
     readStartedAt,
     now: now(),
   };
-  const outcome = await database.withTenant(ctx.tenantId, (tx) => applyInTenant(tx, ctx, options));
-  if (outcome.status === "unknown_order" || outcome.status === "mismatch") {
-    return recordOutcomeMismatch(options, outcome, { targetId: target.id, webhook });
-  }
-  if (outcome.status === "synced" && outcome.noticeQueued === true && options.deliverNotices !== undefined) {
-    await options.deliverNotices(ctx.tenantId);
-  }
-  return { status: outcome.status };
+  const graceDays = await resolveGraceDays(options.graceDays);
+  const outcome = await database.withTenant(ctx.tenantId, (tx) => applyInTenant(tx, ctx, options, graceDays));
+  const result =
+    outcome.status === "unknown_order" || outcome.status === "mismatch"
+      ? await recordOutcomeMismatch(options, outcome, { targetId: target.id, webhook })
+      : { status: outcome.status };
+  if (didQueueNotice(outcome)) await options.deliverNotices?.(ctx.tenantId);
+  return result;
 }

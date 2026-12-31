@@ -119,7 +119,7 @@ export async function upsertSubscription(
   return idSchema.parse(row).id;
 }
 
-const termTermsSchema = z.object({
+const agreedTermsSchema = z.object({
   plan_key: z.string(),
   interval_months: bigintSchema,
   usd_cents: bigintSchema,
@@ -128,12 +128,12 @@ const termTermsSchema = z.object({
   dodo_product_id: z.string(),
   settings_version: bigintSchema,
 });
-type TermTerms = z.infer<typeof termTermsSchema>;
+type AgreedTerms = z.infer<typeof agreedTermsSchema>;
 
 async function resolveTermTerms(
   tx: TenantTransaction,
   input: { order: OrderTerms; subId: string; chargedProductId: string },
-): Promise<{ terms: TermTerms; unknownProduct: boolean }> {
+): Promise<{ terms: AgreedTerms; unknownProduct: boolean }> {
   const existing = await tx.execute(
     `SELECT plan_key, interval_months, usd_cents, tax_included, monthly_credits, dodo_product_id, settings_version
       FROM app.subscription_terms
@@ -156,7 +156,7 @@ async function resolveTermTerms(
       unknownProduct: input.chargedProductId !== order.dodo_product_id,
     };
   }
-  const parsed = existing.map((row) => termTermsSchema.parse(row));
+  const parsed = existing.map((row) => agreedTermsSchema.parse(row));
   const matched = parsed.find((row) => row.dodo_product_id === input.chargedProductId);
   if (matched !== undefined) return { terms: matched, unknownProduct: false };
   const latest = parsed[0];
@@ -166,7 +166,7 @@ async function resolveTermTerms(
 
 async function insertSubscriptionTerm(
   tx: TenantTransaction,
-  input: { subId: string; paymentId: string; terms: TermTerms; start: Date; end: Date; now: Date },
+  input: { subId: string; paymentId: string; terms: AgreedTerms; start: Date; end: Date; now: Date },
 ): Promise<void> {
   const { subId, paymentId, terms, start, end, now } = input;
   await tx.execute(
@@ -215,17 +215,14 @@ export async function applyPlanGrant(
     end: periodEnd,
     now,
   });
-  await grantCredits(
-    tx,
-    {
-      source: "plan",
-      key: `${subId}:${creditMonthKey(periodStart)}`,
-      credits: terms.monthly_credits,
-      startsAt: periodStart,
-      expiresAt: creditMonthEnd(periodStart, 0, periodEnd),
-      paymentId: payment.paymentId,
-    },
-    now,
-  );
+  const grant = {
+    source: "plan" as const,
+    key: `${subId}:${creditMonthKey(periodStart)}`,
+    credits: terms.monthly_credits,
+    startsAt: periodStart,
+    expiresAt: creditMonthEnd(periodStart, 0, periodEnd),
+    paymentId: payment.paymentId,
+  };
+  if (grant.expiresAt > now) await grantCredits(tx, grant, now);
   return unknownProduct ? { mismatch: { kind: "unknown_renewal_product", reference: payment.paymentId } } : {};
 }

@@ -98,3 +98,27 @@ test("concurrent wallet reads at the start of an annual credit month grant credi
   );
   expect(count?.["n"]).toBe(2);
 }, 30_000);
+
+test("annual plan stops granting after a lost dispute and freezes new grants during an open dispute", async () => {
+  const jan31 = new Date("2027-01-31T10:00:00.000Z");
+  const feb28 = addUtcMonths(jan31, 1);
+  const mar31 = addUtcMonths(jan31, 2);
+  const { tenantId, database } = await seedAnnual(jan31, "0199f0c0-0000-7000-8000-000000000307", "d");
+
+  await database.withTenant(tenantId, (tx) =>
+    tx.execute("UPDATE app.payments SET dispute_status = 'dispute_opened' WHERE dodo_payment_id = 'pay_d'"),
+  );
+  await database.withTenant(tenantId, (tx) =>
+    tx.execute("UPDATE app.credit_grants SET frozen_at = $1 WHERE dodo_payment_id = 'pay_d'", [feb28]),
+  );
+  const openWallet = await database.withTenant(tenantId, (tx) => readWallet(tx, feb28));
+  expect(openWallet.available).toBe(0);
+  expect(openWallet.batches.every((batch) => batch.frozen)).toBe(true);
+
+  await database.withTenant(tenantId, (tx) =>
+    tx.execute("UPDATE app.payments SET dispute_status = 'dispute_lost' WHERE dodo_payment_id = 'pay_d'"),
+  );
+  const lostWallet = await database.withTenant(tenantId, (tx) => readWallet(tx, mar31));
+  expect(lostWallet.available).toBe(0);
+  expect(lostWallet.batches).toEqual([]);
+}, 30_000);

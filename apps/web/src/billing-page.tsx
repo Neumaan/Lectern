@@ -97,6 +97,7 @@ function PlanCard({ plan, ...offers }: Offers & { plan: Plan }) {
 type Subscription = NonNullable<Overview["subscription"]>;
 
 function keptActionsText(copy: PublicCopy, actions: Subscription["keptActions"]) {
+  if (actions.length === 0) return "";
   const labels = {
     view: copy.billingKeptActionViewLabel,
     delete: copy.billingKeptActionDeleteLabel,
