@@ -45,8 +45,10 @@ test("pins the Starlight shell, workspace link default, and strict preview ports
   });
   const integrations = config.integrations ?? [];
   expect(integrations).toHaveLength(2);
-  const legal = integrations[1];
-  expect(legal && !Array.isArray(legal) ? legal.name : undefined).toBe("site-legal-routes");
+  const publicContent = integrations[1];
+  expect(publicContent && !Array.isArray(publicContent) ? publicContent.name : undefined).toBe(
+    "site-public-content-routes",
+  );
   const integration = integrations[0];
   expect(integration && !Array.isArray(integration) ? integration.name : undefined).toBe("@astrojs/starlight");
   const { locales, ...options } = loaded.starlightOptions;
