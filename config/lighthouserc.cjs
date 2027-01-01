@@ -13,7 +13,18 @@ const assertions = {
   "largest-contentful-paint": ["error", { maxNumericValue: 2500, aggregationMethod: "median" }],
   "cumulative-layout-shift": ["error", { maxNumericValue: 0.1, aggregationMethod: "median" }],
   "total-blocking-time": ["error", { maxNumericValue: 200, aggregationMethod: "median" }],
+  "total-byte-weight": ["error", { maxNumericValue: 512000, aggregationMethod: "median" }],
 };
+
+/** @param {number} javascriptKiB */
+function scriptBudget(javascriptKiB) {
+  return {
+    "resource-summary:script:size": [
+      "error",
+      { maxNumericValue: javascriptKiB * 1024, aggregationMethod: "median" },
+    ],
+  };
+}
 
 module.exports = {
   ci: {
@@ -35,13 +46,14 @@ module.exports = {
       },
     },
     assert: {
-      assertMatrix: uiRoutes.map(({ app, path }) => ({
+      assertMatrix: uiRoutes.map(({ app, path, javascriptKiB }) => ({
         matchingUrlPattern: `^${escapeRegExp(appOrigin(app) + path)}${path === "/" ? "" : "/?"}$`,
         assertions:
           app === "web"
-            ? assertions
+            ? { ...assertions, ...scriptBudget(javascriptKiB) }
             : {
                 ...assertions,
+                ...scriptBudget(javascriptKiB),
                 "categories:seo": ["error", { minScore: 0.95, aggregationMethod: "pessimistic" }],
               },
       })),

@@ -185,8 +185,10 @@ test("the runtime settings script reads within the build's HTTP deadline", async
   expect(sources.some((source) => source.includes("__RUNTIME_CONFIG_DEADLINE_MS__"))).toBe(false);
   expect(runtimeHead[0]).toContain("{appName}: {heading}");
   expect(sources.some((source) => source.includes("__BUILT_TITLE_TEMPLATE__"))).toBe(false);
+  const runtimeClient =
+    sources.find((_, index) => scripts[index]?.includes("runtime-config-client")) ?? runtimeHead[0];
   // The published favicon replaces the built one after load.
-  expect(runtimeHead[0]).toContain(`link[rel~="icon"]`);
+  expect(runtimeClient).toContain(`link[rel~="icon"]`);
   // Each failed read goes to the browser's error reporting rather than falling back silently (D-037).
-  expect(runtimeHead[0]).toContain("reportError(");
+  expect(runtimeClient).toContain("reportError(");
 });
