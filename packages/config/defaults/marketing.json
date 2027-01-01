@@ -1,0 +1,121 @@
+{
+  "sections": [
+    {
+      "key": "hero",
+      "headline": "Write one paragraph. Leave with the deck.",
+      "action": { "label": "Get started", "href": "/sign-up" },
+      "position": 1,
+      "visible": true
+    },
+    { "key": "walkthrough", "headline": "From brief to files", "position": 2, "visible": true },
+    { "key": "how-it-works", "headline": "How it works", "position": 3, "visible": true },
+    { "key": "capabilities", "headline": "Change its clothes, not its argument.", "position": 4, "visible": true },
+    { "key": "templates", "headline": "Or borrow a good one.", "position": 5, "visible": false },
+    { "key": "examples", "headline": "Examples", "position": 6, "visible": false },
+    { "key": "pricing", "headline": "Pay for how much you make.", "position": 7, "visible": true },
+    { "key": "faq", "headline": "Common questions", "position": 8, "visible": true },
+    {
+      "key": "signup",
+      "headline": "Start with a paragraph.",
+      "action": { "label": "Get started", "href": "/sign-up" },
+      "position": 9,
+      "visible": true
+    },
+    { "key": "footer", "headline": "Start with a paragraph.", "position": 10, "visible": true }
+  ],
+  "header": [
+    { "label": "Lectern", "href": "/", "position": 1, "visible": true },
+    {
+      "label": "Product",
+      "position": 2,
+      "visible": true,
+      "items": [
+        { "label": "Features", "href": "/features", "visible": true },
+        { "label": "How it works", "href": "/#how-it-works", "visible": true },
+        { "label": "Examples", "href": "/examples", "visible": false }
+      ]
+    },
+    { "label": "Templates", "href": "/templates", "position": 3, "visible": false },
+    { "label": "Pricing", "href": "/pricing", "position": 4, "visible": true },
+    {
+      "label": "Resources",
+      "position": 5,
+      "visible": true,
+      "items": [
+        { "label": "Help Center", "href": "/help", "visible": true },
+        { "label": "Changelog", "href": "/changelog", "visible": true },
+        { "label": "Contact Support", "href": "/contact", "visible": true },
+        { "label": "Service Status", "href": "/status", "visible": false }
+      ]
+    },
+    { "label": "Sign in", "href": "/sign-in", "position": 6, "visible": true },
+    { "label": "Get started", "href": "/sign-up", "position": 7, "visible": false }
+  ],
+  "footer": [
+    {
+      "label": "Product",
+      "position": 1,
+      "visible": true,
+      "items": [
+        { "label": "Features", "href": "/features", "visible": true },
+        { "label": "Templates", "href": "/templates", "visible": false },
+        { "label": "Pricing", "href": "/pricing", "visible": true }
+      ]
+    },
+    {
+      "label": "Resources",
+      "position": 2,
+      "visible": true,
+      "items": [
+        { "label": "Help Center", "href": "/help", "visible": true },
+        { "label": "Changelog", "href": "/changelog", "visible": true }
+      ]
+    },
+    {
+      "label": "Company",
+      "position": 3,
+      "visible": true,
+      "items": [
+        { "label": "Contact Support", "href": "/contact", "visible": true },
+        { "label": "Service Status", "href": "/status", "visible": false }
+      ]
+    },
+    {
+      "label": "Legal",
+      "position": 4,
+      "visible": true,
+      "items": [
+        { "label": "Terms", "href": "/legal/terms", "visible": false },
+        { "label": "Privacy", "href": "/legal/privacy", "visible": false },
+        { "label": "Refunds", "href": "/legal/refunds", "visible": false }
+      ]
+    }
+  ],
+  "socialLinks": [],
+  "serviceStatusUrl": null,
+  "copyright": "© Lectern",
+  "featuredTemplates": [],
+  "featuredExamples": [],
+  "artwork": null,
+  "motionPreset": "story",
+  "onboardingGuidance": [
+    {
+      "heading": "Write a brief",
+      "body": "Describe what you want to present, who it is for and what they should take away."
+    }
+  ],
+  "defaultBillingInterval": "monthly",
+  "recommendedPlan": "plus",
+  "countries": [],
+  "searchMetadata": [
+    { "page": "/", "title": "Lectern", "description": "Write one paragraph. Leave with the deck." }
+  ],
+  "storyLabel": "Sample deck",
+  "storyCopy": {
+    "outline": "First, an outline. Your sentences, in an order you can change. Nothing is written until you approve it.",
+    "slides": "Then the slides. Your words stay yours. Lectern draws each picture and tags it, so you always know which is which.",
+    "room": "Present from the browser, full screen, with your notes on your side.",
+    "files": "Then it's a file."
+  },
+  "invitationNotice": "Lectern is open by invitation for now. If you have one, sign in."
+}

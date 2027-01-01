@@ -161,6 +161,7 @@ export {
   defaultProductSettings,
   productSettingsSchema,
   projectPublicBranding,
+  marketingSettingsFor,
   projectPublicContent,
   projectPublicFeatures,
   projectPublicLocalization,
