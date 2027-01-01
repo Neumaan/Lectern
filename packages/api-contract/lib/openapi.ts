@@ -1,5 +1,6 @@
 import {
   LABELS_MEDIA_TYPE,
+  MARKETING_MEDIA_TYPE,
   originalUiLabels,
   isOriginalUiLabel,
   CONFIG_PUBLISH_PATH,
@@ -125,14 +126,36 @@ function describeLabels(value: unknown, extended: boolean): boolean {
   return found;
 }
 
+function stripMarketing(value: unknown): boolean {
+  if (!isObject(value) && !Array.isArray(value)) return false;
+  let found = false;
+  for (const [key, child] of Object.entries(value)) {
+    if (key === "properties" && isObject(child) && "marketing" in child) {
+      delete child["marketing"];
+      found = true;
+    }
+    found = stripMarketing(child) || found;
+  }
+  return found;
+}
+
 function addLabelProfile(response: unknown) {
   const content = asRecord(response)?.["content"];
   if (!isObject(content)) return;
   const json = content["application/json"];
-  const extended = structuredClone(json);
-  if (!describeLabels(extended, true)) return;
+  const marketing = structuredClone(json);
+  const hasLabels = describeLabels(marketing, true);
+  const hasMarketing = stripMarketing(structuredClone(json));
+  if (!hasLabels && !hasMarketing) return;
+  if (hasLabels) {
+    const labels = structuredClone(json);
+    describeLabels(labels, true);
+    stripMarketing(labels);
+    content[LABELS_MEDIA_TYPE] = labels;
+  }
   describeLabels(json, false);
-  content[LABELS_MEDIA_TYPE] = extended;
+  stripMarketing(json);
+  if (hasMarketing) content[MARKETING_MEDIA_TYPE] = marketing;
 }
 
 function alignWorkspaceOperation(operation: Record<string, unknown>) {

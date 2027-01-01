@@ -1,4 +1,5 @@
 import {
+  billingCatalogFor,
   defaultProductSettings,
   marketingSettingsFor,
   productSettingsSchema,
@@ -41,7 +42,8 @@ test.each([
   },
   { recommendedPlan: "unknown" },
 ])("refuses invalid marketing settings %j", (marketing) => {
-  expect(productSettingsSchema.safeParse({ ...defaultProductSettings, marketing }).success).toBe(false);
+  const settings = { ...defaultProductSettings, billing: billingCatalogFor(defaultProductSettings), marketing };
+  expect(productSettingsSchema.safeParse(settings).success).toBe(false);
 });
 
 test("delivers visible entries in position order and drops groups without visible links", () => {

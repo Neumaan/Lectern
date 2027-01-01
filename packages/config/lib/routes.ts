@@ -29,6 +29,7 @@ export const ADMIN_CONFIG_PATH = "/admin/config";
 export const CONFIG_INTERNAL_PREFIX = "/internal/config";
 export const CONFIG_HISTORY_PATH = `${CONFIG_INTERNAL_PREFIX}/history`;
 export const LABELS_MEDIA_TYPE = "application/json; profile=labels";
+export const MARKETING_MEDIA_TYPE = "application/json; profile=marketing";
 export const CONFIG_HISTORY_ACCEPT = "application/json; profile=billing";
 export const CONFIG_REVIEW_PATH = `${CONFIG_INTERNAL_PREFIX}/review`;
 export const CONFIG_PUBLISH_PATH = `${CONFIG_INTERNAL_PREFIX}/publish`;

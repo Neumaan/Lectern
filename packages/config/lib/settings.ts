@@ -17,7 +17,7 @@ import {
   visibleMarketingContent,
   type MarketingSettings,
 } from "./marketing.ts";
-import { billingCatalogFor, billingCatalogSchema } from "./plans.ts";
+import { billingCatalogSchema } from "./plans.ts";
 import { brandingOverridesSchema, faviconUrlSchema, mergeBranding } from "./site.ts";
 import {
   deckLanguageOverridesSchema,
@@ -101,7 +101,7 @@ export const productSettingsSchema = z
   .refine(
     (settings) => {
       const key = settings.marketing?.recommendedPlan;
-      return key == null || billingCatalogFor(settings).plans.some((plan) => plan.key === key);
+      return key == null || !settings.billing || settings.billing.plans.some((plan) => plan.key === key);
     },
     { path: ["marketing", "recommendedPlan"], message: "Choose a plan in the billing catalog." },
   );
@@ -186,18 +186,22 @@ export function projectPublicBranding(settings: ProductSettings) {
   });
 }
 
-export function marketingSettingsFor(settings: ProductSettings): MarketingSettings {
+type PlanAvailability = readonly { readonly key: string; readonly visible: boolean }[];
+
+export function marketingSettingsFor(
+  settings: ProductSettings,
+  plans: PlanAvailability | undefined = settings.billing?.plans,
+): MarketingSettings {
   const marketing = marketingSettingsSchema.parse(
     { ...defaultMarketingSettings, ...settings.marketing },
     { jitless: true },
   );
-  const available = billingCatalogFor(settings).plans.some(
-    (plan) => plan.visible && plan.key === marketing.recommendedPlan,
-  );
+  if (!plans) return marketing;
+  const available = plans.some((plan) => plan.visible && plan.key === marketing.recommendedPlan);
   return { ...marketing, recommendedPlan: available ? marketing.recommendedPlan : null };
 }
 
-export function projectPublicContent(settings: ProductSettings): PublicContent {
+export function projectPublicContent(settings: ProductSettings, plans?: PlanAvailability): PublicContent {
   const content = mergePublicContent({
     navigation: settings.navigation,
     copy: settings.copy,
@@ -206,7 +210,7 @@ export function projectPublicContent(settings: ProductSettings): PublicContent {
   });
   return settings.marketing === undefined
     ? content
-    : { ...content, marketing: visibleMarketingContent(marketingSettingsFor(settings)) };
+    : { ...content, marketing: visibleMarketingContent(marketingSettingsFor(settings, plans)) };
 }
 
 export function projectPublicFeatures(settings: ProductSettings): PublicFeatures {
