@@ -126,10 +126,21 @@ async function runWithReconcile(
   }
 }
 
+function requireRecommendedPlan(settings: ProductSettings) {
+  const key = settings.marketing?.recommendedPlan;
+  if (key == null || billingCatalogFor(settings).plans.some((plan) => plan.key === key)) return;
+  throw new ValidationFailure({
+    code: "VALIDATION_ERROR",
+    fields: ["marketing"],
+    issues: [{ path: "settings.marketing.recommendedPlan", message: "Choose a plan in the billing catalog." }],
+  });
+}
+
 async function executeReview(deps: ServiceDeps, actor: ConfigActor | undefined, raw: unknown) {
   const authorized = requireConfigAction(actor, "publish");
   const parsed = reviewRequestSchema.safeParse(raw);
   if (!parsed.success) throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["settings"] });
+  requireRecommendedPlan(parsed.data.settings);
   const active = await deps.database.withTenant(authorized.tenantId, (tx) =>
     getActiveConfigEnvelope(tx, authorized.tenantId),
   );
@@ -146,6 +157,7 @@ async function executePublish(deps: ServiceDeps, actor: ConfigActor | undefined,
   const parsed = publishRequestSchema.safeParse(raw);
   if (!parsed.success) throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["publish"] });
   const input = parsed.data;
+  requireRecommendedPlan(input.settings);
   const requestHash = computeConfigRequestHash({
     operation: "publish",
     expectedVersion: input.expectedVersion,

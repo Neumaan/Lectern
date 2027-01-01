@@ -214,6 +214,7 @@ test("reviews every product settings field the schema declares", async () => {
     "branding",
     "termsVersion",
     "billing",
+    "marketing",
   ]);
   await service.publish(operator, { expectedVersion: 0, idempotencyKey: "review-fields", settings: published });
   const candidate = {
@@ -227,4 +228,7 @@ test("reviews every product settings field the schema declares", async () => {
     "rateLimits",
     "branding",
   ]);
+  await expect(
+    service.review(operator, { settings: { ...published, marketing: { recommendedPlan: "unknown" } } }),
+  ).rejects.toBeInstanceOf(ValidationFailure);
 }, 30_000);

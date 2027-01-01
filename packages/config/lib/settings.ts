@@ -10,6 +10,13 @@ import {
 } from "./content.ts";
 import { featuresOverridesSchema, mergeFeatures, type PublicFeatures } from "./features.ts";
 import { runtimeLimitsOverridesSchema } from "./limits.ts";
+import {
+  defaultMarketingSettings,
+  marketingOverridesSchema,
+  marketingSettingsSchema,
+  visibleMarketingContent,
+  type MarketingSettings,
+} from "./marketing.ts";
 import { billingCatalogSchema } from "./plans.ts";
 import { brandingOverridesSchema, faviconUrlSchema, mergeBranding } from "./site.ts";
 import {
@@ -84,11 +91,19 @@ export const productSettingsSchema = z
     branding: brandingOverridesSchema.optional(),
     termsVersion: termsVersionSchema.optional(),
     billing: billingCatalogSchema.optional(),
+    marketing: marketingOverridesSchema.optional(),
   })
   .strict()
   .refine(
     (settings) => new Set(settings.artifactTypes.map((item) => item.key)).size === settings.artifactTypes.length,
     "Artifact type keys must be unique.",
+  )
+  .refine(
+    (settings) => {
+      const key = settings.marketing?.recommendedPlan;
+      return key == null || !settings.billing || settings.billing.plans.some((plan) => plan.key === key);
+    },
+    { path: ["marketing", "recommendedPlan"], message: "Choose a plan in the billing catalog." },
   );
 
 export const publishedSettingsEnvelopeSchema = z
@@ -171,13 +186,31 @@ export function projectPublicBranding(settings: ProductSettings) {
   });
 }
 
-export function projectPublicContent(settings: ProductSettings): PublicContent {
-  return mergePublicContent({
+type PlanAvailability = readonly { readonly key: string; readonly visible: boolean }[];
+
+export function marketingSettingsFor(
+  settings: ProductSettings,
+  plans: PlanAvailability | undefined = settings.billing?.plans,
+): MarketingSettings {
+  const marketing = marketingSettingsSchema.parse(
+    { ...defaultMarketingSettings, ...settings.marketing },
+    { jitless: true },
+  );
+  if (!plans) return marketing;
+  const available = plans.some((plan) => plan.visible && plan.key === marketing.recommendedPlan);
+  return { ...marketing, recommendedPlan: available ? marketing.recommendedPlan : null };
+}
+
+export function projectPublicContent(settings: ProductSettings, plans?: PlanAvailability): PublicContent {
+  const content = mergePublicContent({
     navigation: settings.navigation,
     copy: settings.copy,
     signIn: settings.signIn,
     uiLabels: settings.uiLabels,
   });
+  return settings.marketing === undefined
+    ? content
+    : { ...content, marketing: visibleMarketingContent(marketingSettingsFor(settings, plans)) };
 }
 
 export function projectPublicFeatures(settings: ProductSettings): PublicFeatures {

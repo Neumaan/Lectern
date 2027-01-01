@@ -1,6 +1,7 @@
 import { z } from "zod";
 import contentDefaults from "../defaults/content.json" with { type: "json" };
 import { copyTokenPattern, publicCopySchema, safeTextSchema, templateTextSchema } from "./content-copy.ts";
+import { marketingSettingsSchema } from "./marketing.ts";
 
 export { publicCopySchema } from "./content-copy.ts";
 
@@ -197,6 +198,7 @@ export const publicContentSchema = z
     copy: publicCopySchema,
     signIn: signInCopySchema,
     uiLabels: uiLabelsSchema,
+    marketing: marketingSettingsSchema.optional(),
   })
   .strict();
 
@@ -211,7 +213,9 @@ export type SignInCopy = z.infer<typeof signInCopySchema>;
 export type UiLabels = z.infer<typeof uiLabelsSchema>;
 export type PublicContent = z.infer<typeof publicContentSchema>;
 export type ContentOverrides = {
-  [S in keyof PublicContent]?: { [K in keyof PublicContent[S]]?: PublicContent[S][K] | undefined } | undefined;
+  [S in Exclude<keyof PublicContent, "marketing">]?:
+    | { [K in keyof PublicContent[S]]?: PublicContent[S][K] | undefined }
+    | undefined;
 };
 
 export const defaultPublicContent: PublicContent = publicContentSchema.parse(contentDefaults, { jitless: true });

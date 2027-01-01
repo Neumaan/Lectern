@@ -4,6 +4,7 @@ import {
   CONFIG_REVIEW_PATH,
   CONFIG_ROLLBACK_PATH,
   LABELS_MEDIA_TYPE,
+  MARKETING_MEDIA_TYPE,
   originalUiLabels,
   isOriginalUiLabel,
 } from "@acme/config";
@@ -21,7 +22,12 @@ const labelPaths = new Set([
 
 const labels = z.record(z.string(), z.string());
 
+function stripMarketing(key: string, value: unknown) {
+  return key === "marketing" ? undefined : value;
+}
+
 function originalLabelsOnly(key: string, value: unknown) {
+  if (key === "marketing") return undefined;
   return key === "uiLabels" ? originalUiLabels(labels.parse(value)) : value;
 }
 
@@ -31,9 +37,14 @@ export const sendLabelProfile: onSendHookHandler = (request, reply, payload, don
   if (!labelPaths.has(request.url.split("?", 1)[0] ?? "")) return done(null, payload);
   const vary = reply.getHeader("vary");
   reply.header("vary", vary ? `${String(vary)}, Accept` : "Accept");
-  if (request.headers.accept === LABELS_MEDIA_TYPE) {
-    reply.type(LABELS_MEDIA_TYPE);
+  const accept = request.headers.accept;
+  if (accept === MARKETING_MEDIA_TYPE) {
+    reply.type(MARKETING_MEDIA_TYPE);
     return done(null, payload);
+  }
+  if (accept === LABELS_MEDIA_TYPE) {
+    reply.type(LABELS_MEDIA_TYPE);
+    return done(null, typeof payload === "string" ? JSON.stringify(JSON.parse(payload, stripMarketing)) : payload);
   }
   done(null, typeof payload === "string" ? JSON.stringify(JSON.parse(payload, originalLabelsOnly)) : payload);
 };

@@ -4,6 +4,7 @@ import {
   CONFIG_REVIEW_PATH,
   defaultPublicContent,
   LABELS_MEDIA_TYPE,
+  MARKETING_MEDIA_TYPE,
 } from "@acme/config";
 import Fastify from "fastify";
 import { expect, onTestFinished, test } from "vitest";
@@ -49,8 +50,9 @@ test("only profile readers receive newer labels, including in pending delivery r
   onTestFinished(() => api.close());
   api.addHook("onSend", sendLabelProfile);
   const uiLabels = { close: "Shut", dockPanel: "Dock panel" };
+  const marketing = { defaultBillingInterval: "annual" };
   api.post(CONFIG_PUBLISH_PATH, (_request, reply) =>
-    reply.code(202).send({ envelope: { settings: { uiLabels } } }),
+    reply.code(202).send({ envelope: { settings: { uiLabels, marketing } } }),
   );
   const plain = await api.inject({ method: "POST", url: CONFIG_PUBLISH_PATH });
   const current = await api.inject({
@@ -58,9 +60,16 @@ test("only profile readers receive newer labels, including in pending delivery r
     url: CONFIG_PUBLISH_PATH,
     headers: { accept: LABELS_MEDIA_TYPE },
   });
+  const withMarketing = await api.inject({
+    method: "POST",
+    url: CONFIG_PUBLISH_PATH,
+    headers: { accept: MARKETING_MEDIA_TYPE },
+  });
   expect(plain.json()).toEqual({ envelope: { settings: { uiLabels: { close: "Shut" } } } });
   expect(current.json()).toEqual({ envelope: { settings: { uiLabels } } });
   expect(current.headers["content-type"]).toContain(LABELS_MEDIA_TYPE);
+  expect(withMarketing.json()).toEqual({ envelope: { settings: { uiLabels, marketing } } });
+  expect(withMarketing.headers["content-type"]).toContain(MARKETING_MEDIA_TYPE);
 });
 
 test("blocks a legacy publish when the active version has overrides the editor cannot see", () => {
