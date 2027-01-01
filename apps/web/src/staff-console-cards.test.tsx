@@ -132,15 +132,15 @@ test("previews the reviewed artwork, motion and billing interval before publishi
       })}
     />,
   );
-  expect(screen.getByRole("img", { name: "Deck cover" }).getAttribute("src")).toBe(
+  expect([
+    screen.getByRole("img", { name: "Deck cover" }).getAttribute("src"),
+    screen.getByText(copy.staffConsoleMotionStillLabel, { exact: true }).textContent,
+    screen.getByText(copy.staffConsoleIntervalAnnualLabel, { exact: true }).textContent,
+  ]).toEqual([
     "https://site.example.test/deck.webp",
-  );
-  expect(screen.getByText(copy.staffConsoleMotionStillLabel, { exact: true }).textContent).toBe(
     copy.staffConsoleMotionStillLabel,
-  );
-  expect(screen.getByText(copy.staffConsoleIntervalAnnualLabel, { exact: true }).textContent).toBe(
     copy.staffConsoleIntervalAnnualLabel,
-  );
+  ]);
 });
 
 test("rollback card lists retained versions, marks the active one, and reports selections", () => {
