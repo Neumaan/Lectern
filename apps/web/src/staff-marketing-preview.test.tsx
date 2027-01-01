@@ -4,7 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { MarketingPreview } from "./staff-marketing-preview.tsx";
 
-const { copy } = defaultPublicContent;
+const { uiLabels } = defaultPublicContent;
 
 afterEach(() => {
   cleanup();
@@ -21,25 +21,27 @@ test("shows the site-resolved artwork, still motion label and annual interval", 
       defaultBillingInterval: "annual" as const,
     },
   };
-  render(<MarketingPreview copy={copy} settings={settings} />);
+  render(<MarketingPreview settings={settings} uiLabels={uiLabels} />);
   expect(screen.getByRole("img", { name: "Deck cover" }).getAttribute("src")).toBe(
     "https://site.example.test/deck.webp",
   );
-  expect(screen.getByText(copy.staffConsoleMotionStillLabel, { exact: true }).textContent).toBe(
-    copy.staffConsoleMotionStillLabel,
+  expect(screen.getByText(uiLabels.staffConsoleMotionStillLabel, { exact: true }).textContent).toBe(
+    uiLabels.staffConsoleMotionStillLabel,
   );
-  expect(screen.getByText(copy.staffConsoleIntervalAnnualLabel, { exact: true }).textContent).toBe(
-    copy.staffConsoleIntervalAnnualLabel,
+  expect(screen.getByText(uiLabels.staffConsoleIntervalAnnualLabel, { exact: true }).textContent).toBe(
+    uiLabels.staffConsoleIntervalAnnualLabel,
   );
 });
 
 test("shows the empty artwork message, story motion label and monthly interval by default", () => {
-  render(<MarketingPreview copy={copy} settings={defaultProductSettings} />);
-  expect(screen.getByText(copy.staffConsoleNoArtworkMessage).textContent).toBe(copy.staffConsoleNoArtworkMessage);
-  expect(screen.getByText(copy.staffConsoleMotionStoryLabel, { exact: true }).textContent).toBe(
-    copy.staffConsoleMotionStoryLabel,
+  render(<MarketingPreview settings={defaultProductSettings} uiLabels={uiLabels} />);
+  expect(screen.getByText(uiLabels.staffConsoleNoArtworkMessage).textContent).toBe(
+    uiLabels.staffConsoleNoArtworkMessage,
   );
-  expect(screen.getByText(copy.staffConsoleIntervalMonthlyLabel, { exact: true }).textContent).toBe(
-    copy.staffConsoleIntervalMonthlyLabel,
+  expect(screen.getByText(uiLabels.staffConsoleMotionStoryLabel, { exact: true }).textContent).toBe(
+    uiLabels.staffConsoleMotionStoryLabel,
+  );
+  expect(screen.getByText(uiLabels.staffConsoleIntervalMonthlyLabel, { exact: true }).textContent).toBe(
+    uiLabels.staffConsoleIntervalMonthlyLabel,
   );
 });

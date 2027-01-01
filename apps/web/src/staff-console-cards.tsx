@@ -1,4 +1,4 @@
-import { AUDIT_REASON_MAX_LENGTH, type PublicCopy } from "@acme/config";
+import { AUDIT_REASON_MAX_LENGTH, type PublicCopy, type UiLabels } from "@acme/config";
 import {
   Alert,
   Badge,
@@ -19,7 +19,15 @@ import { MarketingPreview } from "./staff-marketing-preview.tsx";
 
 type BusyAction = "review" | "publish" | "rollback" | "repair" | "readiness" | undefined;
 
-function ReviewSummary({ copy, review }: { copy: PublicCopy; review: ConfigReviewResponse }) {
+function ReviewSummary({
+  copy,
+  uiLabels,
+  review,
+}: {
+  copy: PublicCopy;
+  uiLabels: UiLabels;
+  review: ConfigReviewResponse;
+}) {
   return (
     <Card className="mt-4">
       <CardHeader>
@@ -44,7 +52,7 @@ function ReviewSummary({ copy, review }: { copy: PublicCopy; review: ConfigRevie
           </div>
         )}
         {review.changedFields.includes("marketing") && (
-          <MarketingPreview copy={copy} settings={review.candidate} />
+          <MarketingPreview settings={review.candidate} uiLabels={uiLabels} />
         )}
       </CardContent>
     </Card>
@@ -114,6 +122,7 @@ function DraftJsonField(props: {
 
 type PublishCardProps = {
   copy: PublicCopy;
+  uiLabels: UiLabels;
   draft: string;
   publishReason: string;
   publishKey: string;
@@ -129,7 +138,7 @@ type PublishCardProps = {
 };
 
 export function PublishCard(props: PublishCardProps) {
-  const { copy, busy } = props;
+  const { copy, busy, uiLabels, review } = props;
   return (
     <Card>
       <CardHeader>
@@ -163,7 +172,7 @@ export function PublishCard(props: PublishCardProps) {
             publishEnabled={props.publishEnabled}
           />
         </form>
-        {props.review !== undefined && <ReviewSummary copy={copy} review={props.review} />}
+        {review !== undefined && <ReviewSummary copy={copy} review={review} uiLabels={uiLabels} />}
       </CardContent>
     </Card>
   );

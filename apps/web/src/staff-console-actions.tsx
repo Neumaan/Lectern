@@ -1,4 +1,4 @@
-import type { PublicContent, PublicCopy } from "@acme/config";
+import type { PublicContent, PublicCopy, UiLabels } from "@acme/config";
 import { Button } from "@acme/ui";
 import { useState, type SubmitEvent } from "react";
 import { PublishCard, RollbackCard } from "./staff-console-cards.tsx";
@@ -99,6 +99,7 @@ function runPublishDraft(
 
 type ActionCardsProps = {
   copy: PublicCopy;
+  uiLabels: UiLabels;
   history: ConfigHistory | undefined;
   drafts: ReturnType<typeof useActionDrafts>;
   runner: ReturnType<typeof useStaffActionRunner>;
@@ -106,7 +107,7 @@ type ActionCardsProps = {
   onHistoryInvalidated: () => void;
 };
 
-function PublishActionCard({ copy, history, drafts, runner, onHistoryInvalidated }: ActionCardsProps) {
+function PublishActionCard({ copy, uiLabels, history, drafts, runner, onHistoryInvalidated }: ActionCardsProps) {
   const expectedVersion = drafts.comparedVersion;
   const onSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -127,6 +128,7 @@ function PublishActionCard({ copy, history, drafts, runner, onHistoryInvalidated
     <PublishCard
       busy={runner.busy}
       copy={copy}
+      uiLabels={uiLabels}
       draft={drafts.draft}
       onDraftChange={drafts.changeDraft}
       onReasonChange={drafts.changePublishReason}
@@ -224,10 +226,10 @@ type StaffConsoleActionsProps = {
 export function StaffConsoleActions(props: StaffConsoleActionsProps) {
   const { content, history, onHistoryInvalidated, onReverify } = props;
   const createKey = props.createIdempotencyKey ?? defaultIdempotencyKey;
-  const { copy } = content;
+  const { copy, uiLabels } = content;
   const drafts = useActionDrafts(history, createKey);
   const runner = useStaffActionRunner(copy);
-  const reloadAfterConflict = () => {
+  const reload = () => {
     runner.setFeedback(undefined);
     runner.setReverification(undefined);
     drafts.setPublishKey(createKey());
@@ -235,7 +237,7 @@ export function StaffConsoleActions(props: StaffConsoleActionsProps) {
     drafts.activeVersionChanged();
     onHistoryInvalidated();
   };
-  const cardProps: ActionCardsProps = { copy, createKey, drafts, history, onHistoryInvalidated, runner };
+  const card = { copy, uiLabels, createKey, drafts, history, onHistoryInvalidated, runner };
   return (
     <section aria-labelledby="staff-actions-heading" className="space-y-4">
       <QuickOpsHeader
@@ -255,9 +257,9 @@ export function StaffConsoleActions(props: StaffConsoleActionsProps) {
           requestId={runner.reverification.requestId}
         />
       )}
-      <ActionFeedbackAlert copy={copy} feedback={runner.feedback} onReloadAfterConflict={reloadAfterConflict} />
-      <PublishActionCard {...cardProps} />
-      <RollbackActionCard {...cardProps} />
+      <ActionFeedbackAlert copy={copy} feedback={runner.feedback} onReloadAfterConflict={reload} />
+      <PublishActionCard {...card} />
+      <RollbackActionCard {...card} />
     </section>
   );
 }

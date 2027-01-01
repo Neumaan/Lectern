@@ -74,7 +74,7 @@ test("loads history from a newer API and keeps the settings this build does not 
     return jsonResponse({ ...history, versions });
   });
   const result = await client.fetchConfigHistory();
-  expect(accepts).toEqual(["application/json; profile=labels"]);
+  expect(accepts).toEqual(["application/json; profile=marketing"]);
   expect(result).toEqual({ kind: "ok", data: { ...history, versions } });
 });
 

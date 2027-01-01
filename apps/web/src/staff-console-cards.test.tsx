@@ -6,7 +6,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { PublishCard, RollbackCard } from "./staff-console-cards.tsx";
 import { twoVersionHistory } from "./tests/staff-fixtures.ts";
 
-const { copy } = defaultPublicContent;
+const { copy, uiLabels } = defaultPublicContent;
 
 afterEach(cleanup);
 
@@ -36,6 +36,7 @@ function publishProps(
 ): ComponentProps<typeof PublishCard> {
   return {
     copy,
+    uiLabels,
     draft: "{}",
     publishReason: "",
     publishKey: "card-pub-key",
@@ -134,12 +135,12 @@ test("previews the reviewed artwork, motion and billing interval before publishi
   );
   expect([
     screen.getByRole("img", { name: "Deck cover" }).getAttribute("src"),
-    screen.getByText(copy.staffConsoleMotionStillLabel, { exact: true }).textContent,
-    screen.getByText(copy.staffConsoleIntervalAnnualLabel, { exact: true }).textContent,
+    screen.getByText(uiLabels.staffConsoleMotionStillLabel, { exact: true }).textContent,
+    screen.getByText(uiLabels.staffConsoleIntervalAnnualLabel, { exact: true }).textContent,
   ]).toEqual([
     "https://site.example.test/deck.webp",
-    copy.staffConsoleMotionStillLabel,
-    copy.staffConsoleIntervalAnnualLabel,
+    uiLabels.staffConsoleMotionStillLabel,
+    uiLabels.staffConsoleIntervalAnnualLabel,
   ]);
 });
 
