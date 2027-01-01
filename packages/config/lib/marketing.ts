@@ -89,6 +89,7 @@ export const marketingSettingsSchema = z.strictObject({
   footer: z.array(group).max(4).refine(hasDistinctPositions, positionMessage),
   socialLinks: z.array(z.strictObject({ label, href: httpsUrl })).max(8),
   serviceStatusUrl: httpsUrl.nullable(),
+  supportEmail: z.email().max(254).nullable(),
   copyright: safeTextSchema(120),
   featuredTemplates: featuredKeys,
   featuredExamples: featuredKeys,

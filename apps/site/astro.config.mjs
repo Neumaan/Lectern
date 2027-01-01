@@ -23,7 +23,10 @@ export const starlightOptions = {
     },
   },
   pagefind: false,
-  components: { Head: fileURLToPath(new URL("./src/components/RuntimeHead.astro", import.meta.url)) },
+  components: {
+    Head: fileURLToPath(new URL("./src/components/RuntimeHead.astro", import.meta.url)),
+    ThemeProvider: fileURLToPath(new URL("./src/components/StarlightThemeProvider.astro", import.meta.url)),
+  },
 };
 
 export default defineConfig({

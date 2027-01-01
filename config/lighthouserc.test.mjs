@@ -9,8 +9,11 @@ const budgets = /** @type {const} */ ([
   ["largest-contentful-paint", "maxNumericValue", 2500, "median"],
   ["cumulative-layout-shift", "maxNumericValue", 0.1, "median"],
   ["total-blocking-time", "maxNumericValue", 200, "median"],
+  ["total-byte-weight", "maxNumericValue", 512000, "median"],
 ]);
 const seoBudget = /** @type {const} */ (["categories:seo", "minScore", 0.95, "pessimistic"]);
+const scriptBudget = (/** @type {number} */ kib) =>
+  /** @type {const} */ (["resource-summary:script:size", "maxNumericValue", kib * 1024, "median"]);
 
 test("configures deterministic three-sample mobile collection for all routes", () => {
   const { collect, upload } = config.ci;
@@ -52,7 +55,9 @@ test("enforces route-specific performance, accessibility and SEO budgets", () =>
       new RegExp(matchingUrlPattern, "u").test(url),
     );
     assert.equal(matches.length, 1, url);
-    const routeBudgets = url.endsWith("/app") ? budgets : [...budgets, seoBudget];
+    const routeBudgets = url.endsWith("/app")
+      ? [...budgets, scriptBudget(250)]
+      : [...budgets, scriptBudget(100), seoBudget];
     const assertions = Object.fromEntries(
       routeBudgets.map(([audit, limit, value, aggregationMethod]) => [
         audit,

@@ -1,0 +1,7 @@
+---
+import { buildThemeInitScript } from "../lib/theme-preference.ts";
+
+const themeInitScript = buildThemeInitScript();
+---
+
+<script is:inline set:html={themeInitScript} />

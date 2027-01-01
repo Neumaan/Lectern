@@ -54,7 +54,10 @@ test("pins the Starlight shell, workspace link default, and strict preview ports
     expressiveCode: false,
     favicon: "/favicon.png",
     pagefind: false,
-    components: { Head: join(import.meta.dirname, "src", "components", "RuntimeHead.astro") },
+    components: {
+      Head: join(import.meta.dirname, "src", "components", "RuntimeHead.astro"),
+      ThemeProvider: join(import.meta.dirname, "src", "components", "StarlightThemeProvider.astro"),
+    },
   });
   expect({ lang: locales.root.lang, dir: locales.root.dir }).toEqual({ lang: "en-US", dir: "ltr" });
 });

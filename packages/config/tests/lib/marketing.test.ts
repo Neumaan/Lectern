@@ -9,7 +9,11 @@ import {
 import { expect, test } from "vitest";
 
 test("accepts a published marketing setting for the monthly or annual pricing display", () => {
-  const marketing = { defaultBillingInterval: "annual", recommendedPlan: "plus" };
+  const marketing = {
+    defaultBillingInterval: "annual",
+    recommendedPlan: "plus",
+    supportEmail: "help@example.test",
+  };
   expect(productSettingsSchema.parse({ ...defaultProductSettings, marketing })).toMatchObject({ marketing });
 });
 
@@ -41,6 +45,7 @@ test.each([
     ],
   },
   { recommendedPlan: "unknown" },
+  { supportEmail: "not-an-email" },
 ])("refuses invalid marketing settings %j", (marketing) => {
   const settings = { ...defaultProductSettings, billing: billingCatalogFor(defaultProductSettings), marketing };
   expect(productSettingsSchema.safeParse(settings).success).toBe(false);

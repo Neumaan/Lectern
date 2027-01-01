@@ -183,6 +183,7 @@ Duplicate this block for each custom theme, tenant brand kit, or specialized cel
 | Deck theme / brand kit | `--slide-bg`, `--slide-fg`, `--slide-accent`, `--slide-font-display`, `--slide-font-body`, `--slide-chart-1..N`. A brand kit never overrides app tokens; it only restyles deck content and PPTX exports. | `slide` |
 | Presenter & guest viewer stage | `--background` → `#0F0F0E`, `--foreground` → `#F2F1ED`; controls on `--popover` with `--shadow-md`. The slide itself keeps the deck theme. | `document` |
 | Brand / template lock conflict (A2UI) | `--warning-soft-bg`, `--warning-soft-border`, `--warning-soft-fg` on the side-by-side value comparison shown before Generate | `app` |
+| Public marketing site | Light `--background` → `#FFFFFF`, light `--surface-sunken` → `#FFFFFF`; opens in light mode instead of `system`. Dark mode values stay unchanged. | `site` |
 
 ---
 
@@ -235,9 +236,9 @@ Define how the product behaves when switching modes — do not simply invert val
 |---|---|---|
 | Root switch mechanism | `:root` default plus `html[data-theme="light"]` | `html[data-theme="dark"]` |
 | System preference fallback | Follow `prefers-color-scheme: light` when user chooses `system` | Follow `prefers-color-scheme: dark` when user chooses `system` |
-| Persistence | Account preference (`light` / `dark` / `system`), mirrored to a cookie | Same owner. A blocking inline script in `<head>` reads the cookie and sets `data-theme` before first paint to avoid a flash of the wrong theme. |
+| Persistence | Account preference (`light` / `dark` / `system`), mirrored to a cookie (the public marketing site uses `localStorage` and opens in light mode; see Section 2.6) | Same owner. A blocking inline script in `<head>` reads the preference and sets `data-theme` before first paint to avoid a flash of the wrong theme. |
 | Elevation & depth | Convey hierarchy via warm-tinted `--shadow-*` plus 1px `--border` hairlines | Convey hierarchy via surface-step separation (`--background` → `--surface` → `--surface-elevated` → `--popover`) plus crisp `--border` *(shadows alone disappear on dark surfaces)* |
-| Contrast & saturation | Near-white background (`#FAF9F6`), never pure white. Ink `--primary` holds 17.4:1 with white text. Amber and blue are reserved for authorship and never carry body text. | No pure `#000` or `#FFF` fields. The canvas is a warm near-black and `--primary` becomes off-white with dark text. Amber and blue lighten slightly to keep 3:1 on dark surfaces. |
+| Contrast & saturation | Near-white background (`#FAF9F6`), never pure white (public marketing site uses `#FFFFFF`; see Section 2.6). Ink `--primary` holds 17.4:1 with white text. Amber and blue are reserved for authorship and never carry body text. | No pure `#000` or `#FFF` fields. The canvas is a warm near-black and `--primary` becomes off-white with dark text. Amber and blue lighten slightly to keep 3:1 on dark surfaces. |
 | Borders & dividers | `--border` for hairlines, `--border-strong` for hover, active and table frames, `--input` (3.3:1) for form controls | Borders step up in lightness (`#34342F` / `#55554E`) so panel, cell and card edges stay clearly visible |
 | Images / logos / embeds | Wordmark and mark in ink (`--foreground`). Transparent uploads sit on `--surface-elevated`. | Ship an off-white wordmark. Transparent user logos and images get a 1px `--border` frame on `--surface-elevated`; never auto-invert user assets. |
 | Charts & syntax themes | Light `--chart-1..6` set (Section 2.5) with a light code theme on `--surface-sunken` | Dark `--chart-1..6` set (Section 2.5) with a dark code theme on `--surface-sunken` |
