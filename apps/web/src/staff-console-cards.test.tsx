@@ -6,7 +6,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { PublishCard, RollbackCard } from "./staff-console-cards.tsx";
 import { twoVersionHistory } from "./tests/staff-fixtures.ts";
 
-const { copy } = defaultPublicContent;
+const { copy, uiLabels } = defaultPublicContent;
 
 afterEach(cleanup);
 
@@ -36,6 +36,7 @@ function publishProps(
 ): ComponentProps<typeof PublishCard> {
   return {
     copy,
+    uiLabels,
     draft: "{}",
     publishReason: "",
     publishKey: "card-pub-key",
@@ -109,6 +110,38 @@ test("publish card keeps publish disabled until enabled and summarizes a review 
   );
   expect(screen.getByText(copy.staffConsoleNoChangesMessage).textContent).toBe(copy.staffConsoleNoChangesMessage);
   expect(screen.queryByText(copy.staffConsoleChangedFieldsLabel)).toBeNull();
+});
+
+test("previews the reviewed artwork, motion and billing interval before publishing", () => {
+  const candidate = {
+    ...defaultProductSettings,
+    marketing: {
+      artwork: { src: "https://site.example.test/deck.webp", alt: "Deck cover" },
+      motionPreset: "still" as const,
+      defaultBillingInterval: "annual" as const,
+    },
+  };
+  render(
+    <PublishCard
+      {...publishProps({
+        review: {
+          activeVersion: 4,
+          currentSettings: defaultProductSettings,
+          candidate,
+          changedFields: ["marketing"],
+        },
+      })}
+    />,
+  );
+  expect([
+    screen.getByRole("img", { name: "Deck cover" }).getAttribute("src"),
+    screen.getByText(uiLabels.staffConsoleMotionStillLabel, { exact: true }).textContent,
+    screen.getByText(uiLabels.staffConsoleIntervalAnnualLabel, { exact: true }).textContent,
+  ]).toEqual([
+    "https://site.example.test/deck.webp",
+    uiLabels.staffConsoleMotionStillLabel,
+    uiLabels.staffConsoleIntervalAnnualLabel,
+  ]);
 });
 
 test("rollback card lists retained versions, marks the active one, and reports selections", () => {
