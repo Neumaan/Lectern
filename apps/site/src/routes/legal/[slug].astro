@@ -1,0 +1,44 @@
+---
+import "@acme/ui/tokens.css";
+import LegalDocumentView from "../../components/LegalDocumentView.astro";
+import StarlightThemeProvider from "../../components/StarlightThemeProvider.astro";
+import { builtSettings } from "../../built-settings.ts";
+import { LEGAL_PAGES, legalRobotsMeta, type LegalPageDefinition } from "../../lib/legal-pages.ts";
+
+export function getStaticPaths() {
+  return LEGAL_PAGES.map((page) => ({ params: { slug: page.slug }, props: { page } }));
+}
+
+interface Props {
+  page: LegalPageDefinition;
+}
+
+const { page } = Astro.props;
+const { locale, direction } = builtSettings.localization;
+const robots = legalRobotsMeta(page);
+---
+
+<!doctype html>
+<html lang={locale} dir={direction} data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <StarlightThemeProvider />
+    <title>{page.title}</title>
+    <meta name="description" content={page.description} />
+    {robots && <meta name="robots" content={robots} />}
+    <link rel="icon" href={builtSettings.branding.faviconUrl} />
+  </head>
+  <body>
+    <main data-pagefind-ignore>
+      <LegalDocumentView slug={page.slug} />
+    </main>
+  </body>
+</html>
+
+<style>
+  body {
+    background: var(--background);
+    margin: 0;
+  }
+</style>
