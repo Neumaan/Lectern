@@ -15,6 +15,7 @@ import {
 } from "@acme/ui";
 import type { ComponentProps, SubmitEvent } from "react";
 import type { ConfigHistory, ConfigReviewResponse } from "./staff-console-client.ts";
+import { MarketingPreview } from "./staff-marketing-preview.tsx";
 
 type BusyAction = "review" | "publish" | "rollback" | "repair" | "readiness" | undefined;
 
@@ -41,6 +42,9 @@ function ReviewSummary({ copy, review }: { copy: PublicCopy; review: ConfigRevie
               ))}
             </ul>
           </div>
+        )}
+        {review.changedFields.includes("marketing") && (
+          <MarketingPreview copy={copy} settings={review.candidate} />
         )}
       </CardContent>
     </Card>

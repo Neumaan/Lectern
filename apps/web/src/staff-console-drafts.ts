@@ -1,3 +1,4 @@
+import { marketingSettingsFor } from "@acme/config";
 import { useState } from "react";
 import type { ConfigHistory, ConfigReviewResponse } from "./staff-console-client.ts";
 import { defaultRollbackTarget, initialSettingsFrom } from "./staff-console-runner.ts";
@@ -37,13 +38,23 @@ function useDraftReview(history: ConfigHistory | undefined) {
   };
 }
 
+function initialDraftJson(history: ConfigHistory | undefined): string {
+  if (history === undefined) return "";
+  const settings = initialSettingsFrom(history);
+  return JSON.stringify(
+    {
+      ...settings,
+      billing: settings.billing ?? history.billingDefaults,
+      marketing: { ...marketingSettingsFor(settings), ...settings.marketing },
+    },
+    null,
+    2,
+  );
+}
+
 /** Everything the publish and rollback forms hold, with a new idempotency key for each changed command. */
 export function useActionDrafts(history: ConfigHistory | undefined, createIdempotencyKey: () => string) {
-  const [draft, setDraft] = useState(() => {
-    if (history === undefined) return "";
-    const settings = initialSettingsFrom(history);
-    return JSON.stringify({ ...settings, billing: settings.billing ?? history.billingDefaults }, null, 2);
-  });
+  const [draft, setDraft] = useState(() => initialDraftJson(history));
   const [publishReason, setPublishReason] = useState("");
   const [publishKey, setPublishKey] = useState(() => createIdempotencyKey());
   const { setReview, setComparedVersion, ...reviewed } = useDraftReview(history);

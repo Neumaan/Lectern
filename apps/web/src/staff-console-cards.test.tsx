@@ -111,6 +111,38 @@ test("publish card keeps publish disabled until enabled and summarizes a review 
   expect(screen.queryByText(copy.staffConsoleChangedFieldsLabel)).toBeNull();
 });
 
+test("previews the reviewed artwork, motion and billing interval before publishing", () => {
+  const candidate = {
+    ...defaultProductSettings,
+    marketing: {
+      artwork: { src: "https://site.example.test/deck.webp", alt: "Deck cover" },
+      motionPreset: "still" as const,
+      defaultBillingInterval: "annual" as const,
+    },
+  };
+  render(
+    <PublishCard
+      {...publishProps({
+        review: {
+          activeVersion: 4,
+          currentSettings: defaultProductSettings,
+          candidate,
+          changedFields: ["marketing"],
+        },
+      })}
+    />,
+  );
+  expect(screen.getByRole("img", { name: "Deck cover" }).getAttribute("src")).toBe(
+    "https://site.example.test/deck.webp",
+  );
+  expect(screen.getByText(copy.staffConsoleMotionStillLabel, { exact: true }).textContent).toBe(
+    copy.staffConsoleMotionStillLabel,
+  );
+  expect(screen.getByText(copy.staffConsoleIntervalAnnualLabel, { exact: true }).textContent).toBe(
+    copy.staffConsoleIntervalAnnualLabel,
+  );
+});
+
 test("rollback card lists retained versions, marks the active one, and reports selections", () => {
   const props = rollbackCallbacks();
   render(<RollbackCard {...rollbackProps(props)} />);
