@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { mergePublicContent } from "@acme/config";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { z } from "zod";
 import { rpcJson, setupPageHarness } from "./tests/page-helpers.ts";
 
@@ -23,10 +23,13 @@ const smallPack = {
   forSale: true,
 };
 
+const checkingItem = { credits: 10, until: "2026-12-02T09:30:00.000Z" };
+const checkingMessage = "10 credits are reserved while provider cost is checked until Dec 2, 2026, 9:30 AM.";
+
 const walletPayload = {
   available: 750,
   held: 50,
-  checking: [{ credits: 10, until: "2026-12-02T09:30:00.000Z" }],
+  checking: [checkingItem],
   batches: [
     {
       source: "plan",
@@ -143,9 +146,7 @@ test("shows available and reserved credits, batches with expiry, checking reserv
   render(<Page />);
   await screen.findByRole("heading", { name: "Credit wallet", level: 1 });
   expect([screen.getByText("750").textContent, screen.getByText("50").textContent]).toEqual(["750", "50"]);
-  expect(screen.getByRole("status").textContent).toContain(
-    "10 credits are reserved while provider cost is checked",
-  );
+  expect(screen.getByRole("status").textContent).toBe(checkingMessage);
   expect(screen.getByText("Reserved credits").textContent).toBe("Reserved credits");
 
   const batchesTable = screen.getByRole("table", { name: "Credit batches" });
@@ -237,4 +238,21 @@ test("shows credit packs on the credits page", async () => {
   const Page = harness.state.page;
   render(<Page />);
   expect((await screen.findByRole("button", { name: "Buy 100 credits" })).textContent).toBe("Buy 100 credits");
+});
+
+test("renders multiple checking reservations with identical amount and deadline without duplicate keys", async () => {
+  const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    const payload = { ...emptyPayload, available: 90, held: 20, checking: [checkingItem, checkingItem] };
+    harness.respondWith((request) =>
+      request.url.endsWith("/billing/overview") ? rpcJson(emptyOverview) : rpcJson(payload),
+    );
+    const Page = harness.state.page;
+    render(<Page />);
+    const statuses = await screen.findAllByText(checkingMessage);
+    expect(statuses).toHaveLength(2);
+    expect(errorSpy).not.toHaveBeenCalled();
+  } finally {
+    errorSpy.mockRestore();
+  }
 });

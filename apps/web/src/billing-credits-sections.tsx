@@ -91,10 +91,10 @@ export function CreditsSummary({ data, copy, localization }: CopyLoc & { data: C
         />
         <BalanceCard label={copy.billingCreditsHeldLabel} value={formatNumber(data.held, localization)} />
       </div>
-      {data.checking.map((item) => (
+      {data.checking.map((item, index) => (
         <Alert
           className="mt-4"
-          key={`${item.until}-${item.credits}`}
+          key={`${item.until}-${item.credits}-${index}`}
           title={formatCopy(copy.billingCreditsCheckingMessage, {
             credits: formatNumber(item.credits, localization),
             date: formatDateTime(item.until, localization),
