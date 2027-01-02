@@ -1,7 +1,12 @@
 import type { Database, TenantTransaction } from "@acme/db";
 import type { TenantId } from "@acme/ids";
 import { z } from "zod";
-import { evaluateSubscriptionState, lostDisputeStatuses, type EvaluatedSubscriptionState } from "./access.ts";
+import {
+  addUtcMonths,
+  evaluateSubscriptionState,
+  terminalLostDisputeStatuses,
+  type EvaluatedSubscriptionState,
+} from "./access.ts";
 import { lockAccount } from "./accounts.ts";
 import type { DodoSettings } from "./dodo-client.ts";
 import { cancelDodoSubscription, setDodoCancelAtPeriodEnd } from "./dodo-records.ts";
@@ -16,10 +21,12 @@ const subFactSchema = z.object({
   plan_key: z.string(),
   interval_months: bigintSchema,
   monthly_credits: bigintSchema,
+  period_start: z.date(),
   period_end: z.date(),
+  truncated_by_reversed: z.boolean(),
   refund_status: z.string().nullable(),
   dispute_status: z.string().nullable(),
-  renewal_failed: z.boolean(),
+  last_failed_renewal_at: z.date().nullable(),
 });
 
 export type AccountSubscriptionState = EvaluatedSubscriptionState & {
@@ -33,20 +40,35 @@ export type AccountSubscriptionState = EvaluatedSubscriptionState & {
 
 const subscriptionFactSql = `
   SELECT sub.id, sub.dodo_subscription_id, sub.dodo_status, sub.cancel_at_period_end, sub.ended_at,
-      term.plan_key, term.interval_months, term.monthly_credits, term.ends_at AS period_end,
-      pay.refund_status, pay.dispute_status,
+      term.plan_key, term.interval_months, term.monthly_credits,
+      term.starts_at AS period_start, term.ends_at AS period_end,
       EXISTS (
-        SELECT 1 FROM app.payments AS rp
+        SELECT 1 FROM app.subscription_terms AS later
+        JOIN app.payments AS lp
+          ON lp.tenant_id = later.tenant_id AND lp.dodo_payment_id = later.dodo_payment_id
+        WHERE later.tenant_id = term.tenant_id
+          AND later.subscription_id = term.subscription_id
+          AND later.starts_at >= term.ends_at
+          AND (COALESCE(lp.refund_status, '') = 'full'
+            OR COALESCE(lp.dispute_status, '') = ANY($1::text[]))
+      ) AS truncated_by_reversed,
+      pay.refund_status, pay.dispute_status,
+      (
+        SELECT max(rp.charged_at) FROM app.payments AS rp
         WHERE rp.tenant_id = sub.tenant_id
           AND rp.dodo_subscription_id = sub.dodo_subscription_id
           AND rp.status = 'failed'
-          AND rp.charged_at >= term.ends_at
-      ) AS renewal_failed
+      ) AS last_failed_renewal_at
     FROM app.subscriptions AS sub
     JOIN LATERAL (
       SELECT * FROM app.subscription_terms AS t
       WHERE t.tenant_id = sub.tenant_id AND t.subscription_id = sub.id
-      ORDER BY t.ends_at DESC LIMIT 1
+      ORDER BY EXISTS (
+        SELECT 1 FROM app.payments AS tp
+        WHERE tp.tenant_id = t.tenant_id AND tp.dodo_payment_id = t.dodo_payment_id
+          AND (COALESCE(tp.refund_status, '') = 'full'
+            OR COALESCE(tp.dispute_status, '') = ANY($1::text[]))
+      ) ASC, t.ends_at DESC LIMIT 1
     ) AS term ON true
     JOIN app.payments AS pay
       ON pay.tenant_id = term.tenant_id AND pay.dodo_payment_id = term.dodo_payment_id
@@ -59,20 +81,27 @@ export async function readSubscriptionState(
   tx: TenantTransaction,
   options: { graceDays: number; now: Date },
 ): Promise<AccountSubscriptionState> {
-  const [row] = await tx.execute(subscriptionFactSql);
+  const [row] = await tx.execute(subscriptionFactSql, [[...terminalLostDisputeStatuses]]);
   if (row === undefined) return evaluateSubscriptionState(undefined, options);
   const fact = subFactSchema.parse(row);
+  const originalEnd = addUtcMonths(fact.period_start, fact.interval_months);
+  const periodEnd =
+    fact.truncated_by_reversed && originalEnd.getTime() > fact.period_end.getTime()
+      ? originalEnd
+      : fact.period_end;
+  const renewalFailed =
+    fact.last_failed_renewal_at !== null && fact.last_failed_renewal_at.getTime() >= periodEnd.getTime();
   const reversed =
     fact.refund_status === "full" ||
-    (fact.dispute_status !== null && lostDisputeStatuses.has(fact.dispute_status));
+    (fact.dispute_status !== null && terminalLostDisputeStatuses.has(fact.dispute_status));
   const evaluated = evaluateSubscriptionState(
     {
       dodoStatus: fact.dodo_status,
       cancelAtPeriodEnd: fact.cancel_at_period_end,
-      periodEnd: fact.period_end,
+      periodEnd,
       endedAt: fact.ended_at,
       latestPaymentReversed: reversed,
-      latestRenewalFailed: fact.renewal_failed,
+      latestRenewalFailed: renewalFailed,
     },
     options,
   );

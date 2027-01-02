@@ -1,12 +1,12 @@
 import { createDatabase, listWebhookEvents, parseAppDatabaseEnv, provisionAccount } from "@acme/db";
 import { tenantIdSchema } from "@acme/ids";
-import { createLogger } from "@acme/logger";
-import { Writable } from "node:stream";
 import { expect, onTestFinished, test } from "vitest";
 import { startDodo } from "../../../tests/fakes/dodo.ts";
 import { signDodoWebhook } from "../../../tests/fakes/dodo-records.ts";
 import { createMigratedPglitePool } from "../../../tests/fakes/runtime-config-harness.ts";
 import { createApi } from "./index.ts";
+import { insertStarterPlanOrder, seedDodoStarterRecords } from "./tests/billing-helpers.ts";
+import { createLogCapture } from "./tests/helpers.ts";
 
 const secret = `whsec_${Buffer.from("synthetic-dodo-webhook-key").toString("base64")}`;
 const now = new Date("2027-01-10T09:00:00.000Z");
@@ -24,15 +24,7 @@ async function setup() {
     settings: {},
     now,
   });
-  const lines: string[] = [];
-  const logger = createLogger(
-    new Writable({
-      write(chunk: Buffer, _enc, cb) {
-        lines.push(chunk.toString("utf8"));
-        cb();
-      },
-    }),
-  );
+  const { logs: lines, logger } = createLogCapture();
   const api = createApi(logger, {
     database,
     billing: dodo.billing,
@@ -43,52 +35,19 @@ async function setup() {
   return { api, database, dodo, tenantId, lines };
 }
 
-async function insertOrder(
-  database: ReturnType<typeof createDatabase>,
-  tenantId: ReturnType<typeof tenantIdSchema.parse>,
-) {
-  const [orderRow] = await database.withTenant(tenantId, async (tx) => {
-    await tx.execute(
-      "INSERT INTO app.billing_accounts (tenant_id) VALUES (app.current_tenant_id()) ON CONFLICT (tenant_id) DO NOTHING",
-    );
-    return tx.execute(
-      `INSERT INTO app.billing_orders (tenant_id, request_key, kind, offer_key, interval_months, usd_cents,
-          tax_included, credits, dodo_product_id, settings_version, created_at, expires_at)
-        VALUES (app.current_tenant_id(), gen_random_uuid(), 'plan', 'starter', 1, 1500, false, 300, 'starter-1',
-          1, $1::timestamptz, $1::timestamptz + interval '1 hour')
-        RETURNING id`,
-      [now],
-    );
-  });
-  return String(orderRow?.["id"]);
-}
-
 async function seedPaidPlan({ database, dodo, tenantId }: Awaited<ReturnType<typeof setup>>) {
-  const metadata = { order_id: await insertOrder(database, tenantId), tenant_id: tenantId };
+  const orderId = await insertStarterPlanOrder({ database, tenantId, now });
   const customer = { customer_id: "cus_wh", email: "secret-buyer@example.com", name: "Private Name" };
-  dodo.records.subscriptions.set("sub_wh", {
-    subscription_id: "sub_wh",
-    product_id: "starter-1",
+  seedDodoStarterRecords({
+    dodo,
+    tenantId,
+    orderId,
+    subscriptionId: "sub_wh",
+    paymentId: "pay_wh",
     customer,
-    status: "active",
-    cancel_at_next_billing_date: false,
-    previous_billing_date: "2027-01-10T09:00:00.000Z",
-    next_billing_date: "2027-02-10T09:00:00.000Z",
-    created_at: "2027-01-10T09:00:00.000Z",
-    metadata,
-  });
-  dodo.records.payments.set("pay_wh", {
-    payment_id: "pay_wh",
-    subscription_id: "sub_wh",
-    customer,
-    total_amount: 1500,
-    tax: 0,
-    currency: "USD",
-    status: "succeeded",
-    created_at: "2027-01-10T09:00:00.000Z",
-    metadata,
-    refunds: [],
-    disputes: [],
+    start: now,
+    end: new Date("2027-02-10T09:00:00.000Z"),
+    includeProductCart: false,
   });
   return JSON.stringify({
     business_id: "bus_1",
@@ -123,15 +82,7 @@ test("POST /webhooks/dodo verifies signature and timestamp, rejects bad ones, an
 }, 30_000);
 
 test("logger redacts the webhook-signature header", () => {
-  const lines: string[] = [];
-  const logger = createLogger(
-    new Writable({
-      write(chunk: Buffer, _enc, cb) {
-        lines.push(chunk.toString("utf8"));
-        cb();
-      },
-    }),
-  );
+  const { logs: lines, logger } = createLogCapture();
   logger.info({ headers: { "webhook-signature": "v1,super-secret-sig" } }, "incoming");
   expect(lines.join("")).not.toContain("super-secret-sig");
 });

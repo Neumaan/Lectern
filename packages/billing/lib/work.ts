@@ -32,6 +32,10 @@ export type WorkOptions = {
    * grant the credit month that is due.
    */
   paidAccess: (tx: TenantTransaction, now: Date) => Promise<boolean>;
+  /** Runs inside the settle transaction after a positive charge closes a hold. Returns true if a notice was queued. */
+  onCreditsCharged?: ((tx: TenantTransaction, now: Date) => Promise<boolean>) | undefined;
+  /** Runs after commit when `onCreditsCharged` returned true. */
+  deliverNotices?: ((tenantId: TenantId) => Promise<void>) | undefined;
 };
 
 export type Action = {
@@ -87,18 +91,27 @@ async function hold(options: WorkOptions, tenantId: TenantId, action: Action): P
   });
 }
 
-async function settleInside(tx: TenantTransaction, actionKey: string, outcome: Outcome, now: Date) {
+type SettleInput = {
+  actionKey: string;
+  outcome: Outcome;
+  now: Date;
+  onCreditsCharged?: WorkOptions["onCreditsCharged"];
+};
+
+async function settleInside(tx: TenantTransaction, { actionKey, outcome, now, onCreditsCharged }: SettleInput) {
   const { result, usage } = parseOutcome(outcome);
   await openWallet(tx, now);
   const reported = await recordUsage(tx, await requireHold(tx, actionKey), usage);
-  if (isClosed(reported)) return { hold: reported, excess: 0 };
+  if (isClosed(reported)) return { hold: reported, excess: 0, noticeQueued: false };
   if (result === "failed_unknown_cost" && !hasUsage(reported.steps)) {
     if (reported.status === "open") await restartDeadline(tx, reported, "unknown", now);
-    return { hold: await requireHold(tx, actionKey), excess: 0 };
+    return { hold: await requireHold(tx, actionKey), excess: 0, noticeQueued: false };
   }
   const price = priceOutcome(reported, result);
   await closeHold(tx, reported.id, { status: "settled", ...price }, now);
-  return { hold: await requireHold(tx, actionKey), excess: price.excess };
+  const noticeQueued =
+    price.charge > 0 && onCreditsCharged !== undefined ? await onCreditsCharged(tx, now) : false;
+  return { hold: await requireHold(tx, actionKey), excess: price.excess, noticeQueued };
 }
 
 /** What AI features use to charge for an action: quote it, hold the approved credits, then settle the hold. */
@@ -120,7 +133,10 @@ export function createWork(options: WorkOptions) {
       }),
     /** Charges the action once and returns the rest. Repeating it returns the first result. */
     async settle(tenantId: TenantId, actionKey: string, outcome: Outcome): Promise<HeldAction> {
-      const settled = await database.withTenant(tenantId, (tx) => settleInside(tx, actionKey, outcome, now()));
+      const settled = await database.withTenant(tenantId, (tx) =>
+        settleInside(tx, { actionKey, outcome, now: now(), onCreditsCharged: options.onCreditsCharged }),
+      );
+      if (settled.noticeQueued) await options.deliverNotices?.(tenantId);
       if (settled.excess > 0) {
         const event = { tenantId, actionKey, excessCredits: settled.excess };
         logger.warn(event, "An action cost more than its credit hold");

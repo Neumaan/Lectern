@@ -1,10 +1,8 @@
 import { recordWebhookEventOnce, type Database, type TenantTransaction } from "@acme/db";
 import type { TenantId } from "@acme/ids";
 import { z } from "zod";
-import { creditMonthEnd, creditMonthKey, dayMs } from "./access.ts";
 import type { DodoPayment, DodoSubscription } from "./dodo-records.ts";
-import { grantCredits } from "./ledger.ts";
-import { bigintSchema } from "./pricing.ts";
+import { classifyRefundState } from "./reversals.ts";
 
 export type SyncTarget = { kind: "payment" | "subscription"; id: string };
 
@@ -14,32 +12,61 @@ export type WebhookRecord = {
   payloadHash: string;
 };
 
-export const orderTermsSchema = z.object({
+const idSchema = z.object({ id: z.string() });
+export const liveSubSchema = z.object({
   id: z.string(),
-  kind: z.enum(["plan", "pack", "upgrade"]),
-  offer_key: z.string(),
-  interval_months: bigintSchema.nullable(),
-  valid_days: bigintSchema.nullable(),
-  usd_cents: bigintSchema,
-  tax_included: z.boolean(),
-  credits: bigintSchema,
-  dodo_product_id: z.string(),
-  settings_version: bigintSchema,
+  dodo_subscription_id: z.string(),
+  has_paid_payment: z.boolean(),
 });
-export type OrderTerms = z.infer<typeof orderTermsSchema>;
-
-export const idSchema = z.object({ id: z.string() });
-export const liveSubSchema = z.object({ id: z.string(), dodo_subscription_id: z.string() });
 export const lastReadSchema = z.object({ last_read_started_at: z.date().nullable() });
 
 function refundStatusOf(payment: DodoPayment): "partial" | "full" | null {
-  const succeeded = payment.refunds.filter((r) => r.status === "succeeded");
-  if (succeeded.length === 0) return null;
-  return succeeded.some((r) => r.is_partial !== true) ? "full" : "partial";
+  const state = classifyRefundState(payment.refunds);
+  return state === "none" ? null : state;
 }
 
 function disputeStatusOf(payment: DodoPayment): string | null {
   return payment.disputes.at(-1)?.dispute_status ?? null;
+}
+
+export type TermRowInput = {
+  subscriptionId: string;
+  paymentId: string;
+  planKey: string;
+  intervalMonths: number;
+  usdCents: number;
+  taxIncluded: boolean;
+  monthlyCredits: number;
+  productId: string;
+  settingsVersion: number;
+  startsAt: Date;
+  endsAt: Date;
+  now: Date;
+};
+
+/** Inserts one subscription term row once per Dodo payment ID. */
+export async function insertSubscriptionTermRow(tx: TenantTransaction, input: TermRowInput): Promise<void> {
+  await tx.execute(
+    `INSERT INTO app.subscription_terms
+        (tenant_id, subscription_id, dodo_payment_id, plan_key, interval_months, usd_cents, tax_included,
+          monthly_credits, dodo_product_id, settings_version, starts_at, ends_at, created_at)
+      VALUES (app.current_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      ON CONFLICT (tenant_id, dodo_payment_id) DO NOTHING`,
+    [
+      input.subscriptionId,
+      input.paymentId,
+      input.planKey,
+      input.intervalMonths,
+      input.usdCents,
+      input.taxIncluded,
+      input.monthlyCredits,
+      input.productId,
+      input.settingsVersion,
+      input.startsAt,
+      input.endsAt,
+      input.now,
+    ],
+  );
 }
 
 export async function recordMismatch(
@@ -118,136 +145,4 @@ export async function upsertSubscription(
     [orderId, sub.subscriptionId, sub.status, sub.cancelAtPeriodEnd, sub.createdAt],
   );
   return idSchema.parse(row).id;
-}
-
-const agreedTermsSchema = z.object({
-  plan_key: z.string(),
-  interval_months: bigintSchema,
-  usd_cents: bigintSchema,
-  tax_included: z.boolean(),
-  monthly_credits: bigintSchema,
-  dodo_product_id: z.string(),
-  settings_version: bigintSchema,
-});
-type AgreedTerms = z.infer<typeof agreedTermsSchema>;
-
-async function resolveTermTerms(
-  tx: TenantTransaction,
-  input: { order: OrderTerms; subId: string; chargedProductId: string },
-): Promise<{ terms: AgreedTerms; unknownProduct: boolean }> {
-  const existing = await tx.execute(
-    `SELECT plan_key, interval_months, usd_cents, tax_included, monthly_credits, dodo_product_id, settings_version
-      FROM app.subscription_terms
-      WHERE tenant_id = app.current_tenant_id() AND subscription_id = $1
-      ORDER BY ends_at DESC`,
-    [input.subId],
-  );
-  if (existing.length === 0) {
-    const { order } = input;
-    return {
-      terms: {
-        plan_key: order.offer_key,
-        interval_months: order.interval_months ?? 1,
-        usd_cents: order.usd_cents,
-        tax_included: order.tax_included,
-        monthly_credits: order.credits,
-        dodo_product_id: order.dodo_product_id,
-        settings_version: order.settings_version,
-      },
-      unknownProduct: input.chargedProductId !== order.dodo_product_id,
-    };
-  }
-  const parsed = existing.map((row) => agreedTermsSchema.parse(row));
-  const matched = parsed.find((row) => row.dodo_product_id === input.chargedProductId);
-  if (matched !== undefined) return { terms: matched, unknownProduct: false };
-  const latest = parsed[0];
-  if (latest === undefined) throw new Error("Expected at least one prior subscription term");
-  return { terms: latest, unknownProduct: true };
-}
-
-async function insertSubscriptionTerm(
-  tx: TenantTransaction,
-  input: { subId: string; paymentId: string; terms: AgreedTerms; start: Date; end: Date; now: Date },
-): Promise<void> {
-  const { subId, paymentId, terms, start, end, now } = input;
-  await tx.execute(
-    `INSERT INTO app.subscription_terms (tenant_id, subscription_id, dodo_payment_id, plan_key, interval_months,
-        usd_cents, tax_included, monthly_credits, dodo_product_id, settings_version, starts_at, ends_at, created_at)
-      VALUES (app.current_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-      ON CONFLICT (tenant_id, dodo_payment_id) DO NOTHING`,
-    [
-      subId,
-      paymentId,
-      terms.plan_key,
-      terms.interval_months,
-      terms.usd_cents,
-      terms.tax_included,
-      terms.monthly_credits,
-      terms.dodo_product_id,
-      terms.settings_version,
-      start,
-      end,
-      now,
-    ],
-  );
-}
-
-export async function applyPlanGrant(
-  tx: TenantTransaction,
-  input: { order: OrderTerms; subId: string; sub: DodoSubscription; payment: DodoPayment },
-  now: Date,
-): Promise<{ mismatch?: { kind: "unknown_renewal_product"; reference: string } }> {
-  const { order, subId, sub, payment } = input;
-  const { periodStart, periodEnd } = sub;
-  if (periodStart === undefined || periodEnd === undefined || periodEnd <= periodStart) return {};
-  if (order.interval_months === null) return {};
-  const [alreadyRecorded] = await tx.execute(
-    "SELECT 1 FROM app.subscription_terms WHERE tenant_id = app.current_tenant_id() AND dodo_payment_id = $1",
-    [payment.paymentId],
-  );
-  if (alreadyRecorded !== undefined) return {};
-  const chargedProductId = payment.productId ?? sub.productId;
-  const { terms, unknownProduct } = await resolveTermTerms(tx, { order, subId, chargedProductId });
-  await insertSubscriptionTerm(tx, {
-    subId,
-    paymentId: payment.paymentId,
-    terms,
-    start: periodStart,
-    end: periodEnd,
-    now,
-  });
-  const grant = {
-    source: "plan" as const,
-    key: `${subId}:${creditMonthKey(periodStart)}`,
-    credits: terms.monthly_credits,
-    startsAt: periodStart,
-    expiresAt: creditMonthEnd(periodStart, 0, periodEnd),
-    paymentId: payment.paymentId,
-  };
-  if (grant.expiresAt > now) await grantCredits(tx, grant, now);
-  return unknownProduct ? { mismatch: { kind: "unknown_renewal_product", reference: payment.paymentId } } : {};
-}
-
-/** Grants a credit pack once per payment, with expiry counted from the purchase date. */
-export async function applyPackGrant(
-  tx: TenantTransaction,
-  input: { order: OrderTerms; payment: DodoPayment },
-  now: Date,
-): Promise<void> {
-  const { order, payment } = input;
-  if (order.valid_days === null) return;
-  const expiresAt = new Date(payment.chargedAt.getTime() + order.valid_days * dayMs);
-  if (expiresAt <= now) return;
-  await grantCredits(
-    tx,
-    {
-      source: "pack",
-      key: payment.paymentId,
-      credits: order.credits,
-      startsAt: payment.chargedAt,
-      expiresAt,
-      paymentId: payment.paymentId,
-    },
-    now,
-  );
 }

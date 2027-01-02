@@ -25,7 +25,7 @@ export const steps = [
 type InTenant = <T>(work: (tx: TenantTransaction) => Promise<T>) => Promise<T>;
 
 /** Every ledger entry, oldest first, as "kind amount batch". */
-async function listEntries(inTenant: InTenant): Promise<string[]> {
+export async function listEntries(inTenant: InTenant): Promise<string[]> {
   const rows = await inTenant((tx) =>
     tx.execute<{ entry: string }>(
       `SELECT entry.kind || ' ' || entry.amount || ' ' || batch.source_key AS entry
@@ -37,7 +37,7 @@ async function listEntries(inTenant: InTenant): Promise<string[]> {
 }
 
 /** Batches whose ledger entries do not add up to what the batch says is left. */
-const listUnbalanced = (inTenant: InTenant) =>
+export const listUnbalanced = (inTenant: InTenant) =>
   inTenant((tx) =>
     tx.execute(
       `SELECT batch.source_key, batch.remaining, sum(entry.amount)::int AS entries

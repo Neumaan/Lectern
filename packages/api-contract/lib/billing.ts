@@ -1,55 +1,72 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
+import {
+  billingPath,
+  httpsUrlSchema,
+  nonNegativeIntSchema,
+  pendingRenewalChangeSchema,
+  planKeySchema,
+  positiveIntSchema,
+  renewalChangeContract,
+  requestKeyInputSchema,
+  requestPlanChoiceInputSchema,
+  upgradeContract,
+} from "./billing-changes.ts";
 import { serviceContractErrors } from "./config-contract.ts";
 import { contractErrors } from "./errors.ts";
-import { privateRpcPrefix } from "./private-rpc-paths.ts";
 
-const billingPath = `${privateRpcPrefix}/billing` as const;
 const overviewPath = `${billingPath}/overview` as const;
 const creditsPath = `${billingPath}/credits` as const;
+const invoicesPath = `${billingPath}/invoices` as const;
 
 /** Billing procedures that change nothing. Any other billing path counts as an account write. */
-export const billingReadPaths: readonly string[] = [overviewPath, creditsPath];
+export const billingReadPaths: readonly string[] = [overviewPath, creditsPath, invoicesPath];
 export const defaultHistoryPageSize = 25;
+
+const safeRecordIdSchema = z
+  .string()
+  .min(1)
+  .max(200)
+  .regex(/^[\w-]+$/u);
+const currencyCodeSchema = z.string().length(3);
+const invoiceStatusSchema = z.enum(["paid", "refunded", "partially_refunded", "failed", "pending", "cancelled"]);
+const invoiceRefundStatusSchema = z.enum(["partial", "full"]);
+const invoiceDisputeStatusSchema = z.string().min(1).max(64);
 
 // Strict, so a product ID, provider cost or margin added upstream fails here instead of reaching a browser.
 const planPriceSchema = z.strictObject({
-  intervalMonths: z.int().positive(),
-  usdCents: z.int().positive(),
+  intervalMonths: positiveIntSchema,
+  usdCents: positiveIntSchema,
   taxIncluded: z.boolean(),
   forSale: z.boolean(),
 });
 const visiblePlanSchema = z.strictObject({
   key: z.string().min(1),
   label: z.string().min(1),
-  monthlyCredits: z.int().positive(),
+  monthlyCredits: positiveIntSchema,
   prices: z.array(planPriceSchema).min(1),
 });
 const visiblePackSchema = z.strictObject({
   key: z.string().min(1),
   label: z.string().min(1),
-  credits: z.int().positive(),
-  usdCents: z.int().positive(),
+  credits: positiveIntSchema,
+  usdCents: positiveIntSchema,
   taxIncluded: z.boolean(),
-  validDays: z.int().positive(),
+  validDays: positiveIntSchema,
   forSale: z.boolean(),
 });
 
-const planCheckoutInputSchema = z.strictObject({
-  /** The browser makes one key per purchase and repeats it after a failure, so a retry opens the same checkout. */
-  requestKey: z.uuid(),
-  planKey: z.string().min(1).max(255),
-  intervalMonths: z.int().positive(),
-});
+/** The browser makes one key per purchase and repeats it after a failure, so a retry opens the same checkout. */
+const planCheckoutInputSchema = requestPlanChoiceInputSchema;
 const packCheckoutInputSchema = z.strictObject({
   requestKey: z.uuid(),
-  packKey: z.string().min(1).max(255),
+  packKey: planKeySchema,
 });
 /** `checkout_closed` means that this request key is used up. The next attempt needs a new one. */
 const checkoutRefusalSchema = z.enum(["sales_closed", "not_for_sale", "checkout_closed", "paid_access_required"]);
 export type CheckoutRefusal = z.infer<typeof checkoutRefusalSchema>;
 const checkoutOutputSchema = z.discriminatedUnion("status", [
-  z.strictObject({ status: z.literal("open"), url: z.url({ protocol: /^https$/u }) }),
+  z.strictObject({ status: z.literal("open"), url: httpsUrlSchema, orderId: z.uuid() }),
   z.strictObject({ status: z.literal("refused"), reason: checkoutRefusalSchema }),
 ]);
 
@@ -57,33 +74,26 @@ const subscriptionSummarySchema = z.strictObject({
   state: z.enum(["active", "ending", "grace", "ended"]),
   paidAccess: z.boolean(),
   planKey: z.string().min(1),
-  intervalMonths: z.int().positive(),
-  monthlyCredits: z.int().positive(),
+  intervalMonths: positiveIntSchema,
+  monthlyCredits: positiveIntSchema,
   renewalStatus: z.enum(["ok", "confirming", "failed", "cancelled"]),
   periodEnd: z.iso.datetime().optional(),
   graceEndsAt: z.iso.datetime().optional(),
   keptActions: z.array(z.enum(["view", "delete", "revoke"])),
 });
 
-const cardUpdateInputSchema = z.strictObject({
-  requestKey: z.uuid(),
-});
 const cardUpdateRefusalSchema = z.enum(["unavailable", "no_subscription", "subscription_ended"]);
 export type CardUpdateRefusal = z.infer<typeof cardUpdateRefusalSchema>;
 const cardUpdateOutputSchema = z.discriminatedUnion("status", [
-  z.strictObject({ status: z.literal("open"), url: z.url({ protocol: /^https$/u }) }),
+  z.strictObject({ status: z.literal("open"), url: httpsUrlSchema }),
   z.strictObject({ status: z.literal("refused"), reason: cardUpdateRefusalSchema }),
 ]);
 
 const creditsSummarySchema = z.strictObject({
-  available: z.int().nonnegative(),
+  available: nonNegativeIntSchema,
   usable: z.boolean(),
 });
 
-const cancellationInputSchema = z.strictObject({
-  /** Generated per cancel or undo attempt and reused on retry until settled. */
-  requestKey: z.uuid(),
-});
 const cancellationRefusalSchema = z.enum(["not_available", "period_ended"]);
 export type CancellationRefusal = z.infer<typeof cancellationRefusalSchema>;
 const cancellationOutputSchema = z.discriminatedUnion("status", [
@@ -99,8 +109,8 @@ const creditSourceSchema = z.enum(["plan", "upgrade", "pack", "correction"]);
 const creditEntryKindSchema = z.enum(["grant", "hold", "release", "charge", "expiry", "reversal", "correction"]);
 const creditBatchSchema = z.strictObject({
   source: creditSourceSchema,
-  credits: z.int().nonnegative(),
-  remaining: z.int().nonnegative(),
+  credits: nonNegativeIntSchema,
+  remaining: nonNegativeIntSchema,
   startsAt: z.iso.datetime(),
   expiresAt: z.iso.datetime(),
   frozen: z.boolean(),
@@ -115,28 +125,58 @@ const creditHistoryEntrySchema = z.strictObject({
   action: z
     .strictObject({
       key: z.string().min(1),
-      estimate: z.int().nonnegative(),
-      charge: z.int().nonnegative().optional(),
+      estimate: nonNegativeIntSchema,
+      charge: nonNegativeIntSchema.optional(),
     })
     .optional(),
 });
 const creditsInputSchema = z
-  .strictObject({
-    limit: z.int().min(1).max(100).optional(),
-    before: z.uuid().optional(),
-  })
+  .strictObject({ limit: z.int().min(1).max(100).optional(), before: z.uuid().optional() })
   .optional();
 const creditsOutputSchema = z.strictObject({
-  available: z.int().nonnegative(),
-  held: z.int().nonnegative(),
-  checking: z.array(z.strictObject({ credits: z.int().nonnegative(), until: z.iso.datetime() })),
+  available: nonNegativeIntSchema,
+  held: nonNegativeIntSchema,
+  checking: z.array(z.strictObject({ credits: nonNegativeIntSchema, until: z.iso.datetime() })),
   batches: z.array(creditBatchSchema),
-  history: z.strictObject({
-    entries: z.array(creditHistoryEntrySchema),
-    next: z.uuid().optional(),
-  }),
+  history: z.strictObject({ entries: z.array(creditHistoryEntrySchema), next: z.uuid().optional() }),
   subscription: subscriptionSummarySchema.optional(),
 });
+
+const invoiceItemSchema = z.strictObject({
+  kind: z.enum(["plan", "pack", "upgrade"]),
+  key: z.string().min(1),
+  intervalMonths: positiveIntSchema.optional(),
+});
+const invoiceEntrySchema = z.strictObject({
+  id: safeRecordIdSchema,
+  date: z.iso.datetime(),
+  item: invoiceItemSchema,
+  totalCents: nonNegativeIntSchema,
+  taxCents: nonNegativeIntSchema.nullable(),
+  currency: currencyCodeSchema,
+  status: invoiceStatusSchema,
+  refundStatus: invoiceRefundStatusSchema.optional(),
+  disputeStatus: invoiceDisputeStatusSchema.optional(),
+  canDownloadInvoice: z.boolean(),
+});
+const invoicesInputSchema = z
+  .strictObject({ limit: z.int().min(1).max(100).optional(), before: safeRecordIdSchema.optional() })
+  .optional();
+const invoicesOutputSchema = z.strictObject({
+  entries: z.array(invoiceEntrySchema),
+  next: safeRecordIdSchema.optional(),
+});
+
+const orderStatusInputSchema = z.strictObject({ orderId: z.uuid() });
+const orderStatusOutputSchema = z.strictObject({
+  orderId: z.uuid(),
+  status: z.enum(["pending", "confirmed", "failed"]),
+  kind: z.enum(["plan", "pack", "upgrade"]),
+  planKey: z.string().min(1).optional(),
+  intervalMonths: positiveIntSchema.optional(),
+  packKey: z.string().min(1).optional(),
+});
+
 export const billingContract = {
   overview: oc
     .route({ method: "POST", path: overviewPath, summary: "Read billing overview" })
@@ -148,6 +188,7 @@ export const billingContract = {
         plans: z.array(visiblePlanSchema),
         packs: z.array(visiblePackSchema),
         subscription: subscriptionSummarySchema.optional(),
+        pendingChange: pendingRenewalChangeSchema.optional(),
         credits: creditsSummarySchema.optional(),
       }),
     ),
@@ -156,6 +197,22 @@ export const billingContract = {
     .errors(contractErrors)
     .input(creditsInputSchema)
     .output(creditsOutputSchema),
+  invoices: oc
+    .route({ method: "POST", path: invoicesPath, summary: "Read payments, refunds and invoice availability" })
+    .errors(contractErrors)
+    .input(invoicesInputSchema)
+    .output(invoicesOutputSchema),
+  orderStatus: oc
+    .route({
+      method: "POST",
+      path: `${billingPath}/orderStatus`,
+      summary: "Sync and read one checkout order status",
+    })
+    .errors(serviceContractErrors)
+    .input(orderStatusInputSchema)
+    .output(orderStatusOutputSchema),
+  upgrade: upgradeContract,
+  renewalChange: renewalChangeContract,
   checkout: {
     plan: oc
       .route({ method: "POST", path: `${billingPath}/checkout/plan`, summary: "Start checkout for a plan" })
@@ -180,7 +237,7 @@ export const billingContract = {
         summary: "Open Dodo page to update the payment card",
       })
       .errors(serviceContractErrors)
-      .input(cardUpdateInputSchema)
+      .input(requestKeyInputSchema)
       .output(cardUpdateOutputSchema),
   },
   subscription: {
@@ -191,7 +248,7 @@ export const billingContract = {
         summary: "Cancel a plan at period end",
       })
       .errors(serviceContractErrors)
-      .input(cancellationInputSchema)
+      .input(requestKeyInputSchema)
       .output(cancellationOutputSchema),
     undo: oc
       .route({
@@ -200,7 +257,7 @@ export const billingContract = {
         summary: "Undo a scheduled cancellation",
       })
       .errors(serviceContractErrors)
-      .input(cancellationInputSchema)
+      .input(requestKeyInputSchema)
       .output(cancellationOutputSchema),
   },
 };

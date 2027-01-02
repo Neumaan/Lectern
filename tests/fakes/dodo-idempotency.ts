@@ -1,4 +1,4 @@
-export type DodoAnswer = { status: number; body: object; headers?: Record<string, string> };
+export type DodoAnswer = { status: number; body: object; headers?: Record<string, string>; rawBody?: Uint8Array };
 
 /** Dodo's documented error shape. */
 export const refuse = (status: number, code: string, message = code): DodoAnswer => ({

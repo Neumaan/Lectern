@@ -2,7 +2,7 @@ import { defaultProviders } from "@acme/config";
 import { expect } from "@playwright/test";
 import { approvedTester, fixtureCodes } from "../../../tests/fakes/clerk-frontend-api.ts";
 import { workspaceOrigin } from "../../../tests/playwright/workspace.ts";
-import { enterCode, requestCode, test } from "../tests/sign-in-e2e-helpers.ts";
+import { enterCode, requestCode, signInAtBilling, test } from "../tests/sign-in-e2e-helpers.ts";
 
 test("billing returns from email sign-in and compares the plans for sale", async ({ page, frontendApi }) => {
   await page.goto("/app/billing?private=1");
@@ -36,10 +36,7 @@ test("an owner chooses a plan with the keyboard and reaches Dodo's payment page"
     paymentPages.push(route.request().url());
     return route.fulfill({ contentType: "text/html", body: "<title>Payment page</title>" });
   });
-  await page.goto("/app/billing");
-  await requestCode(page, approvedTester);
-  await enterCode(page, fixtureCodes.valid);
-  await expect(page).toHaveURL(workspaceOrigin + "/app/billing");
+  await signInAtBilling(page, approvedTester, fixtureCodes.valid);
   expect(frontendApi.calls).toContain("POST /v1/client/sign_ins");
   const annual = page.getByRole("button", { name: "Choose Starter (Annual)" });
   await expect(annual).toHaveAccessibleDescription(/^\$144\.00 plus tax Unused credits are nonrefundable\./);

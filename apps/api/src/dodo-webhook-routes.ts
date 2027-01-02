@@ -1,19 +1,19 @@
 import { verifyStandardWebhook } from "@acme/auth";
 import { createOperations, parseDodoWebhookEvent, type BillingSettings } from "@acme/billing";
 import type { Database } from "@acme/db";
-import { ForbiddenFailure, ValidationFailure } from "@acme/errors";
-import type { TenantId } from "@acme/ids";
 import type { FastifyBaseLogger, FastifyInstance, RawServerDefault } from "fastify";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { BillingNotices } from "./billing-notices.ts";
-import { parseRawJsonBody, registerRawJsonPost, sha256Hex } from "./webhook-raw-body.ts";
+import {
+  assertValidWebhookSignature,
+  parseRawJsonBody,
+  registerRawJsonPost,
+  sha256Hex,
+  throwInvalidWebhookEvent,
+  type SignedWebhookOptions,
+} from "./webhook-raw-body.ts";
 
-export type DodoWebhookOptions = {
-  tenantId: TenantId;
-  signingSecret: string;
-  /** How far the signed timestamp may be from this clock. */
-  toleranceSeconds: number;
-  now?: () => number;
+export type DodoWebhookOptions = SignedWebhookOptions & {
   billingNotices?: BillingNotices | undefined;
 };
 
@@ -48,10 +48,14 @@ export function registerDodoWebhookRoutes<TLogger extends FastifyBaseLogger>(
       timestamp: request.headers["webhook-timestamp"],
       signature: request.headers["webhook-signature"],
     };
-    const eventId = await verifyStandardWebhook(body, headers, { signingSecret, toleranceSeconds, nowMs: now() });
-    if (eventId === undefined) throw new ForbiddenFailure({ code: "FORBIDDEN", reason: "INVALID_SIGNATURE" });
+    const rawEventId = await verifyStandardWebhook(body, headers, {
+      signingSecret,
+      toleranceSeconds,
+      nowMs: now(),
+    });
+    const eventId = assertValidWebhookSignature(rawEventId);
     const hint = parseDodoWebhookEvent(parseRawJsonBody(body));
-    if (hint === undefined) throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["event"] });
+    if (hint === undefined) throwInvalidWebhookEvent();
     if (hint.kind === "ignored") return reply.code(204).send();
     await operations.syncPurchase(toTarget(hint), {
       eventId,

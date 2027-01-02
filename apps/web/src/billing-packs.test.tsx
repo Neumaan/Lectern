@@ -1,32 +1,14 @@
 // @vitest-environment jsdom
 import { render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
+import { makeStarterSubscription, smallCreditPack } from "./tests/billing-page-helpers.tsx";
 import { rpcJson, setupPageHarness } from "./tests/page-helpers.ts";
 
 const harness = setupPageHarness(async () => (await import("./billing-page.tsx")).BillingPage);
 
-const smallPack = {
-  key: "small",
-  label: "100 credits",
-  credits: 100,
-  usdCents: 600,
-  taxIncluded: false,
-  validDays: 365,
-  forSale: true,
-};
-
 test("shows pack credits, price, expiry date and no-refund rule before checkout", async () => {
-  const subscription = {
-    state: "active",
-    paidAccess: true,
-    planKey: "starter",
-    intervalMonths: 1,
-    monthlyCredits: 300,
-    renewalStatus: "ok",
-    periodEnd: "2027-02-10T09:00:00.000Z",
-    keptActions: ["view", "delete", "revoke"],
-  };
-  harness.respondWith(() => rpcJson({ salesOpen: true, plans: [], packs: [smallPack], subscription }));
+  const subscription = makeStarterSubscription({ periodEnd: "2027-02-10T09:00:00.000Z" });
+  harness.respondWith(() => rpcJson({ salesOpen: true, plans: [], packs: [smallCreditPack], subscription }));
   const Page = harness.state.page;
   render(<Page />);
   const buy = await screen.findByRole("button", { name: "Buy 100 credits" });
@@ -40,21 +22,17 @@ test("shows pack credits, price, expiry date and no-refund rule before checkout"
 });
 
 test("shows unusable credits notice after access ends and refuses pack purchase", async () => {
-  const subscription = {
+  const subscription = makeStarterSubscription({
     state: "ended",
     paidAccess: false,
-    planKey: "starter",
-    intervalMonths: 1,
-    monthlyCredits: 300,
     renewalStatus: "failed",
     periodEnd: "2027-01-10T09:00:00.000Z",
-    keptActions: ["view", "delete", "revoke"],
-  };
+  });
   harness.respondWith(() =>
     rpcJson({
       salesOpen: true,
       plans: [],
-      packs: [smallPack],
+      packs: [smallCreditPack],
       subscription,
       credits: { available: 100, usable: false },
     }),

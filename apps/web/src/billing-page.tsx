@@ -4,7 +4,6 @@ import {
   BILLING_SIGN_IN_PATH,
   formatCopy,
   formatCurrency,
-  formatDateTime,
   formatNumber,
   type PublicCopy,
   type PublicLocalization,
@@ -14,9 +13,10 @@ import { useQuery } from "@tanstack/react-query";
 import { createLazyRoute } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { CardUpdateProblem, UpdateCardAction, useCardUpdate } from "./billing-card-update.tsx";
+import { intervalLabel } from "./billing-change-shared.tsx";
 import { CheckoutProblem, useCheckout, type Checkout } from "./billing-checkout.tsx";
 import { CreditPacksSection, CreditsNotice } from "./billing-packs.tsx";
-import { keptActionsText, SubscriptionPanel, type Subscription } from "./billing-subscription.tsx";
+import { isLiveSubscription, SubscriptionSection } from "./billing-subscription-section.tsx";
 import { billingOverviewQueryKey, createWorkspaceAccountClient, workspaceClient } from "./workspace-client.ts";
 import { AccountErrorAlert } from "./workspace-recovery.tsx";
 import { useRuntimeShell, WorkspaceScreen } from "./workspace-screen.tsx";
@@ -25,12 +25,6 @@ export const billingPage = createLazyRoute(APP_ROUTES.billing)({ component: Bill
 type Overview = Awaited<ReturnType<PrivateAccountClient["billing"]["overview"]>>;
 type Plan = Overview["plans"][number];
 type Price = Plan["prices"][number];
-
-function intervalLabel(copy: PublicCopy, months: number, localization: PublicLocalization) {
-  if (months === 1) return copy.billingMonthlyLabel;
-  if (months === 12) return copy.billingAnnualLabel;
-  return formatCopy(copy.billingIntervalLabel, { months: formatNumber(months, localization) });
-}
 
 type PlanCopy = { copy: PublicCopy; localization: PublicLocalization };
 type Offers = PlanCopy & { checkout: Checkout; salesOpen: boolean; refundRuleId: string };
@@ -98,30 +92,6 @@ function PlanCard({ plan, ...offers }: Offers & { plan: Plan }) {
   );
 }
 
-function SubscriptionNotice({ subscription, copy, localization }: PlanCopy & { subscription: Subscription }) {
-  const kept = keptActionsText(copy, subscription.keptActions);
-  if (subscription.state === "grace" && subscription.renewalStatus === "confirming") {
-    return <Alert className="mb-6" title={copy.billingConfirmingRenewalMessage} />;
-  }
-  if (subscription.state === "grace" && subscription.graceEndsAt !== undefined) {
-    const date = formatDateTime(subscription.graceEndsAt, localization);
-    const body = `${formatCopy(copy.billingPaymentProblemBody, { date })} ${kept}`;
-    return (
-      <Alert className="mb-6" title={copy.billingPaymentProblemHeading} variant="destructive">
-        {body}
-      </Alert>
-    );
-  }
-  if (subscription.state === "ended") {
-    return (
-      <Alert className="mb-6" title={copy.billingEndedHeading}>
-        {`${copy.billingPeriodEndedMessage} ${kept}`}
-      </Alert>
-    );
-  }
-  return null;
-}
-
 function BillingNotices({
   overview,
   cardUpdate,
@@ -133,12 +103,18 @@ function BillingNotices({
   return (
     <>
       {credits && <CreditsNotice credits={credits} copy={copy} localization={localization} />}
-      <p className="mb-6 text-sm">
+      <p className="mb-6 flex flex-wrap gap-4 text-sm">
         <a
           className="rounded-sm font-medium text-link hover:text-link-hover hover:underline"
           href={APP_ROUTES.billingCredits}
         >
           {copy.billingViewCreditsLabel}
+        </a>
+        <a
+          className="rounded-sm font-medium text-link hover:text-link-hover hover:underline"
+          href={APP_ROUTES.billingInvoices}
+        >
+          {copy.billingViewInvoicesLabel}
         </a>
       </p>
       {canUpdateCard && <CardUpdateProblem cardUpdate={cardUpdate} copy={copy} />}
@@ -165,27 +141,6 @@ function PlanCatalogSection({ plans, offers }: { plans: Overview["plans"]; offer
       </ul>
     </>
   );
-}
-
-function isLiveSubscription(subscription: Overview["subscription"]): subscription is Subscription {
-  return subscription !== undefined && subscription.state !== "ended";
-}
-
-function SubscriptionSection({ overview, copy, localization }: PlanCopy & { overview: Overview }) {
-  const { subscription, plans } = overview;
-  if (isLiveSubscription(subscription)) {
-    return (
-      <>
-        {subscription.state === "grace" && (
-          <SubscriptionNotice subscription={subscription} copy={copy} localization={localization} />
-        )}
-        <SubscriptionPanel copy={copy} localization={localization} plans={plans} subscription={subscription} />
-      </>
-    );
-  }
-  return subscription ? (
-    <SubscriptionNotice subscription={subscription} copy={copy} localization={localization} />
-  ) : null;
 }
 
 function Plans({ overview, copy, localization }: PlanCopy & { overview: Overview }) {

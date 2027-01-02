@@ -25,7 +25,7 @@ export type ShareGrant = {
   };
 };
 
-export type KeptArtifactAction = "view" | "delete" | "revoke";
+type KeptArtifactAction = "view" | "delete" | "revoke";
 
 export type OwnerActor = {
   kind: "owner";

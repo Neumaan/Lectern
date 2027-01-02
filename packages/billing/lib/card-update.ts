@@ -12,7 +12,7 @@ export type SubscriptionActionOptions = {
   database: Pick<Database, "withTenant">;
   now: () => Date;
   catalog: () => Promise<{ graceDays?: number | undefined }>;
-  selling: Pick<CheckoutOptions, "dodo" | "returnUrl"> | undefined;
+  selling: (Pick<CheckoutOptions, "dodo" | "returnUrl"> & { cardReturnUrl?: string | undefined }) | undefined;
 };
 
 export async function openCardUpdate(
@@ -33,7 +33,7 @@ export async function openCardUpdate(
   }
   const result = await requestPaymentMethodUpdate(options.selling.dodo, {
     subscriptionId: state.dodoSubscriptionId,
-    returnUrl: options.selling.returnUrl,
+    returnUrl: options.selling.cardReturnUrl ?? options.selling.returnUrl,
     idempotencyKey: requestKey,
   });
   return result === undefined ? { status: "refused", reason: "unavailable" } : { status: "open", url: result.url };

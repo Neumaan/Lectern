@@ -3,22 +3,25 @@ import { mergePublicContent } from "@acme/config";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { z } from "zod";
+import {
+  expectExpiredSessionBillingLink,
+  expectRetryableLoadAndEmpty,
+  makeStarterSubscription,
+} from "./tests/billing-page-helpers.tsx";
 import { rpcJson, setupPageHarness } from "./tests/page-helpers.ts";
 
 const harness = setupPageHarness(async () => (await import("./billing-page.tsx")).BillingPage);
 
 test("announces loading, a retryable failure and the empty catalog", async () => {
-  let retry = false;
-  harness.respondWith(() => (retry ? rpcJson({ salesOpen: true, plans: [], packs: [] }) : rpcJson({}, 500)));
-  const Page = harness.state.page;
-  render(<Page />);
-  expect(screen.getByRole("status").textContent).toBe("Loading");
-  expect((await screen.findByRole("alert")).textContent).toContain("We couldn't load the plans.");
-  retry = true;
-  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-  await screen.findByText("No plans are available.");
-  expect(screen.getByRole("status").textContent).toBe("No plans are available.");
-  expect(screen.queryByRole("alert")).toBeNull();
+  await expectRetryableLoadAndEmpty({
+    Page: harness.state.page,
+    respondWith: (handler) => harness.respondWith(handler),
+    makeHandler: (shouldSucceed) => () =>
+      shouldSucceed() ? rpcJson({ salesOpen: true, plans: [], packs: [] }) : rpcJson({}, 500),
+    errorText: "We couldn't load the plans.",
+    emptyText: "No plans are available.",
+  });
+  expect(screen.getByText("No plans are available.").tagName).toBe("OUTPUT");
 });
 
 test("uses published copy and each price's tax setting, even for additional intervals", async () => {
@@ -62,25 +65,22 @@ test("uses published copy and each price's tax setting, even for additional inte
 });
 
 test("an expired session signs in again on the way back to billing", async () => {
-  harness.respondWith(() => rpcJson({ code: "UNAUTHORIZED", message: "Authentication required." }, 401));
-  const Page = harness.state.page;
-  render(<Page />);
-  const link = await screen.findByRole("link", { name: "Sign in again" });
-  expect(link.getAttribute("href")).toBe("/sign-in#billing");
+  await expectExpiredSessionBillingLink(harness.state.page, (handler) => harness.respondWith(handler));
+  const link = screen.getByRole("link", { name: "Sign in again" });
+  expect([link.getAttribute("href"), link.tagName]).toEqual(["/sign-in#billing", "A"]);
 });
 
+const graceDates = {
+  periodEnd: "2027-02-10T09:00:00.000Z",
+  graceEndsAt: "2027-02-17T09:00:00.000Z",
+};
+
 test("shows confirming renewal during grace without a payment problem", async () => {
-  const subscription = {
+  const subscription = makeStarterSubscription({
     state: "grace",
-    paidAccess: true,
-    planKey: "starter",
-    intervalMonths: 1,
-    monthlyCredits: 300,
     renewalStatus: "confirming",
-    periodEnd: "2027-02-10T09:00:00.000Z",
-    graceEndsAt: "2027-02-17T09:00:00.000Z",
-    keptActions: ["view", "delete", "revoke"],
-  };
+    ...graceDates,
+  });
   harness.respondWith(() => rpcJson({ salesOpen: false, plans: [], packs: [], subscription }));
   const Page = harness.state.page;
   render(<Page />);
@@ -90,17 +90,12 @@ test("shows confirming renewal during grace without a payment problem", async ()
 });
 
 test("shows payment problem, current plan panel and card update while hiding plan catalog during grace", async () => {
-  const subscription = {
+  const subscription = makeStarterSubscription({
     state: "grace",
-    paidAccess: true,
-    planKey: "starter",
-    intervalMonths: 1,
-    monthlyCredits: 300,
     renewalStatus: "failed",
-    periodEnd: "2027-02-10T09:00:00.000Z",
-    graceEndsAt: "2027-02-17T09:00:00.000Z",
     keptActions: ["view", "delete"],
-  };
+    ...graceDates,
+  });
   harness.respondWith(() => rpcJson({ salesOpen: true, plans: [starterPlan], packs: [], subscription }));
   const Page = harness.state.page;
   render(<Page />);
@@ -126,16 +121,8 @@ const starterPlan = {
   prices: [{ intervalMonths: 1, usdCents: 1500, taxIncluded: false, forSale: true }],
 };
 
-const activeSub = {
-  state: "active",
-  paidAccess: true,
-  planKey: "starter",
-  intervalMonths: 1,
-  monthlyCredits: 300,
-  renewalStatus: "ok",
-  periodEnd: "2027-02-10T09:00:00.000Z",
-  keptActions: ["view", "delete", "revoke"],
-};
+const activePeriodEnd = "2027-02-10T09:00:00.000Z";
+const activeSub = makeStarterSubscription({ periodEnd: activePeriodEnd });
 
 test("cancelling asks for confirmation with end date and kept actions, then calls cancel and refreshes", async () => {
   let cancelled = false;
@@ -144,7 +131,7 @@ test("cancelling asks for confirmation with end date and kept actions, then call
     if (request.url.endsWith("/billing/subscription/cancel")) {
       seenKeys.push(await readRequestKey(request));
       cancelled = true;
-      return rpcJson({ status: "ok", state: "ending", periodEnd: activeSub.periodEnd });
+      return rpcJson({ status: "ok", state: "ending", periodEnd: activePeriodEnd });
     }
     const subscription = cancelled ? { ...activeSub, state: "ending", renewalStatus: "cancelled" } : activeSub;
     return rpcJson({ salesOpen: true, plans: [starterPlan], packs: [], subscription });
@@ -175,7 +162,7 @@ test("retrying a failed cancellation reuses the same request key, and undo resto
       attempts += 1;
       if (attempts === 1) return rpcJson({}, 503);
       restored = true;
-      return rpcJson({ status: "ok", state: "active", periodEnd: ending.periodEnd });
+      return rpcJson({ status: "ok", state: "active", periodEnd: activePeriodEnd });
     }
     const subscription = restored ? activeSub : ending;
     return rpcJson({ salesOpen: true, plans: [starterPlan], packs: [], subscription });
@@ -205,16 +192,12 @@ test("shows refusal feedback when cancellation or undo is refused", async () => 
 });
 
 test("after a plan has ended, the page offers the plans again", async () => {
-  const ended = {
+  const ended = makeStarterSubscription({
     state: "ended",
     paidAccess: false,
-    planKey: "starter",
-    intervalMonths: 1,
-    monthlyCredits: 300,
     renewalStatus: "cancelled",
     periodEnd: "2027-02-10T09:00:00.000Z",
-    keptActions: ["view", "delete", "revoke"],
-  };
+  });
   harness.respondWith(() => rpcJson({ salesOpen: true, plans: [starterPlan], packs: [], subscription: ended }));
   const Page = harness.state.page;
   render(<Page />);

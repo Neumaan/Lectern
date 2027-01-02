@@ -1,27 +1,7 @@
 import { z } from "zod";
+import { billingCopyFields, safeTextSchema, templateTextSchema } from "./billing-copy.ts";
 
-export const safeTextSchema = (max: number) =>
-  z
-    .string()
-    .trim()
-    .min(1)
-    .max(max)
-    .regex(/^[^<>]+$/u);
-
-export const copyTokenPattern = /\{([A-Za-z]+)\}/gu;
-
-/** Copy with `{token}` placeholders. Every required token must appear, and no other token may. */
-export const templateTextSchema = (max: number, required: readonly string[], optional: readonly string[] = []) =>
-  safeTextSchema(max).refine(
-    (text) => {
-      const tokens = new Set([...text.matchAll(copyTokenPattern)].map((match) => match[1]));
-      const allowed = new Set([...required, ...optional]);
-      return (
-        required.every((token) => tokens.has(token)) && [...tokens].every((token) => allowed.has(token ?? ""))
-      );
-    },
-    `Use the placeholders ${[...required, ...optional].map((token) => `{${token}}`).join(", ")} only.`,
-  );
+export { copyTokenPattern, safeTextSchema, templateTextSchema } from "./billing-copy.ts";
 
 export const publicCopySchema = z
   .object({
@@ -35,101 +15,7 @@ export const publicCopySchema = z
     helpRecoveryHeading: safeTextSchema(120),
     helpRecoveryBody: safeTextSchema(400),
     workspaceHeading: safeTextSchema(80),
-    billingHeading: safeTextSchema(80),
-    billingIntro: safeTextSchema(240),
-    billingMonthlyCredits: templateTextSchema(120, ["credits"]),
-    billingMonthlyLabel: safeTextSchema(60),
-    billingAnnualLabel: safeTextSchema(60),
-    billingIntervalLabel: templateTextSchema(80, ["months"]),
-    plusTaxLabel: safeTextSchema(60),
-    taxIncludedLabel: safeTextSchema(60),
-    billingRefundRule: safeTextSchema(400),
-    billingEmptyMessage: safeTextSchema(240),
-    billingLoadErrorMessage: safeTextSchema(240),
-    billingBuyLabel: templateTextSchema(80, ["plan", "interval"]),
-    billingCheckoutPending: safeTextSchema(80),
-    billingNotForSaleMessage: safeTextSchema(120),
-    billingSalesClosedMessage: safeTextSchema(240),
-    billingPlanUnavailableMessage: safeTextSchema(240),
-    billingCheckoutClosedMessage: safeTextSchema(240),
-    billingCheckoutErrorMessage: safeTextSchema(240),
-    billingConfirmingRenewalMessage: safeTextSchema(240),
-    billingPaymentProblemHeading: safeTextSchema(120),
-    billingPaymentProblemBody: templateTextSchema(240, ["date"]),
-    billingEndingHeading: safeTextSchema(120),
-    billingEndingBody: templateTextSchema(240, ["date"]),
-    billingEndedHeading: safeTextSchema(120),
-    billingCurrentPlanHeading: templateTextSchema(120, ["plan"]),
-    billingRenewsOnMessage: templateTextSchema(160, ["date"]),
-    billingCancelAction: safeTextSchema(60),
-    billingCancelConfirmHeading: safeTextSchema(120),
-    billingCancelConfirmBody: templateTextSchema(240, ["date"]),
-    billingCancelConfirmAction: safeTextSchema(60),
-    billingCancelKeepAction: safeTextSchema(60),
-    billingCancelPending: safeTextSchema(80),
-    billingCancelErrorMessage: safeTextSchema(240),
-    billingCancelNotAvailableMessage: safeTextSchema(240),
-    billingCancelPeriodEndedMessage: safeTextSchema(240),
-    billingUndoAction: safeTextSchema(60),
-    billingUndoPending: safeTextSchema(80),
-    billingUndoErrorMessage: safeTextSchema(240),
-    billingPeriodEndedMessage: safeTextSchema(240),
-    billingKeptActionsMessage: templateTextSchema(240, ["actions"]),
-    billingKeptActionViewLabel: safeTextSchema(60),
-    billingKeptActionDeleteLabel: safeTextSchema(60),
-    billingKeptActionRevokeLabel: safeTextSchema(60),
-    billingUpdateCardLabel: safeTextSchema(80),
-    billingUpdateCardPending: safeTextSchema(80),
-    billingUpdateCardErrorMessage: safeTextSchema(240),
-    billingUpdateCardUnavailableMessage: safeTextSchema(240),
-    billingUpdateCardEndedMessage: safeTextSchema(240),
-    billingUpdateCardNoSubscriptionMessage: safeTextSchema(240),
-    billingPacksHeading: safeTextSchema(80),
-    billingPackCredits: templateTextSchema(80, ["credits"]),
-    billingPackExpiry: templateTextSchema(120, ["date"]),
-    billingPackBuyLabel: templateTextSchema(80, ["pack"]),
-    billingPaidAccessRequiredMessage: safeTextSchema(240),
-    billingViewCreditsLabel: safeTextSchema(60),
-    billingCreditsAvailableMessage: templateTextSchema(120, ["credits"]),
-    billingCreditsUnusableMessage: templateTextSchema(240, ["credits"]),
-    billingCreditsHeading: safeTextSchema(80),
-    billingCreditsIntro: safeTextSchema(240),
-    billingCreditsBackLabel: safeTextSchema(60),
-    billingCreditsAvailableLabel: safeTextSchema(60),
-    billingCreditsHeldLabel: safeTextSchema(60),
-    billingCreditsCheckingMessage: templateTextSchema(240, ["credits", "date"]),
-    billingCreditsEndedNotice: safeTextSchema(240),
-    billingCreditsBatchesHeading: safeTextSchema(80),
-    billingCreditsEmptyBatchesMessage: safeTextSchema(240),
-    billingCreditsHistoryHeading: safeTextSchema(80),
-    billingCreditsEmptyHistoryMessage: safeTextSchema(240),
-    billingCreditsLoadErrorMessage: safeTextSchema(240),
-    billingCreditsSourceColumn: safeTextSchema(60),
-    billingCreditsRemainingColumn: safeTextSchema(60),
-    billingCreditsExpiryColumn: safeTextSchema(60),
-    billingCreditsStatusColumn: safeTextSchema(60),
-    billingCreditsActiveStatusLabel: safeTextSchema(40),
-    billingCreditsFrozenStatusLabel: safeTextSchema(40),
-    billingCreditsRemainingOfTotal: templateTextSchema(80, ["remaining", "total"]),
-    billingCreditsSourcePlanLabel: safeTextSchema(60),
-    billingCreditsSourceUpgradeLabel: safeTextSchema(60),
-    billingCreditsSourcePackLabel: safeTextSchema(60),
-    billingCreditsSourceCorrectionLabel: safeTextSchema(60),
-    billingCreditsDateColumn: safeTextSchema(60),
-    billingCreditsMovementColumn: safeTextSchema(60),
-    billingCreditsAmountColumn: safeTextSchema(60),
-    billingCreditsBatchColumn: safeTextSchema(60),
-    billingCreditsDetailsColumn: safeTextSchema(60),
-    billingCreditsBatchSummary: templateTextSchema(120, ["source", "date"]),
-    billingCreditsKindGrantLabel: safeTextSchema(60),
-    billingCreditsKindHoldLabel: safeTextSchema(60),
-    billingCreditsKindReleaseLabel: safeTextSchema(60),
-    billingCreditsKindChargeLabel: safeTextSchema(60),
-    billingCreditsKindExpiryLabel: safeTextSchema(60),
-    billingCreditsKindReversalLabel: safeTextSchema(60),
-    billingCreditsKindCorrectionLabel: safeTextSchema(60),
-    billingCreditsActionEstimateCharge: templateTextSchema(160, ["estimate", "charge"]),
-    billingCreditsActionEstimatePending: templateTextSchema(160, ["estimate"]),
+    ...billingCopyFields,
     availableArtifactsHeading: safeTextSchema(120),
     emptyArtifactsMessage: safeTextSchema(240),
     workspaceHelpNote: safeTextSchema(240),

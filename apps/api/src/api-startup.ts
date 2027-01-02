@@ -83,6 +83,51 @@ function loadWebhookOptions(env: NodeJS.ProcessEnv, budgets: OutboundBudgets) {
   };
 }
 
+function loadRuntimeDependencies(
+  env: NodeJS.ProcessEnv,
+  settings: ReturnType<typeof loadApiEnv>,
+  budgets: OutboundBudgets,
+  logger: ReturnType<typeof createLogger>,
+) {
+  const sentry = buildSentryReporter(env, settings.release, budgets, logger);
+  const rateLimiter = buildRateLimiter(env, budgets, logger, sentry);
+  const webhooks = loadWebhookOptions(env, budgets);
+  const workspaceProxySecret = parseWorkspaceProxySecretEnv(env);
+  const email = buildEmailOptions(env, budgets);
+  const billing = configureBilling(loadDodoKey(env), budgets, logger);
+  return { sentry, rateLimiter, webhooks, workspaceProxySecret, email, billing };
+}
+
+function buildStartupOptions(
+  settings: ReturnType<typeof loadApiEnv>,
+  publicSettings: ReturnType<typeof loadPublicSettingsEnv>,
+  budgets: OutboundBudgets,
+  deps: ReturnType<typeof loadRuntimeDependencies> & {
+    settingsBucket: ReturnType<typeof loadSettingsBucketEnv>;
+    logger: ReturnType<typeof createLogger>;
+  },
+) {
+  return {
+    workspaceOrigin: settings.api.workspaceOrigin,
+    productSettings: settings.api.productSettings,
+    requireDurableCopy: settings.api.profile !== "local",
+    publicSettingsCopyFile: publicSettings.PUBLIC_SETTINGS_COPY_FILE,
+    publicSettingsBucket: deps.settingsBucket && { binding: deps.settingsBucket, ...budgets.r2 },
+    billing: deps.billing,
+    settingsDelivery: budgets.settingsDelivery,
+    siteOrigin: publicSettings.PUBLIC_SITE_ORIGIN,
+    emailChangeSignInWindowSeconds: budgets.emailChange.emailChangeSignInWindowSeconds,
+    staffAuthorization: { operationsTenantId: settings.operationsTenantId, ...budgets.staffAuthorization },
+    release: settings.release,
+    trustProxy: settings.trustProxy,
+    ...deps.webhooks,
+    workspaceAuth: configureWorkspaceAuth(settings, budgets, deps.logger),
+    rateLimiter: deps.rateLimiter,
+    workspaceProxySecret: deps.workspaceProxySecret,
+    sentry: deps.sentry,
+  };
+}
+
 /**
  * Everything `start` reads from the environment, read once: where to listen, the database settings and the
  * options `createApi` takes. The caller opens the database, so reading the environment holds no connection.
@@ -92,39 +137,24 @@ export function loadApiStartup(env: NodeJS.ProcessEnv, logger: ReturnType<typeof
   const publicSettings = loadPublicSettingsEnv(env);
   const budgets = loadOutboundBudgets(env);
   const settingsBucket = loadSettingsBucketEnv(env, isHosted(env));
-  const sentry = buildSentryReporter(env, settings.release, budgets, logger);
-  const rateLimiter = buildRateLimiter(env, budgets, logger, sentry);
-  const webhooks = loadWebhookOptions(env, budgets);
-  const workspaceProxySecret = parseWorkspaceProxySecretEnv(env);
-  const protections = {
-    "Rate limiting": rateLimiter,
-    "The Clerk webhook": webhooks.clerkWebhook,
-    "The workspace proxy secret": workspaceProxySecret,
-  };
-  warnMissingProtections(isHosted(env), protections, logger);
+  const deps = loadRuntimeDependencies(env, settings, budgets, logger);
+  warnMissingProtections(
+    isHosted(env),
+    {
+      "Rate limiting": deps.rateLimiter,
+      "The Clerk webhook": deps.webhooks.clerkWebhook,
+      "The workspace proxy secret": deps.workspaceProxySecret,
+      "Billing (Dodo)": deps.billing,
+      "The Dodo webhook": deps.webhooks.dodoWebhook,
+      "Email delivery (Brevo)": deps.email.brevo,
+    },
+    logger,
+  );
   return {
     listen: { host: settings.api.host, port: settings.api.port },
     database: settings.database,
-    email: buildEmailOptions(env, budgets),
-    options: {
-      workspaceOrigin: settings.api.workspaceOrigin,
-      productSettings: settings.api.productSettings,
-      requireDurableCopy: settings.api.profile !== "local",
-      publicSettingsCopyFile: publicSettings.PUBLIC_SETTINGS_COPY_FILE,
-      publicSettingsBucket: settingsBucket && { binding: settingsBucket, ...budgets.r2 },
-      billing: configureBilling(loadDodoKey(env), budgets, logger),
-      settingsDelivery: budgets.settingsDelivery,
-      siteOrigin: publicSettings.PUBLIC_SITE_ORIGIN,
-      emailChangeSignInWindowSeconds: budgets.emailChange.emailChangeSignInWindowSeconds,
-      staffAuthorization: { operationsTenantId: settings.operationsTenantId, ...budgets.staffAuthorization },
-      release: settings.release,
-      trustProxy: settings.trustProxy,
-      ...webhooks,
-      workspaceAuth: configureWorkspaceAuth(settings, budgets, logger),
-      rateLimiter,
-      workspaceProxySecret,
-      sentry,
-    },
+    email: deps.email,
+    options: buildStartupOptions(settings, publicSettings, budgets, { ...deps, settingsBucket, logger }),
   };
 }
 

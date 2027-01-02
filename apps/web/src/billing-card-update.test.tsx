@@ -1,37 +1,33 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import { z } from "zod";
-import { routePath, rpcJson, setupPageHarness } from "./tests/page-helpers.ts";
+import {
+  createBillingActionResponder,
+  dispatchPageShow,
+  expectRetryReusesKeyThenRefreshes,
+  makeStarterSubscription,
+} from "./tests/billing-page-helpers.tsx";
+import { rpcJson, setupPageHarness } from "./tests/page-helpers.ts";
 
 const harness = setupPageHarness(async () => (await import("./billing-page.tsx")).BillingPage);
-const sentSchema = z.object({ json: z.record(z.string(), z.unknown()) });
 
-const graceSubscription = {
+const graceSubscription = makeStarterSubscription({
   state: "grace",
-  planKey: "starter",
-  intervalMonths: 1,
-  monthlyCredits: 300,
   renewalStatus: "failed",
   periodEnd: "2027-02-10T09:00:00.000Z",
   graceEndsAt: "2027-02-17T09:00:00.000Z",
-  keptActions: ["view", "delete", "revoke"],
-};
+});
 
 afterEach(() => {
   window.location.hash = "";
 });
 
 async function openBilling(subscription: Record<string, unknown>, ...answers: (Response | Promise<Response>)[]) {
-  const sent: Record<string, unknown>[] = [];
-  harness.respondWith(async (request) => {
-    if (routePath(request).endsWith("/billing/overview")) {
-      return rpcJson({ salesOpen: false, plans: [], packs: [], subscription });
-    }
-    sent.push(sentSchema.parse(await request.json()).json);
-    const answer = answers.shift();
-    if (answer === undefined) throw new Error("Unexpected card update request.");
-    return answer;
+  const sent = createBillingActionResponder({
+    respondWith: (handler) => harness.respondWith(handler),
+    getOverview: () => ({ salesOpen: false, plans: [], packs: [], subscription }),
+    answers,
+    unexpectedMessage: "Unexpected card update request.",
   });
   const Page = harness.state.page;
   render(<Page />);
@@ -56,9 +52,7 @@ test("opens Dodo's hosted card update page without collecting card details and u
   expect(sent).toHaveLength(1);
   expect(Object.keys(sent[0] ?? {})).toEqual(["requestKey"]);
 
-  act(() => {
-    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
-  });
+  dispatchPageShow();
   await screen.findByRole("button", { name: "Update payment card" });
 });
 
@@ -75,10 +69,7 @@ test("offers another try after a failed or refused card update, repeating the ke
   await screen.findByText("We couldn't update your card right now. Try again later.");
   fireEvent.click(screen.getByRole("button", { name: "Update payment card" }));
   await waitFor(() => expect(window.location.hash).toBe("#dodo-card-page"));
-
-  const [first, retried, fresh] = sent.map((input) => input["requestKey"]);
-  expect(retried).toBe(first);
-  expect(fresh).not.toBe(first);
+  expectRetryReusesKeyThenRefreshes(sent);
 });
 
 test("does not show the card update button after paid access has ended", async () => {

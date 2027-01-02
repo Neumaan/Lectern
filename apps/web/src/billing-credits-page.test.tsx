@@ -2,27 +2,20 @@
 import { mergePublicContent } from "@acme/config";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import { z } from "zod";
+import {
+  createCursorPaginationResponder,
+  expectColumnHeaderScopes,
+  expectExpiredSessionBillingLink,
+  expectRetryableLoadAndEmpty,
+  makeStarterSubscription,
+  smallCreditPack,
+} from "./tests/billing-page-helpers.tsx";
 import { rpcJson, setupPageHarness } from "./tests/page-helpers.ts";
 
 const harness = setupPageHarness(async () => (await import("./billing-credits-page.tsx")).BillingCreditsPage);
 
-const requestBodySchema = z.object({
-  json: z.object({ before: z.string().optional(), limit: z.number().optional() }).optional(),
-});
-
 const emptyPayload = { available: 0, held: 0, checking: [], batches: [], history: { entries: [] } };
 const emptyOverview = { salesOpen: true, plans: [], packs: [] };
-const smallPack = {
-  key: "small",
-  label: "100 credits",
-  credits: 100,
-  usdCents: 600,
-  taxIncluded: false,
-  validDays: 365,
-  forSale: true,
-};
-
 const checkingItem = { credits: 10, until: "2026-12-02T09:30:00.000Z" };
 const checkingMessage = "10 credits are reserved while provider cost is checked until Dec 2, 2026, 9:30 AM.";
 
@@ -71,10 +64,8 @@ const walletPayload = {
 };
 
 const page1 = {
+  ...emptyPayload,
   available: 100,
-  held: 0,
-  checking: [],
-  batches: [],
   history: {
     entries: [
       {
@@ -91,10 +82,8 @@ const page1 = {
 };
 
 const page2 = {
+  ...emptyPayload,
   available: 100,
-  held: 0,
-  checking: [],
-  batches: [],
   history: {
     entries: [
       {
@@ -109,29 +98,29 @@ const page2 = {
   },
 };
 
+const respondWithCredits = (creditsBody: unknown, overviewBody: unknown = emptyOverview) =>
+  harness.respondWith((request) =>
+    request.url.endsWith("/billing/overview") ? rpcJson(overviewBody) : rpcJson(creditsBody),
+  );
+
 test("announces loading, retryable error, and empty credit state", async () => {
-  let retry = false;
-  harness.respondWith((request) => {
-    if (request.url.endsWith("/billing/overview")) return rpcJson(emptyOverview);
-    return retry ? rpcJson(emptyPayload) : rpcJson({}, 500);
+  await expectRetryableLoadAndEmpty({
+    Page: harness.state.page,
+    respondWith: (handler) => harness.respondWith(handler),
+    makeHandler: (shouldSucceed) => (request) => {
+      if (request.url.endsWith("/billing/overview")) return rpcJson(emptyOverview);
+      return shouldSucceed() ? rpcJson(emptyPayload) : rpcJson({}, 500);
+    },
+    errorText: "We couldn't load your credits.",
+    emptyText: "No credit movements have been recorded yet.",
   });
-  const Page = harness.state.page;
-  render(<Page />);
-  expect(screen.getByRole("status").textContent).toBe("Loading");
-  expect((await screen.findByRole("alert")).textContent).toContain("We couldn't load your credits.");
-  retry = true;
-  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-  await screen.findByText("You have no active credit batches.");
   expect(screen.getByText("No credit movements have been recorded yet.").tagName).toBe("OUTPUT");
-  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("an expired session links back to billing sign-in", async () => {
-  harness.respondWith(() => rpcJson({ code: "UNAUTHORIZED", message: "Authentication required." }, 401));
-  const Page = harness.state.page;
-  render(<Page />);
-  const link = await screen.findByRole("link", { name: "Sign in again" });
-  expect(link.getAttribute("href")).toBe("/sign-in#billing");
+  await expectExpiredSessionBillingLink(harness.state.page, (handler) => harness.respondWith(handler));
+  const signInLink = screen.getByRole("link", { name: "Sign in again" });
+  expect(signInLink.getAttribute("href")).toBe("/sign-in#billing");
 });
 
 test("shows available and reserved credits, batches with expiry, checking reservations, and AI action Estimate and charge", async () => {
@@ -150,11 +139,7 @@ test("shows available and reserved credits, batches with expiry, checking reserv
   expect(screen.getByText("Reserved credits").textContent).toBe("Reserved credits");
 
   const batchesTable = screen.getByRole("table", { name: "Credit batches" });
-  expect(
-    within(batchesTable)
-      .getAllByRole("columnheader")
-      .map((th) => th.getAttribute("scope")),
-  ).toEqual(["col", "col", "col", "col"]);
+  expectColumnHeaderScopes(batchesTable, 4);
   expect(within(batchesTable).getByText("250 of 300").textContent).toBe("250 of 300");
   expect(within(batchesTable).getByText("Top-up pack").textContent).toBe("Top-up pack");
   expect(within(batchesTable).getByText("Frozen").textContent).toBe("Frozen");
@@ -170,12 +155,11 @@ test("shows available and reserved credits, batches with expiry, checking reserv
 });
 
 test("pages through ledger history with keyboard-accessible Previous and Next controls", async () => {
-  const cursors: Array<string | undefined> = [];
-  harness.respondWith(async (request) => {
-    if (request.url.endsWith("/billing/overview")) return rpcJson(emptyOverview);
-    const before = requestBodySchema.parse(await request.json()).json?.before;
-    cursors.push(before);
-    return rpcJson(before === undefined ? page1 : page2);
+  const cursors = createCursorPaginationResponder({
+    respondWith: (handler) => harness.respondWith(handler),
+    overview: emptyOverview,
+    firstPage: page1,
+    secondPage: page2,
   });
   const Page = harness.state.page;
   render(<Page />);
@@ -193,22 +177,13 @@ test("pages through ledger history with keyboard-accessible Previous and Next co
 });
 
 test("shows ended-access alert with kept actions when paid access has ended", async () => {
-  const payload = {
-    ...emptyPayload,
-    available: 120,
-    subscription: {
-      state: "ended",
-      paidAccess: false,
-      planKey: "starter",
-      intervalMonths: 1,
-      monthlyCredits: 300,
-      renewalStatus: "cancelled",
-      keptActions: ["view", "delete"],
-    },
-  };
-  harness.respondWith((request) =>
-    request.url.endsWith("/billing/overview") ? rpcJson(emptyOverview) : rpcJson(payload),
-  );
+  const subscription = makeStarterSubscription({
+    state: "ended",
+    paidAccess: false,
+    renewalStatus: "cancelled",
+    keptActions: ["view", "delete"],
+  });
+  respondWithCredits({ ...emptyPayload, available: 120, subscription });
   const Page = harness.state.page;
   render(<Page />);
   const heading = await screen.findByText("Paid access has ended");
@@ -218,23 +193,8 @@ test("shows ended-access alert with kept actions when paid access has ended", as
 });
 
 test("shows credit packs on the credits page", async () => {
-  const payload = {
-    ...emptyPayload,
-    subscription: {
-      state: "active",
-      paidAccess: true,
-      planKey: "starter",
-      intervalMonths: 1,
-      monthlyCredits: 300,
-      renewalStatus: "ok",
-      keptActions: ["view", "delete", "revoke"],
-    },
-  };
-  harness.respondWith((request) =>
-    request.url.endsWith("/billing/overview")
-      ? rpcJson({ salesOpen: true, plans: [], packs: [smallPack] })
-      : rpcJson(payload),
-  );
+  const subscription = makeStarterSubscription();
+  respondWithCredits({ ...emptyPayload, subscription }, { salesOpen: true, plans: [], packs: [smallCreditPack] });
   const Page = harness.state.page;
   render(<Page />);
   expect((await screen.findByRole("button", { name: "Buy 100 credits" })).textContent).toBe("Buy 100 credits");
@@ -243,10 +203,7 @@ test("shows credit packs on the credits page", async () => {
 test("renders multiple checking reservations with identical amount and deadline without duplicate keys", async () => {
   const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
   try {
-    const payload = { ...emptyPayload, available: 90, held: 20, checking: [checkingItem, checkingItem] };
-    harness.respondWith((request) =>
-      request.url.endsWith("/billing/overview") ? rpcJson(emptyOverview) : rpcJson(payload),
-    );
+    respondWithCredits({ ...emptyPayload, available: 90, held: 20, checking: [checkingItem, checkingItem] });
     const Page = harness.state.page;
     render(<Page />);
     const statuses = await screen.findAllByText(checkingMessage);

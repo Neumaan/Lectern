@@ -5,6 +5,11 @@ import { startDodo } from "../../../tests/fakes/dodo.ts";
 import { createCustomer, type PlanCatalog } from "../index.ts";
 import { provisionedAccounts } from "./account-fixture.ts";
 
+const nonEmptyStringMatcher = {
+  asymmetricMatch: (value: unknown): boolean => typeof value === "string" && value.length > 0,
+  toString: () => "NonEmptyString",
+};
+
 const monthly = { intervalMonths: 1, usdCents: 1_500, taxIncluded: false, dodoProductId: "starter-1" };
 const annual = { intervalMonths: 12, usdCents: 14_400, taxIncluded: false, dodoProductId: "starter-12" };
 
@@ -54,6 +59,21 @@ function pathControls({ changes, refusals }: Buyer["dodo"]["checkout"]) {
   };
 }
 
+function buyerIdentity(dodo: Buyer["dodo"], label: string) {
+  const sessionId = (n: number) => `cks_${label}_${n}`;
+  const { origin } = dodo.checkout.page;
+  return {
+    customerId: (n: number) => `cus_${label}_${n}`,
+    sessionId,
+    session: (n: number) => dodo.checkout.sessions.get(sessionId(n))?.request,
+    page: (n: number) => ({
+      status: "open",
+      url: `${origin}/session/${sessionId(n)}`,
+      orderId: nonEmptyStringMatcher,
+    }),
+  };
+}
+
 function openBuyer({ database, tenantId, dodo, label, deadlineMs }: Buyer) {
   dodo.checkout.ids.label = label;
   const state = { catalog: plansOf() };
@@ -68,8 +88,6 @@ function openBuyer({ database, tenantId, dodo, label, deadlineMs }: Buyer) {
     },
   });
   const address = `${label}@example.com`;
-  const sessionId = (n: number) => `cks_${label}_${n}`;
-  const { origin } = dodo.checkout.page;
   return {
     tenantId,
     address,
@@ -77,15 +95,15 @@ function openBuyer({ database, tenantId, dodo, label, deadlineMs }: Buyer) {
     customer,
     dodo: dodo.checkout,
     ...pathControls(dodo.checkout),
-    /** The result that opens the account's nth payment page. */
-    page: (n: number) => ({ status: "open", url: `${origin}/session/${sessionId(n)}` }),
-    customerId: (n: number) => `cus_${label}_${n}`,
-    sessionId,
-    session: (n: number) => dodo.checkout.sessions.get(sessionId(n))?.request,
-    buy: (key: number, choice: { planKey?: string; intervalMonths?: number; address?: string } = {}) => {
-      const plan = { planKey: "starter", intervalMonths: 1, address, ...choice };
-      return customer.startPlanCheckout(tenantId, { requestKey: requestKey(key), ...plan });
-    },
+    ...buyerIdentity(dodo, label),
+    buy: (key: number, choice: { planKey?: string; intervalMonths?: number; address?: string } = {}) =>
+      customer.startPlanCheckout(tenantId, {
+        requestKey: requestKey(key),
+        planKey: "starter",
+        intervalMonths: 1,
+        address,
+        ...choice,
+      }),
     inTenant: <T>(work: (tx: TenantTransaction) => Promise<T>) => database.withTenant(tenantId, work),
     rows: (sql: string, values: readonly unknown[] = []) =>
       database.withTenant(tenantId, (tx) => tx.execute(sql, values)),

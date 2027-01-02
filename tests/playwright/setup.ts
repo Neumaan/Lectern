@@ -125,6 +125,79 @@ async function grantBrowserStaffPermissions(
   }
 }
 
+type DodoSession =
+  Awaited<ReturnType<typeof startDodo>>["checkout"]["sessions"] extends Map<string, infer S> ? S : never;
+
+function recordDodoPurchase(dodo: Awaited<ReturnType<typeof startDodo>>, session: DodoSession, seq: number) {
+  const { order_id: orderId, tenant_id: tenantId } = session.request.metadata;
+  const productId = session.request.product_cart[0]?.product_id ?? "starter-12";
+  const start = dodo.checkout.clock.now;
+  const createdAt = start.toISOString();
+  const nextBillingDate = new Date(start.getTime() + 365 * 24 * 60 * 60_000).toISOString();
+  const customer = { customer_id: session.request.customer.customer_id, email: "e2e@example.com", name: "E2E" };
+  const metadata = { order_id: String(orderId), tenant_id: String(tenantId) };
+  const [subId, payId] = [`sub_e2e_${seq}`, `pay_e2e_${seq}`];
+  const common = { customer, metadata, created_at: createdAt };
+  dodo.records.subscriptions.set(subId, {
+    ...common,
+    subscription_id: subId,
+    product_id: productId,
+    status: "active",
+    cancel_at_next_billing_date: false,
+    previous_billing_date: createdAt,
+    next_billing_date: nextBillingDate,
+  });
+  dodo.records.payments.set(payId, {
+    ...common,
+    payment_id: payId,
+    subscription_id: subId,
+    product_cart: [{ product_id: productId, quantity: 1 }],
+    total_amount: 14_400,
+    tax: 0,
+    currency: "USD",
+    status: "succeeded",
+    refunds: [],
+    disputes: [],
+  });
+  return { payId, start };
+}
+
+async function seedBrowserDodoPayment(
+  dodo: Awaited<ReturnType<typeof startDodo>>,
+  database: Awaited<ReturnType<typeof createMigratedPgliteDatabase>>,
+  sessionId: string,
+): Promise<boolean> {
+  const session = dodo.checkout.sessions.get(sessionId);
+  if (session === undefined) return false;
+  const { payId, start } = recordDodoPurchase(dodo, session, dodo.records.payments.size + 1);
+  const { createOperations } = await import("@acme/billing");
+  const ops = createOperations({
+    database,
+    operationsTenantId,
+    dodo: dodo.options,
+    deadlineMs: dodo.billing.purchaseSync.deadlineMs,
+    now: () => start,
+  });
+  await ops.syncPurchase({ kind: "payment", id: payId });
+  return true;
+}
+
+function registerDodoFixtureRoute(
+  api: ReturnType<typeof createApi>,
+  token: string,
+  dodo: Awaited<ReturnType<typeof startDodo>>,
+  database: Awaited<ReturnType<typeof createMigratedPgliteDatabase>>,
+) {
+  const bodySchema = z.object({ sessionId: z.string().min(1) });
+  api.post("/__fixture/dodo/pay", async (request, reply) => {
+    if (request.headers.authorization !== `Bearer ${token}`) return reply.code(404).send();
+    const parsed = bodySchema.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send();
+    const seeded = await seedBrowserDodoPayment(dodo, database, parsed.data.sessionId);
+    return reply.code(seeded ? 204 : 404).send();
+  });
+}
+
 async function createBrowserApi(path: string, token: string) {
   const settings = { ...defaultProductSettings, billing: sellablePlans() };
   await initializePublicCopy(path, settings, "2026-12-23T10:00:00.000Z");
@@ -155,13 +228,11 @@ async function createBrowserApi(path: string, token: string) {
   });
   api.addHook("onClose", dodo.close);
   registerSessionFixtureRoute(api, token, clerk.setSessionStatus);
+  registerDodoFixtureRoute(api, token, dodo, database);
   await grantBrowserStaffPermissions(api, database, clerk.staff, staffPermissions);
   await grantBrowserStaffPermissions(api, database, clerk.staffNoHistory, ["config:publish"]);
-  return {
-    api,
-    staffToken: clerk.staff.workspaceToken,
-    staffNoHistoryToken: clerk.staffNoHistory.workspaceToken,
-  };
+  const staffToken = clerk.staff.workspaceToken;
+  return { api, staffToken, staffNoHistoryToken: clerk.staffNoHistory.workspaceToken };
 }
 
 async function startOfflineStack(environment: string | undefined) {
@@ -174,6 +245,18 @@ async function startOfflineStack(environment: string | undefined) {
     if (environment === "ci") process.env["APP_ENVIRONMENT"] = environment;
   }
 }
+
+async function cleanupBrowserSetup(folder: string, api?: ReturnType<typeof createApi>) {
+  delete process.env["SLIDES_E2E_OPERATOR_TOKEN"];
+  delete process.env["SLIDES_E2E_STAFF_TOKEN"];
+  delete process.env["SLIDES_E2E_STAFF_NO_HISTORY_TOKEN"];
+  try {
+    await api?.close();
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+}
+
 export default async function setup() {
   const environment = process.env["APP_ENVIRONMENT"];
   if (environment === "staging" || environment === "production") {
@@ -182,16 +265,6 @@ export default async function setup() {
   const folder = await mkdtemp(join(tmpdir(), "slides-browser-settings-"));
   const token = randomUUID();
   let api: Awaited<ReturnType<typeof createBrowserApi>>["api"] | undefined;
-  async function cleanup() {
-    delete process.env["SLIDES_E2E_OPERATOR_TOKEN"];
-    delete process.env["SLIDES_E2E_STAFF_TOKEN"];
-    delete process.env["SLIDES_E2E_STAFF_NO_HISTORY_TOKEN"];
-    try {
-      await api?.close();
-    } finally {
-      await rm(folder, { recursive: true, force: true });
-    }
-  }
   try {
     const browserApi = await createBrowserApi(join(folder, "public-settings-copy.json"), token);
     api = browserApi.api;
@@ -204,11 +277,11 @@ export default async function setup() {
       try {
         await stop();
       } finally {
-        await cleanup();
+        await cleanupBrowserSetup(folder, api);
       }
     };
   } catch (error) {
-    await cleanup();
+    await cleanupBrowserSetup(folder, api);
     throw error;
   }
 }

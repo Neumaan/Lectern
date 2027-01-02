@@ -73,14 +73,9 @@ function createRecords(checkoutOrigin: string, sells: (productId: string) => boo
   return { shown: { clock, page, ids, customers, sessions }, operations };
 }
 
-/** What a test makes go wrong, by path. */
-function createFaults() {
-  /** Answers a change with this status without running it. */
-  const refusals = new Map<string, number>();
-  /** Runs a change and loses its result, which its key reports from then on. */
-  const losses = new Set<string>();
+/** Holds the answers of a path back until the returned function runs, as a slow network would. */
+export function createPauseGate() {
   const paused = new Map<string, Promise<void>>();
-  /** Keeps the answers of a path back until the returned function runs, as a slow network would. */
   const pause = (path: string) => {
     const { promise, resolve } = Promise.withResolvers<undefined>();
     paused.set(path, promise);
@@ -89,10 +84,23 @@ function createFaults() {
       resolve(undefined);
     };
   };
+  const wait = async (path: string) => {
+    await paused.get(path);
+  };
+  return { pause, wait };
+}
+
+/** What a test makes go wrong, by path. */
+function createFaults() {
+  /** Answers a change with this status without running it. */
+  const refusals = new Map<string, number>();
+  /** Runs a change and loses its result, which its key reports from then on. */
+  const losses = new Set<string>();
+  const { pause, wait } = createPauseGate();
   const answerWith = async (path: string, run: () => DodoAnswer): Promise<DodoAnswer> => {
     const refusal = refusals.get(path);
     const answer = refusal === undefined ? run() : refuse(refusal, "UNKNOWN_ERROR");
-    await paused.get(path);
+    await wait(path);
     return losses.delete(path) ? refuse(409, "IDEMPOTENCY_OUTCOME_UNKNOWN") : answer;
   };
   return { shown: { refusals, losses, pause }, answerWith };

@@ -1,6 +1,6 @@
 import { staffConsoleAccessPath, workspaceRpcMethods } from "@acme/api-contract";
 import type { AccountDirectory, StaffMembershipCheck, WorkspaceAuth } from "@acme/auth";
-import { defaultProductSettings, portSchema, type ApiTrustProxy, type ProductSettings } from "@acme/config";
+import { defaultProductSettings, portSchema, type ApiTrustProxy } from "@acme/config";
 import { createDatabase, formatDatabaseError, listStaffPermissions, type Database } from "@acme/db";
 import type { UserId } from "@acme/ids";
 import { createLogger } from "@acme/logger";
@@ -13,16 +13,10 @@ import Fastify, {
   type RawServerDefault,
 } from "fastify";
 import { createAccountDirectory } from "./account-directory.ts";
-import { registerAccountPreferencesRoutes } from "./account-preferences-routes.ts";
+import { registerDatabaseRoutes, registerOptionalRoutes, type ApiRouteOptions } from "./api-routes.ts";
 import { bindShutdown, loadApiStartup, type SignalHost } from "./api-startup.ts";
-import { createBillingNotices, type BillingEmailConfig, type BillingNotices } from "./billing-notices.ts";
-import { createBillingAddressSync, createBillingRouter } from "./billing-routes.ts";
-import { registerClerkWebhookRoutes, type ClerkWebhookOptions } from "./clerk-webhook-routes.ts";
-import { registerConfigRoutes } from "./config-routes.ts";
-import { registerDodoWebhookRoutes, type DodoWebhookOptions } from "./dodo-webhook-routes.ts";
+import { createBillingNotices, type BillingEmailConfig } from "./billing-notices.ts";
 import { resolveRequestId, sendSanitizedFastifyError } from "./error-handler.ts";
-import type { EventStateSource } from "./event-stream.ts";
-import { registerEventStreamRoutes } from "./event-stream-routes.ts";
 import { livenessPath, readinessHandler, readinessPath } from "./probes.ts";
 import {
   createPublicRequestHook,
@@ -37,18 +31,10 @@ import {
   type DurableCopyTarget,
   type PublicSettingsStore,
 } from "./public-settings-store.ts";
-import { createApiRateLimits, type ApiRateLimits, type RateLimiter } from "./rate-limit.ts";
+import { createApiRateLimits, type RateLimiter } from "./rate-limit.ts";
 import { registerPrivateRoutes } from "./request-policy.ts";
-import type { BillingSettings } from "@acme/billing";
-import { createRuntimeSettingsService } from "./runtime-settings-service.ts";
 import type { SentryReporter } from "./sentry.ts";
-import {
-  createStaffAuthorizer,
-  staffConsoleAccessHandler,
-  type StaffAuthorizationOptions,
-  type StaffAuthorizer,
-} from "./staff-authorization.ts";
-import { registerWebhookRoutes, type LocalWebhookHarness } from "./webhook-routes.ts";
+import { createStaffAuthorizer, staffConsoleAccessHandler } from "./staff-authorization.ts";
 
 export { portSchema };
 
@@ -62,30 +48,20 @@ type PublicSettingsCopyOptions =
   | { publicSettingsCopyFile?: never; publicSettingsBucket?: never; settingsDelivery?: never }
   | DurableCopyTarget;
 
-export type ApiOptions = PublicSettingsCopyOptions & {
-  workspaceOrigin?: string;
-  siteOrigin?: string | undefined;
-  publicSettingsStore?: PublicSettingsStore;
-  requireDurableCopy?: boolean;
-  billing?: BillingSettings | undefined;
-  email?: BillingEmailConfig | undefined;
-  productSettings?: ProductSettings;
-  extraRouter?: Record<string, AnyRouter>;
-  database?: Database;
-  emailChangeSignInWindowSeconds?: number | undefined;
-  staffAuthorization?: StaffAuthorizationOptions | undefined;
-  release?: string | undefined;
-  trustProxy?: ApiTrustProxy | undefined;
-  webhookHarness?: LocalWebhookHarness;
-  clerkWebhook?: ClerkWebhookOptions | undefined;
-  dodoWebhook?: DodoWebhookOptions | undefined;
-  eventStreamSource?: EventStateSource<unknown>;
-  workspaceAuth?: ((accounts: AccountDirectory, isStaff?: StaffMembershipCheck) => WorkspaceAuth) | undefined;
-  rateLimiter?: RateLimiter | undefined;
-  /** Proves that a forwarded client address came from the workspace server. */
-  workspaceProxySecret?: string | undefined;
-  sentry?: SentryReporter | undefined;
-};
+export type ApiOptions = PublicSettingsCopyOptions &
+  ApiRouteOptions & {
+    siteOrigin?: string | undefined;
+    publicSettingsStore?: PublicSettingsStore;
+    requireDurableCopy?: boolean;
+    email?: BillingEmailConfig | undefined;
+    extraRouter?: Record<string, AnyRouter>;
+    release?: string | undefined;
+    trustProxy?: ApiTrustProxy | undefined;
+    workspaceAuth?: ((accounts: AccountDirectory, isStaff?: StaffMembershipCheck) => WorkspaceAuth) | undefined;
+    rateLimiter?: RateLimiter | undefined;
+    /** Proves that a forwarded client address came from the workspace server. */
+    workspaceProxySecret?: string | undefined;
+  };
 
 type ApiFastify<TLogger extends FastifyBaseLogger> = FastifyInstance<
   RawServerDefault,
@@ -144,62 +120,6 @@ function createStaffMembershipCheck(
     (await database.withTenant(operationsTenantId, (tx) => listStaffPermissions(tx, userId))).length > 0;
 }
 
-type DatabaseRouteDeps = {
-  store: PublicSettingsStore;
-  auth: WorkspaceAuth | undefined;
-  billingNotices: BillingNotices | undefined;
-};
-
-function registerOptionalRoutes<TLogger extends FastifyBaseLogger>(
-  api: ApiFastify<TLogger>,
-  ctx: Omit<DatabaseRouteDeps, "auth"> & {
-    options: ApiOptions;
-    authorizeStaff: StaffAuthorizer | undefined;
-    rateLimits: ApiRateLimits | undefined;
-  },
-) {
-  const { store, options, authorizeStaff, rateLimits, billingNotices } = ctx;
-  if (options.eventStreamSource) registerEventStreamRoutes(api, options.eventStreamSource);
-  const { database, productSettings: initial, billing } = options;
-  if (!database) return;
-  if (authorizeStaff) {
-    const settings = createRuntimeSettingsService({ database, publicCopy: store, initial, billing });
-    registerConfigRoutes(api, settings, authorizeStaff, rateLimits);
-  }
-  if (options.webhookHarness?.enabled) registerWebhookRoutes(api, database, options.webhookHarness);
-  if (options.clerkWebhook) registerClerkWebhookRoutes(api, database, options.clerkWebhook);
-  if (options.dodoWebhook && billing) {
-    registerDodoWebhookRoutes(api, database, { ...options.dodoWebhook, billingNotices }, billing);
-  }
-}
-
-function registerDatabaseRoutes<TLogger extends FastifyBaseLogger>(
-  api: ApiFastify<TLogger>,
-  options: ApiOptions,
-  { store, auth, billingNotices }: DatabaseRouteDeps,
-) {
-  const { database } = options;
-  if (database === undefined) return;
-  const billingOptions = {
-    database,
-    operationsTenantId: options.staffAuthorization?.operationsTenantId,
-    settingsStore: store,
-    auth,
-    billing: options.billing,
-    workspaceOrigin: options.workspaceOrigin,
-    billingNotices,
-  };
-  registerAccountPreferencesRoutes(api, {
-    database,
-    billing: createBillingRouter(billingOptions),
-    syncBillingAddress: createBillingAddressSync(billingOptions),
-    settingsStore: store,
-    auth,
-    emailChangeSignInWindowSeconds: options.emailChangeSignInWindowSeconds,
-  });
-  api.addHook("onClose", () => database.close());
-}
-
 function createApiAuthAndAuthorizer(
   database: Database | undefined,
   store: PublicSettingsStore,
@@ -251,7 +171,7 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
   api.get(readinessPath, readinessHandler(options.database, staff?.authorize, rateLimits));
   api.get(staffConsoleAccessPath, staffConsoleAccessHandler(staff?.consoleActor, rateLimits));
   registerDrainHooks(api);
-  registerDatabaseRoutes(api, options, { store, auth, billingNotices });
+  registerDatabaseRoutes(api, options, { store, auth, billingNotices, rateLimits });
   return api;
 }
 
@@ -264,6 +184,15 @@ function createApiFromEnv(env: NodeJS.ProcessEnv, logger = createLogger(), resou
     api: createApi(logger, { ...startup.options, email: startup.email, database }),
     listen: startup.listen,
   };
+}
+
+async function closeApiSafely(instance: Api | undefined): Promise<void> {
+  if (!instance) return;
+  try {
+    await instance.close();
+  } catch {
+    instance.log.error("API shutdown failed");
+  }
 }
 
 export async function start(
@@ -285,13 +214,7 @@ export async function start(
   } catch (error) {
     (instance?.log ?? logger).error(formatDatabaseError(error, "API startup failed"));
     process.exitCode = 1;
-    if (instance) {
-      try {
-        await instance.close();
-      } catch {
-        instance.log.error("API shutdown failed");
-      }
-    }
+    await closeApiSafely(instance);
   }
 }
 

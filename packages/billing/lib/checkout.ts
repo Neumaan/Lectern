@@ -9,7 +9,7 @@ import { findOrder, insertOrder, settleCheckout, type Offer, type Order } from "
 import { readSubscriptionState } from "./subscription-state.ts";
 
 export type CheckoutResult =
-  | { status: "open"; url: string }
+  | { status: "open"; url: string; orderId: string }
   | {
       status: "refused";
       /** `checkout_closed` means that this request key is used up, so buying needs a new one. */
@@ -52,7 +52,9 @@ function assertSameChoice(order: Order, chosen: CheckoutRequest["chosen"]) {
 /** The checkout an order already has, a refusal once it can no longer be paid, or `undefined` to open one. */
 function currentResult(order: Order, now: Date): CheckoutResult | undefined {
   if (order.status !== "open" || now >= order.expiresAt) return refused("checkout_closed");
-  return order.checkoutUrl === undefined ? undefined : { status: "open", url: order.checkoutUrl };
+  return order.checkoutUrl === undefined
+    ? undefined
+    : { status: "open", url: order.checkoutUrl, orderId: order.id };
 }
 
 /** Finds or records the order under the account lock, so parallel requests with one key share one order. */

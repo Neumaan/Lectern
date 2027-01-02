@@ -1,5 +1,4 @@
 import { isPrivateRpcWritePath, privateAccessErrors } from "@acme/api-contract";
-import { createOperations } from "@acme/billing";
 import { defaultProductSettings } from "@acme/config";
 import type { Database } from "@acme/db";
 import { tenantIdSchema, type TenantId } from "@acme/ids";
@@ -7,6 +6,7 @@ import { expect, onTestFinished, test } from "vitest";
 import { z } from "zod";
 import { clerkFixture } from "../../../tests/fakes/clerk.ts";
 import { startDodo } from "../../../tests/fakes/dodo.ts";
+import { insertStarterPlanOrder, seedDodoStarterRecords, syncDodoPayment } from "./tests/billing-helpers.ts";
 import { createTwoAccountRpcApi, injectPrivateRpc } from "./tests/helpers.ts";
 
 const url = "/private/rpc/billing/card/update";
@@ -14,60 +14,27 @@ const origin = "https://app.example.test";
 const operationsTenantId = tenantIdSchema.parse("0199f0c0-0000-7000-8000-000000000005");
 const requestKey = "0199f0c0-0000-7000-8000-000000000801";
 
-async function insertTestOrder(database: Database, tenantId: TenantId, start: Date): Promise<string> {
-  const [orderRow] = await database.withTenant(tenantId, async (tx) => {
-    await tx.execute(
-      "INSERT INTO app.billing_accounts (tenant_id) VALUES (app.current_tenant_id()) ON CONFLICT DO NOTHING",
-    );
-    return tx.execute(
-      `INSERT INTO app.billing_orders (tenant_id, request_key, kind, offer_key, interval_months, usd_cents,
-          tax_included, credits, dodo_product_id, settings_version, created_at, expires_at)
-        VALUES (app.current_tenant_id(), $1, 'plan', 'starter', 1, 1500, false, 300, 'starter-1', 1,
-          $2::timestamptz, $2::timestamptz + interval '1 hour') RETURNING id`,
-      ["0199f0c0-0000-7000-8000-000000000800", start],
-    );
-  });
-  return String(orderRow?.["id"]);
-}
-
 async function seedLiveSub(database: Database, dodo: Awaited<ReturnType<typeof startDodo>>, tenantId: TenantId) {
   const start = new Date("2027-01-10T09:00:00.000Z");
   const end = new Date("2027-02-10T09:00:00.000Z");
-  const metadata = { order_id: await insertTestOrder(database, tenantId, start), tenant_id: tenantId };
-  const customer = { customer_id: "cus_api_card", email: "buyer@example.com", name: "Buyer" };
-  dodo.records.subscriptions.set("sub_api_card", {
-    subscription_id: "sub_api_card",
-    product_id: "starter-1",
-    customer,
-    status: "active",
-    cancel_at_next_billing_date: false,
-    previous_billing_date: start.toISOString(),
-    next_billing_date: end.toISOString(),
-    created_at: start.toISOString(),
-    metadata,
-  });
-  dodo.records.payments.set("pay_api_card", {
-    payment_id: "pay_api_card",
-    subscription_id: "sub_api_card",
-    product_cart: [{ product_id: "starter-1", quantity: 1 }],
-    customer,
-    total_amount: 1_500,
-    tax: 0,
-    currency: "USD",
-    status: "succeeded",
-    created_at: start.toISOString(),
-    metadata,
-    refunds: [],
-    disputes: [],
-  });
-  const ops = createOperations({
+  const orderId = await insertStarterPlanOrder({
     database,
-    operationsTenantId,
-    dodo: dodo.options,
-    deadlineMs: 5_000,
-    now: () => start,
+    tenantId,
+    now: start,
+    requestKey: "0199f0c0-0000-7000-8000-000000000800",
   });
-  await ops.syncPurchase({ kind: "payment", id: "pay_api_card" });
+  const customer = { customer_id: "cus_api_card", email: "buyer@example.com", name: "Buyer" };
+  seedDodoStarterRecords({
+    dodo,
+    tenantId,
+    orderId,
+    subscriptionId: "sub_api_card",
+    paymentId: "pay_api_card",
+    customer,
+    start,
+    end,
+  });
+  await syncDodoPayment({ database, operationsTenantId, dodo, paymentId: "pay_api_card", now: start });
 }
 
 test("card update route is authenticated, write-limited, strict about inputs, and isolated per tenant", async () => {

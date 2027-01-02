@@ -54,6 +54,16 @@ export async function setClerkSessionStatus(
   expect(response.status()).toBe(204);
 }
 
+export async function payFakeDodoSession(request: APIRequestContext, sessionId: string) {
+  const operatorToken = process.env["SLIDES_E2E_OPERATOR_TOKEN"];
+  if (!operatorToken) throw new Error("Missing SLIDES_E2E_OPERATOR_TOKEN from Playwright setup.");
+  const response = await request.post(`http://${localStack.host}:${localStack.ports.api}/__fixture/dodo/pay`, {
+    data: { sessionId },
+    headers: { authorization: `Bearer ${operatorToken}` },
+  });
+  expect(response.status()).toBe(204);
+}
+
 /** The signed-in header after the product name, in keyboard order. */
 export function workspaceHeaderActions(page: Page): Locator[] {
   const header = page.getByRole("banner");

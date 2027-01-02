@@ -28,18 +28,38 @@ export type Offer =
       settingsVersion: number;
     };
 
+/** Shared column shape for `app.billing_orders` term reads across orders, upgrades, and sync. */
+const billingOrderBaseShape = {
+  id: z.string(),
+  kind: z.enum(["plan", "pack", "upgrade"]),
+  offer_key: z.string(),
+  interval_months: bigintSchema.nullable(),
+  dodo_product_id: z.string(),
+  dodo_request_key: z.string(),
+  status: z.enum(["open", "paid", "closed"]),
+  created_at: z.date(),
+};
+
+/** Full billing order term row used when recording upgrades or syncing purchases. */
+export const orderTermsSchema = z.object({
+  ...billingOrderBaseShape,
+  valid_days: bigintSchema.nullable(),
+  usd_cents: bigintSchema,
+  tax_included: z.boolean(),
+  credits: bigintSchema,
+  settings_version: bigintSchema,
+});
+export type OrderTerms = z.infer<typeof orderTermsSchema>;
+
+/** SQL column list matching `orderTermsSchema`. */
+export const orderTermsColumns = `id, kind, offer_key, interval_months, valid_days, usd_cents, tax_included, credits,
+  dodo_product_id, settings_version, dodo_request_key, status, created_at`;
+
 const orderSchema = z
   .object({
-    id: z.string(),
-    kind: z.enum(["plan", "pack", "upgrade"]),
-    offer_key: z.string(),
-    interval_months: bigintSchema.nullable(),
+    ...billingOrderBaseShape,
     valid_days: bigintSchema.nullable(),
-    dodo_product_id: z.string(),
-    dodo_request_key: z.string(),
     checkout_url: z.string().nullable(),
-    status: z.enum(["open", "paid", "closed"]),
-    created_at: z.date(),
     expires_at: z.date(),
   })
   .transform((row) => ({

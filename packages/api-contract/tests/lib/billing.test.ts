@@ -34,7 +34,13 @@ test("a plan checkout names one offer and never an account, an address or a pric
 test("a checkout answer carries only an https address or a known refusal", () => {
   const { outputSchema: output } = billingContract.checkout.plan["~orpc"];
   const accepts = (value: unknown) => output?.safeParse(value).success;
-  expect(accepts({ status: "open", url: "https://test.checkout.dodopayments.com/session/cks_1" })).toBe(true);
+  expect(
+    accepts({
+      status: "open",
+      url: "https://test.checkout.dodopayments.com/session/cks_1",
+      orderId: "0199f0c0-0000-4000-8000-000000000001",
+    }),
+  ).toBe(true);
   expect(accepts({ status: "refused", reason: "sales_closed" })).toBe(true);
   expect(accepts({ status: "open", url: "http://test.checkout.dodopayments.com/session/cks_1" })).toBe(false);
   expect(accepts({ status: "open", url: "javascript:alert(1)" })).toBe(false);

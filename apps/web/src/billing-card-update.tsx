@@ -1,11 +1,11 @@
 import type { CardUpdateRefusal } from "@acme/api-contract";
-import { BILLING_SIGN_IN_PATH, type PublicCopy } from "@acme/config";
-import { Alert, Button } from "@acme/ui";
+import type { PublicCopy } from "@acme/config";
+import { Button } from "@acme/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useRef } from "react";
-import { focusReason, useRestoredPage } from "./billing-focus.ts";
+import { useRestoredPage } from "./billing-focus.ts";
+import { BillingProblemAlert } from "./billing-problem-alert.tsx";
 import { billingOverviewQueryKey, createWorkspaceAccountClient, workspaceClient } from "./workspace-client.ts";
-import { AccountErrorAlert } from "./workspace-recovery.tsx";
 
 /** Asks Dodo for a hosted card update page and redirects back to billing. Lectern never handles card details. */
 export function useCardUpdate() {
@@ -64,21 +64,14 @@ export function UpdateCardAction({ cardUpdate, copy }: { cardUpdate: CardUpdate;
 }
 
 export function CardUpdateProblem({ cardUpdate, copy }: { cardUpdate: CardUpdate; copy: PublicCopy }) {
-  const { error, refusal, retry } = cardUpdate;
-  if (error === null && refusal === undefined) return null;
   return (
-    <div className="mb-6" ref={focusReason} tabIndex={-1}>
-      {refusal === undefined ? (
-        <AccountErrorAlert
-          copy={copy}
-          error={error}
-          fallbackMessage={copy.billingUpdateCardErrorMessage}
-          onRetry={retry}
-          signInHref={BILLING_SIGN_IN_PATH}
-        />
-      ) : (
-        <Alert className="mt-6" title={copy[refusalCopy[refusal]]} variant="destructive" />
-      )}
-    </div>
+    <BillingProblemAlert
+      copy={copy}
+      error={cardUpdate.error}
+      fallbackMessage={copy.billingUpdateCardErrorMessage}
+      onRetry={cardUpdate.retry}
+      refusal={cardUpdate.refusal}
+      refusalCopy={refusalCopy}
+    />
   );
 }

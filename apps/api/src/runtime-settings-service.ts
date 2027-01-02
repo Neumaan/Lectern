@@ -54,6 +54,8 @@ type ServiceDeps = {
   database: Database;
   publicCopy: PublicSettingsStore;
   initial?: ProductSettings | undefined;
+  onCatalogPublished?: (() => Promise<void> | void) | undefined;
+  logger?: { warn: (obj: Record<string, unknown>, msg?: string) => void } | undefined;
 };
 
 function requireConfigAction(actor: ConfigActor | undefined, action: ConfigAction): ConfigActor {
@@ -111,12 +113,27 @@ async function deliverNewest(deps: ServiceDeps, tenantId: TenantId, requested: P
   return { ...delivery, skippedAsStale: superseded || delivery.skippedAsStale };
 }
 
+async function notifyCatalogPublished(deps: ServiceDeps): Promise<void> {
+  if (deps.onCatalogPublished === undefined) return;
+  try {
+    await deps.onCatalogPublished();
+  } catch (error) {
+    deps.logger?.warn(
+      { errCode: error instanceof Error ? error.name : "UNKNOWN_ERROR" },
+      "Catalog reconciliation hook failed",
+    );
+  }
+}
+
 async function finalizeDelivery(
   deps: ServiceDeps,
   tenantId: TenantId,
   result: ConfigMutationResult,
+  notifyCatalog = false,
 ): Promise<ConfigCommandOutcome> {
-  return buildOutcome(result, await deliverNewest(deps, tenantId, result.envelope));
+  const outcome = buildOutcome(result, await deliverNewest(deps, tenantId, result.envelope));
+  if (notifyCatalog && !result.replayed) await notifyCatalogPublished(deps);
+  return outcome;
 }
 
 async function runWithReconcile(
@@ -201,7 +218,7 @@ async function executePublish(deps: ServiceDeps, actor: ConfigActor | undefined,
         publishConfigVersion(tx, command, (active, next) => retainsBillingKeys(active ?? deps.initial, next)),
       ),
   );
-  return finalizeDelivery(deps, authorized.tenantId, committed);
+  return finalizeDelivery(deps, authorized.tenantId, committed, true);
 }
 
 async function executeRollback(deps: ServiceDeps, actor: ConfigActor | undefined, raw: unknown) {
@@ -225,7 +242,7 @@ async function executeRollback(deps: ServiceDeps, actor: ConfigActor | undefined
         rollbackConfigVersion(tx, command, retainsBillingKeys),
       ),
   );
-  return finalizeDelivery(deps, authorized.tenantId, committed);
+  return finalizeDelivery(deps, authorized.tenantId, committed, true);
 }
 
 async function executeRepair(deps: ServiceDeps, actor: ConfigActor | undefined, raw: unknown = {}) {

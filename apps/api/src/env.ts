@@ -6,6 +6,7 @@ import {
   parseApiTrustProxyEnv,
   parseOperationsTenantEnv,
   parseReleaseIdentity,
+  resolveEnvironment,
   type ApiEnv,
   type ApiTrustProxy,
 } from "@acme/config";
@@ -56,8 +57,26 @@ const sentryDsn = z
       /^\/\d+$/u.test(url.pathname),
   );
 
+const dodoLiveKeyPattern = /^(?:dodo_|sk_)?live_/u;
+const dodoTestKeyPattern = /^(?:dodo_|sk_)?test_/u;
+
+function isValidDodoKeyMode(key: string, production: boolean): boolean {
+  return production ? !dodoTestKeyPattern.test(key) : !dodoLiveKeyPattern.test(key);
+}
+
 export function loadDodoKey(env: NodeJS.ProcessEnv) {
-  return readEnv(z.object({ DODO_API_KEY: z.string().trim().min(1).optional() }), env).DODO_API_KEY;
+  const production = resolveEnvironment(env) === "production";
+  return readEnv(
+    z.object({
+      DODO_API_KEY: z
+        .string()
+        .trim()
+        .min(1)
+        .refine((key) => isValidDodoKeyMode(key, production))
+        .optional(),
+    }),
+    env,
+  ).DODO_API_KEY;
 }
 
 /** The Brevo key with the sender it needs. Without a key, queued email waits. */

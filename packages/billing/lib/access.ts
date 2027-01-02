@@ -43,6 +43,8 @@ export function creditMonthIndex(anchor: Date, intervalMonths: number, now: Date
 export const dayMs = 86_400_000;
 const failedDodoStatuses = new Set(["on_hold", "past_due", "failed"]);
 export const lostDisputeStatuses = new Set(["dispute_lost", "dispute_accepted", "dispute_expired"]);
+/** Superset including `dispute_cancelled`, pending Ticket 01 confirmation in Dodo test mode. */
+export const terminalLostDisputeStatuses = new Set([...lostDisputeStatuses, "dispute_cancelled"]);
 
 export type SubscriptionFacts = {
   dodoStatus: string;

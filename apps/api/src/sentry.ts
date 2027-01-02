@@ -15,6 +15,7 @@ type SentryOptions = {
 export type SentryReporter = {
   capture(requestId: string, status: number): void;
   captureRateLimitUnavailable(): void;
+  captureBillingFindings(count: number): void;
   close(): Promise<void>;
 };
 
@@ -81,6 +82,13 @@ export function createSentryReporter(options: SentryOptions): SentryReporter {
     },
     captureRateLimitUnavailable() {
       captureEvent({ level: "warning", message: RATE_LIMIT_UNAVAILABLE });
+    },
+    captureBillingFindings(count) {
+      if (count <= 0) return;
+      captureEvent({
+        level: "warning",
+        message: `Billing findings: ${count}`,
+      });
     },
     async close() {
       closing = true;

@@ -1,7 +1,6 @@
 import { billingCatalogFor, defaultLimits, defaultProductSettings, limitsFor } from "@acme/config";
 import { createDatabase, parseAppDatabaseEnv, provisionAccount } from "@acme/db";
 import { createLogger } from "@acme/logger";
-import { Writable } from "node:stream";
 import { expect, onTestFinished, test } from "vitest";
 import { startBrevo } from "../../../tests/fakes/brevo.ts";
 import { createMigratedPglitePool } from "../../../tests/fakes/runtime-config-harness.ts";
@@ -9,19 +8,6 @@ import { createBillingNotices } from "./billing-notices.ts";
 import { createMemoryPublicSettingsStore } from "./public-settings-store.ts";
 
 const baseTime = new Date("2027-02-20T09:00:00.000Z");
-
-function captureLogger() {
-  const lines: string[] = [];
-  const logger = createLogger(
-    new Writable({
-      write(chunk: Buffer, _enc, cb) {
-        lines.push(chunk.toString("utf8"));
-        cb();
-      },
-    }),
-  );
-  return { lines, logger };
-}
 
 async function setup(notices = billingCatalogFor().notices) {
   const pool = await createMigratedPglitePool({ useRuntimeRole: true });
@@ -46,7 +32,12 @@ async function setup(notices = billingCatalogFor().notices) {
     ...defaultProductSettings,
     billing: { ...billingCatalogFor(), notices },
   });
-  const { lines, logger } = captureLogger();
+  const lines: string[] = [];
+  const logger = createLogger({
+    write(line) {
+      lines.push(line);
+    },
+  });
   const billingNotices = createBillingNotices({
     database,
     settingsStore,

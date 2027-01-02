@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { z } from "zod";
+import { createPauseGate } from "./dodo-checkout.ts";
 import { refuse, type DodoAnswer } from "./dodo-idempotency.ts";
 
 export type FakeDodoPayment = {
@@ -58,18 +59,10 @@ export function signDodoWebhook(
 function createReadGate() {
   const failures = new Map<string, number>();
   const reads: string[] = [];
-  const paused = new Map<string, Promise<void>>();
-  const pause = (path: string) => {
-    const { promise, resolve } = Promise.withResolvers<undefined>();
-    paused.set(path, promise);
-    return () => {
-      paused.delete(path);
-      resolve(undefined);
-    };
-  };
+  const { pause, wait } = createPauseGate();
   const check = async (path: string): Promise<DodoAnswer | undefined> => {
     reads.push(path);
-    await paused.get(path);
+    await wait(path);
     const failure = failures.get(path);
     return failure === undefined ? undefined : refuse(failure, "INTERNAL_SERVER_ERROR");
   };
@@ -112,7 +105,7 @@ const updatePaymentMethodSchema = z.strictObject({
   allowed_payment_method_types: z.array(z.enum(["card"])).optional(),
 });
 
-export type RecordedPaymentMethodUpdate = {
+type RecordedPaymentMethodUpdate = {
   subscriptionId: string;
   idempotencyKey: string | undefined;
   returnUrl: string;
@@ -155,6 +148,57 @@ async function applyPaymentMethodUpdate(
   return { status: 200, body: { payment_id: paymentId, payment_link: paymentLink, client_secret: null } };
 }
 
+function createPaymentListHelpers(
+  gate: ReturnType<typeof createReadGate>,
+  payments: Map<string, FakeDodoPayment>,
+) {
+  async function listPaymentIds(path: string, keep: (payment: FakeDodoPayment) => boolean) {
+    const failed = await gate.check(path);
+    if (failed !== undefined) return failed;
+    const items = [...payments.values()].filter(keep).map((p) => ({ payment_id: p.payment_id }));
+    return { status: 200, body: { items } };
+  }
+  async function listPayments(query: URLSearchParams): Promise<DodoAnswer> {
+    const subscriptionId = query.get("subscription_id");
+    const customerId = query.get("customer_id");
+    const filter = subscriptionId
+      ? `subscription_id=${subscriptionId}`
+      : customerId
+        ? `customer_id=${customerId}`
+        : "";
+    const failed = await gate.check(filter ? `/payments?${filter}` : "/payments");
+    if (failed !== undefined) return failed;
+    const items = [...payments.values()].filter(
+      (p) =>
+        (subscriptionId === null || p.subscription_id === subscriptionId) &&
+        (customerId === null || p.customer.customer_id === customerId),
+    );
+    return { status: 200, body: { items } };
+  }
+  return {
+    listPayments,
+    listRefunds: () => listPaymentIds("/refunds", (p) => p.refunds.length > 0),
+    listDisputes: () => listPaymentIds("/disputes", (p) => p.disputes.length > 0),
+  };
+}
+
+function createInvoiceHelpers(gate: ReturnType<typeof createReadGate>, payments: Map<string, FakeDodoPayment>) {
+  const invoicePdfBytes = (id: string) =>
+    Buffer.from(`%PDF-1.4\n% invoice ${id}\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n`, "utf8");
+  async function readInvoicePdf(id: string): Promise<DodoAnswer> {
+    const failed = await gate.check(`/invoices/payments/${id}`);
+    if (failed !== undefined) return failed;
+    if (!payments.has(id)) return refuse(404, "NOT_FOUND", "Item not found");
+    return {
+      status: 200,
+      body: {},
+      headers: { "content-type": "application/pdf" },
+      rawBody: invoicePdfBytes(id),
+    };
+  }
+  return { readInvoicePdf };
+}
+
 /**
  * In-memory subscriptions and payments matching Dodo's GET, PATCH, and update-payment-method endpoints.
  * Sources:
@@ -175,16 +219,9 @@ export function createDodoRecords(checkoutOrigin = "https://checkout.dodopayment
     const item = map.get(path.slice(path.lastIndexOf("/") + 1));
     return item ? { status: 200, body: item } : refuse(404, "NOT_FOUND", "Item not found");
   };
-  async function listPayments(query: URLSearchParams): Promise<DodoAnswer> {
-    const subscriptionId = query.get("subscription_id");
-    const failed = await gate.check(subscriptionId ? `/payments?subscription_id=${subscriptionId}` : "/payments");
-    if (failed !== undefined) return failed;
-    const items = [...payments.values()].filter(
-      (p) => subscriptionId === null || p.subscription_id === subscriptionId,
-    );
-    return { status: 200, body: { items } };
-  }
   const updateState = { gate, subscriptions, updates: paymentMethodUpdates, checkoutOrigin };
+  const { listPayments, listRefunds, listDisputes } = createPaymentListHelpers(gate, payments);
+  const { readInvoicePdf } = createInvoiceHelpers(gate, payments);
   return {
     subscriptions,
     payments,
@@ -194,7 +231,10 @@ export function createDodoRecords(checkoutOrigin = "https://checkout.dodopayment
     pause: gate.pause,
     readSubscription: (id: string) => readOne(`/subscriptions/${id}`, subscriptions),
     readPayment: (id: string) => readOne(`/payments/${id}`, payments),
+    readInvoicePdf,
     listPayments,
+    listRefunds,
+    listDisputes,
     updatePaymentMethod: (id: string, key: string | undefined, body: string) =>
       applyPaymentMethodUpdate(updateState, id, key, body),
     patchSubscription: (id: string, body: string) => applySubscriptionPatch(gate, subscriptions, id, body),

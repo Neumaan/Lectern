@@ -73,7 +73,11 @@ function productBody(id: string, price: Price) {
   };
 }
 
-function send(res: ServerResponse, { status, body, headers }: DodoAnswer) {
+function send(res: ServerResponse, { status, body, headers, rawBody }: DodoAnswer) {
+  if (rawBody !== undefined) {
+    res.writeHead(status, { "content-type": "application/octet-stream", ...headers }).end(rawBody);
+    return;
+  }
   res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(body));
 }
 
@@ -118,14 +122,25 @@ function routeGet(
   records: ReturnType<typeof createDodoRecords>,
 ): Promise<DodoAnswer> {
   const { pathname, searchParams } = url;
-  if (pathname === "/customers") return Promise.resolve(checkout.listCustomers(searchParams));
-  if (pathname === "/payments") return records.listPayments(searchParams);
-  const subId = /^\/subscriptions\/([\w-]+)$/u.exec(pathname)?.[1];
-  if (subId !== undefined) return records.readSubscription(subId);
-  const payId = /^\/payments\/([\w-]+)$/u.exec(pathname)?.[1];
-  if (payId !== undefined) return records.readPayment(payId);
-  const id = /^\/products\/([\w-]+)$/u.exec(pathname)?.[1];
-  return id === undefined ? Promise.resolve(refuse(404, "NOT_FOUND", "Item not found")) : read(id);
+  const exact = new Map<string, () => Promise<DodoAnswer>>([
+    ["/customers", () => Promise.resolve(checkout.listCustomers(searchParams))],
+    ["/payments", () => records.listPayments(searchParams)],
+    ["/refunds", () => records.listRefunds()],
+    ["/disputes", () => records.listDisputes()],
+  ]);
+  const direct = exact.get(pathname);
+  if (direct !== undefined) return direct();
+  const patterns: readonly [RegExp, (id: string) => Promise<DodoAnswer>][] = [
+    [/^\/subscriptions\/([\w-]+)$/u, records.readSubscription],
+    [/^\/payments\/([\w-]+)$/u, records.readPayment],
+    [/^\/invoices\/payments\/([\w-]+)$/u, records.readInvoicePdf],
+    [/^\/products\/([\w-]+)$/u, read],
+  ];
+  for (const [pattern, handle] of patterns) {
+    const id = pattern.exec(pathname)?.[1];
+    if (id !== undefined) return handle(id);
+  }
+  return Promise.resolve(refuse(404, "NOT_FOUND", "Item not found"));
 }
 
 function routePatch(

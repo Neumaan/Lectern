@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import { z } from "zod";
-import { routePath, rpcJson, setupPageHarness } from "./tests/page-helpers.ts";
+import {
+  createBillingActionResponder,
+  dispatchPageShow,
+  expectRetryReusesKeyThenRefreshes,
+} from "./tests/billing-page-helpers.tsx";
+import { rpcJson, setupPageHarness } from "./tests/page-helpers.ts";
 
 const harness = setupPageHarness(async () => (await import("./billing-page.tsx")).BillingPage);
 const prices = [1, 12].map((intervalMonths) => ({
@@ -12,7 +16,6 @@ const prices = [1, 12].map((intervalMonths) => ({
   forSale: true,
 }));
 const plans = [{ key: "starter", label: "Starter", monthlyCredits: 300, prices }];
-const sentSchema = z.object({ json: z.record(z.string(), z.unknown()) });
 
 afterEach(() => {
   window.location.hash = "";
@@ -21,14 +24,11 @@ afterEach(() => {
 /** Renders the plans with one answer per checkout request. The overview follows `sales`. */
 async function openPlans(...answers: (Response | Promise<Response>)[]) {
   const sales = { open: true };
-  const sent: Record<string, unknown>[] = [];
-  harness.respondWith(async (request) => {
-    if (routePath(request).endsWith("/billing/overview"))
-      return rpcJson({ salesOpen: sales.open, plans, packs: [] });
-    sent.push(sentSchema.parse(await request.json()).json);
-    const answer = answers.shift();
-    if (answer === undefined) throw new Error("The page sent a checkout request the test did not expect.");
-    return answer;
+  const sent = createBillingActionResponder({
+    respondWith: (handler) => harness.respondWith(handler),
+    getOverview: () => ({ salesOpen: sales.open, plans, packs: [] }),
+    answers,
+    unexpectedMessage: "The page sent a checkout request the test did not expect.",
   });
   const Page = harness.state.page;
   render(<Page />);
@@ -55,9 +55,7 @@ test("one choice locks every buy button until the payment page opens, and a rest
   expect(locked()).toEqual(["true", "true"]);
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ planKey: "starter", intervalMonths: 12 });
-  act(() => {
-    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
-  });
+  dispatchPageShow();
   await screen.findByRole("button", { name: "Choose Starter (Annual)" });
   expect(locked()).not.toContain("true");
 });
@@ -73,9 +71,7 @@ test("a retry repeats the request key, and a refused checkout gets a new one", a
   await screen.findByText("This checkout has closed. Choose the plan again.");
   choose("Choose Starter (Monthly)");
   await waitFor(() => expect(window.location.hash).toBe("#payment-page"));
-  const [first, retried, fresh] = sent.map((input) => input["requestKey"]);
-  expect(retried).toBe(first);
-  expect(fresh).not.toBe(first);
+  expectRetryReusesKeyThenRefreshes(sent);
 });
 
 test("a refusal says why and reloads what is for sale", async () => {

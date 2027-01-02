@@ -1,34 +1,12 @@
-import { createDatabase, parseAppDatabaseEnv, provisionAccount } from "@acme/db";
 import { expect, onTestFinished, test } from "vitest";
-import { createMigratedPglitePool } from "../../tests/fakes/runtime-config-harness.ts";
+import { failOpenDatabase, setupCliTest } from "./tests/cli-test-helpers.ts";
 import { runCreditsCli } from "./credits-cli.ts";
 
 const now = new Date("2027-01-10T09:00:00.000Z");
 const expiry = "2027-04-10T09:00:00.000Z";
 const env = { APP_PROFILE: "local" };
 
-async function setup() {
-  const pool = await createMigratedPglitePool();
-  onTestFinished(() => pool.end());
-  const db = createDatabase(parseAppDatabaseEnv(env), pool);
-  const account = await provisionAccount(pool, {
-    provider: "clerk",
-    subject: "user_credits_cli",
-    settings: {},
-    now,
-  });
-  const output: string[] = [];
-  const options = {
-    env,
-    now: () => now,
-    openDatabase: (settings: { appUrl: string; migrationUrl: string }) => {
-      expect(settings.appUrl).toBe(settings.migrationUrl);
-      return { ...db, close: () => Promise.resolve() };
-    },
-    write: (message: string) => output.push(message),
-  };
-  return { db, tenantId: account.tenantId, output, options };
-}
+const setup = () => setupCliTest({ env, now, subject: "user_credits_cli" });
 
 test("adds credits once with operator, time and reason, and refuses removing too many", async () => {
   const previousExitCode = process.exitCode;
@@ -57,9 +35,7 @@ test("adds credits once with operator, time and reason, and refuses removing too
 
 test("rejects missing expiry on positive credits and blank reasons before opening the database", async () => {
   const tenant = "0199f0c0-0000-7000-8000-000000000001";
-  const failOpen = () => {
-    throw new Error("Opened database before validating command.");
-  };
+  const failOpen = failOpenDatabase("Opened database before validating command.");
   await expect(
     runCreditsCli([tenant, "10", "k1", "owner", "Goodwill"], { env, openDatabase: failOpen }),
   ).rejects.toThrow("Invalid correction arguments: expiresAt");

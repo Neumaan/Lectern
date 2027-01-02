@@ -1,5 +1,4 @@
-import { isPrivateRpcPath, privateSessionPath, staffConsoleAccessPath } from "@acme/api-contract";
-import { workspaceCookieAuthorization, workspaceSessionTiming } from "@acme/auth";
+import { isPrivateRpcPath } from "@acme/api-contract";
 import {
   ADMIN_CONFIG_PATH,
   ADMIN_PATH,
@@ -14,20 +13,25 @@ import {
   releaseIdentityHeader,
   type ConsumerLimits,
 } from "@acme/config";
-import { safeFetch } from "@acme/http";
+import { forwardInvoicePdf } from "./invoice-proxy.ts";
 import { forwardPrivateRpc } from "./private-rpc.ts";
 import type { Visitor } from "./proxy-headers.ts";
 import {
   clearWorkspaceSessionCookie,
   endAllSignInSessions,
   endSignInSession,
-  renewWorkspaceSession,
   startSignInSession,
-  workspaceSessionCookieHeader,
 } from "./sign-in-session.ts";
 import { forwardStaffRequest, isStaffForwardPath } from "./staff-proxy.ts";
 import { reverifySignInSession } from "./staff-reverify-session.ts";
 import { escapeHtml, renderNotFoundResponse } from "./workspace-guard-not-found.ts";
+import {
+  apiCallDeadlineMs,
+  checkStaffConsoleAccess,
+  checkWorkspaceSession,
+  currentTime,
+  renewForCall,
+} from "./workspace-session.ts";
 
 export { escapeHtml };
 
@@ -50,8 +54,6 @@ export type WorkspaceGuard = {
 /** The guard for one request, with the visitor who sent it when both the address and the secret are known. */
 type RequestGuard = WorkspaceGuard & { visitor?: Visitor | undefined };
 
-const currentTime = (guard: WorkspaceGuard) => (guard.now ?? (() => new Date()))();
-
 /**
  * What the access check decided for one request. The Vite servers and the Worker each serve an `asset` or a
  * shell `document` from their own build output, and send a `response` as it is.
@@ -66,13 +68,19 @@ export type GuardResult = { decision: GuardDecision; headers: Headers };
 
 const developmentAssets = /^\/(?:@(?:vite|id|fs)\/|@react-refresh$|src\/|node_modules\/)/u;
 const builtAssets = /^\/assets\/[^/]+\.(?:css|js|woff2?|svg|png|webp)$/u;
+const billingPaths = new Set<string>([
+  APP_ROUTES.billing,
+  APP_ROUTES.billingCredits,
+  APP_ROUTES.billingInvoices,
+  APP_ROUTES.billingCheckoutReturn,
+]);
 const workspacePaths = new Set<string>([
   APP_ROUTES.workspace,
   `${APP_ROUTES.workspace}/`,
   APP_ROUTES.preferences,
   APP_ROUTES.profile,
   APP_ROUTES.security,
-  APP_ROUTES.billing,
+  ...billingPaths,
 ]);
 const adminPaths = new Set<string>([ADMIN_PATH, `${ADMIN_PATH}/`, ADMIN_CONFIG_PATH, `${ADMIN_CONFIG_PATH}/`]);
 /** The Content-Security-Policy applied to workspace HTML documents, allowing only Google's avatar host for images. */
@@ -85,98 +93,6 @@ function assetRequest(path: string, request: Request, development: boolean) {
   return (
     !/\.html(?:\/|$)|%/iu.test(path) && (builtAssets.test(path) || (development && developmentAssets.test(path)))
   );
-}
-
-/** Deadline budget shared by non-exchange workspace server API calls (renewal, revocation, RPC, staff proxy). */
-function apiCallDeadlineMs(limits: ConsumerLimits["workspaceAccess"]): number {
-  return limits.exchangeDeadlineMs;
-}
-
-type SessionStatus = "missing" | "active" | "rejected" | "unavailable";
-
-async function probeSession({ apiOrigin, limits }: WorkspaceGuard, authorization: string): Promise<SessionStatus> {
-  const session = await safeFetch(`${apiOrigin}${privateSessionPath}`, {
-    headers: { authorization },
-    empty: true,
-    maxAttempts: 1,
-    deadlineMs: limits.checkDeadlineMs,
-  });
-  if (session.isOk()) return "active";
-  return session.error.code === "UPSTREAM_ERROR" && session.error.status === 401 ? "rejected" : "unavailable";
-}
-
-async function checkStaffConsoleAccess(
-  guard: WorkspaceGuard,
-  cookies: string | null,
-): Promise<"allowed" | "signed-out" | "unavailable"> {
-  const authorization = workspaceCookieAuthorization(cookies ?? undefined);
-  if (authorization === undefined) return "signed-out";
-  const result = await safeFetch(`${guard.apiOrigin}${staffConsoleAccessPath}`, {
-    headers: { authorization },
-    raw: true,
-    observe: true,
-    maxAttempts: 1,
-    deadlineMs: guard.limits.checkDeadlineMs,
-  });
-  if (result.isErr()) return "unavailable";
-  if (result.value.status === 204) return "allowed";
-  if (result.value.status === 401) return "signed-out";
-  return "unavailable";
-}
-
-type RenewalResult = { status: SessionStatus; maxAgeReached?: true };
-
-function renewSession({ apiOrigin, limits, visitor, logger }: RequestGuard, authorization: string) {
-  const renewal = { apiOrigin, renewDeadlineMs: apiCallDeadlineMs(limits), visitor };
-  return renewWorkspaceSession({ ...renewal, warn: (message) => logger.warn(message) }, authorization);
-}
-
-async function attemptRenewal(
-  guard: RequestGuard,
-  authorization: string,
-  secure: boolean,
-  headers: Headers,
-): Promise<RenewalResult> {
-  const renewed = await renewSession(guard, authorization);
-  if (renewed.kind === "renewed") {
-    headers.append(
-      "set-cookie",
-      workspaceSessionCookieHeader(renewed.grant.token, renewed.grant.maxAgeSeconds, secure),
-    );
-    return { status: "active" };
-  }
-  if (renewed.kind === "rejected" && renewed.reason === "max_age_reached") {
-    return { status: "rejected", maxAgeReached: true };
-  }
-  return { status: renewed.kind };
-}
-
-async function resolveRenewalStatus(
-  guard: RequestGuard,
-  authorization: string,
-  remainingSeconds: number,
-  options: { secure: boolean; headers: Headers },
-): Promise<SessionStatus> {
-  const renewed = await attemptRenewal(guard, authorization, options.secure, options.headers);
-  if (renewed.status === "active" || renewed.maxAgeReached) return renewed.status;
-  // A live token still signs in while renewal is down, and a refusal may name a staff session, which never renews.
-  return remainingSeconds > 0 ? probeSession(guard, authorization) : renewed.status;
-}
-
-async function checkWorkspaceSession(
-  guard: RequestGuard,
-  cookies: string | null,
-  secure: boolean,
-  headers: Headers,
-): Promise<SessionStatus> {
-  const authorization = workspaceCookieAuthorization(cookies ?? undefined);
-  if (authorization === undefined) return "missing";
-  const timing = workspaceSessionTiming(authorization, currentTime(guard).getTime());
-  if (timing !== undefined && timing.remainingSeconds < timing.lifetimeSeconds / 2) {
-    return resolveRenewalStatus(guard, authorization, timing.remainingSeconds, { secure, headers });
-  }
-  const status = await probeSession(guard, authorization);
-  return status === "rejected" ? (await attemptRenewal(guard, authorization, secure, headers)).status : status;
 }
 
 const answer = (response: Response): GuardDecision => ({ kind: "response", response });
@@ -214,7 +130,7 @@ async function navigate(guard: RequestGuard, request: Request, path: string, hea
     return signedIn ? redirect(APP_ROUTES.workspace) : serveDocument(shellDocuments.signIn);
   }
   if (signedIn) return resolveProtectedDocument(guard, request, path);
-  return redirect(path === APP_ROUTES.billing ? BILLING_SIGN_IN_PATH : APP_ROUTES.signIn);
+  return redirect(billingPaths.has(path) ? BILLING_SIGN_IN_PATH : APP_ROUTES.signIn);
 }
 
 /** The headers the guard adds to its answers. A pass to the assets carries only the release identity. */
@@ -226,17 +142,6 @@ export function guardHeaders(guard: WorkspaceGuard, asset = false) {
   headers.set("referrer-policy", "no-referrer");
   headers.set("x-robots-tag", "noindex, nofollow");
   return headers;
-}
-
-/** Renews an expired session for a call that is already under way. */
-async function renewForCall(guard: RequestGuard, authorization: string, secure: boolean) {
-  const renewed = await renewSession(guard, authorization);
-  if (renewed.kind !== "renewed") return undefined;
-  const { token, maxAgeSeconds } = renewed.grant;
-  return {
-    authorization: `Bearer ${token}`,
-    cookie: workspaceSessionCookieHeader(token, maxAgeSeconds, secure),
-  };
 }
 
 async function routeApiRequest(
@@ -255,6 +160,9 @@ async function routeApiRequest(
   if (isPrivateRpcPath(path)) {
     const renew = (authorization: string, secure: boolean) => renewForCall(guard, authorization, secure);
     return forwardPrivateRpc({ ...forward, now: () => currentTime(guard), renew }, request);
+  }
+  if (path.startsWith("/private/billing/invoices/")) {
+    return forwardInvoicePdf(apiOrigin, deadlineMs, request);
   }
   if (isStaffForwardPath(path)) return forwardStaffRequest(forward, request);
   if (path === SIGN_OUT_PATH) return endSignInSession(revocation, request);

@@ -80,7 +80,15 @@ test("derives two private buckets on the account endpoint and pooled runtime and
   expect(inventory.targets.api.secrets).not.toContain("MIGRATION_DATABASE_URL");
   expect(inventory.targets.api.secrets).not.toContain("TENANT_OBJECTS_R2_SECRET_ACCESS_KEY");
   expect(inventory.targets.api.secrets).toEqual(
-    expect.arrayContaining(["UPSTASH_API_BASE_URL", "UPSTASH_REDIS_REST_TOKEN"]),
+    expect.arrayContaining([
+      "UPSTASH_API_BASE_URL",
+      "UPSTASH_REDIS_REST_TOKEN",
+      "DODO_API_KEY",
+      "DODO_WEBHOOK_SIGNING_SECRET",
+      "BREVO_API_KEY",
+      "BREVO_SENDER_NAME",
+      "BREVO_SENDER_EMAIL",
+    ]),
   );
 });
 

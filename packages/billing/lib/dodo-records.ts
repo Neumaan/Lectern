@@ -12,7 +12,7 @@ const orderReferenceSchema = z.object({
 export type OrderReference = { orderId: string; tenantId: string };
 
 /** Extracts only validated `{ order_id, tenant_id }` references from Dodo metadata. Never reads email. */
-export function parseOrderReference(metadata: Record<string, unknown>): OrderReference | undefined {
+function parseOrderReference(metadata: Record<string, unknown>): OrderReference | undefined {
   const parsed = orderReferenceSchema.safeParse(metadata);
   if (!parsed.success) return undefined;
   return { orderId: parsed.data.order_id, tenantId: parsed.data.tenant_id };
@@ -32,7 +32,7 @@ const productCartItemSchema = z.object({
 });
 
 // Source: https://docs.dodopayments.com/api-reference/payments/get-payments.md
-export const dodoPaymentSchema = z
+const dodoPaymentSchema = z
   .object({
     payment_id: z.string().min(1).max(200),
     subscription_id: z.string().min(1).max(200).nullish(),
@@ -63,7 +63,7 @@ export const dodoPaymentSchema = z
 export type DodoPayment = z.infer<typeof dodoPaymentSchema>;
 
 // Source: https://docs.dodopayments.com/api-reference/subscriptions/get-subscriptions.md
-export const dodoSubscriptionSchema = z
+const dodoSubscriptionSchema = z
   .object({
     subscription_id: z.string().min(1).max(200),
     product_id: z.string().min(1).max(255),
@@ -92,6 +92,20 @@ const paymentListSchema = z.object({
 });
 
 export const safeDodoId = (id: string) => /^[\w-]+$/u.test(id);
+
+export function assertSafeSubscriptionId(subscriptionId: string): void {
+  if (!safeDodoId(subscriptionId)) {
+    throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["subscriptionId"] });
+  }
+}
+
+export function isDodoOriginUrl(checkoutOrigin: string) {
+  const { origin } = new URL(checkoutOrigin);
+  return (value: string) => {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.origin === origin;
+  };
+}
 
 async function readOrMissing<T>(
   dodo: DodoSettings,
@@ -130,6 +144,21 @@ export async function readSubscriptionPayments(
   return page.items;
 }
 
+export async function listCustomerPayments(
+  dodo: DodoSettings,
+  customerId: string,
+  signal: AbortSignal,
+): Promise<DodoPayment[]> {
+  if (!safeDodoId(customerId)) return [];
+  const query = encodeURIComponent(customerId);
+  const page = await readDodo(dodo, {
+    path: `/payments?customer_id=${query}`,
+    schema: paymentListSchema,
+    signal,
+  });
+  return page.items;
+}
+
 /** Source: https://docs.dodopayments.com/api-reference/subscriptions/patch-subscriptions.md */
 export async function cancelDodoSubscription(
   dodo: DodoSettings,
@@ -137,9 +166,7 @@ export async function cancelDodoSubscription(
   idempotencyKey: string,
   signal: AbortSignal,
 ): Promise<boolean> {
-  if (!safeDodoId(subscriptionId)) {
-    throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["subscriptionId"] });
-  }
+  assertSafeSubscriptionId(subscriptionId);
   const confirmed = await changeDodo(dodo, {
     method: "PATCH",
     path: `/subscriptions/${subscriptionId}`,
@@ -152,14 +179,9 @@ export async function cancelDodoSubscription(
 }
 
 function paymentMethodUpdateSchema(checkoutOrigin: string) {
-  const { origin } = new URL(checkoutOrigin);
-  const isDodoPage = (value: string) => {
-    const url = new URL(value);
-    return url.protocol === "https:" && url.origin === origin;
-  };
   return z
     .object({
-      payment_link: z.url({ abort: true }).max(2_048).refine(isDodoPage),
+      payment_link: z.url({ abort: true }).max(2_048).refine(isDodoOriginUrl(checkoutOrigin)),
       payment_id: z.string().min(1).max(200).nullish(),
     })
     .transform((result) => ({ url: result.payment_link, paymentId: result.payment_id ?? undefined }));
@@ -177,9 +199,7 @@ export function requestPaymentMethodUpdate(
     idempotencyKey,
   }: { subscriptionId: string; returnUrl: string; idempotencyKey: string },
 ) {
-  if (!safeDodoId(subscriptionId)) {
-    throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["subscriptionId"] });
-  }
+  assertSafeSubscriptionId(subscriptionId);
   return changeDodo(dodo, {
     method: "POST",
     path: `/subscriptions/${subscriptionId}/update-payment-method`,
@@ -195,9 +215,7 @@ export async function setDodoCancelAtPeriodEnd(
   target: { subscriptionId: string; cancelAtPeriodEnd: boolean; idempotencyKey: string },
   signal: AbortSignal,
 ): Promise<boolean> {
-  if (!safeDodoId(target.subscriptionId)) {
-    throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["subscriptionId"] });
-  }
+  assertSafeSubscriptionId(target.subscriptionId);
   const confirmed = await changeDodo(dodo, {
     method: "PATCH",
     path: `/subscriptions/${target.subscriptionId}`,

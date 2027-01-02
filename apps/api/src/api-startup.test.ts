@@ -1,3 +1,4 @@
+import { defaultProductSettings } from "@acme/config";
 import { createLogger } from "@acme/logger";
 import { expect, test } from "vitest";
 import { bindShutdown, loadApiStartup } from "./api-startup.ts";
@@ -128,4 +129,68 @@ test("only an API with a Brevo key and a sender can send email, within its HTTP 
   const headerInjection = { ...sender, BREVO_SENDER_NAME: "Lectern\r\nBcc: x", BREVO_API_KEY: "offline" };
   expect(() => loadApiStartup({ ...env, ...headerInjection })).toThrow("BREVO_SENDER_NAME");
   expect(() => loadApiStartup({ ...env, BREVO_DEADLINE_MS: "9000" })).toThrow("BREVO_DEADLINE_MS");
+});
+
+function hostedEnv(environment: "staging" | "production") {
+  return {
+    APP_ENVIRONMENT: environment,
+    PORT: "10000",
+    WORKSPACE_ORIGIN: "https://app.example.test",
+    PRODUCT_SETTINGS_JSON: JSON.stringify(defaultProductSettings),
+    APP_DATABASE_URL: "postgresql://slides_app:synthetic@pool.example.test:5432/slides",
+    APP_DATABASE_TARGET: "pool.example.test:5432/slides",
+    RELEASE_IDENTITY: "a".repeat(40),
+    DB_CONNECT_TIMEOUT_MS: "3000",
+    DB_IDLE_TIMEOUT_MS: "10000",
+    DB_STATEMENT_TIMEOUT_MS: "5000",
+    DB_MAX_CONNECTIONS: "4",
+    PUBLIC_SETTINGS_R2_ENDPOINT: "https://acct.r2.cloudflarestorage.com",
+    PUBLIC_SETTINGS_R2_BUCKET: "lectern-staging-settings",
+    PUBLIC_SETTINGS_R2_ACCESS_KEY_ID: "settings-key",
+    PUBLIC_SETTINGS_R2_SECRET_ACCESS_KEY: "settings-secret",
+  };
+}
+
+test("starts a hosted API without billing or email settings and warns once for each missing one", () => {
+  const lines: string[] = [];
+  const logger = createLogger({ write: (line) => void lines.push(line) });
+  const startup = loadApiStartup(hostedEnv("staging"), logger);
+  expect(startup.options.billing).toBeUndefined();
+  expect(startup.options.dodoWebhook).toBeUndefined();
+  expect(startup.email.brevo).toBeUndefined();
+  expect(lines.map((line) => JSON.parse(line) as unknown)).toEqual([
+    expect.objectContaining({
+      level: 40,
+      msg: "Rate limiting is not configured. The hosted API runs without it.",
+    }),
+    expect.objectContaining({
+      level: 40,
+      msg: "The Clerk webhook is not configured. The hosted API runs without it.",
+    }),
+    expect.objectContaining({
+      level: 40,
+      msg: "The workspace proxy secret is not configured. The hosted API runs without it.",
+    }),
+    expect.objectContaining({
+      level: 40,
+      msg: "Billing (Dodo) is not configured. The hosted API runs without it.",
+    }),
+    expect.objectContaining({
+      level: 40,
+      msg: "The Dodo webhook is not configured. The hosted API runs without it.",
+    }),
+    expect.objectContaining({
+      level: 40,
+      msg: "Email delivery (Brevo) is not configured. The hosted API runs without it.",
+    }),
+  ]);
+});
+
+test("stops hosted startup when a live Dodo key is used in staging or a test key in production", () => {
+  const live = "live_canary_dodo_key";
+  const testKey = "test_canary_dodo_key";
+  expect(() => loadApiStartup({ ...hostedEnv("staging"), DODO_API_KEY: live })).toThrow("DODO_API_KEY");
+  expect(() => loadApiStartup({ ...hostedEnv("staging"), DODO_API_KEY: live })).not.toThrow("canary");
+  expect(() => loadApiStartup({ ...hostedEnv("production"), DODO_API_KEY: testKey })).toThrow("DODO_API_KEY");
+  expect(() => loadApiStartup({ ...hostedEnv("production"), DODO_API_KEY: testKey })).not.toThrow("canary");
 });
