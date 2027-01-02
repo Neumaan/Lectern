@@ -17,6 +17,7 @@ type FeatureCapabilityCard = {
   readonly title: string;
   readonly description: string;
   readonly href?: string | undefined;
+  readonly linkLabel?: string | undefined;
 };
 
 type FeatureArtifactType = {
@@ -66,12 +67,14 @@ const CAPABILITY_DEFINITIONS: readonly FeatureCapabilityCard[] = [
     title: "Help center",
     description: "Read guides covering account access, plans, credits, payments, and cancellation.",
     href: APP_ROUTES.help,
+    linkLabel: "Browse help guides",
   },
   {
     key: "publicSiteLink",
     title: "Public site link",
     description: "Return directly from the workspace to the public site.",
     href: APP_ROUTES.home,
+    linkLabel: "Visit the public site",
   },
 ];
 

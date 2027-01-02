@@ -7,9 +7,9 @@ Current **Plans**, **Credit packs**, billing intervals, and tax wording are publ
 
 ## Prices and taxes
 
-- Prices are shown in US dollars for each offered monthly or annual interval.
-- Every **Plan** interval and **Credit pack** explicitly indicates whether tax is excluded or included.
-- If buyer country restrictions are configured for the **Billing catalog**, eligible countries are listed on the [Pricing](/pricing) page.
+- Prices appear in US dollars for each monthly or annual interval.
+- Every **Plan** and **Credit pack** notes whether tax is included or excluded.
+- If the **Billing catalog** limits buyer countries, eligible ones appear on [Pricing](/pricing).
 
 ## Failed renewals and grace period
 

@@ -3,13 +3,7 @@ import { APP_ROUTES, projectPublicFeatures } from "@acme/config";
 import { builtSettings } from "../built-settings.ts";
 import SiteLayout from "../components/SiteLayout.astro";
 import { buildFeaturesPageModel } from "../lib/features-page.ts";
-import {
-  FEATURES_PAGE_COPY,
-  formatStepNumber,
-  PAGE_IDS,
-  PUBLIC_ROUTES,
-  titleWithApp,
-} from "../lib/public-pages-copy.ts";
+import { FEATURES_PAGE_COPY, formatStepNumber, PAGE_IDS, PUBLIC_ROUTES } from "../lib/public-pages-copy.ts";
 import { resolveSitePageContext } from "../lib/seo.ts";
 
 const pathname = PUBLIC_ROUTES.features;
@@ -23,7 +17,7 @@ const appName = builtSettings.branding.appName;
 const { layoutProps } = resolveSitePageContext({
   settings: builtSettings.productSettings,
   pathname,
-  fallbackTitle: titleWithApp(FEATURES_PAGE_COPY.title, appName),
+  fallbackTitle: FEATURES_PAGE_COPY.title,
   fallbackDescription: model.storyLabel,
   appName,
   siteOrigin: builtSettings.siteOrigin,
@@ -75,9 +69,9 @@ const getStartedHref = new URL(APP_ROUTES.signUp, builtSettings.workspaceUrl).hr
             <article class="features-cap-card" data-capability={capability.key}>
               <h3>{capability.title}</h3>
               <p>{capability.description}</p>
-              {capability.href && (
+              {capability.href && capability.linkLabel && (
                 <a class="site-link" href={capability.href}>
-                  {FEATURES_PAGE_COPY.learnMore}
+                  {capability.linkLabel}
                 </a>
               )}
             </article>

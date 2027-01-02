@@ -15,7 +15,6 @@ import {
   HTML_ATTRS,
   PAGE_IDS,
   PUBLIC_ROUTES,
-  titleWithApp,
 } from "../../lib/public-pages-copy.ts";
 import { resolveSitePageContext } from "../../lib/seo.ts";
 
@@ -28,7 +27,7 @@ const knownSlugsJson = JSON.stringify(PRODUCTION_EXAMPLES.map((example) => examp
 const { layoutProps } = resolveSitePageContext({
   settings: builtSettings.productSettings,
   pathname,
-  fallbackTitle: titleWithApp(copy.title, appName),
+  fallbackTitle: copy.title,
   fallbackDescription: copy.fallbackDescription,
   appName,
   siteOrigin: builtSettings.siteOrigin,

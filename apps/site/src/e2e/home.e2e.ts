@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { APP_ROUTES, localOrigins } from "@acme/config";
 import { expect, test, type Page } from "@playwright/test";
-import { auditAxe } from "../../../../tests/e2e/accessibility.ts";
+import { auditAxe, switchSiteDarkFromFooter } from "../../../../tests/e2e/accessibility.ts";
 
 async function openHome(page: Page, viewport = { width: 1440, height: 900 }) {
   await page.setViewportSize(viewport);
@@ -86,9 +86,7 @@ async function verifyThemeAxe(page: Page, appearance: "light" | "dark") {
   await page.goto(`${localOrigins.site}/`);
 
   if (appearance === "dark") {
-    await page.locator("footer [data-theme-toggle]").scrollIntoViewIfNeeded();
-    await page.locator("footer [data-theme-toggle]").click();
-    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await switchSiteDarkFromFooter(page);
   }
   await expect(page.locator("html")).toHaveAttribute("data-theme", appearance);
 

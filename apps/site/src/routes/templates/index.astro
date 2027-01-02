@@ -9,7 +9,6 @@ import {
   PUBLIC_ROUTES,
   templateCardView,
   templatesPageCopy,
-  titleWithApp,
 } from "../../lib/public-pages-copy.ts";
 import { resolveSitePageContext } from "../../lib/seo.ts";
 import {
@@ -31,7 +30,7 @@ const { layoutProps } = resolveSitePageContext({
   appName,
   pathname,
   published: hasTemplates,
-  fallbackTitle: titleWithApp(copy.title, appName),
+  fallbackTitle: copy.title,
   fallbackDescription: copy.fallbackDescription,
   siteOrigin: builtSettings.siteOrigin,
   staging: builtSettings.staging,

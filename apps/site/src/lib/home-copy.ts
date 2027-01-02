@@ -177,6 +177,10 @@ export function formatStoryBadgePrefix(stepLabel: string): string {
   return `${stepLabel} · `;
 }
 
+export function signupHeadingClass(headline: string, footerHeadline: string): string {
+  return headline === footerHeadline ? "sr-only" : "site-section-title";
+}
+
 export function formatStoryBadge(stepLabel: string, storyLabel: string): string {
   return `${formatStoryBadgePrefix(stepLabel)}${storyLabel}`;
 }

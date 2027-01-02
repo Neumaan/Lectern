@@ -12,11 +12,9 @@ import {
   SLIDE_PREVIEW_COPY,
   templateCardView,
   templatesPageCopy,
-  titleWithApp,
 } from "./public-pages-copy.ts";
 
 test("interpolates appName without hardcoding a product brand", () => {
-  expect(titleWithApp("Pricing", "DeckStudio")).toBe("Pricing — DeckStudio");
   expect(pricingPageCopy("DeckStudio").fallbackDescription).toContain("DeckStudio");
   expect(templatesPageCopy("DeckStudio").lead).toContain("DeckStudio");
   expect(examplesPageCopy("DeckStudio").emptyBody).toContain("DeckStudio");

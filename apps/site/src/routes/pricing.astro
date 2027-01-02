@@ -11,7 +11,6 @@ import {
   pricingCardView,
   pricingPageCopy,
   PUBLIC_ROUTES,
-  titleWithApp,
 } from "../lib/public-pages-copy.ts";
 import { resolveSitePageContext } from "../lib/seo.ts";
 
@@ -28,7 +27,7 @@ const model = buildPricingPageModel({
 const { layoutProps } = resolveSitePageContext({
   settings: builtSettings.productSettings,
   pathname,
-  fallbackTitle: titleWithApp(copy.title, appName),
+  fallbackTitle: copy.title,
   fallbackDescription: copy.fallbackDescription,
   appName,
   siteOrigin: builtSettings.siteOrigin,
@@ -158,9 +157,11 @@ const defaultIsAnnual = model.defaultInterval === HTML_ATTRS.intervalAnnual;
                 <span>{pack.priceFormatted}</span>
                 <small>{pack.taxLabel}</small>
               </p>
-              <p class="pricing-pack-credits">
-                <strong>{formatCount(pack.credits, locale)}</strong> {copy.creditsLabel}
-              </p>
+              {pack.label !== `${formatCount(pack.credits, locale)} ${copy.creditsLabel}` && (
+                <p class="pricing-pack-credits">
+                  <strong>{formatCount(pack.credits, locale)}</strong> {copy.creditsLabel}
+                </p>
+              )}
               <p class="pricing-pack-meta">{copy.packValidity(pack.validDays)}</p>
               <p class="pricing-pack-note">{pack.paidAccessNote}</p>
             </article>

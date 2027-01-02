@@ -41,10 +41,6 @@ export const PAGE_IDS = {
   exampleBrief: "example-brief-heading",
 } as const;
 
-export function titleWithApp(title: string, appName: string): string {
-  return `${title} — ${appName}`;
-}
-
 export function formatCount(value: number, locale: string): string {
   return new Intl.NumberFormat(locale).format(value);
 }
@@ -67,7 +63,6 @@ export const FEATURES_PAGE_COPY = {
     "Illustrative walkthrough showing the intended flow from brief to deck. Enabled workspace capabilities appear below.",
   capabilitiesHeading: "Enabled capabilities",
   artifactTypesHeading: "Available artifact types",
-  learnMore: "Learn more",
   ctaHeading: "Ready to start?",
   comparePlans: "Compare plans",
 } as const;

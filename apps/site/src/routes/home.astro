@@ -16,10 +16,12 @@ import {
   buildHomeJsonLd,
   buildHowItWorksSteps,
   exampleHref,
+  signupHeadingClass,
   templateHref,
 } from "../lib/home-copy.ts";
 import { buildPricingPageModel } from "../lib/pricing-page.ts";
 import { normalizeCanonicalUrl } from "../lib/seo.ts";
+import { resolveFooterHeadline } from "../lib/site-shell-copy.ts";
 import {
   PRODUCTION_TEMPLATES,
   filterPublicStarterTemplates,
@@ -43,6 +45,7 @@ const pricingModel = buildPricingPageModel({ settings, workspaceUrl: builtSettin
 
 const showTemplates = hasPublicTemplates();
 const showExamples = hasPublicExamples();
+const footerHeadline = resolveFooterHeadline(visibleMarketing);
 const featuredTemplates = filterPublicStarterTemplates(PRODUCTION_TEMPLATES);
 const featuredExamples = PRODUCTION_EXAMPLES;
 
@@ -197,7 +200,7 @@ const renderSections = visibleMarketing.sections.filter((section) => {
       case SECTION_KEYS.signup:
         return (
           <section id="signup" class="site-wrap site-section" data-section="signup">
-            <h2 class="site-section-title" data-marketing-headline={section.key}>
+            <h2 class={signupHeadingClass(section.headline, footerHeadline)} data-marketing-headline={section.key}>
               {section.headline}
             </h2>
             <div class="home-signup-actions">

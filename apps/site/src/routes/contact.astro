@@ -2,7 +2,7 @@
 import { builtSettings } from "../built-settings.ts";
 import SiteLayout from "../components/SiteLayout.astro";
 import { buildContactPageModel } from "../lib/contact.ts";
-import { CONTACT_PAGE_COPY, PAGE_IDS, PUBLIC_ROUTES, titleWithApp } from "../lib/public-pages-copy.ts";
+import { CONTACT_PAGE_COPY, PAGE_IDS, PUBLIC_ROUTES } from "../lib/public-pages-copy.ts";
 import { resolveSitePageContext } from "../lib/seo.ts";
 
 const pathname = PUBLIC_ROUTES.contact;
@@ -12,7 +12,7 @@ const appName = builtSettings.branding.appName;
 const { layoutProps } = resolveSitePageContext({
   settings: builtSettings.productSettings,
   pathname,
-  fallbackTitle: titleWithApp(model.title, appName),
+  fallbackTitle: model.title,
   fallbackDescription: model.intro,
   appName,
   siteOrigin: builtSettings.siteOrigin,
