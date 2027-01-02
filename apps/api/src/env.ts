@@ -1,4 +1,4 @@
-import { clerkWebhookSigningSecretSchema } from "@acme/auth";
+import { clerkWebhookSigningSecretSchema, webhookSigningSecretSchema } from "@acme/auth";
 import { parseAppDatabaseEnv, type AppDatabaseSettings } from "@acme/db";
 import {
   httpOriginSchema,
@@ -6,6 +6,7 @@ import {
   parseApiTrustProxyEnv,
   parseOperationsTenantEnv,
   parseReleaseIdentity,
+  resolveEnvironment,
   type ApiEnv,
   type ApiTrustProxy,
 } from "@acme/config";
@@ -55,6 +56,47 @@ const sentryDsn = z
       /^[a-f0-9]{32}$/u.test(url.username) &&
       /^\/\d+$/u.test(url.pathname),
   );
+
+const dodoLiveKeyPattern = /^(?:dodo_|sk_)?live_/u;
+const dodoTestKeyPattern = /^(?:dodo_|sk_)?test_/u;
+
+function isValidDodoKeyMode(key: string, production: boolean): boolean {
+  return production ? !dodoTestKeyPattern.test(key) : !dodoLiveKeyPattern.test(key);
+}
+
+export function loadDodoKey(env: NodeJS.ProcessEnv) {
+  const production = resolveEnvironment(env) === "production";
+  return readEnv(
+    z.object({
+      DODO_API_KEY: z
+        .string()
+        .trim()
+        .min(1)
+        .refine((key) => isValidDodoKeyMode(key, production))
+        .optional(),
+    }),
+    env,
+  ).DODO_API_KEY;
+}
+
+/** The Brevo key with the sender it needs. Without a key, queued email waits. */
+export function loadBrevoEnv(env: NodeJS.ProcessEnv) {
+  const { BREVO_API_KEY: apiKey } = readEnv(z.object({ BREVO_API_KEY: z.string().trim().min(1).optional() }), env);
+  if (apiKey === undefined) return undefined;
+  const sender = readEnv(
+    z.object({
+      BREVO_SENDER_NAME: z
+        .string()
+        .trim()
+        .min(1)
+        .max(70)
+        .regex(/^\P{C}+$/u),
+      BREVO_SENDER_EMAIL: z.email(),
+    }),
+    env,
+  );
+  return { apiKey, sender: { name: sender.BREVO_SENDER_NAME, email: sender.BREVO_SENDER_EMAIL } };
+}
 
 export function loadSentryEnv(env: NodeJS.ProcessEnv) {
   const { SENTRY_DSN: dsn } = readEnv(z.object({ SENTRY_DSN: sentryDsn.optional() }), env);
@@ -130,6 +172,17 @@ export function loadUpstashEnv(env: NodeJS.ProcessEnv, apiBaseUrl: string | unde
 export function loadClerkWebhookEnv(env: NodeJS.ProcessEnv) {
   const { CLERK_WEBHOOK_SIGNING_SECRET: signingSecret } = readEnv(
     z.object({ CLERK_WEBHOOK_SIGNING_SECRET: clerkWebhookSigningSecretSchema.optional() }),
+    env,
+  );
+  if (signingSecret === undefined) return undefined;
+  const tenantId = parseOperationsTenantEnv(env);
+  if (tenantId === undefined) throw new Error("Invalid configuration. Fields: OPERATIONS_TENANT_ID");
+  return { signingSecret, tenantId };
+}
+
+export function loadDodoWebhookEnv(env: NodeJS.ProcessEnv) {
+  const { DODO_WEBHOOK_SIGNING_SECRET: signingSecret } = readEnv(
+    z.object({ DODO_WEBHOOK_SIGNING_SECRET: webhookSigningSecretSchema.optional() }),
     env,
   );
   if (signingSecret === undefined) return undefined;

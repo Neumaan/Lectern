@@ -154,3 +154,9 @@ test("includes a valid publicSiteOrigin in workspace content-security-policy and
     expect(result.headers.get("content-security-policy"), String(ignored)).toBe(baseCsp);
   }
 });
+
+test("the billing page preserves only a fixed destination through sign-in", async () => {
+  const { decision } = await decide("/app/billing?returnTo=https://evil.example");
+  if (decision.kind !== "response") throw new Error("Expected a redirect");
+  expect([decision.response.status, decision.response.headers.get("location")]).toEqual([302, "/sign-in#billing"]);
+});

@@ -2,23 +2,17 @@ import {
   CancelledFailure,
   ConnectionFailure,
   InvalidResponseFailure,
-  RateLimitedFailure,
+  type RateLimitedFailure,
   Result,
   TimeoutFailure,
-  UpstreamFailure,
+  type UpstreamFailure,
   ValidationFailure,
   type AppResult,
 } from "@acme/errors";
 import ky, { HTTPError, TimeoutError } from "ky";
 import type { z } from "zod";
-import {
-  canRetryMethod,
-  computeRetryDelayMs,
-  hasBudgetForDelay,
-  isTransientStatus,
-  parseRetryAfterMs,
-  type CallBudget,
-} from "./retry.ts";
+import { mapHttpError } from "./http-error.ts";
+import { canRetryMethod, computeRetryDelayMs, hasBudgetForDelay, type CallBudget } from "./retry.ts";
 
 export type HttpError =
   | CancelledFailure
@@ -45,17 +39,30 @@ export type SafeFetchJsonOptions<T> = SafeFetchBaseOptions & {
   schema: Pick<z.ZodType<T>, "safeParse">;
   empty?: false;
   raw?: false;
+  stream?: false;
 };
-export type SafeFetchEmptyOptions = SafeFetchBaseOptions & { empty: true; schema?: undefined; raw?: false };
-export type SafeFetchRawOptions = SafeFetchBaseOptions & {
-  raw: true;
-  /** Return every status, including redirects, as received instead of following redirects or failing. */
-  observe?: true;
-  empty?: undefined;
+export type SafeFetchEmptyOptions = SafeFetchBaseOptions & {
+  empty: true;
   schema?: undefined;
+  raw?: false;
+  stream?: false;
 };
-export type SafeFetchOptions<T> = SafeFetchJsonOptions<T> | SafeFetchEmptyOptions | SafeFetchRawOptions;
+/** `observe` returns every status, including redirects, as received instead of following or failing. */
+type ObserveOption = { observe?: true; empty?: undefined; schema?: undefined };
+export type SafeFetchRawOptions = SafeFetchBaseOptions & ObserveOption & { raw: true; stream?: false };
+export type SafeFetchStreamOptions = SafeFetchBaseOptions & ObserveOption & { stream: true; raw?: undefined };
+export type SafeFetchOptions<T> =
+  | SafeFetchJsonOptions<T>
+  | SafeFetchEmptyOptions
+  | SafeFetchRawOptions
+  | SafeFetchStreamOptions;
 export type RawResponse = { status: number; headers: Headers; bytes: Uint8Array };
+export type StreamResponse = { status: number; headers: Headers; body: ReadableStream<Uint8Array> | null };
+type SafeResult<T> = AppResult<T | RawResponse | StreamResponse | undefined, HttpError>;
+const cancelledErr = () => Result.err(new CancelledFailure({ code: "CANCELLED" }));
+const timeoutErr = (deadlineMs: number) => Result.err(new TimeoutFailure({ code: "TIMEOUT", deadlineMs }));
+const invalidErr = (status: number) =>
+  Result.err(new InvalidResponseFailure({ code: "INVALID_RESPONSE", status }));
 
 type RetryState<T> = {
   method: string;
@@ -90,30 +97,16 @@ function isAbortError(error: unknown): boolean {
   return error instanceof DOMException || error instanceof Error ? error.name === "AbortError" : false;
 }
 
-function mapHttpError(error: HTTPError, nowMs: number) {
-  const status = error.response.status;
-  const retryAfterMs = parseRetryAfterMs(error.response.headers.get("retry-after"), nowMs);
-  const extra = retryAfterMs === undefined ? {} : { retryAfterMs };
-  if (status === 429) {
-    return { failure: new RateLimitedFailure({ code: "RATE_LIMITED", ...extra }), retryable: true, ...extra };
-  }
-  const retryable = isTransientStatus(status);
-  return { failure: new UpstreamFailure({ code: "UPSTREAM_ERROR", status, retryable }), retryable, ...extra };
-}
-
 function mapFailure(
   error: unknown,
   deadlineMs: number,
   nowMs: number,
   flags: { callerAborted: boolean; deadlineAborted: boolean },
 ): { failure: HttpError; retryable: boolean; retryAfterMs?: number } {
-  if (flags.callerAborted) {
-    return { failure: new CancelledFailure({ code: "CANCELLED" }), retryable: false };
-  }
-  if (flags.deadlineAborted || error instanceof TimeoutError) {
+  if (!flags.callerAborted && (flags.deadlineAborted || error instanceof TimeoutError)) {
     return { failure: new TimeoutFailure({ code: "TIMEOUT", deadlineMs }), retryable: false };
   }
-  if (isAbortError(error)) {
+  if (flags.callerAborted || isAbortError(error)) {
     return { failure: new CancelledFailure({ code: "CANCELLED" }), retryable: false };
   }
   if (error instanceof HTTPError) return mapHttpError(error, nowMs);
@@ -138,27 +131,26 @@ async function parseResponse<T>(
   response: Response,
   options: SafeFetchOptions<T>,
   deadlineSignal: AbortSignal,
-): Promise<AppResult<T | RawResponse | undefined, HttpError>> {
+): Promise<SafeResult<T>> {
+  if (options.stream === true) {
+    return Result.ok({ status: response.status, headers: response.headers, body: response.body });
+  }
   if (options.raw === true) {
     const bytes = new Uint8Array(await raceDeadline(response.arrayBuffer(), deadlineSignal));
     return Result.ok({ status: response.status, headers: response.headers, bytes });
   }
   if (options.empty === true) {
-    return response.status === 204
-      ? Result.ok(undefined)
-      : Result.err(new InvalidResponseFailure({ code: "INVALID_RESPONSE", status: response.status }));
+    return response.status === 204 ? Result.ok(undefined) : invalidErr(response.status);
   }
   let body: unknown;
   try {
     body = await raceDeadline(response.json(), deadlineSignal);
   } catch (error) {
     if (deadlineSignal.aborted) throw error;
-    return Result.err(new InvalidResponseFailure({ code: "INVALID_RESPONSE", status: response.status }));
+    return invalidErr(response.status);
   }
   const parsed = options.schema.safeParse(body);
-  return parsed.success
-    ? Result.ok(parsed.data)
-    : Result.err(new InvalidResponseFailure({ code: "INVALID_RESPONSE", status: response.status }));
+  return parsed.success ? Result.ok(parsed.data) : invalidErr(response.status);
 }
 
 function buildRequestOptions<T>(state: RetryState<T>, remainingMs: number, attemptSignal: AbortSignal) {
@@ -171,7 +163,7 @@ function buildRequestOptions<T>(state: RetryState<T>, remainingMs: number, attem
     ...(state.options.headers === undefined ? {} : { headers: state.options.headers }),
     ...(state.options.json === undefined ? {} : { json: state.options.json }),
     ...(state.options.body === undefined ? {} : { body: state.options.body }),
-    ...(state.options.raw === true && state.options.observe === true
+    ...((state.options.raw === true || state.options.stream === true) && state.options.observe === true
       ? { redirect: "manual" as const, throwHttpErrors: false }
       : {}),
   };
@@ -198,10 +190,7 @@ function createRetryState<T>(options: SafeFetchOptions<T>): RetryState<T> {
 }
 
 function mapSleepAbort(callerSignal: AbortSignal | undefined, timeoutSignal: AbortSignal, deadlineMs: number) {
-  if (callerSignal?.aborted !== true && timeoutSignal.aborted) {
-    return Result.err(new TimeoutFailure({ code: "TIMEOUT", deadlineMs }));
-  }
-  return Result.err(new CancelledFailure({ code: "CANCELLED" }));
+  return callerSignal?.aborted !== true && timeoutSignal.aborted ? timeoutErr(deadlineMs) : cancelledErr();
 }
 
 async function handleFailure<T>(
@@ -209,7 +198,7 @@ async function handleFailure<T>(
   attempt: number,
   state: RetryState<T>,
   timeoutController: AbortController,
-): Promise<AppResult<T | RawResponse | undefined, HttpError> | undefined> {
+): Promise<SafeResult<T> | undefined> {
   const callerSignal = state.options.signal;
   const mapped = mapFailure(error, state.deadlineMs, state.now(), {
     callerAborted: callerSignal?.aborted === true,
@@ -238,11 +227,11 @@ async function runAttempt<T>(
   url: string,
   attempt: number,
   state: RetryState<T>,
-): Promise<AppResult<T | RawResponse | undefined, HttpError> | undefined> {
+): Promise<SafeResult<T> | undefined> {
   const callerSignal = state.options.signal;
-  if (callerSignal?.aborted) return Result.err(new CancelledFailure({ code: "CANCELLED" }));
+  if (callerSignal?.aborted) return cancelledErr();
   const remainingMs = state.deadlineAt - state.now();
-  if (remainingMs <= 0) return Result.err(new TimeoutFailure({ code: "TIMEOUT", deadlineMs: state.deadlineMs }));
+  if (remainingMs <= 0) return timeoutErr(state.deadlineMs);
   const timeoutController = new AbortController();
   const timer = setTimeout(() => timeoutController.abort(), Math.max(1, Math.floor(remainingMs)));
   const signal = callerSignal
@@ -258,10 +247,7 @@ async function runAttempt<T>(
   }
 }
 
-/**
- * The budget options a caller got wrong. A deadline left out of a script that no type checker reads would
- * otherwise become NaN and fail every call as a connection failure.
- */
+/** Rejects missing or invalid budget fields before they become NaN inside an untyped caller. */
 function invalidBudgetFields({ deadlineMs, maxAttempts }: CallBudget): string[] {
   return [
     ...(Number.isFinite(deadlineMs) && deadlineMs > 0 ? [] : ["deadlineMs"]),
@@ -276,16 +262,17 @@ export async function safeFetch(
 ): Promise<AppResult<undefined, HttpError>>;
 export async function safeFetch(
   url: string,
+  options: SafeFetchStreamOptions,
+): Promise<AppResult<StreamResponse, HttpError>>;
+export async function safeFetch(
+  url: string,
   options: SafeFetchRawOptions,
 ): Promise<AppResult<RawResponse, HttpError>>;
 export async function safeFetch<T>(
   url: string,
   options: SafeFetchJsonOptions<T>,
 ): Promise<AppResult<T, HttpError>>;
-export async function safeFetch<T>(
-  url: string,
-  options: SafeFetchOptions<T>,
-): Promise<AppResult<T | RawResponse | undefined, HttpError>> {
+export async function safeFetch<T>(url: string, options: SafeFetchOptions<T>): Promise<SafeResult<T>> {
   const fields = invalidBudgetFields(options);
   if (fields.length > 0) return Result.err(new ValidationFailure({ code: "VALIDATION_ERROR", fields }));
   const state = createRetryState(options);
@@ -293,5 +280,5 @@ export async function safeFetch<T>(
     const outcome = await runAttempt(url, attempt, state);
     if (outcome !== undefined) return outcome;
   }
-  return Result.err(new TimeoutFailure({ code: "TIMEOUT", deadlineMs: state.deadlineMs }));
+  return timeoutErr(state.deadlineMs);
 }

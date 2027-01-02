@@ -19,4 +19,6 @@ export {
   type RawResponse,
   type SafeFetchOptions,
   type SafeFetchRawOptions,
+  type SafeFetchStreamOptions,
+  type StreamResponse,
 } from "./lib/safe-fetch.ts";

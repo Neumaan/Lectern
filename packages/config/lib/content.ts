@@ -1,5 +1,7 @@
 import { z } from "zod";
+import billingCopyDefaults from "../defaults/billing-copy.json" with { type: "json" };
 import contentDefaults from "../defaults/content.json" with { type: "json" };
+import signInDefaults from "../defaults/sign-in.json" with { type: "json" };
 import { copyTokenPattern, publicCopySchema, safeTextSchema, templateTextSchema } from "./content-copy.ts";
 import { marketingSettingsSchema } from "./marketing.ts";
 
@@ -20,6 +22,7 @@ export const publicNavigationSchema = z
     preferencesLabel: safeTextSchema(60),
     profileLabel: safeTextSchema(60),
     securityLabel: safeTextSchema(60),
+    billingLabel: safeTextSchema(60),
     signOutLabel: safeTextSchema(60),
   })
   .strict();
@@ -226,7 +229,14 @@ export type ContentOverrides = {
     | undefined;
 };
 
-export const defaultPublicContent: PublicContent = publicContentSchema.parse(contentDefaults, { jitless: true });
+export const defaultPublicContent: PublicContent = publicContentSchema.parse(
+  {
+    ...contentDefaults,
+    copy: { ...contentDefaults.copy, ...billingCopyDefaults },
+    signIn: signInDefaults,
+  },
+  { jitless: true },
+);
 
 export function mergePublicContent(overrides?: ContentOverrides): PublicContent {
   if (!overrides) return defaultPublicContent;

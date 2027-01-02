@@ -13,8 +13,8 @@
     "build": "turbo run build",
     "build:local": "node -e \"const { APP_ENVIRONMENT } = process.env; require('node:child_process').execSync('pnpm build', { stdio: 'inherit', env: { ...process.env, APP_ENVIRONMENT: APP_ENVIRONMENT === 'ci' ? 'local' : APP_ENVIRONMENT, APP_PROFILE: 'local' } });\"",
     "bundle:analyze": "pnpm --filter @slides/web exec vite build --mode analyze",
-    "dev": "node tooling/stack/stack.ts dev",
-    "start": "node tooling/stack/stack.ts start",
+    "dev": "node tests/fakes/local-stack.ts dev",
+    "start": "node tests/fakes/local-stack.ts start",
     "settings:init": "node tooling/settings/cli.ts",
     "test:e2e": "pnpm build:local && playwright test tests/e2e/smoke.e2e.ts tests/e2e/workspace-settings.e2e.ts tests/e2e/authorship-theme.e2e.ts tests/e2e/playwright-config.e2e.ts tests/e2e/playwright-setup.e2e.ts tests/e2e/bundle-secrets.e2e.ts tests/e2e/accessibility.e2e.ts apps/web",
     "test:stories": "pnpm --filter @acme/ui storybook:test",
@@ -50,7 +50,7 @@
     "db:migrate": "node tooling/db/cli.ts migrate",
     "db:reset": "node tooling/db/cli.ts reset",
     "db:squawk": "squawk check packages/db/migrations packages/db/tests/fixtures/migrations",
-    "db:verify:pg": "node --test --test-concurrency=1 --test-global-setup=tooling/db/disposable-postgres.ts tooling/db/tenant-boundary.evidence.e2e.ts tooling/db/migration-lock.evidence.e2e.ts tooling/db/runtime-role.evidence.e2e.ts tooling/db/accounts.evidence.e2e.ts",
+    "db:verify:pg": "node --test --test-concurrency=1 --test-global-setup=tooling/db/disposable-postgres.ts tooling/db/tenant-boundary.evidence.e2e.ts tooling/db/migration-lock.evidence.e2e.ts tooling/db/runtime-role.evidence.e2e.ts tooling/db/accounts.evidence.e2e.ts tooling/db/credits.evidence.e2e.ts",
     "db:verify:runtime": "node tooling/db/cli.ts runtime-role"
   },
   "lint-staged": {
@@ -79,6 +79,7 @@
   "devDependencies": {
     "@acme/api-contract": "workspace:*",
     "@acme/auth": "workspace:*",
+    "@acme/billing": "workspace:*",
     "@acme/config": "workspace:*",
     "@acme/db": "workspace:*",
     "@acme/http": "workspace:*",

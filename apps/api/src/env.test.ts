@@ -1,7 +1,7 @@
 import { defaultProductSettings, parseProvidersEnv } from "@acme/config";
 import { resolve } from "node:path";
 import { expect, test } from "vitest";
-import { loadApiEnv, loadPublicSettingsEnv, loadSettingsBucketEnv, loadUpstashEnv } from "./env.ts";
+import { loadApiEnv, loadDodoKey, loadPublicSettingsEnv, loadSettingsBucketEnv, loadUpstashEnv } from "./env.ts";
 
 test("loads local API and database settings using the resolved profile", () => {
   const loaded = loadApiEnv({ APP_PROFILE: "local" });
@@ -150,4 +150,31 @@ test("reads Upstash endpoint and secret token all or none without leaking the to
   expect(() => load({ UPSTASH_API_BASE_URL: "http://127.0.0.1:4012" })).toThrow(
     "Invalid configuration. Fields: UPSTASH_REDIS_REST_TOKEN",
   );
+});
+
+test("rejects live Dodo keys outside production and test keys in production without echoing them", () => {
+  expect(loadDodoKey({ APP_ENVIRONMENT: "staging" })).toBeUndefined();
+  for (const key of ["offline", "test_key_1", "dodo_test_key_1", "sk_test_key_1"]) {
+    expect(loadDodoKey({ APP_PROFILE: "local", DODO_API_KEY: key })).toBe(key);
+    expect(loadDodoKey({ APP_ENVIRONMENT: "staging", DODO_API_KEY: key })).toBe(key);
+  }
+  for (const key of ["live_key_1", "dodo_live_key_1", "sk_live_key_1"]) {
+    expect(loadDodoKey({ APP_ENVIRONMENT: "production", DODO_API_KEY: key })).toBe(key);
+  }
+  for (const environment of ["local", "ci", "staging"]) {
+    for (const key of ["live_canary_1", "dodo_live_canary_1", "sk_live_canary_1"]) {
+      const env = { APP_ENVIRONMENT: environment, DODO_API_KEY: key };
+      expect(() => loadDodoKey(env)).toThrow("Invalid configuration. Fields: DODO_API_KEY");
+      expect(() => loadDodoKey(env)).not.toThrow("canary");
+    }
+  }
+  for (const key of ["test_canary_1", "dodo_test_canary_1", "sk_test_canary_1"]) {
+    for (const env of [
+      { APP_ENVIRONMENT: "production", DODO_API_KEY: key },
+      { APP_PROFILE: "production", DODO_API_KEY: key },
+    ]) {
+      expect(() => loadDodoKey(env)).toThrow("Invalid configuration. Fields: DODO_API_KEY");
+      expect(() => loadDodoKey(env)).not.toThrow("canary");
+    }
+  }
 });

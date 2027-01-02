@@ -5,6 +5,7 @@ import Fastify from "fastify";
 import { expect, onTestFinished, test } from "vitest";
 import { fixtureEmailChangeCodes } from "../../../tests/fakes/clerk.ts";
 import { registerAccountPreferencesRoutes } from "./account-preferences-routes.ts";
+import { createBillingRouter } from "./billing-routes.ts";
 import { sendSanitizedFastifyError } from "./error-handler.ts";
 import { createMemoryPublicSettingsStore } from "./public-settings-store.ts";
 import { createMigratedAppDatabase, injectPrivateRpc } from "./tests/helpers.ts";
@@ -31,9 +32,11 @@ async function createAccountRoutesApi() {
     request.principal = principal;
     done();
   });
+  const settingsStore = createMemoryPublicSettingsStore(defaultProductSettings);
   registerAccountPreferencesRoutes(api, {
     database,
-    settingsStore: createMemoryPublicSettingsStore(defaultProductSettings),
+    billing: createBillingRouter({ database, operationsTenantId: undefined, settingsStore }),
+    settingsStore,
     emailChangeSignInWindowSeconds: 600,
   });
   onTestFinished(async () => {

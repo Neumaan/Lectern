@@ -125,6 +125,15 @@ test("apply sets every synced Render variable from the inventory and Infisical",
   );
   expect(server.renderEnv.get("SENTRY_DSN")).toBe(secretValue("SENTRY_DSN"));
   expect(server.renderEnv.get("CLERK_WEBHOOK_SIGNING_SECRET")).toBe(secretValue("CLERK_WEBHOOK_SIGNING_SECRET"));
+  for (const name of [
+    "DODO_API_KEY",
+    "DODO_WEBHOOK_SIGNING_SECRET",
+    "BREVO_API_KEY",
+    "BREVO_SENDER_NAME",
+    "BREVO_SENDER_EMAIL",
+  ]) {
+    expect(server.renderEnv.get(name)).toBe(secretValue(name));
+  }
   expect(server.renderEnv.has("MIGRATION_DATABASE_URL")).toBe(false);
   expect(server.renderEnv.has("TENANT_OBJECTS_R2_SECRET_ACCESS_KEY")).toBe(false);
   expect(JSON.stringify(report)).not.toContain("synthetic-value");

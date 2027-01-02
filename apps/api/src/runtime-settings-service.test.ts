@@ -124,7 +124,8 @@ function withLostNextCommit(database: Database) {
     ...database,
     async withTenant(id, run) {
       const result = await database.withTenant(id, run);
-      if (loseNext) {
+      // Lose the write acknowledgement, never the earlier read of the two catalogs.
+      if (loseNext && typeof result === "object" && result !== null && "resultingVersion" in result) {
         loseNext = false;
         throw new UnknownCommitOutcomeFailure({ code: "UNKNOWN_COMMIT_OUTCOME" });
       }

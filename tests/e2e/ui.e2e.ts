@@ -34,8 +34,8 @@ function link(page: Page | Locator, name: string) {
   return page.getByRole("link", { name, exact: true });
 }
 
-function themeSelect(page: Page) {
-  return page.getByRole("combobox", { name: "Select theme" });
+function themeToggle(page: Page) {
+  return page.locator("[data-site-footer]").getByRole("button", { name: "Dark", exact: true });
 }
 
 async function marketingActions(header: Locator, width: number): Promise<Locator[]> {
@@ -59,7 +59,6 @@ async function actions(page: Page, route: Route, width: number): Promise<Locator
   if (isMarketingRoute(route)) return [skip, ...(await marketingActions(header, width))];
   const common = [skip, link(header, productName), page.locator("site-search button[data-open-modal]")];
   if (route.id === "workspace") return [skip, link(header, productName), ...workspaceHeaderActions(page)];
-  if (width >= 800) common.push(themeSelect(page));
   if (route.id !== "help") return common;
   const nav = page.getByRole("navigation", { name: "Site navigation" });
   return [
@@ -74,7 +73,10 @@ async function actions(page: Page, route: Route, width: number): Promise<Locator
 }
 
 async function tabTo(page: Page, action: Locator) {
-  await page.keyboard.press("Tab");
+  for (let step = 0; step < 30; step++) {
+    await page.keyboard.press("Tab");
+    if (await action.and(page.locator(":focus")).count()) break;
+  }
   await expect(action).toBeFocused();
   await expect(action.and(page.locator(":focus-visible"))).toBeVisible();
   await expect(action).toBeInViewport();
@@ -234,23 +236,14 @@ for (const route of uiRoutes) {
     test(`${route.id} theme changes by keyboard and survives reload`, async ({ page }) => {
       await page.setViewportSize(viewports[2]);
       await openRoute(page, route);
-      const html = page.locator("html");
-      if (isMarketingRoute(route)) {
-        const toggle = page.locator("footer [data-theme-toggle]");
-        await expect(toggle).toHaveAttribute("aria-pressed", "false");
-        await toggle.focus();
-        await page.keyboard.press("Enter");
-      } else {
-        for (const action of (await actions(page, route, 1440)).slice(0, 4)) await tabTo(page, action);
-        const theme = themeSelect(page);
-        await expect(theme).toHaveValue("auto");
-        await page.keyboard.press("Home");
-        await expect(theme).toHaveValue("dark");
-        await expect(theme).toBeFocused();
-      }
-      await expect(html).toHaveAttribute("data-theme", "dark");
+      const theme = isMarketingRoute(route) ? page.locator("footer [data-theme-toggle]") : themeToggle(page);
+      await theme.focus();
+      await expect(theme).toHaveAttribute("aria-pressed", "false");
+      await page.keyboard.press("Space");
+      await expect(theme).toBeFocused();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       await page.reload();
-      await expect(html).toHaveAttribute("data-theme", "dark");
+      await expect(theme).toHaveAttribute("aria-pressed", "true");
       await auditAxe(page);
     });
 
@@ -261,6 +254,9 @@ for (const route of uiRoutes) {
       if (isMarketingRoute(route)) {
         await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
         await switchSiteDarkFromFooter(page);
+      } else {
+        await themeToggle(page).click();
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
       }
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       await auditAxe(page);

@@ -14,6 +14,7 @@ import {
   repairConfigDelivery,
   reviewConfig,
   rollbackConfig,
+  type CatalogRefusal,
   type ConfigCommandOutcome,
   type ConfigHistory,
   type ConfigPublishRequest,
@@ -66,6 +67,13 @@ function outcomeFeedback(copy: PublicCopy, outcome: ConfigCommandOutcome, delive
   };
 }
 
+function errorTitle(copy: PublicCopy, refusal: CatalogRefusal | undefined) {
+  if (refusal === undefined) return copy.staffConsoleActionErrorMessage;
+  return refusal.reason === "price_mismatch"
+    ? formatCopy(copy.staffConsolePriceError, { offer: refusal.offer })
+    : copy.staffConsoleDodoUnavailable;
+}
+
 function mapActionError(
   copy: PublicCopy,
   result: StaffCommonError,
@@ -79,7 +87,7 @@ function mapActionError(
   if (result.kind === "rate-limited") return { feedback: { variant: "rate-limited", ...ref, retry } };
   if (result.kind === "conflict") return { feedback: { variant: "conflict", ...ref } };
   if (result.kind === "reverification-required") return { reverification: { ...ref, retry } };
-  return { feedback: { variant: "destructive", title: copy.staffConsoleActionErrorMessage, ...ref } };
+  return { feedback: { variant: "destructive", title: errorTitle(copy, result.catalogRefusal), ...ref } };
 }
 
 export function useStaffActionRunner(copy: PublicCopy) {

@@ -81,6 +81,7 @@ test("uses fallback copy when response cannot be parsed", async () => {
 });
 
 const customContentPayload = {
+  ...defaultPublicContent,
   navigation: { ...defaultPublicContent.navigation, publicSiteLabel: "Marketing" },
   copy: { ...defaultPublicContent.copy, workspaceHeading: "Studio", emptyArtifactsMessage: "No types on." },
 };

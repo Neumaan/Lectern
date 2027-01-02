@@ -4,11 +4,11 @@ Status: ready-for-agent
 
 [Roadmap](../../docs/roadmap.md#phase-7-billing-credit-wallet-and-transactional-email) · [Phase decisions](decisions.md) · [Refund research](refund-research.md)
 
-Phase 7 lets an **Account owner** pay for Lectern and gives later phases one place to charge for AI work. The owner answered every open question in the [Phase 7 rounds](decisions.md#36-phase-7-billing-credits-and-transactional-email). Phase 6 must be merged into `stage` before implementation starts.
+Phase 7 lets an **Account owner** pay for Lectern and gives later phases one place to charge for AI work. The [Phase 7 decisions](decisions.md#36-phase-7-billing-credits-and-transactional-email) settle the product rules. [Dodo approval](decisions.md#dodo-account) remains open for live payments. Phase 6 must be merged into `stage` before implementation starts.
 
 ## Problem Statement
 
-An **Account owner** can create an account and sign in, but cannot buy anything. Lectern has no plans, checkout, billing screens or credits. The access rule for an owner whose paid access has ended exists in `@acme/authz`, but nothing tells it whether an owner has paid. The project owner cannot set a price, and nobody can see what AI work would cost.
+An **Account owner** can create an account and sign in, but cannot buy anything. The project owner can publish plans and prices, but Lectern has no checkout, billing screens or credit ledger. The access rule for an owner whose paid access has ended exists in `@acme/authz`, but nothing tells it whether an owner has paid. Nobody can see what AI work would cost.
 
 ## Solution
 
@@ -94,7 +94,7 @@ These are spec decisions for implementers. Graded decisions are linked by their 
 - `@acme/db` runs every tenant query inside a tenant context with row-level security forced. It already stores webhook events once by provider and event ID.
 - `@acme/authz` lets an owner without paid access only view, delete and revoke. No code supplies that state yet.
 - The private RPC, rate limits, workspace guard and secret sync from Phases 5 and 6 are reused unchanged.
-- There is no billing page, billing table, credit code, email code, Dodo code or scheduled job.
+- [Ticket 02](issues/02-publish-billing-catalog.md) added the billing catalog and credit rules to settings. [Ticket 03](issues/03-check-catalog-against-dodo.md) added `@acme/billing` and the Dodo product check. The billing page follows in ticket 31.
 
 ### Modules and seams
 
@@ -118,7 +118,7 @@ Neither package defines a provider port. Dodo and Brevo each have one adapter, s
 
 ### Catalog and settings
 
-`@acme/config` gains the billing catalog as one **Runtime setting**. Its defaults are a new file in the config defaults folder. A published catalog replaces the default catalog as a whole. [ADR 0011](../../docs/adr/0011-config-contract-ownership.md)
+`@acme/config` owns the billing catalog as one **Runtime setting**. A published catalog replaces the [default catalog](../../packages/config/defaults/plans.json) as a whole. [ADR 0011](../../docs/adr/0011-config-contract-ownership.md)
 
 | Setting                                                                        | Channel    | Starting value                                                                               |
 | ------------------------------------------------------------------------------ | ---------- | -------------------------------------------------------------------------------------------- |
@@ -280,7 +280,7 @@ Each subscription stores the terms the customer agreed to. The daily run, and a 
 
 ### Refunds, disputes and bans
 
-- Unused credits are never refunded. The rule appears beside each buy button and before an upgrade. (Q37)
+- Unused credits are never refunded. Staff set the refund amount only when the law requires a refund or Lectern made a billing mistake. Show this policy beside each buy button and before an upgrade. (Q37)
 - The project owner issues any refund in Dodo's dashboard. [Dodo allows this for 30 days](https://docs.dodopayments.com/features/transactions/refunds) after payment by default. A partial refund changes nothing by itself and appears in the report, so the owner can correct credits.
 - A full refund or lost dispute is a full reversal. It removes the unused credits of that purchase. For a plan payment it also ends the access that payment gave and stops the renewal in Dodo, so a refunded customer is never charged again. Access and terms from an earlier payment that is still valid continue until their own end.
 - An open or challenged dispute freezes that purchase's unused credits. A win unfreezes them. A dispute that is lost, accepted or closed without a reply is a loss. Dodo reports its automatic Visa refund as a lost dispute.
@@ -435,27 +435,27 @@ The [glossary](../../GLOSSARY.md) gains **Plan**, **Billing catalog**, **Paid ac
 
 ## Implementation tickets
 
-Start with 01, 02 and 29. 01 and 29 need the project owner, and 02 needs nobody. Tickets 31 to 34 were split from 04, 05, 17 and 18 to keep them small, so 30 is still the last to finish. A ticket is ready when everything in its last column is done. The status does not grant provider access, dependency approval or permission to edit protected files.
+Tickets 01 and 29 need the project owner. With 02 complete, 03 and 31 can proceed independently. Tickets 31 to 34 were split from 04, 05, 17 and 18 to keep them small, so 30 is still the last to finish. A ticket is ready when everything in its last column is done. For 30, record the approval status from 29 even if Dodo's answer is pending, as described in [Completion evidence](#completion-evidence). The status does not grant provider access, dependency approval or permission to edit protected files.
 
 | Ticket                                                                                       | Status          | Blocked by                             |
 | -------------------------------------------------------------------------------------------- | --------------- | -------------------------------------- |
 | [01 Prove Dodo's unclear behavior in test mode](issues/01-prove-dodo-behavior.md)            | ready-for-human | None                                   |
-| [02 Publish plans, packs and credit rules as settings](issues/02-publish-billing-catalog.md) | ready-for-agent | None                                   |
-| [03 Refuse a catalog that disagrees with Dodo](issues/03-check-catalog-against-dodo.md)      | ready-for-agent | 02                                     |
+| [02 Publish plans, packs and credit rules as settings](issues/02-publish-billing-catalog.md) | done            | None                                   |
+| [03 Refuse a catalog that disagrees with Dodo](issues/03-check-catalog-against-dodo.md)      | done            | 02                                     |
 | [04 Start checkout for a plan](issues/04-start-plan-checkout.md)                             | ready-for-agent | 03, 31                                 |
 | [05 Grant access and credits from a verified payment](issues/05-grant-access-and-credits.md) | ready-for-agent | 04                                     |
-| [06 Renew plans and grant credits every month](issues/06-renew-and-grant-monthly.md)         | ready-for-agent | 05                                     |
-| [07 Handle a failed renewal and ended access](issues/07-grace-and-ended-access.md)           | ready-for-agent | 06                                     |
+| [06 Renew plans and grant credits every month](issues/06-renew-and-grant-monthly.md)         | done            | 05                                     |
+| [07 Handle a failed renewal and ended access](issues/07-grace-and-ended-access.md)           | done            | 06                                     |
 | [08 Buy a credit pack](issues/08-buy-credit-pack.md)                                         | ready-for-agent | 07                                     |
 | [09 Show credits, expiry and history](issues/09-show-credits-and-history.md)                 | ready-for-agent | 06                                     |
-| [10 Hold credits for an approved estimate](issues/10-hold-credits.md)                        | ready-for-agent | 06                                     |
-| [11 Settle completed, failed and cancelled actions](issues/11-settle-holds.md)               | ready-for-agent | 10                                     |
+| [10 Hold credits for an approved estimate](issues/10-hold-credits.md)                        | done            | 06                                     |
+| [11 Settle completed, failed and cancelled actions](issues/11-settle-holds.md)               | done            | 10                                     |
 | [12 Release holds whose cost stays unknown](issues/12-release-unknown-holds.md)              | ready-for-agent | 11                                     |
 | [13 Cancel a plan and undo it](issues/13-cancel-and-undo.md)                                 | ready-for-agent | 07                                     |
 | [14 Upgrade a monthly plan now](issues/14-upgrade-monthly.md)                                | ready-for-agent | 01, 08, 09, 13                         |
 | [15 Upgrade an annual plan for the difference](issues/15-upgrade-annual.md)                  | ready-for-agent | 01, 14                                 |
 | [16 Downgrade or shorten the plan at renewal](issues/16-change-at-renewal.md)                | ready-for-agent | 01, 14                                 |
-| [17 Send an email when paid access ends](issues/17-send-first-notice.md)                     | ready-for-agent | 07, 33                                 |
+| [17 Send an email when paid access ends](issues/17-send-first-notice.md)                     | done            | 07, 33                                 |
 | [18 Run billing checks once a day](issues/18-daily-billing-run.md)                           | ready-for-agent | 12, 17, 32                             |
 | [19 Apply a new price at each next renewal](issues/19-apply-new-prices.md)                   | ready-for-agent | 16, 18                                 |
 | [20 Remind owners about low and expiring credits](issues/20-credit-reminders.md)             | ready-for-agent | 08, 11, 18                             |
@@ -463,15 +463,15 @@ Start with 01, 02 and 29. 01 and 29 need the project owner, and 02 needs nobody.
 | [22 Show invoices and downloads](issues/22-show-invoices.md)                                 | ready-for-agent | 05                                     |
 | [23 Handle disputes and refunds](issues/23-disputes-and-refunds.md)                          | ready-for-agent | 01, 08, 13                             |
 | [24 Stop billing a disabled account](issues/24-stop-renewal-on-ban.md)                       | ready-for-agent | 13, 18                                 |
-| [25 Correct an account's credits by command](issues/25-correct-credits.md)                   | ready-for-agent | 06                                     |
+| [25 Correct an account's credits by command](issues/25-correct-credits.md)                   | done            | 06                                     |
 | [26 Deliver Dodo and Brevo secrets to staging](issues/26-provider-secrets-and-budgets.md)    | ready-for-agent | 05, 17                                 |
 | [27 Record access rules and billing runbooks](issues/27-access-review-and-runbooks.md)       | ready-for-agent | 15, 19, 20, 21, 22, 23, 24, 25, 26, 34 |
 | [28 Verify billing on staging with Dodo test mode](issues/28-verify-billing-on-staging.md)   | ready-for-human | 27                                     |
 | [29 Get Dodo's approval for Lectern](issues/29-get-dodo-approval.md)                         | ready-for-human | None                                   |
 | [30 Verify and record Phase 7 acceptance](issues/30-phase-gate.md)                           | ready-for-agent | 27, 28, 29                             |
-| [31 Show the plans on the billing page](issues/31-show-plans.md)                             | ready-for-agent | 02                                     |
+| [31 Show the plans on the billing page](issues/31-show-plans.md)                             | done            | 02                                     |
 | [32 Return from checkout to a clear result](issues/32-checkout-return.md)                    | ready-for-agent | 05                                     |
-| [33 Keep the billing address current](issues/33-billing-address.md)                          | ready-for-agent | 05                                     |
+| [33 Keep the billing address current](issues/33-billing-address.md)                          | done            | 05                                     |
 | [34 Report billing problems to the owner](issues/34-billing-report.md)                       | ready-for-agent | 18                                     |
 
 ## Phase work
@@ -479,14 +479,14 @@ Start with 01, 02 and 29. 01 and 29 need the project owner, and 02 needs nobody.
 1. Publish the three-tier test catalog through runtime configuration. For each tier, annual billing costs less than twelve monthly payments and still grants credits monthly. Verify USD checkout against Dodo test mode. [Draft test catalog](../phase-0-scope-and-readiness/spec.md#draft-test-catalog)
 2. Integrate Dodo test checkout and verified webhooks. Handle duplicate and out-of-order events, cancellation, expiry, refunds and payment reversals. Preserve the agreed subscription terms for each paid term when publishing catalog updates. [Billing decision](decisions.md#consequences)
 3. Build the wallet, pack expiry, append-only ledger and approval and reservation flow. Charge confirmed billable usage when available. Use the approved estimate for completed work with missing usage and failed generation with known provider cost but missing usage. Release the full hold after failed work with no cost. Late reports leave finalized customer charges unchanged.
-4. Define which sender owns receipts and payment notices, then add the Brevo boundary in `@acme/email` and implement the approved transactional notices. Record payout and reporting handoff.
+4. Configure Dodo to send receipts and payment notices, including failed payments. Send [Lectern's notices](#email) through Brevo in `@acme/email`. Record payout and reporting handoff.
 5. Implement the two settlement cases closed in [section 36](decisions.md#36-phase-7-billing-credits-and-transactional-email). Phase 14 confirms final commercial values before the launch configuration is published.
 
 ## Spec 5. Plans, subscriptions, and checkout
 
 **Depends on.** Specs 4, 18, 19, 20, 26.
 
-**Covers.** Define three paid tiers with common features, allowances, monthly and discounted annual billing, monthly credit grants, first checkout, renewals, receipts, self-service cancellation and access expiry. Dodo events grant entitlements and credits once. [Billing decision](decisions.md#d-025--billing-and-metering)
+**Covers.** Offer three initial paid plans with common features, monthly and discounted annual billing, monthly credit grants, first checkout, renewals, receipts, self-service cancellation and access expiry. Dodo events trigger a [sync of current state](#syncing-from-dodo) that grants access and credits once. [Billing decision](decisions.md#d-025--billing-and-metering)
 
 **Related sources.** [Access and checkout](../phase-8-public-website-and-onboarding/spec.md#access-and-checkout) · [Account and billing](../phase-8-public-website-and-onboarding/spec.md#account-and-billing) · [Plan tiers and intervals · Q38–Q39](../../docs/archive/research/early-grilling.md#index-round-6-decisions) · [Paid terms and payment reversals · Q7–Q8](../phase-0-scope-and-readiness/decisions.md#29-customer-and-operator-readiness)
 
@@ -502,7 +502,7 @@ Start with 01, 02 and 29. 01 and 29 need the project owner, and 02 needs nobody.
 
 **Related sources.** [Account and billing](../phase-8-public-website-and-onboarding/spec.md#account-and-billing) · [Panels, dialogs and route states](../phase-8-public-website-and-onboarding/spec.md#panels-dialogs-and-route-states) · [Approval, expiry and settlement · Q40–Q43](../../docs/archive/research/early-grilling.md#index-round-6-decisions) · [Credit rules · Q110–Q114](../../docs/archive/research/early-grilling.md#user-decisions-on-q90q120) · [Credit reversals · Q8](../phase-0-scope-and-readiness/decisions.md#29-customer-and-operator-readiness) · [D-025](decisions.md#d-025--billing-and-metering)
 
-**Done when.** Tests show exact balances and ledger entries for completed, failed, cancelled and concurrently retried work wherever a settlement rule is agreed. A late usage report leaves a finalized customer charge unchanged.
+**Done when.** Tests show exact balances and ledger entries for every [settlement outcome](#estimates-holds-and-settlement) and concurrent retries. A late usage report leaves a finalized customer charge unchanged.
 
 **Open or to verify.** Phase 11 measures final action prices.
 

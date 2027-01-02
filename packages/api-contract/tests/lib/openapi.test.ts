@@ -27,9 +27,13 @@ test("describes the workspace bootstrap GET route and error responses", async ()
   expect(Object.keys(route?.responses ?? {}).sort()).toEqual(["200", "400", "403", "500"]);
 });
 
-test("generates combined internal OpenAPI including operator config routes and ServiceErrorPayload", async () => {
+test("generates combined internal OpenAPI with the operator config routes and their error payloads", async () => {
   const doc = await generateInternalOpenApiDocument();
-  expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual(["PublicErrorPayload", "ServiceErrorPayload"]);
+  expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual([
+    "ConfigErrorPayload",
+    "PublicErrorPayload",
+    "ServiceErrorPayload",
+  ]);
   expect(Object.keys(doc.paths ?? {})).toEqual(
     expect.arrayContaining([
       "/rpc/workspace/bootstrap",
@@ -49,6 +53,8 @@ test("generates combined internal OpenAPI including operator config routes and S
     "500",
     "503",
   ]);
+  expect(JSON.stringify(doc.paths?.["/internal/config/publish"])).toContain("ConfigErrorPayload");
+  expect(JSON.stringify(doc.paths?.["/internal/config/repair-delivery"])).not.toContain("ConfigErrorPayload");
   expect(responseCodes(doc.paths?.["/internal/config/publish"], "post")).toEqual([
     "200",
     "202",
@@ -157,5 +163,21 @@ test("publish keeps the request strict and offers both label formats on delivere
     post: {
       responses: { "200": { content: { "application/json": { schema: { additionalProperties: false } } } } },
     },
+  });
+});
+
+test("documents billing fields solely for the billing workspace profile", async () => {
+  const { paths } = await generateInternalOpenApiDocument();
+  const response = ["get", "responses", "200", "content"];
+  const copy = ["schema", "properties", "json", "properties", "copy", "properties", "billingHeading"];
+  const content = paths["/rpc/workspace/content"];
+  expect(content).not.toHaveProperty([...response, "application/json", ...copy]);
+  expect(content).not.toHaveProperty([...response, labelsMedia, ...copy]);
+  expect(content).not.toHaveProperty([...response, "application/json; profile=marketing", ...copy]);
+  expect(content).toHaveProperty([...response, "application/json; profile=billing", ...copy], {
+    type: "string",
+    minLength: 1,
+    maxLength: 80,
+    pattern: "^[^<>]+$",
   });
 });

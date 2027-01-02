@@ -1,27 +1,23 @@
 import { z } from "zod";
+import { billingCopyFields, safeTextSchema, templateTextSchema } from "./billing-copy.ts";
 
-export const safeTextSchema = (max: number) =>
-  z
-    .string()
-    .trim()
-    .min(1)
-    .max(max)
-    .regex(/^[^<>]+$/u);
+export { copyTokenPattern, safeTextSchema, templateTextSchema } from "./billing-copy.ts";
 
-export const copyTokenPattern = /\{([A-Za-z]+)\}/gu;
+const billingProfileFields = new Set([
+  ...Object.keys(billingCopyFields),
+  "billing",
+  "billingDefaults",
+  "billingLabel",
+  "notForSale",
+  "staffConsolePriceError",
+  "staffConsoleDodoUnavailable",
+  "staffConsoleNotForSale",
+  "staffConsolePlanInterval",
+]);
 
-/** Copy with `{token}` placeholders. Every required token must appear, and no other token may. */
-export const templateTextSchema = (max: number, required: readonly string[], optional: readonly string[] = []) =>
-  safeTextSchema(max).refine(
-    (text) => {
-      const tokens = new Set([...text.matchAll(copyTokenPattern)].map((match) => match[1]));
-      const allowed = new Set([...required, ...optional]);
-      return (
-        required.every((token) => tokens.has(token)) && [...tokens].every((token) => allowed.has(token ?? ""))
-      );
-    },
-    `Use the placeholders ${[...required, ...optional].map((token) => `{${token}}`).join(", ")} only.`,
-  );
+export function isBillingProfileField(key: string) {
+  return billingProfileFields.has(key);
+}
 
 export const publicCopySchema = z
   .object({
@@ -35,6 +31,7 @@ export const publicCopySchema = z
     helpRecoveryHeading: safeTextSchema(120),
     helpRecoveryBody: safeTextSchema(400),
     workspaceHeading: safeTextSchema(80),
+    ...billingCopyFields,
     availableArtifactsHeading: safeTextSchema(120),
     emptyArtifactsMessage: safeTextSchema(240),
     workspaceHelpNote: safeTextSchema(240),
@@ -140,6 +137,10 @@ export const publicCopySchema = z
     staffConsoleReloadHistoryAction: safeTextSchema(60),
     staffConsoleReviewAgainMessage: safeTextSchema(240),
     staffConsoleActionNotFoundMessage: safeTextSchema(200),
+    staffConsolePriceError: templateTextSchema(240, ["offer"]),
+    staffConsoleDodoUnavailable: safeTextSchema(240),
+    staffConsoleNotForSale: safeTextSchema(120),
+    staffConsolePlanInterval: templateTextSchema(120, ["plan", "months"]),
     staffConsoleActionErrorMessage: safeTextSchema(240),
     staffConsoleReverificationActionBody: safeTextSchema(240),
     staffConsoleIdempotencyKeyLabel: safeTextSchema(80),

@@ -41,6 +41,26 @@ const securityRoute = createRoute({
   path: APP_ROUTES.security,
   errorComponent: workspaceErrorComponent,
 }).lazy(async () => (await import("./security-page.tsx")).securityPage);
+const billingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: APP_ROUTES.billing,
+  errorComponent: workspaceErrorComponent,
+}).lazy(async () => (await import("./billing-page.tsx")).billingPage);
+const billingCreditsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: APP_ROUTES.billingCredits,
+  errorComponent: workspaceErrorComponent,
+}).lazy(async () => (await import("./billing-credits-page.tsx")).billingCreditsPage);
+const billingInvoicesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: APP_ROUTES.billingInvoices,
+  errorComponent: workspaceErrorComponent,
+}).lazy(async () => (await import("./billing-invoices-page.tsx")).billingInvoicesPage);
+const billingCheckoutReturnRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: APP_ROUTES.billingCheckoutReturn,
+  errorComponent: workspaceErrorComponent,
+}).lazy(async () => (await import("./billing-checkout-return.tsx")).billingCheckoutReturnPage);
 const staffAdminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: ADMIN_PATH,
@@ -58,6 +78,10 @@ export const router = createRouter({
     preferencesRoute,
     profileRoute,
     securityRoute,
+    billingRoute,
+    billingCreditsRoute,
+    billingInvoicesRoute,
+    billingCheckoutReturnRoute,
     staffAdminRoute,
     staffConfigRoute,
   ]),

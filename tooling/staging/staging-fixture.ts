@@ -29,6 +29,11 @@ const synthetic: Record<string, string> = {
   UPSTASH_API_BASE_URL: "https://quiet-owl-12.upstash.io",
   UPSTASH_REDIS_REST_TOKEN: "upstash-rest-token-synthetic",
   WORKSPACE_PROXY_SECRET: "synthetic-workspace-proxy-secret-0001",
+  DODO_API_KEY: "test_dodo_synthetic",
+  DODO_WEBHOOK_SIGNING_SECRET: `whsec_${btoa("Synthetic staging dodo key")}`,
+  BREVO_API_KEY: "brevo-synthetic-key",
+  BREVO_SENDER_NAME: "Lectern",
+  BREVO_SENDER_EMAIL: "billing@owner-domain.example",
   TENANT_OBJECTS_R2_ACCESS_KEY_ID: "objects-key",
   TENANT_OBJECTS_R2_SECRET_ACCESS_KEY: "objects-secret",
 };

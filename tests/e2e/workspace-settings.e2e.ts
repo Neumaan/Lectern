@@ -1,7 +1,8 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "../playwright/workspace.ts";
-import { defaultProductSettings, defaultPublicContent, localOrigins } from "@acme/config";
+import { CONFIG_BILLING_ACCEPT, defaultProductSettings, defaultPublicContent, localOrigins } from "@acme/config";
 import { z } from "zod";
+import { sellablePlans } from "../fakes/dodo.ts";
 
 const { api, workspace: web, site, guest: share } = localOrigins;
 const guestCopy = { guestUnavailableHeading: "Decks rest here", notFoundSiteMessage: "Nothing at this address" };
@@ -26,9 +27,10 @@ async function publish(
   expectedVersion: number,
   settings: typeof defaultProductSettings,
 ) {
+  const linked = { billing: sellablePlans(), ...settings };
   const response = await request.post(`${api}/internal/config/publish`, {
-    headers,
-    data: { expectedVersion, settings, idempotencyKey: `browser-publish-${expectedVersion}` },
+    headers: { ...headers, accept: CONFIG_BILLING_ACCEPT },
+    data: { expectedVersion, settings: linked, idempotencyKey: `browser-publish-${expectedVersion}` },
   });
   expect(response.status()).toBe(200);
   expect(await response.json()).toMatchObject({ status: "delivered", resultingVersion: expectedVersion + 1 });
@@ -281,9 +283,8 @@ test("shows an intentional empty catalog state when all artifact types are unava
     expect(await bootstrap.json()).toEqual({ json: { appName: "Lectern", artifactTypes: [] } });
     await expect(page.getByRole("status")).toContainText(defaultPublicContent.copy.emptyArtifactsMessage);
     await expect(page.getByRole("alert")).toHaveCount(0);
-    await expect(page.getByRole("list", { name: "Available artifact types" }).getByRole("listitem")).toHaveCount(
-      0,
-    );
+    const types = page.getByRole("list", { name: "Available artifact types" });
+    await expect(types.getByRole("listitem")).toHaveCount(0);
   } finally {
     const rollback = await request.post(`${api}/internal/config/rollback`, {
       headers,

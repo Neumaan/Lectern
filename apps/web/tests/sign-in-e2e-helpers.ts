@@ -68,6 +68,13 @@ export async function enterCode(page: Page, code: string) {
   await page.getByLabel("Verification code").press("Enter");
 }
 
+export async function signInAtBilling(page: Page, email: string, code: string) {
+  await page.goto("/app/billing");
+  await requestCode(page, email);
+  await enterCode(page, code);
+  await expect(page).toHaveURL(workspaceOrigin + "/app/billing");
+}
+
 export async function expectIsolatedSession(context: BrowserContext, frontendApi: FrontendApi) {
   const workspaceCookies = await context.cookies(workspaceOrigin);
   expect(workspaceCookies.find(({ name }) => name === workspaceSessionCookie)).toMatchObject({

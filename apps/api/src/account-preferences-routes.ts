@@ -29,9 +29,11 @@ import { ReverificationRequiredFailure, UpstreamFailure, ValidationFailure } fro
 import { implement } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fastify";
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest, RawServerDefault } from "fastify";
+import type { BillingRouter } from "./billing-routes.ts";
 import type { ApiRequestContext } from "./error-handler.ts";
 import type { PublicSettingsStore } from "./public-settings-store.ts";
 import { sanitizeRpcError } from "./rpc-routes.ts";
+import { readVerifiedProfile } from "./verified-profile.ts";
 
 type PreferencesContext = ApiRequestContext & {
   principal: Principal;
@@ -47,6 +49,10 @@ type BrowserHints = {
 
 export type AccountPreferencesRoutesOptions = {
   database: Database;
+  billing: BillingRouter;
+  syncBillingAddress?:
+    | ((tenantId: Principal["tenantId"], address: string) => Promise<{ synced: boolean }>)
+    | undefined;
   settingsStore: PublicSettingsStore;
   auth?: WorkspaceAuth | undefined;
   /** How recent the sign-in must be to change the sign-in email. Without it, the email cannot be changed. */
@@ -55,6 +61,7 @@ export type AccountPreferencesRoutesOptions = {
 
 type ProfileHandlerDeps = {
   database: Database;
+  syncBillingAddress: AccountPreferencesRoutesOptions["syncBillingAddress"];
   settingsStore: PublicSettingsStore;
   auth: WorkspaceAuth | undefined;
   windowSeconds: number | undefined;
@@ -138,12 +145,6 @@ function requireAuth(auth: WorkspaceAuth | undefined): WorkspaceAuth {
   return auth;
 }
 
-async function readVerifiedProfile(auth: WorkspaceAuth | undefined, authorization: string | undefined) {
-  const profile = await auth?.profile(authorization);
-  if (profile === undefined) throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: true });
-  return profile;
-}
-
 function requireRecentFirstFactor(principal: Principal, windowSeconds: number | undefined): void {
   if (windowSeconds === undefined) throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: false });
   const age = principal.firstFactorAgeSeconds;
@@ -202,6 +203,9 @@ function createEmailVerifyHandler(os: AccountBuilder, deps: ProfileHandlerDeps) 
       if (result.kind === "incorrect") fieldError("code", "incorrect");
       if (result.kind === "expired") fieldError("code", "expired");
       if (result.kind !== "updated") throw new UpstreamFailure({ code: "UPSTREAM_ERROR", retryable: true });
+      if (result.profile.email !== null && deps.syncBillingAddress !== undefined) {
+        await deps.syncBillingAddress(principal.tenantId, result.profile.email);
+      }
       const [{ settings }, displayName] = await Promise.all([
         deps.settingsStore.read(),
         deps.database.withTenant(principal.tenantId, (tx) => getDisplayName(tx, principal.userId)),
@@ -245,11 +249,13 @@ export function registerAccountPreferencesRoutes<TLogger extends FastifyBaseLogg
   const os = implement(privateAccountContract);
   const deps: ProfileHandlerDeps = {
     database: options.database,
+    syncBillingAddress: options.syncBillingAddress,
     settingsStore: options.settingsStore,
     auth: options.auth,
     windowSeconds: options.emailChangeSignInWindowSeconds,
   };
   const router = os.$context<PreferencesContext>().router({
+    billing: options.billing,
     account: { preferences: createPreferencesHandlers(os, deps), profile: createProfileHandlers(os, deps) },
   });
   const handler = new RPCHandler<PreferencesContext>(router, { interceptors: [sanitizeRpcError] });

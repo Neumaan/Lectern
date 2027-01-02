@@ -115,6 +115,21 @@ test("repair pending delivery warns and readiness errors keep the request refere
   });
 });
 
+test.each([
+  [
+    { catalogRefusal: { reason: "price_mismatch", offer: "Starter" } },
+    formatCopy(copy.staffConsolePriceError, { offer: "Starter" }),
+  ],
+  [{ catalogRefusal: { reason: "provider_unavailable" } }, copy.staffConsoleDodoUnavailable],
+  [{ issues: [{ path: "billing", message: "Starter" }] }, copy.staffConsoleActionErrorMessage],
+])("a publish refused with %o says why", async (detail, title) => {
+  const payload = { code: "VALIDATION_ERROR", message: "Refused.", requestId: "req-price", ...detail };
+  serve(() => jsonResponse(payload, 400));
+  const runner = renderRunner();
+  await act(() => harness.state.page.executePublish(runner.current, copy, publishPayload, () => undefined));
+  expect(runner.current.feedback).toEqual({ variant: "destructive", title, requestId: "req-price" });
+});
+
 test("rate-limited actions expose a retry that reruns the same request", async () => {
   const seen = serve((_path, attempt) =>
     attempt === 1

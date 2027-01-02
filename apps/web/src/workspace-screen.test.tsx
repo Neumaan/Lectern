@@ -43,6 +43,7 @@ test("renders workspace navigation and reflects the current screen in the title"
     ["Preferences", "/app/settings/preferences"],
     ["Profile", "/app/settings/profile"],
     ["Security", "/app/settings/security"],
+    ["Billing", "/app/billing"],
   ]);
   const signOut = account.getByRole("button", { name: "Sign out" }).closest("form");
   expect([signOut?.getAttribute("action"), signOut?.method]).toEqual(["/sign-out", "post"]);

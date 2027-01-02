@@ -1,4 +1,5 @@
 import {
+  CONFIG_BILLING_ACCEPT,
   CONFIG_HISTORY_PATH,
   CONFIG_PUBLISH_PATH,
   CONFIG_REVIEW_PATH,
@@ -10,7 +11,7 @@ import Fastify from "fastify";
 import { expect, onTestFinished, test } from "vitest";
 import { z } from "zod";
 import { createApi } from "./index.ts";
-import { requireVisibleLabels, sendLabelProfile } from "./label-profile.ts";
+import { requireVisibleBilling, requireVisibleLabels, sendLabelProfile } from "./label-profile.ts";
 import { baseConfigSettings, createConfigTestHarness, staffClerk } from "./tests/config-routes-harness.ts";
 
 const labelsRecordSchema = z.record(z.string(), z.string());
@@ -51,8 +52,9 @@ test("only profile readers receive newer labels, including in pending delivery r
   api.addHook("onSend", sendLabelProfile);
   const uiLabels = { close: "Shut", dockPanel: "Dock panel" };
   const marketing = { defaultBillingInterval: "annual" };
+  const billing = { newSalesAllowed: false };
   api.post(CONFIG_PUBLISH_PATH, (_request, reply) =>
-    reply.code(202).send({ envelope: { settings: { uiLabels, marketing } } }),
+    reply.code(202).send({ envelope: { settings: { uiLabels, marketing, billing } } }),
   );
   const plain = await api.inject({ method: "POST", url: CONFIG_PUBLISH_PATH });
   const current = await api.inject({
@@ -70,6 +72,12 @@ test("only profile readers receive newer labels, including in pending delivery r
   expect(current.headers["content-type"]).toContain(LABELS_MEDIA_TYPE);
   expect(withMarketing.json()).toEqual({ envelope: { settings: { uiLabels, marketing } } });
   expect(withMarketing.headers["content-type"]).toContain(MARKETING_MEDIA_TYPE);
+  const withBilling = await api.inject({
+    method: "POST",
+    url: CONFIG_PUBLISH_PATH,
+    headers: { accept: CONFIG_BILLING_ACCEPT },
+  });
+  expect(withBilling.json()).toEqual({ envelope: { settings: { uiLabels, marketing, billing } } });
 });
 
 test("blocks a legacy publish when the active version has overrides the editor cannot see", () => {
@@ -184,3 +192,34 @@ test("refuses a legacy publish overwrite when the active version overrides an ex
   expect(unchanged.audit).toHaveLength(1);
   expect(unchanged.versions[0]?.settings.uiLabels).toEqual({ close: "Shut", siteSignIn: "Enter" });
 }, 30_000);
+
+test.each([undefined, LABELS_MEDIA_TYPE, MARKETING_MEDIA_TYPE])(
+  "keeps billing fields out of the existing workspace response profile %s",
+  async (accept) => {
+    const api = createApi();
+    onTestFinished(() => api.close());
+    const url = "/rpc/workspace/content?data=%7B%7D";
+    const legacy = await api.inject({ url, headers: accept === undefined ? {} : { accept } });
+    expect(legacy.json()).not.toHaveProperty("json.navigation.billingLabel");
+    expect(legacy.json()).not.toHaveProperty("json.copy.billingHeading");
+  },
+);
+
+test("serves billing copy to the billing workspace profile", async () => {
+  const api = createApi();
+  onTestFinished(() => api.close());
+  const response = await api.inject({
+    url: "/rpc/workspace/content?data=%7B%7D",
+    headers: { accept: CONFIG_BILLING_ACCEPT },
+  });
+  expect(response.headers["content-type"]).toContain(CONFIG_BILLING_ACCEPT);
+  expect(response.json()).toMatchObject({
+    json: { copy: { billingHeading: defaultPublicContent.copy.billingHeading } },
+  });
+});
+
+test("blocks a legacy editor from dropping a published billing copy override", () => {
+  const settings = { ...baseConfigSettings, copy: { billingHeading: "Published billing" } };
+  expect(() => requireVisibleBilling(settings, false)).toThrow(expect.objectContaining({ fields: ["billing"] }));
+  expect(() => requireVisibleBilling(settings, true)).not.toThrow();
+});

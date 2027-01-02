@@ -208,6 +208,9 @@ importers:
       '@acme/auth':
         specifier: workspace:*
         version: link:packages/auth
+      '@acme/billing':
+        specifier: workspace:*
+        version: link:packages/billing
       '@acme/config':
         specifier: workspace:*
         version: link:packages/config
@@ -352,12 +355,18 @@ importers:
       '@acme/authz':
         specifier: workspace:*
         version: link:../../packages/authz
+      '@acme/billing':
+        specifier: workspace:*
+        version: link:../../packages/billing
       '@acme/config':
         specifier: workspace:*
         version: link:../../packages/config
       '@acme/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@acme/email':
+        specifier: workspace:*
+        version: link:../../packages/email
       '@acme/errors':
         specifier: workspace:*
         version: link:../../packages/errors
@@ -571,6 +580,27 @@ importers:
         specifier: workspace:*
         version: link:../ids
 
+  packages/billing:
+    dependencies:
+      '@acme/db':
+        specifier: workspace:*
+        version: link:../db
+      '@acme/errors':
+        specifier: workspace:*
+        version: link:../errors
+      '@acme/http':
+        specifier: workspace:*
+        version: link:../http
+      '@acme/ids':
+        specifier: workspace:*
+        version: link:../ids
+      '@acme/logger':
+        specifier: workspace:*
+        version: link:../logger
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
   packages/config:
     dependencies:
       '@acme/ids':
@@ -625,6 +655,30 @@ importers:
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.3.0(@noble/hashes@1.8.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/email:
+    dependencies:
+      '@acme/config':
+        specifier: workspace:*
+        version: link:../config
+      '@acme/db':
+        specifier: workspace:*
+        version: link:../db
+      '@acme/errors':
+        specifier: workspace:*
+        version: link:../errors
+      '@acme/http':
+        specifier: workspace:*
+        version: link:../http
+      '@acme/ids':
+        specifier: workspace:*
+        version: link:../ids
+      '@acme/logger':
+        specifier: workspace:*
+        version: link:../logger
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/errors:
     dependencies:

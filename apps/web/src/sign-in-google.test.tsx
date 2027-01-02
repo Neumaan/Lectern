@@ -113,6 +113,22 @@ test("returns to sign-in when the workspace refuses an approved Google sign-in",
   expect(handoffs).toHaveLength(1);
 }, 30_000);
 
+test.for([
+  ["yes", "/sign-in#billing"],
+  ["https://evil.example/", "/sign-in"],
+] as const)(
+  "a Google sign-in that starts over with the marker %s stays on %s",
+  { timeout: 30_000 },
+  async ([marker, destination]) => {
+    window.sessionStorage.setItem("sign-in.google.return-to-billing", marker);
+    returnFromGoogle("approved", 503);
+    await import("./sign-in.tsx");
+    await expectGoogleProblem(copy.unavailableTitle, copy.unavailableBody);
+    expect(window.location.href).toBe(new URL(destination, window.location.origin).href);
+    expect(window.sessionStorage.getItem("sign-in.google.return-to-billing")).toBeNull();
+  },
+);
+
 const existingUsers = [[fake.approvedTester, "user_fixture"]];
 
 test("signs a new Google account up on the same return path and hands its session to the workspace", async () => {

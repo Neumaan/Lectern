@@ -1,6 +1,12 @@
 import { createClerkSignIn } from "@acme/auth-browser";
 import type { SecondFactorChallenge } from "@acme/auth-browser";
-import { APP_ROUTES, GOOGLE_SIGN_IN_CALLBACK_PATH, SIGN_IN_SESSION_PATH, signInIntro } from "@acme/config";
+import {
+  APP_ROUTES,
+  BILLING_SIGN_IN_PATH,
+  GOOGLE_SIGN_IN_CALLBACK_PATH,
+  SIGN_IN_SESSION_PATH,
+  signInIntro,
+} from "@acme/config";
 import type { SignInProblem } from "@acme/config";
 import { safeFetch } from "@acme/http";
 import { StrictMode, type ReactNode } from "react";
@@ -20,6 +26,14 @@ declare const __CLERK_PUBLISHABLE_KEY__: string;
 declare const __SIGN_IN_HANDOFF_DEADLINE_MS__: number;
 /** `limitsFor("workspaceAccess").clerkRequestDeadlineMs` of the deployment, passed in by the build. */
 declare const __SIGN_IN_CLERK_DEADLINE_MS__: number;
+
+// Only a fixed billing marker survives Google's round trip. Never follow a supplied URL.
+const googleReturnKey = "sign-in.google.return-to-billing";
+const returningFromGoogle = window.location.pathname === GOOGLE_SIGN_IN_CALLBACK_PATH;
+const billingReturn = returningFromGoogle
+  ? sessionStorage.getItem(googleReturnKey) === "yes"
+  : window.location.pathname + window.location.hash === BILLING_SIGN_IN_PATH;
+if (returningFromGoogle) sessionStorage.removeItem(googleReturnKey);
 
 /** Mirrors the account's theme before the workspace opens, so its first paint matches in a fresh browser. */
 async function mirrorAccountTheme() {
@@ -42,7 +56,7 @@ export async function startWorkspaceSession(sessionToken: string): Promise<Sessi
   });
   if (session.isErr()) return session.error.code === "RATE_LIMITED" ? "rate-limited" : "unavailable";
   await mirrorAccountTheme();
-  window.location.assign(APP_ROUTES.workspace);
+  window.location.assign(billingReturn ? APP_ROUTES.billing : APP_ROUTES.workspace);
   return "navigating";
 }
 
@@ -55,6 +69,12 @@ const { email, google, signUp, acceptInvitation } = createClerkSignIn(__CLERK_PU
 });
 
 type Returned = { problem?: SignInProblem; secondFactor?: SecondFactorChallenge };
+
+function startGoogle() {
+  if (billingReturn) sessionStorage.setItem(googleReturnKey, "yes");
+  else sessionStorage.removeItem(googleReturnKey);
+  return google.start();
+}
 
 function SignInPage({ problem, secondFactor }: Returned) {
   const { pending, content, screen } = useRuntimeShell();
@@ -70,7 +90,7 @@ function SignInPage({ problem, secondFactor }: Returned) {
             challenge={email}
             copy={copy}
             methods={screen.features}
-            startGoogle={() => google.start()}
+            startGoogle={startGoogle}
             {...(problem === undefined ? {} : { initialProblem: problem })}
             {...(secondFactor === undefined ? {} : { secondFactor })}
             onSignedIn={startWorkspaceSession}
@@ -112,7 +132,7 @@ function SignUpPage({ ticket }: { ticket: string | null }) {
                 copy={copy}
                 methods={screen.features}
                 notice={copy.termsNotice}
-                startGoogle={() => google.start()}
+                startGoogle={startGoogle}
                 onSignedIn={startWorkspaceSession}
               />
             </>
@@ -151,14 +171,14 @@ async function finishGoogleSignIn() {
   const result = await google.complete();
   const handoff = result.kind === "signed-in" ? await startWorkspaceSession(result.sessionToken) : undefined;
   if (handoff === "navigating") return;
-  window.history.replaceState(null, "", APP_ROUTES.signIn);
+  window.history.replaceState(null, "", billingReturn ? BILLING_SIGN_IN_PATH : APP_ROUTES.signIn);
   let returned: Returned;
   if (result.kind === "second-factor") returned = { secondFactor: result.secondFactor };
   else returned = { problem: result.kind === "signed-in" ? (handoff ?? "unavailable") : result.kind };
   renderPage(<SignInPage {...returned} />);
 }
 
-if (window.location.pathname === GOOGLE_SIGN_IN_CALLBACK_PATH) void finishGoogleSignIn();
+if (returningFromGoogle) void finishGoogleSignIn();
 else if (window.location.pathname === APP_ROUTES.signUp) {
   const ticket = new URLSearchParams(window.location.search).get("__clerk_ticket");
   renderPage(<SignUpPage ticket={ticket} />);

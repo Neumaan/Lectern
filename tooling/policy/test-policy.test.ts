@@ -32,6 +32,17 @@ test("F1 matches private package source to tests that mirror its path", () => {
   assert.deepEqual(missingTests(files), ["packages/example/lib/unused.ts"]);
 });
 
+test("F1 exempts test support modules and pure type-only catalog-types.ts", () => {
+  const files = [
+    "apps/api/src/tests/billing-helpers.ts",
+    "apps/web/src/billing-change-test-helpers.tsx",
+    "packages/billing/tests/plan-change-fixture.ts",
+    "packages/billing/lib/catalog-types.ts",
+    "packages/billing/lib/missing-logic.ts",
+  ];
+  assert.deepEqual(missingTests(files), ["packages/billing/lib/missing-logic.ts"]);
+});
+
 test("F2 requires a real assertion in each test", () => {
   const source = [
     'test("empty", () => {});',

@@ -117,7 +117,7 @@ Logs never carry these values. `@acme/logger` removes the credential headers (`a
 Offline and Postgres 18 checks:
 
 - `pnpm exec vitest run --maxWorkers=2 packages/db tooling/db tooling/staging/synced-env.test.ts` covers the lock on PGlite, failure recording, the sanitized report and the restricted-role inspection. It also exercises staging preparation from a synced env file. That check runs `pnpm settings:init` twice against the fake settings bucket with a newer published copy in between and confirms the copy is unchanged. It then starts the API from the same file with no Infisical variable in its environment. Starting the API from the synced file also needs `RELEASE_IDENTITY` or `RENDER_GIT_COMMIT`, which the file does not hold: Render sets `RENDER_GIT_COMMIT`, and the check passes it the same way.
-- `pnpm db:verify:pg` starts a disposable Postgres 18 initialized from `tooling/db/init-db.sql`, runs one evidence file at a time against it and deletes it. It never touches the `pnpm db:up` database. It proves that two concurrent runners and two concurrent `db:migrate` processes apply each migration exactly once. A runner that outwaits the lock applies nothing. A failed migration exits 1, the `&&` step after it never runs, the ledger keeps the earlier versions and a rerun applies the rest. `slides_app` reports restricted and `slides_migrator` does not.
+- `pnpm db:verify:pg` starts a disposable Postgres 18 initialized from `tooling/db/init-db.sql`, runs one evidence file at a time against it and deletes it. It never touches the `pnpm db:up` database. It proves that two concurrent runners and two concurrent `db:migrate` processes apply each migration exactly once. A runner that outwaits the lock applies nothing. A failed migration exits 1, the `&&` step after it never runs, the ledger keeps the earlier versions and a rerun applies the rest. `slides_app` reports restricted and `slides_migrator` does not. Parallel credit holds never exceed the balance, and racing repeats of one grant, hold or settlement count once.
 
 To bring up fresh staging, the operator runs these steps once. Later releases repeat steps 2, 3, 4 and 6. Step 5 is safe to repeat, but it belongs to fresh setup only. Ticket 12 must have prepared the isolated Neon project, both R2 buckets and the scoped Infisical staging environment.
 
@@ -281,6 +281,41 @@ The [provisioning wizard](#staging-services) derives and saves all of these vari
 To run the steps by hand, set the same variables plus `GITHUB_EVENT_NAME`, `GITHUB_REPOSITORY`, `GITHUB_API_URL` and `GITHUB_TOKEN`, then run `node tooling/release/cli.ts gate` or `node tooling/release/cli.ts smoke`. Exit code 0 continues the release, 1 stops it, and 2 means the settings are invalid. Offline checks run the gate against `tests/fakes/github-api.ts`, and run smoke against the real API, workspace guard and site headers on loopback servers. Run `pnpm exec vitest run tooling/release tests/fakes/github-api.test.ts`.
 
 ## Access and billing checks
+
+### Verify a catalog change locally
+
+`pnpm dev`, `pnpm start` and Playwright use a loopback Dodo server. It reads the default catalog once at startup. In the staff settings draft, use the pack key as its product ID or join the plan key and interval in months with a hyphen, such as `starter-12`. Leave the ID out to publish an offer that cannot be sold. Change the cents on a linked offer to see the rejection, then restore the configured amount and publish.
+
+Outside the local stack the API reads `DODO_API_BASE_URL`, `DODO_DEADLINE_MS` and `DODO_MAX_ATTEMPTS` through the provider settings. The default endpoint is Dodo test mode. Only the API receives `DODO_API_KEY`. Without a key, a linked price change is refused as if Dodo could not be reached. Other settings can still be published.
+
+One settings change reads its changed products side by side. `CATALOG_CHECK_MAX_PARALLEL` caps the reads that run at once, and `CATALOG_CHECK_DEADLINE_MS` ends them all. The deadline must stay below `SESSION_EXCHANGE_DEADLINE_MS`, the workspace server's wait for the API, so staff see the reason before the page gives up. A price that differs names its plan or pack. Any other failed read says that Dodo could not be reached and logs `Dodo request failed` with the error code and HTTP status. Neither publishes anything.
+
+The fake in `tests/fakes/dodo.ts` follows Dodo's [product schema](https://docs.dodopayments.com/api-reference/products/get-products-1.md), [error codes](https://docs.dodopayments.com/api-reference/error-codes.md) and [idempotency rules](https://docs.dodopayments.com/api-reference/idempotency.md), read on 2026-12-30 at API version 1.128.19. `tests/fakes/dodo.test.ts` checks every field the schema marks as required. The schema documents only the `200` and `500` replies of a product read, so confirm these with a test-mode key in [ticket 01](../.scratch/phase-7-billing-and-credits/issues/01-prove-dodo-behavior.md):
+
+- An unknown, malformed or other-mode product ID answers `404`. Lectern reads only a `404` as a price that differs.
+- An archived product. The schema has no archived field, so Lectern cannot refuse one.
+- `tax_inclusive` for a product saved without a tax choice. The schema allows `null`, which Lectern refuses.
+- The spelling of the interval units. The schema lists `Month` and its descriptions say `month`.
+- A monthly and a yearly product made in the dashboard have a `subscription_period` longer than one billing cycle. Lectern refuses one that would end before its first renewal.
+
+### Buy a plan locally
+
+`pnpm dev` and `pnpm start` begin with no plan linked to a product, so the billing page says that none is available yet. Publish a catalog with the product IDs above to show the buy buttons. The Playwright stack starts with every plan linked. The loopback server opens sessions but has no payment page, so a browser test answers for `https://test.checkout.dodopayments.com` itself. Without that, choosing a plan locally ends on a page that Dodo does not know.
+
+`DODO_CHECKOUT_ORIGIN` names the only payment page the API passes on. Change it together with `DODO_API_BASE_URL` when moving to live mode, or every checkout is refused. `CHECKOUT_SESSION_MINUTES` sets how long a checkout stays open, from 15 to 1380 minutes. The upper bound keeps a retry inside the 24 hours that Dodo remembers a request.
+
+`tests/fakes/dodo-checkout.ts` follows Dodo's [checkout](https://docs.dodopayments.com/api-reference/checkout-sessions/create.md) and [customer](https://docs.dodopayments.com/api-reference/customers/create-customer.md) pages, read the same day. The docs leave these open, so confirm them in [ticket 01](../.scratch/phase-7-billing-and-credits/issues/01-prove-dodo-behavior.md):
+
+- What a second `POST /customers` with a known address answers. If Dodo returns the first customer, two accounts that share an address cannot both buy.
+- That `billing_currency` holds a session to USD. Adaptive currency is a setting of the whole Dodo business and has no switch per session, so turn it off there.
+
+### Email settings
+
+`pnpm dev` and `pnpm start` also start a loopback Brevo server, so no Brevo account is needed. `tests/fakes/brevo.ts` can accept, refuse or leave a send unanswered, and keeps accepted messages in its `outbox`.
+
+Outside the local stack the API reads `BREVO_API_BASE_URL` and `BREVO_DEADLINE_MS` through the provider settings. Only the API receives `BREVO_API_KEY`, and it refuses to start with that key but no `BREVO_SENDER_NAME` and `BREVO_SENDER_EMAIL`. Without a key, queued messages wait. `EMAIL_MAX_ATTEMPTS`, `EMAIL_BASE_RETRY_MS`, `EMAIL_MAX_RETRY_MS` and `EMAIL_CLAIM_MS` tune the retries. The defaults double the delay from one minute up to six hours and give up after 12 attempts, about 20 hours after the first.
+
+### Account and payment scenarios
 
 - Exercise the access rules at the API and database boundaries. Verify accounts cannot access each other's decks, uploads, exports, billing or credits. Verify valid view and comment grants, denied actions under view-only grants, and denial after revocation. Verify Postgres row-level security using the application role.
 - Use fast-check and real Postgres to cover duplicate and out-of-order provider events and concurrent credit settlement. Assert the resulting entitlement, credit balance, reservation state and ledger entries.

@@ -3,6 +3,7 @@ import { createClerkWorkspaceAuth } from "@acme/auth";
 import { expect, onTestFinished, test } from "vitest";
 import { clerkFixture } from "../../../tests/fakes/clerk.ts";
 import { createMigratedPgliteDatabase } from "../../../tests/fakes/runtime-config-harness.ts";
+import { loadApiStartup } from "./api-startup.ts";
 import { createApi } from "./index.ts";
 import { loadOutboundBudgets } from "./outbound-budgets.ts";
 import { createLogCapture, createSentryCapture } from "./tests/helpers.ts";
@@ -12,6 +13,8 @@ const requestId = "0c3f5e1a-7b2d-4e8f-9a6b-1d2c3e4f5a6b";
 const credentials = {
   authorization: "Bearer canary-session-token",
   cookie: "lectern_session=canary-cookie-value; __session=canary-clerk-cookie",
+  "webhook-signature": "v1,canary-dodo-webhook-sig",
+  "api-key": "canary-brevo-api-key",
   "x-request-id": requestId,
 };
 
@@ -31,7 +34,14 @@ async function observedApi() {
   onTestFinished(() => api.close());
   // A private handler that fails with sensitive data in its error.
   api.get("/private/failing", (request) => {
-    throw new Error(`failed for ${clerk.subject} ${request.headers.authorization} ${request.headers.cookie}`);
+    const parts = [
+      clerk.subject,
+      request.headers.authorization ?? "",
+      request.headers.cookie ?? "",
+      request.headers["webhook-signature"] ?? "",
+      request.headers["api-key"] ?? "",
+    ];
+    throw new Error(`failed for ${parts.flat().join(" ")}`);
   });
   return { api, clerk, envelopes, logs };
 }
@@ -70,3 +80,40 @@ test("failed exchange and private calls answer and log without any token or cook
   ];
   expect(observed.filter((text) => /canary/u.test(text))).toEqual([]);
 }, 30_000);
+
+test("Dodo and Brevo credentials and webhook signatures never leak into logs or config errors", () => {
+  const { logs, logger } = createLogCapture();
+  const dodoKey = "test_canary_dodo_key";
+  const webhookSecret = `whsec_${btoa("canary-dodo-webhook-secret")}`;
+  const brevoKey = "canary-brevo-key";
+  const startup = loadApiStartup(
+    {
+      APP_PROFILE: "local",
+      OPERATIONS_TENANT_ID: "0199f0c0-0000-7000-8000-000000000005",
+      DODO_API_KEY: dodoKey,
+      DODO_WEBHOOK_SIGNING_SECRET: webhookSecret,
+      BREVO_API_KEY: brevoKey,
+      BREVO_SENDER_NAME: "Lectern",
+      BREVO_SENDER_EMAIL: "billing@lectern.test",
+    },
+    logger,
+  );
+  logger.warn(
+    {
+      dodo: startup.options.billing?.dodo,
+      dodoWebhook: startup.options.dodoWebhook,
+      brevo: startup.email.brevo,
+      headers: { "webhook-signature": "v1,canary-sig", "api-key": "canary-header-key" },
+    },
+    "provider check",
+  );
+  startup.options.billing?.dodo.onFailure?.({ code: "UPSTREAM_ERROR", status: 401 });
+  const joined = logs.join("");
+  for (const secret of [dodoKey, webhookSecret, brevoKey, "canary"]) expect(joined).not.toContain(secret);
+  const badWebhook = { APP_PROFILE: "local", DODO_WEBHOOK_SIGNING_SECRET: "bad-canary-webhook" };
+  expect(() => loadApiStartup(badWebhook)).toThrow("DODO_WEBHOOK_SIGNING_SECRET");
+  expect(() => loadApiStartup(badWebhook)).not.toThrow("canary");
+  const badBrevo = { APP_PROFILE: "local", BREVO_API_KEY: "canary-missing-sender" };
+  expect(() => loadApiStartup(badBrevo)).toThrow("Fields: BREVO_SENDER_NAME, BREVO_SENDER_EMAIL");
+  expect(() => loadApiStartup(badBrevo)).not.toThrow("canary");
+});

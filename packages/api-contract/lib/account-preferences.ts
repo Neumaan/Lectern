@@ -11,20 +11,20 @@ import { createORPCClient } from "@orpc/client";
 import { RPCLink, type RPCLinkOptions } from "@orpc/client/fetch";
 import { oc, type ContractRouterClient } from "@orpc/contract";
 import { z } from "zod";
+import { billingContract, billingReadPaths } from "./billing.ts";
 import { contractErrors } from "./errors.ts";
 import { serviceContractErrors } from "./config-contract.ts";
+import { privateRpcPrefix } from "./private-rpc-paths.ts";
 
-export const privateRpcPrefix = "/private/rpc";
 const preferencesPath = `${privateRpcPrefix}/account/preferences` as const;
 const profilePath = `${privateRpcPrefix}/account/profile` as const;
 const preferencesReadPath = `${preferencesPath}/get` as const;
 const profileReadPath = `${profilePath}/get` as const;
-const privateRpcReadPaths: ReadonlySet<string> = new Set([preferencesReadPath, profileReadPath]);
-
-/** Whether a path is a private procedure, or the prefix itself. */
-export function isPrivateRpcPath(path: string): boolean {
-  return path === privateRpcPrefix || path.startsWith(`${privateRpcPrefix}/`);
-}
+const privateRpcReadPaths: ReadonlySet<string> = new Set([
+  preferencesReadPath,
+  profileReadPath,
+  ...billingReadPaths,
+]);
 
 /** Whether a procedure may change an account. Every procedure counts as a write unless it is a known read. */
 export function isPrivateRpcWritePath(path: string): boolean {
@@ -83,6 +83,7 @@ const emailVerifyInputSchema = z.strictObject({
 });
 
 export const privateAccountContract = {
+  billing: billingContract,
   account: {
     preferences: {
       get: oc

@@ -17,6 +17,8 @@ Status: done
 
 ## Comments
 
+2027-01-02. Added the appearance control to the existing Starlight footer and theme slot. Built-stack smoke verifies keyboard switching, the light default even on dark devices, persistence across navigation, and axe at mobile and desktop widths. The designed site shell and its phone drawer still need to land.
+
 2027-01-02 (`feat/phase8-complete`): Implemented `SiteLayout.astro`, `SiteHeader.astro`, `SiteFooter.astro`, `BrandMark.astro`, `SlidePreviewLink.astro`, `site-shell.ts`, `site-shell-copy.ts`, and split CSS partials under `apps/site/src/styles/`. Review fixes on `feat/phase8-complete` resolved the dead desktop signup CTA, wired live marketing settings refresh, and fixed the rebuild title. Passed `oxlint`, `ast-grep`, `complexity`, `test-policy`, `knip`, `dup`, `deps:check`, `tsc -b`, `template-copy.test.ts`, `RuntimeHead.test.mjs` (10/10), Vitest unit tests, and real-stack Playwright E2E (`home.e2e.ts` including axe at top/steps/footer/menu in light & dark, native `<dialog>` focus/Escape/return-focus, dark-device light-default + reload persistence). Keeping box 6 open because `lhci autorun` was not executed in this session (existing Lighthouse budgets in `config/lighthouserc.cjs` already enforce 512KB total / 100 KiB script). Stryker mutation tests not run.
 
 2027-01-02. On revision `bae4c2eb`, the built-stack Lighthouse test passed all configured budgets across 11 routes with three runs each. Median performance was 0.98 to 1.00 and median total blocking time stayed under 200 ms on every route.

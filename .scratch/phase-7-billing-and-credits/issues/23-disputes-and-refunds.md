@@ -11,7 +11,7 @@ Status: ready-for-agent
 - [ ] An open dispute freezes the unused credits of that purchase and keeps paid access. A win unfreezes them.
 - [ ] A lost dispute or full refund removes the purchase's unused credits once and recomputes paid access from what remains valid. Spent credits stay settled and create no debt.
 - [ ] A reversed plan payment also stops the renewal in Dodo. Access and terms from an earlier valid payment continue until their own end.
-- [ ] A partial refund changes no credits and is recorded for the billing report.
+- [ ] A partial refund leaves credits unchanged until staff decide whether to correct them. Record it for the billing report.
 - [ ] Tests cover credits held during a dispute and a refund, a refunded upgrade, a refund after part of a pack was spent, and repeated or reordered events.
 
 ## Comments
