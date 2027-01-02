@@ -60,7 +60,9 @@ test("pins the Starlight shell, workspace link default, and strict preview ports
     pagefind: true,
     components: {
       Head: join(import.meta.dirname, "src", "components", "RuntimeHead.astro"),
+      Footer: join(import.meta.dirname, "src", "components", "StarlightFooter.astro"),
       ThemeProvider: join(import.meta.dirname, "src", "components", "StarlightThemeProvider.astro"),
+      ThemeSelect: join(import.meta.dirname, "src", "components", "SiteThemeSwitch.astro"),
     },
   });
   expect({ lang: locales.root.lang, dir: locales.root.dir }).toEqual({ lang: "en-US", dir: "ltr" });

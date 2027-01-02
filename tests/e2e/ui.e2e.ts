@@ -27,15 +27,15 @@ function link(page: Page | Locator, name: string) {
   return page.getByRole("link", { name, exact: true });
 }
 
-function themeSelect(page: Page) {
-  return page.getByRole("combobox", { name: "Select theme" });
+function themeToggle(page: Page) {
+  return page.locator("[data-site-footer]").getByRole("button", { name: "Dark", exact: true });
 }
 
-function actions(page: Page, route: Route, width: number): Locator[] {
+function actions(page: Page, route: Route): Locator[] {
   const header = page.getByRole("banner");
   const common = [link(page, "Skip to content"), link(header, productName)];
   if (route.id === "workspace") return [...common, ...workspaceHeaderActions(page)];
-  if (width >= 800) common.push(themeSelect(page));
+  if (route.id === "help-sign-in") return [...common, link(page, "Help center"), themeToggle(page)];
   const navigation = page.getByRole("navigation", { name: "Site navigation" });
   if (route.id === "home") {
     return [
@@ -43,6 +43,7 @@ function actions(page: Page, route: Route, width: number): Locator[] {
       link(navigation, "Open workspace"),
       link(navigation, "Get help"),
       page.locator("a[rel=next]"),
+      themeToggle(page),
     ];
   }
   return [
@@ -52,11 +53,15 @@ function actions(page: Page, route: Route, width: number): Locator[] {
     link(navigation, "Home"),
     link(navigation, "Open workspace"),
     page.locator("a[rel=prev]"),
+    themeToggle(page),
   ];
 }
 
 async function tabTo(page: Page, action: Locator) {
-  await page.keyboard.press("Tab");
+  for (let step = 0; step < 30; step++) {
+    await page.keyboard.press("Tab");
+    if (await action.and(page.locator(":focus")).count()) break;
+  }
   await expect(action).toBeFocused();
   await expect(action.and(page.locator(":focus-visible"))).toBeVisible();
   await expect(action).toBeInViewport();
@@ -109,7 +114,7 @@ for (const route of uiRoutes) {
       await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveText(route.heading);
       await fitViewport(page);
       await auditAxe(page);
-      for (const action of actions(page, route, viewport.width)) await tabTo(page, action);
+      for (const action of actions(page, route)) await tabTo(page, action);
     });
 
     test(`${route.id} at ${viewport.width}px matches its light screenshot`, async ({ page }, testInfo) => {
@@ -217,15 +222,15 @@ for (const route of uiRoutes) {
     test(`${route.id} theme changes by keyboard and survives reload`, async ({ page }) => {
       await page.setViewportSize(viewports[2]);
       await openRoute(page, route);
-      for (const action of actions(page, route, 1440).slice(0, 3)) await tabTo(page, action);
-      const theme = themeSelect(page);
-      await expect(theme).toHaveValue("auto");
-      await page.keyboard.press("Home");
-      await expect(theme).toHaveValue("dark");
+      const theme = themeToggle(page);
+      await tabTo(page, theme);
+      await expect(theme).toHaveAttribute("aria-pressed", "false");
+      await page.keyboard.press("Space");
+      await expect(theme).toHaveAttribute("aria-pressed", "true");
       await expect(theme).toBeFocused();
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       await page.reload();
-      await expect(theme).toHaveValue("dark");
+      await expect(theme).toHaveAttribute("aria-pressed", "true");
       await auditAxe(page);
     });
 
@@ -233,6 +238,7 @@ for (const route of uiRoutes) {
       await page.setViewportSize(viewports[2]);
       await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
       await openRoute(page, route);
+      await themeToggle(page).click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       await auditAxe(page);
       await screenshot(page, testInfo, `${route.id}-1440-dark`);

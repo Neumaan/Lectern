@@ -1,0 +1,15 @@
+---
+import Footer from "@astrojs/starlight/components/Footer.astro";
+import SiteThemeSwitch from "./SiteThemeSwitch.astro";
+---
+
+<div data-site-footer>
+  <Footer />
+  <SiteThemeSwitch inFooter />
+</div>
+
+<style>
+  [data-site-footer] {
+    margin-block-start: 1.5rem;
+  }
+</style>

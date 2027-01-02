@@ -16,3 +16,5 @@ Status: ready-for-agent
 - [ ] Set a page weight and speed budget and check it in the existing Lighthouse run.
 
 ## Comments
+
+2027-01-02. Added the appearance control to the existing Starlight footer and theme slot. Built-stack smoke verifies keyboard switching, the light default even on dark devices, persistence across navigation, and axe at mobile and desktop widths. The designed site shell and its phone drawer still need to land.

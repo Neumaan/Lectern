@@ -30,3 +30,27 @@ export function buildThemeInitScript(): string {
   const key = JSON.stringify(SITE_THEME_STORAGE_KEY);
   return `(()=>{let t="light";try{if(localStorage.getItem(${key})==="dark")t="dark";}catch{}document.documentElement.dataset.theme=t;})();`;
 }
+
+export function initSiteThemeSwitches(): void {
+  const root = document.documentElement;
+  const buttons = document.querySelectorAll<HTMLButtonElement>("button[data-site-theme-switch]");
+  const sync = () => {
+    const pressed = String(parseSiteTheme(root.dataset["theme"]) === "dark");
+    for (const button of buttons) button.setAttribute("aria-pressed", pressed);
+  };
+
+  sync();
+  for (const button of buttons) {
+    button.hidden = false;
+    button.addEventListener("click", () => {
+      const theme = nextSiteTheme(parseSiteTheme(root.dataset["theme"]));
+      root.dataset["theme"] = theme;
+      sync();
+      try {
+        window.localStorage.setItem(SITE_THEME_STORAGE_KEY, theme);
+      } catch {
+        // The current page can still switch when local storage is unavailable.
+      }
+    });
+  }
+}
