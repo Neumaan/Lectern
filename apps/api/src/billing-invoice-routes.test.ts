@@ -133,12 +133,9 @@ test("owner downloads own invoice PDF with no-cache and nosniff headers", async 
     headers: { authorization: `Bearer ${first.workspaceToken}` },
   });
 
-  expect(response.statusCode).toBe(200);
-  expect(response.headers["content-type"]).toBe("application/pdf");
+  expect([response.statusCode, response.headers["content-type"]]).toEqual([200, "application/pdf"]);
   expect(response.headers["content-disposition"]).toBe('attachment; filename="invoice-pay_owner_a.pdf"');
-  expect(response.headers["cache-control"]).toBe("no-store, private");
-  expect(response.headers.pragma).toBe("no-cache");
-  expect(response.headers["x-content-type-options"]).toBe("nosniff");
+  expect(privateNoCacheHeaders(response.headers)).toEqual(["no-store, private", "no-cache", "nosniff"]);
   expect(response.headers.location).toBeUndefined();
   expect(response.rawPayload).toEqual(samplePdf);
 }, 30_000);
@@ -161,6 +158,10 @@ test("streams multi-chunk invoice PDF responses through to the caller intact", a
   expect(response.headers["content-type"]).toBe("application/pdf");
   expect(response.rawPayload).toEqual(samplePdf);
 }, 30_000);
+
+function privateNoCacheHeaders(headers: Record<string, unknown>) {
+  return [headers["cache-control"], headers.pragma, headers["x-content-type-options"]];
+}
 
 async function expectSameUnavailable404(
   api: Awaited<ReturnType<typeof setupInvoiceApi>>["api"],
@@ -234,9 +235,7 @@ test("Dodo failure returns safe 502 without leaking key or URL", async () => {
   });
 
   expect(response.statusCode).toBe(502);
-  expect(response.headers["cache-control"]).toBe("no-store, private");
-  expect(response.headers.pragma).toBe("no-cache");
-  expect(response.headers["x-content-type-options"]).toBe("nosniff");
+  expect(privateNoCacheHeaders(response.headers)).toEqual(["no-store, private", "no-cache", "nosniff"]);
   expect(response.json()).toEqual({
     code: "UPSTREAM_ERROR",
     message: "Invoice is temporarily unavailable. Try again.",

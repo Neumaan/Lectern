@@ -88,25 +88,30 @@ function openBuyer({ database, tenantId, dodo, label, deadlineMs }: Buyer) {
     },
   });
   const address = `${label}@example.com`;
+  const controls = pathControls(dodo.checkout);
+  const buy = (key: number, choice: { planKey?: string; intervalMonths?: number; address?: string } = {}) =>
+    customer.startPlanCheckout(tenantId, {
+      requestKey: requestKey(key),
+      planKey: "starter",
+      intervalMonths: 1,
+      address,
+      ...choice,
+    });
   return {
     tenantId,
     address,
     state,
+    label,
+    database,
     customer,
     dodo: dodo.checkout,
-    ...pathControls(dodo.checkout),
+    ...controls,
     ...buyerIdentity(dodo, label),
-    buy: (key: number, choice: { planKey?: string; intervalMonths?: number; address?: string } = {}) =>
-      customer.startPlanCheckout(tenantId, {
-        requestKey: requestKey(key),
-        planKey: "starter",
-        intervalMonths: 1,
-        address,
-        ...choice,
-      }),
+    buy,
     inTenant: <T>(work: (tx: TenantTransaction) => Promise<T>) => database.withTenant(tenantId, work),
     rows: (sql: string, values: readonly unknown[] = []) =>
       database.withTenant(tenantId, (tx) => tx.execute(sql, values)),
+    failCustomerCreate: () => controls.whileRefused("/customers", 500, () => buy(1)),
   };
 }
 

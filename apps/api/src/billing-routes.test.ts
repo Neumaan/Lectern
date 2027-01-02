@@ -1,10 +1,9 @@
-import { isPrivateRpcWritePath, privateAccessErrors } from "@acme/api-contract";
 import { billingCatalogFor, defaultProductSettings, retainsBillingKeys } from "@acme/config";
 import { publishConfigVersion } from "@acme/db";
 import { tenantIdSchema } from "@acme/ids";
 import { expect, test } from "vitest";
 import { clerkFixture } from "../../../tests/fakes/clerk.ts";
-import { createTwoAccountRpcApi, injectPrivateRpc } from "./tests/helpers.ts";
+import { createTwoAccountRpcApi, expectPrivateReadGuards, injectPrivateRpc } from "./tests/helpers.ts";
 
 const url = "/private/rpc/billing/overview";
 const origin = "https://app.example.test";
@@ -100,9 +99,5 @@ test("owners see only visible plans in configured order, without provider or int
       },
     },
   ]);
-  expect(isPrivateRpcWritePath(url)).toBe(false);
-  const anonymous = await injectPrivateRpc(api, { url });
-  expect([anonymous.statusCode, anonymous.json()]).toEqual([401, privateAccessErrors.unauthorized]);
-  const input = { tenantId: secondAccount.tenantId };
-  expect((await injectPrivateRpc(api, { url, token, input })).statusCode).toBe(400);
+  await expectPrivateReadGuards(api, url, token, secondAccount.tenantId);
 }, 30_000);

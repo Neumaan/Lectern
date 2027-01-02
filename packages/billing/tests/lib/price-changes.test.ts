@@ -7,6 +7,7 @@ import {
   annualPeriodEnd,
   checkTime,
   makePriceCatalog,
+  pendingPlanChangeIds,
   periodEnd,
   plusMonthly,
   readQueuedEmails,
@@ -159,8 +160,6 @@ test("rollback to original price removes the scheduled Dodo change and pending_p
     ),
   ).toEqual({ status: "removed_rollback" });
   expect(fake.scheduled.has(subDodoId)).toBe(false);
-  expect(
-    await database.withTenant(tenantId, (tx) => tx.execute("SELECT id FROM app.pending_plan_changes")),
-  ).toHaveLength(0);
+  expect(await pendingPlanChangeIds(database, tenantId)).toHaveLength(0);
   expect(await readQueuedEmails(database, tenantId)).toHaveLength(1);
 }, 30_000);

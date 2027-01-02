@@ -22,8 +22,7 @@ test("an account keeps its first Dodo customer and forgets the request for it", 
 
 test("two purchases that find the same spent request replace it once", async () => {
   const account = await openAccount();
-  const failed = account.whileRefused("/customers", 500, () => account.buy(1));
-  await expect(failed).rejects.toMatchObject({ code: "UPSTREAM_ERROR" });
+  await expect(account.failCustomerCreate()).rejects.toMatchObject({ code: "UPSTREAM_ERROR" });
   const before = account.sentKeys("/customers").size;
   await Promise.all([account.buy(1), account.buy(2)]);
   expect(account.sentKeys("/customers").size).toBe(before + 1);

@@ -19,11 +19,18 @@ async function setup(anchor: Date) {
   return { tenantId, database, clock, ops, seed, put: (input: DodoPurchaseSeed) => putDodoPurchase(dodo, input) };
 }
 
-test("monthly renewal starts a new term and expires the prior month without rollover", async () => {
+async function setupMonthlyRenewal(requestKey: string) {
   const jan10 = new Date("2027-01-10T09:00:00.000Z");
   const [feb10, mar10] = [addUtcMonths(jan10, 1), addUtcMonths(jan10, 2)];
-  const { tenantId, database, clock, ops, seed, put } = await setup(jan10);
-  const orderId = await seed("0199f0c0-0000-7000-8000-000000000301");
+  const env = await setup(jan10);
+  const orderId = await env.seed(requestKey);
+  return { ...env, jan10, feb10, mar10, orderId };
+}
+
+test("monthly renewal starts a new term and expires the prior month without rollover", async () => {
+  const { tenantId, database, clock, ops, jan10, feb10, mar10, orderId, put } = await setupMonthlyRenewal(
+    "0199f0c0-0000-7000-8000-000000000301",
+  );
   put({ orderId, tenantId, subId: "sub_m", payId: "pay_m1", start: jan10, end: feb10 });
   expect(await ops.syncPurchase({ kind: "payment", id: "pay_m1" })).toEqual({ status: "synced" });
   clock.set(feb10);
@@ -41,10 +48,9 @@ test("monthly renewal starts a new term and expires the prior month without roll
 }, 30_000);
 
 test("a renewal for an unknown product keeps agreed credits and records a mismatch", async () => {
-  const jan10 = new Date("2027-01-10T09:00:00.000Z");
-  const [feb10, mar10] = [addUtcMonths(jan10, 1), addUtcMonths(jan10, 2)];
-  const { tenantId, database, clock, ops, seed, put } = await setup(jan10);
-  const orderId = await seed("0199f0c0-0000-7000-8000-000000000302");
+  const { tenantId, database, clock, ops, jan10, feb10, mar10, orderId, put } = await setupMonthlyRenewal(
+    "0199f0c0-0000-7000-8000-000000000302",
+  );
   put({ orderId, tenantId, subId: "sub_u", payId: "pay_u1", start: jan10, end: feb10 });
   await ops.syncPurchase({ kind: "payment", id: "pay_u1" });
   clock.set(feb10);
@@ -76,10 +82,9 @@ test("a renewal for an unknown product keeps agreed credits and records a mismat
 }, 30_000);
 
 test("reading billing overview after a period ends syncs the renewal first", async () => {
-  const jan10 = new Date("2027-01-10T09:00:00.000Z");
-  const [feb10, mar10] = [addUtcMonths(jan10, 1), addUtcMonths(jan10, 2)];
-  const { tenantId, database, clock, ops, seed, put } = await setup(jan10);
-  const orderId = await seed("0199f0c0-0000-7000-8000-000000000305");
+  const { tenantId, database, clock, ops, jan10, feb10, mar10, orderId, put } = await setupMonthlyRenewal(
+    "0199f0c0-0000-7000-8000-000000000305",
+  );
   put({ orderId, tenantId, subId: "sub_o", payId: "pay_o1", start: jan10, end: feb10 });
   await ops.syncPurchase({ kind: "payment", id: "pay_o1" });
   clock.set(feb10);
@@ -100,10 +105,9 @@ test("reading billing overview after a period ends syncs the renewal first", asy
 }, 30_000);
 
 test("subscription sync uses the newest succeeded payment and ignores a failed renewal", async () => {
-  const jan10 = new Date("2027-01-10T09:00:00.000Z");
-  const [feb10, mar10] = [addUtcMonths(jan10, 1), addUtcMonths(jan10, 2)];
-  const { tenantId, database, clock, ops, seed, put } = await setup(jan10);
-  const orderId = await seed("0199f0c0-0000-7000-8000-000000000306");
+  const { tenantId, database, clock, ops, jan10, feb10, mar10, orderId, put } = await setupMonthlyRenewal(
+    "0199f0c0-0000-7000-8000-000000000306",
+  );
   put({ orderId, tenantId, subId: "sub_f", payId: "pay_f1", start: jan10, end: feb10 });
   await ops.syncPurchase({ kind: "subscription", id: "sub_f" });
   clock.set(feb10);

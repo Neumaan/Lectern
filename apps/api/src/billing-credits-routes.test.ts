@@ -1,11 +1,10 @@
-import { isPrivateRpcWritePath, privateAccessErrors } from "@acme/api-contract";
 import { createWork, grantCredits, type CreditRules } from "@acme/billing";
 import { defaultProductSettings } from "@acme/config";
 import { createLogger } from "@acme/logger";
 import { expect, test } from "vitest";
 import { z } from "zod";
 import { clerkFixture } from "../../../tests/fakes/clerk.ts";
-import { createTwoAccountRpcApi, injectPrivateRpc } from "./tests/helpers.ts";
+import { createTwoAccountRpcApi, expectPrivateReadGuards, injectPrivateRpc } from "./tests/helpers.ts";
 
 const creditsResponseSchema = z.object({
   json: z.object({
@@ -93,9 +92,5 @@ test("returns tenant-scoped wallet, batches and paged history with Estimate and 
     (await injectPrivateRpc(api, { url, token: second.workspaceToken })).json(),
   );
   expect([otherBody.json.available, otherBody.json.batches.length]).toEqual([500, 1]);
-  expect(isPrivateRpcWritePath(url)).toBe(false);
-  const anonymous = await injectPrivateRpc(api, { url });
-  expect([anonymous.statusCode, anonymous.json()]).toEqual([401, privateAccessErrors.unauthorized]);
-  const bad = { url, token: first.workspaceToken, input: { tenantId: secondAccount.tenantId } };
-  expect((await injectPrivateRpc(api, bad)).statusCode).toBe(400);
+  await expectPrivateReadGuards(api, url, first.workspaceToken, secondAccount.tenantId);
 }, 30_000);

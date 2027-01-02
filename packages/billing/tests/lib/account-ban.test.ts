@@ -134,13 +134,15 @@ test("restoring a disabled account leaves renewal off until the customer turns i
     reason: "not_disabled",
   });
   expect(ctx.dodo.records.reads.length).toBe(readsBeforeRetry);
-  expect(ctx.dodo.records.subscriptions.get(ctx.subId)?.cancel_at_next_billing_date).toBe(true);
-  expect(await readSubState(ctx.database, ctx.tenantId, jan10)).toMatchObject({
-    state: "ending",
-    paidAccess: true,
-    renewalStatus: "cancelled",
-  });
-  expect(await readCancelFlag(ctx)).toEqual({ cancel_at_period_end: true });
+  expect([
+    ctx.dodo.records.subscriptions.get(ctx.subId)?.cancel_at_next_billing_date,
+    await readSubState(ctx.database, ctx.tenantId, jan10),
+    await readCancelFlag(ctx),
+  ]).toMatchObject([
+    true,
+    { state: "ending", paidAccess: true, renewalStatus: "cancelled" },
+    { cancel_at_period_end: true },
+  ]);
 }, 30_000);
 
 test("already-stopped, cancelled, and no-subscription accounts are safe no-ops", async () => {

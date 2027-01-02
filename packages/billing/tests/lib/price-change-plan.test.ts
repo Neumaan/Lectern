@@ -5,6 +5,7 @@ import { makeSequenceIds } from "../plan-change-catalog.ts";
 import {
   checkTime,
   makePriceCatalog,
+  pendingPlanChangeIds,
   periodEnd,
   readQueuedEmails,
   reconcileAt,
@@ -90,7 +91,5 @@ test("plans rollback removal when published price reverts to baseline", async ()
   );
   expect(rolledBack).toEqual({ status: "removed_rollback" });
   expect(fake.scheduled.has(subDodoId)).toBe(false);
-  expect(
-    await database.withTenant(tenantId, (tx) => tx.execute("SELECT id FROM app.pending_plan_changes")),
-  ).toEqual([]);
+  expect(await pendingPlanChangeIds(database, tenantId)).toEqual([]);
 }, 30_000);

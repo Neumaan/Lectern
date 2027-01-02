@@ -20,10 +20,15 @@ async function startBoth(account: CreditAccount) {
   for (const { key } of steps) await account.work.startStep(account.tenantId, "deck", key);
 }
 
-test("a hold spans batches, soonest expiry first, and records its terms", async () => {
+async function seedPackAndMonth() {
   const account = await createAccount();
   await account.grant("pack", 100, { expiresAt: daysLater(365) });
   await account.grant("month", 30, { source: "plan", expiresAt: daysLater(20) });
+  return account;
+}
+
+test("a hold spans batches, soonest expiry first, and records its terms", async () => {
+  const account = await seedPackAndMonth();
   expect(await hold(account)).toEqual({
     status: "held",
     hold: {
@@ -53,9 +58,7 @@ test("a hold spans batches, soonest expiry first, and records its terms", async 
 });
 
 test("a charge takes the soonest-expiring held credits and returns the later ones", async () => {
-  const account = await createAccount();
-  await account.grant("pack", 100, { expiresAt: daysLater(365) });
-  await account.grant("month", 30, { source: "plan", expiresAt: daysLater(20) });
+  const account = await seedPackAndMonth();
   await hold(account);
   await settle(account, { result: "completed" });
   expect((await account.entries()).slice(4)).toEqual([

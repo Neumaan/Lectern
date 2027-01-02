@@ -71,6 +71,9 @@ export const seedPriceSub = (
     paymentPrefix: "pay_price",
   });
 
+export const pendingPlanChangeIds = (database: Pick<Database, "withTenant">, tenantId: TenantId) =>
+  database.withTenant(tenantId, (tx) => tx.execute("SELECT id FROM app.pending_plan_changes"));
+
 export function reconcileAt(
   deps: {
     database: Pick<Database, "withTenant">;

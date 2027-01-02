@@ -61,8 +61,7 @@ test("after Dodo forgets the key, a retry looks for the customer at the address 
 
 test("a customer Dodo never made is requested again with a new key and the current address", async () => {
   const account = await openAccount();
-  const failed = account.whileRefused("/customers", 500, () => account.buy(1));
-  await expect(failed).rejects.toMatchObject({ code: "UPSTREAM_ERROR" });
+  await expect(account.failCustomerCreate()).rejects.toMatchObject({ code: "UPSTREAM_ERROR" });
   expect(await account.buy(1, { address: "current@example.com" })).toEqual(account.page(1));
   expect([...account.dodo.customers.values()].map((customer) => customer.email)).toEqual(["current@example.com"]);
   expect(account.sentKeys("/customers").size).toBe(3);

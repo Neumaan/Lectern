@@ -1,5 +1,5 @@
 import { Writable } from "node:stream";
-import { privateSessionExchangePath } from "@acme/api-contract";
+import { isPrivateRpcWritePath, privateAccessErrors, privateSessionExchangePath } from "@acme/api-contract";
 import type { ConfigPermission } from "@acme/authz";
 import type { BillingSettings } from "@acme/billing";
 import { changeStaffGrant, createDatabase, parseAppDatabaseEnv, type Database, type DatabasePool } from "@acme/db";
@@ -76,6 +76,19 @@ type InjectableApi = {
     payload?: unknown;
   }): Promise<{ statusCode: number; headers: Record<string, unknown>; body: string; json: () => unknown }>;
 };
+
+export async function expectPrivateReadGuards(
+  api: InjectableApi,
+  url: string,
+  token: string,
+  foreignTenantId: TenantId,
+) {
+  expect(isPrivateRpcWritePath(url)).toBe(false);
+  const anonymous = await injectPrivateRpc(api, { url });
+  expect([anonymous.statusCode, anonymous.json()]).toEqual([401, privateAccessErrors.unauthorized]);
+  const bad = { url, token, input: { tenantId: foreignTenantId } };
+  expect((await injectPrivateRpc(api, bad)).statusCode).toBe(400);
+}
 
 export async function createMigratedAppDatabase() {
   const pool = await createMigratedPglitePool({ useRuntimeRole: true });

@@ -18,6 +18,15 @@ type StaffCliOptions = {
 
 const usage = "Usage: node tooling/db/staff-cli.ts <grant|revoke> <internal user ID> <permission> <reason>";
 
+export function openMigrationDb(
+  env: NodeJS.ProcessEnv,
+  openDatabase: (settings: DatabaseSettings) => Database = createDatabase,
+  write: (message: string) => void = (message) => process.stdout.write(message),
+) {
+  const settings = parseDatabaseEnv(env);
+  return { db: openDatabase({ ...settings, appUrl: settings.migrationUrl }), write };
+}
+
 export async function runStaffCli(args: readonly string[], options: StaffCliOptions = {}): Promise<void> {
   if (args.length !== 4) throw new Error(usage);
   const [action, userId, permission, reason] = args;
@@ -25,9 +34,7 @@ export async function runStaffCli(args: readonly string[], options: StaffCliOpti
   const env = options.env ?? process.env;
   const tenant = parseOperationsTenantEnv(env);
   if (tenant === undefined) throw new Error("OPERATIONS_TENANT_ID is required for staff grant commands.");
-  const settings = parseDatabaseEnv(env);
-  const db = (options.openDatabase ?? createDatabase)({ ...settings, appUrl: settings.migrationUrl });
-  const write = options.write ?? ((message: string) => process.stdout.write(message));
+  const { db, write } = openMigrationDb(env, options.openDatabase, options.write);
   try {
     const changed = await db.withTenant(tenant, (tx) => changeStaffGrant(tx, change));
     write(changed ? "Staff grant updated.\n" : "Staff grant already in the requested state.\n");

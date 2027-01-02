@@ -1,13 +1,8 @@
 import { correctCredits, type Correction } from "@acme/billing";
-import {
-  createDatabase,
-  formatDatabaseError,
-  parseDatabaseEnv,
-  type Database,
-  type DatabaseSettings,
-} from "@acme/db";
+import { formatDatabaseError, type Database, type DatabaseSettings } from "@acme/db";
 import { tenantIdSchema, type TenantId } from "@acme/ids";
 import { z } from "zod";
+import { openMigrationDb } from "./staff-cli.ts";
 
 type CreditsCliOptions = {
   env?: NodeJS.ProcessEnv;
@@ -59,9 +54,7 @@ function parseArgs(args: readonly string[], now: Date): { tenantId: TenantId; co
 export async function runCreditsCli(args: readonly string[], options: CreditsCliOptions = {}): Promise<void> {
   const now = options.now?.() ?? new Date();
   const { tenantId, correction } = parseArgs(args, now);
-  const settings = parseDatabaseEnv(options.env ?? process.env);
-  const db = (options.openDatabase ?? createDatabase)({ ...settings, appUrl: settings.migrationUrl });
-  const write = options.write ?? ((message: string) => process.stdout.write(message));
+  const { db, write } = openMigrationDb(options.env ?? process.env, options.openDatabase, options.write);
   try {
     const result = await db.withTenant(tenantId, (tx) => correctCredits(tx, correction, now));
     if (result.status === "refused") {

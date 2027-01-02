@@ -18,6 +18,9 @@ test("clamps credit months across 29th, 30th, 31st and leap years", () => {
   expect(creditMonthEnd(jan31, 0, new Date("2027-02-15T10:00:00.000Z")).toISOString()).toBe(
     "2027-02-15T10:00:00.000Z",
   );
+  expect(creditMonthEnd(jan31, 0, new Date("2028-01-31T10:00:00.000Z")).toISOString()).toBe(
+    "2027-02-28T10:00:00.000Z",
+  );
 });
 
 test("finds the current credit month index across month-end anchors and rejects out-of-range dates", () => {
