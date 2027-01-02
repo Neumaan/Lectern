@@ -1,4 +1,4 @@
-export { billingCatalogFor, retainsBillingKeys } from "./lib/plans.ts";
+export { billingCatalogFor, retainsBillingKeys } from "./lib/plans-defaults.ts";
 export {
   creationCopySchema,
   creationCopyOverridesSchema,
@@ -166,6 +166,7 @@ export {
   CONFIG_BILLING_ACCEPT,
   LABELS_MEDIA_TYPE,
   MARKETING_MEDIA_TYPE,
+  ONBOARDING_MEDIA_TYPE,
   CONFIG_INTERNAL_PREFIX,
   CONFIG_PUBLISH_PATH,
   CONFIG_REPAIR_PATH,
@@ -213,7 +214,7 @@ export {
   type PublicSettings,
   type PublishedSettingsEnvelope,
 } from "./lib/settings.ts";
-export { defaultBranding, localOrigins, type SiteBranding } from "./lib/site.ts";
+export { defaultAppName, defaultBranding, localOrigins, type SiteBranding } from "./lib/site.ts";
 export {
   parseStagingDeclaration,
   parseStagingInventory,
@@ -242,4 +243,5 @@ export {
 } from "./lib/ui.ts";
 export { ignoreUnknownFields, keepUnknownFields, unknownFieldPaths } from "./lib/unknown-fields.ts";
 
-export { isBillingProfileField } from "./lib/content-copy.ts";
+export { isBillingProfileField, isOnboardingProfileField } from "./lib/content-copy.ts";
+export { defaultMarketingSettings } from "./lib/marketing.ts";

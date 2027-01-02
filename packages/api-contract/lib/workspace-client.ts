@@ -1,4 +1,4 @@
-import { CONFIG_BILLING_ACCEPT } from "@acme/config";
+import { ONBOARDING_MEDIA_TYPE } from "@acme/config";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink, type RPCLinkOptions } from "@orpc/client/fetch";
 import type { ContractRouterClient } from "@orpc/contract";
@@ -17,7 +17,7 @@ export function createApiClient({ apiOrigin, transport }: ApiClientOptions): Api
     new RPCLink({
       url: `${apiOrigin.replace(/\/$/u, "")}/rpc`,
       method: workspaceReadMethod,
-      headers: (_options, path) => (path[1] === "content" ? { accept: CONFIG_BILLING_ACCEPT } : {}),
+      headers: (_options, path) => (path[1] === "content" ? { accept: ONBOARDING_MEDIA_TYPE } : {}),
       ...(transport === undefined ? {} : { fetch: transport }),
     }),
   );

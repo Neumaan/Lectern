@@ -1,7 +1,10 @@
 import { localStack } from "@acme/local-stack";
 import { z } from "zod";
+import productDefaults from "../defaults/product.json" with { type: "json" };
 import siteDefaults from "../defaults/site.json" with { type: "json" };
 import { APP_ROUTES } from "./routes.ts";
+
+export const defaultAppName: string = productDefaults.appName;
 
 function isAssetUrl(value: string): boolean {
   if (/^\/(?!\/)[A-Za-z0-9._~/-]*$/u.test(value)) return true;

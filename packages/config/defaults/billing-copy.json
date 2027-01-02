@@ -114,7 +114,7 @@
   "billingInvoicesStatusColumn": "Status",
   "billingInvoicesDownloadColumn": "Invoice",
   "billingInvoicesDownloadLabel": "Download PDF",
-  "billingInvoicesDownloadAriaLabel": "Download invoice for {item} on {date}",
+  "billingInvoicesDownloadAriaLabel": "Download PDF invoice for {item} on {date}",
   "billingInvoicesNoDownloadLabel": "Unavailable",
   "billingInvoicesLoadMoreLabel": "Load more",
   "billingInvoicesLoadingMoreLabel": "Loading more...",

@@ -3,6 +3,7 @@ import {
   CONFIG_HISTORY_PATH,
   LABELS_MEDIA_TYPE,
   MARKETING_MEDIA_TYPE,
+  ONBOARDING_MEDIA_TYPE,
   CONFIG_PUBLISH_PATH,
   CONFIG_REPAIR_PATH,
   CONFIG_REVIEW_PATH,
@@ -56,8 +57,12 @@ function sendOutcome<T extends { status: string }>(reply: FastifyReply, outcome:
 
 function publishVisibility(request: FastifyRequest) {
   const accept = request.headers.accept;
-  const billing = acceptsBilling(request);
-  return { extended: billing || accept === LABELS_MEDIA_TYPE || accept === MARKETING_MEDIA_TYPE, billing };
+  const onboarding = accept === ONBOARDING_MEDIA_TYPE;
+  const billing = onboarding || acceptsBilling(request);
+  return {
+    extended: billing || accept === LABELS_MEDIA_TYPE || accept === MARKETING_MEDIA_TYPE,
+    billing,
+  };
 }
 
 export function registerConfigRoutes(

@@ -2,10 +2,9 @@ import type { PrivateAccountClient } from "@acme/api-contract";
 import {
   APP_ROUTES,
   defaultCreationCopy,
-  defaultProductSettings,
+  defaultMarketingSettings,
   formatCopy,
   formatNumber,
-  marketingSettingsFor,
   type CreationCopy,
   type PublicContent,
   type PublicCopy,
@@ -217,8 +216,7 @@ function RecoveredBriefSection({
         onRetry={() => void recovered.refetch()}
       />
     );
-  const hints =
-    content.marketing?.onboardingGuidance ?? marketingSettingsFor(defaultProductSettings).onboardingGuidance;
+  const hints = content.marketing?.onboardingGuidance ?? defaultMarketingSettings.onboardingGuidance;
   return (
     <>
       <p>{formatCopy(copy.credits, { credits: formatNumber(credits, screen.localization) })}</p>

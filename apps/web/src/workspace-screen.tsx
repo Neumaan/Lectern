@@ -1,8 +1,8 @@
 import {
   APP_ROUTES,
+  defaultAppName,
   defaultFeatures,
   defaultLocalization,
-  defaultProductSettings,
   defaultPublicContent,
   formatCopy,
   publicSiteHref,
@@ -186,7 +186,7 @@ export function useRuntimeShell() {
   useFallbackReport("features", features.error);
   const published = content.data ?? defaultPublicContent;
   const screen = {
-    appName: settings.data?.appName ?? defaultProductSettings.appName,
+    appName: settings.data?.appName ?? defaultAppName,
     navigation: published.navigation,
     features: features.data ?? defaultFeatures,
     localization: localization.data ?? defaultLocalization,
@@ -228,7 +228,7 @@ type WorkspaceScreenProps = {
 export function WorkspaceScreen({
   wide = false,
   heading,
-  appName = defaultProductSettings.appName,
+  appName = defaultAppName,
   navigation = defaultPublicContent.navigation,
   features = defaultFeatures,
   localization = defaultLocalization,

@@ -41,6 +41,7 @@ export const CONFIG_HISTORY_PATH = `${CONFIG_INTERNAL_PREFIX}/history`;
 export const CONFIG_BILLING_ACCEPT = "application/json; profile=billing";
 export const LABELS_MEDIA_TYPE = "application/json; profile=labels";
 export const MARKETING_MEDIA_TYPE = "application/json; profile=marketing";
+export const ONBOARDING_MEDIA_TYPE = "application/json; profile=onboarding";
 export const CONFIG_REVIEW_PATH = `${CONFIG_INTERNAL_PREFIX}/review`;
 export const CONFIG_PUBLISH_PATH = `${CONFIG_INTERNAL_PREFIX}/publish`;
 export const CONFIG_ROLLBACK_PATH = `${CONFIG_INTERNAL_PREFIX}/rollback`;

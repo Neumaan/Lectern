@@ -1,8 +1,10 @@
 import {
   CONFIG_BILLING_ACCEPT,
   isBillingProfileField,
+  isOnboardingProfileField,
   LABELS_MEDIA_TYPE,
   MARKETING_MEDIA_TYPE,
+  ONBOARDING_MEDIA_TYPE,
   originalUiLabels,
   isOriginalUiLabel,
   CONFIG_PUBLISH_PATH,
@@ -141,11 +143,8 @@ function stripFields(value: unknown, omit: (field: string) => boolean): boolean 
       .array(z.string())
       .parse(value["required"])
       .filter((key) => !omit(key));
-  return (
-    Object.values(value)
-      .map((child) => stripFields(child, omit))
-      .includes(true) || removed.length > 0
-  );
+  const changed = Object.values(value).map((child) => stripFields(child, omit));
+  return changed.includes(true) || removed.length > 0;
 }
 
 const isMarketingField = (field: string) => field === "marketing";
@@ -153,10 +152,13 @@ function addLabelProfile(response: unknown) {
   const content = asRecord(response)?.["content"];
   if (!isObject(content)) return;
   const json = content["application/json"];
+  const onboarding = structuredClone(json);
+  const hasLabels = describeLabels(onboarding, true);
+  const hasOnboarding = stripFields(json, isOnboardingProfileField);
   const marketing = structuredClone(json);
-  const hasLabels = describeLabels(marketing, true);
   const hasMarketing = stripFields(json, isMarketingField);
-  if (!hasLabels && !hasMarketing) return;
+  if (!hasLabels && !hasMarketing && !hasOnboarding) return;
+  if (hasOnboarding) content[ONBOARDING_MEDIA_TYPE] = onboarding;
   content[CONFIG_BILLING_ACCEPT] = structuredClone(marketing);
   stripFields(marketing, isBillingProfileField);
   stripFields(json, isBillingProfileField);
@@ -266,20 +268,11 @@ export async function generateInternalOpenApiDocument() {
   const doc = await createGenerator().generate(
     { ...contract, ...operatorConfigContract, ...privateAccountContract },
     {
-      info: {
-        title: "Internal API (Workspace and Operator Config)",
-        version: "0.0.0",
-      },
+      info: { title: "Internal API (Workspace and Operator Config)", version: "0.0.0" },
       commonSchemas: {
-        PublicErrorPayload: {
-          schema: publicErrorPayloadSchema,
-        },
-        ServiceErrorPayload: {
-          schema: serviceErrorPayloadSchema,
-        },
-        ConfigErrorPayload: {
-          schema: configErrorPayloadSchema,
-        },
+        PublicErrorPayload: { schema: publicErrorPayloadSchema },
+        ServiceErrorPayload: { schema: serviceErrorPayloadSchema },
+        ConfigErrorPayload: { schema: configErrorPayloadSchema },
       },
     },
   );

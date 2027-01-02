@@ -19,6 +19,27 @@ export function isBillingProfileField(key: string) {
   return billingProfileFields.has(key);
 }
 
+const onboardingProfileFields = new Set([
+  "checkoutPolling",
+  "onboarding",
+  "onboardingCopy",
+  "creation",
+  "onboardingChoices",
+  "billingChangePlanLabel",
+  "billingCheckoutCancelledReason",
+  "billingCheckoutExpiredReason",
+  "billingCheckoutFailedReason",
+  "billingCheckoutPriceChangedMessage",
+  "billingContinueCheckoutLabel",
+  "billingPaymentSupportLabel",
+  "billingPendingPurchaseMessage",
+  "billingRetryCheckoutLabel",
+]);
+
+export function isOnboardingProfileField(key: string) {
+  return onboardingProfileFields.has(key);
+}
+
 export const publicCopySchema = z
   .object({
     homeTitle: safeTextSchema(80),

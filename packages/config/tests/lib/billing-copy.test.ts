@@ -30,7 +30,7 @@ test("formatCopy renders billing copy templates and throws when a value is missi
     "Estimate: 12, final charge: 10",
   );
   expect(formatCopy(copy.billingInvoicesDownloadAriaLabel, { item: "Pro plan", date: "Feb 1, 2027" })).toBe(
-    "Download invoice for Pro plan on Feb 1, 2027",
+    "Download PDF invoice for Pro plan on Feb 1, 2027",
   );
   expect(() => formatCopy(copy.billingBuyLabel, { plan: "Starter" })).toThrow(RangeError);
 });

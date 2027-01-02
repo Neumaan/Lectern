@@ -127,7 +127,7 @@ test("renders payments and refunds with internal-only PDF download links and no 
   ]) {
     expect(within(table).getByText(text).textContent).toBe(text);
   }
-  const downloadLinks = within(table).getAllByRole("link", { name: /Download invoice for/u });
+  const downloadLinks = within(table).getAllByRole("link", { name: /Download PDF invoice for/u });
   expect(downloadLinks.map((link) => link.getAttribute("href"))).toEqual([
     "/private/billing/invoices/pay_plan_1/pdf",
     "/private/billing/invoices/pay_pack_partial/pdf",

@@ -17,7 +17,7 @@ import {
   visibleMarketingContent,
   type MarketingSettings,
 } from "./marketing.ts";
-import { billingCatalogFor, billingCatalogSchema } from "./plans.ts";
+import { billingCatalogSchema } from "./plans.ts";
 import { checkoutPollingSchema } from "./checkout-polling.ts";
 import { onboardingOverridesSchema } from "./onboarding.ts";
 import { defaultOnboardingCopy, onboardingCopyOverridesSchema, onboardingCopySchema } from "./onboarding-copy.ts";
@@ -230,8 +230,8 @@ export function projectPublicContent(settings: ProductSettings, plans?: PlanAvai
       ? {}
       : {
           onboardingChoices: {
-            plans: billingCatalogFor(settings)
-              .plans.filter((plan) => plan.visible)
+            plans: settings.billing.plans
+              .filter((plan) => plan.visible)
               .map(({ key, monthlyCredits, prices }) => ({
                 key,
                 monthlyCredits,

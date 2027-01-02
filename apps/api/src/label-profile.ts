@@ -2,11 +2,13 @@ import {
   CONFIG_BILLING_ACCEPT,
   CONFIG_HISTORY_PATH,
   isBillingProfileField,
+  isOnboardingProfileField,
   CONFIG_PUBLISH_PATH,
   CONFIG_REVIEW_PATH,
   CONFIG_ROLLBACK_PATH,
   LABELS_MEDIA_TYPE,
   MARKETING_MEDIA_TYPE,
+  ONBOARDING_MEDIA_TYPE,
   originalUiLabels,
   type ProductSettings,
   isOriginalUiLabel,
@@ -26,11 +28,11 @@ const labelPaths = new Set([
 const labels = z.record(z.string(), z.string());
 
 function stripMarketing(key: string, value: unknown) {
-  return key === "marketing" || isBillingProfileField(key) ? undefined : value;
+  return key === "marketing" || isBillingProfileField(key) || isOnboardingProfileField(key) ? undefined : value;
 }
 
 function originalLabelsOnly(key: string, value: unknown) {
-  if (key === "marketing" || isBillingProfileField(key)) return undefined;
+  if (key === "marketing" || isBillingProfileField(key) || isOnboardingProfileField(key)) return undefined;
   return key === "uiLabels" ? originalUiLabels(labels.parse(value)) : value;
 }
 
@@ -45,15 +47,24 @@ export const sendLabelProfile: onSendHookHandler = (request, reply, payload, don
   const vary = reply.getHeader("vary");
   reply.header("vary", vary ? `${String(vary)}, Accept` : "Accept");
   const accept = request.headers.accept;
+  if (accept === ONBOARDING_MEDIA_TYPE) {
+    reply.type(ONBOARDING_MEDIA_TYPE);
+    return done(null, payload);
+  }
   if (accept === CONFIG_BILLING_ACCEPT) {
     reply.type(CONFIG_BILLING_ACCEPT);
-    return done(null, payload);
+    return done(
+      null,
+      filterProfile(payload, (key, value) => (isOnboardingProfileField(key) ? undefined : value)),
+    );
   }
   if (accept === MARKETING_MEDIA_TYPE) {
     reply.type(MARKETING_MEDIA_TYPE);
     return done(
       null,
-      filterProfile(payload, (key, value) => (isBillingProfileField(key) ? undefined : value)),
+      filterProfile(payload, (key, value) =>
+        isBillingProfileField(key) || isOnboardingProfileField(key) ? undefined : value,
+      ),
     );
   }
   if (accept === LABELS_MEDIA_TYPE) {
