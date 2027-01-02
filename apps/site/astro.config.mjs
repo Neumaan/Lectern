@@ -26,7 +26,9 @@ export const starlightOptions = {
   pagefind: true,
   components: {
     Head: fileURLToPath(new URL("./src/components/RuntimeHead.astro", import.meta.url)),
+    Footer: fileURLToPath(new URL("./src/components/StarlightFooter.astro", import.meta.url)),
     ThemeProvider: fileURLToPath(new URL("./src/components/StarlightThemeProvider.astro", import.meta.url)),
+    ThemeSelect: fileURLToPath(new URL("./src/components/SiteThemeSwitch.astro", import.meta.url)),
   },
 };
 

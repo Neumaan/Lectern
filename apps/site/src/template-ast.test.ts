@@ -46,6 +46,8 @@ test("lists the site's Astro templates and MDX pages", async () => {
     "guest/GuestUnavailable.astro",
     "src/components/LegalDocumentView.astro",
     "src/components/RuntimeHead.astro",
+    "src/components/SiteThemeSwitch.astro",
+    "src/components/StarlightFooter.astro",
     "src/components/StarlightThemeProvider.astro",
     "src/components/WorkspaceLinks.astro",
     "src/content/docs/help.mdx",

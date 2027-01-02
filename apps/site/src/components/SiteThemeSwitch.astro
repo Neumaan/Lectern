@@ -1,0 +1,54 @@
+---
+import { builtSettings } from "../built-settings.ts";
+
+interface Props {
+  inFooter?: boolean;
+}
+const { inFooter = false } = Astro.props;
+---
+
+<button
+  type="button"
+  data-site-theme-switch
+  data-menu-switch={inFooter ? undefined : true}
+  aria-pressed="false"
+  data-config-copy="themeDarkLabel"
+  hidden
+>
+  {builtSettings.content.copy.themeDarkLabel}
+</button>
+
+<script>
+  import { initSiteThemeSwitches } from "../lib/theme-preference.ts";
+
+  initSiteThemeSwitches();
+</script>
+
+<style>
+  [data-site-theme-switch] {
+    background: var(--background);
+    border: 1px solid var(--border-strong);
+    border-radius: 0.5rem;
+    color: var(--foreground);
+    cursor: pointer;
+    font: inherit;
+    min-block-size: 2.75rem;
+    padding-inline: 0.875rem;
+  }
+
+  [data-site-theme-switch][aria-pressed="true"] {
+    background: var(--foreground);
+    color: var(--background);
+  }
+
+  [data-site-theme-switch]:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  @media (min-width: 50rem) {
+    [data-menu-switch] {
+      display: none;
+    }
+  }
+</style>
