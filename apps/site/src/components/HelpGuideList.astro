@@ -1,16 +1,16 @@
 ---
-import { APP_ROUTES } from "@acme/config";
 import { LinkCard } from "@astrojs/starlight/components";
 import { getEntry } from "astro:content";
-import { helpGuideGroups } from "../lib/help-guide-groups.ts";
+import { HELP_DOCS_COLLECTION, helpGuideGroups, helpGuideRef } from "../lib/help-guide-groups.ts";
 
 const sections = await Promise.all(
   helpGuideGroups.map(async (category) => {
     const links = await Promise.all(
       category.guides.map(async (slug) => {
-        const entry = await getEntry("docs", `help/${slug}`);
-        if (!entry) throw new Error(`Missing Help guide: ${slug}`);
-        return { href: `${APP_ROUTES.help}/${slug}`, ...entry.data };
+        const ref = helpGuideRef(slug);
+        const entry = await getEntry(HELP_DOCS_COLLECTION, ref.id);
+        if (!entry) throw new Error(ref.missingMessage);
+        return { href: ref.href, ...entry.data };
       }),
     );
     return { ...category, links };
