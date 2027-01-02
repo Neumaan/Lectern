@@ -1,4 +1,31 @@
-export { billingCatalogFor, retainsBillingKeys } from "./lib/plans.ts";
+export { billingCatalogFor, retainsBillingKeys } from "./lib/plans-defaults.ts";
+export {
+  creationCopySchema,
+  creationCopyOverridesSchema,
+  defaultCreationCopy,
+  mergeCreationCopy,
+  type CreationCopy,
+} from "./lib/creation-copy.ts";
+export {
+  onboardingCopySchema,
+  onboardingCopyOverridesSchema,
+  defaultOnboardingCopy,
+  type OnboardingCopy,
+} from "./lib/onboarding-copy.ts";
+export {
+  onboardingChoiceSchema,
+  rememberedPriceSchema,
+  rememberedChoicesSchema,
+  type RememberedChoices,
+} from "./lib/remembered-choices.ts";
+export { checkoutPollingSchema, defaultCheckoutPolling, type CheckoutPolling } from "./lib/checkout-polling.ts";
+export {
+  onboardingPolicySchema,
+  onboardingOverridesSchema,
+  onboardingPolicyFor,
+  defaultOnboardingPolicy,
+  type OnboardingPolicy,
+} from "./lib/onboarding.ts";
 export {
   copyOverridesSchema,
   defaultPublicContent,
@@ -139,6 +166,7 @@ export {
   CONFIG_BILLING_ACCEPT,
   LABELS_MEDIA_TYPE,
   MARKETING_MEDIA_TYPE,
+  ONBOARDING_MEDIA_TYPE,
   CONFIG_INTERNAL_PREFIX,
   CONFIG_PUBLISH_PATH,
   CONFIG_REPAIR_PATH,
@@ -148,6 +176,8 @@ export {
   PUBLIC_SITE_ROUTE_METADATA,
   READINESS_PATH,
   SESSION_STATUS_PATH,
+  CHOOSE_ONBOARDING_PATH,
+  REMEMBERED_CHOICES_PATH,
   sessionStatusSchema,
   SIGN_IN_SESSION_PATH,
   SIGN_IN_SESSION_REVERIFY_PATH,
@@ -184,7 +214,7 @@ export {
   type PublicSettings,
   type PublishedSettingsEnvelope,
 } from "./lib/settings.ts";
-export { defaultBranding, localOrigins, type SiteBranding } from "./lib/site.ts";
+export { defaultAppName, defaultBranding, localOrigins, type SiteBranding } from "./lib/site.ts";
 export {
   parseStagingDeclaration,
   parseStagingInventory,
@@ -213,4 +243,5 @@ export {
 } from "./lib/ui.ts";
 export { ignoreUnknownFields, keepUnknownFields, unknownFieldPaths } from "./lib/unknown-fields.ts";
 
-export { isBillingProfileField } from "./lib/content-copy.ts";
+export { isBillingProfileField, isOnboardingProfileField } from "./lib/content-copy.ts";
+export { defaultMarketingSettings } from "./lib/marketing.ts";

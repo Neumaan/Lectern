@@ -1,0 +1,117 @@
+/* FAQ accordion rows */
+.faq-rows {
+  margin-top: 40px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.faq-item {
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.faq-item summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 60px;
+  padding: 16px 0;
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+}
+
+.faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq-item-body {
+  padding-bottom: 20px;
+  color: var(--muted-foreground);
+  max-width: 64ch;
+}
+
+/* Prose (for legal, changelog, contact, etc.) */
+.site-prose {
+  max-width: 68ch;
+  margin-top: 32px;
+}
+
+.site-prose h2 {
+  font-size: clamp(28px, 3vw, 40px);
+  margin-top: 40px;
+  margin-bottom: 12px;
+}
+
+.site-prose h3 {
+  font-size: 22px;
+  margin-top: 28px;
+  margin-bottom: 8px;
+}
+
+.site-prose p + p,
+.site-prose ul + p,
+.site-prose p + ul {
+  margin-top: 16px;
+}
+
+.site-prose ul {
+  list-style: disc;
+  padding-left: 24px;
+}
+
+.site-prose li + li {
+  margin-top: 8px;
+}
+
+/* Shared elevated panels, catalog empty states, info cards, and form controls */
+.site-panel,
+.catalog-empty-state,
+.site-info-card {
+  border-radius: var(--site-radius-box);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+}
+
+.site-panel,
+.catalog-empty-state {
+  max-width: 64ch;
+}
+
+.catalog-empty-state {
+  margin-top: 48px;
+  padding: clamp(24px, 4vw, 40px);
+}
+
+.catalog-empty-state h2 {
+  font-size: clamp(26px, 3vw, 36px);
+}
+
+.catalog-empty-state p {
+  margin-top: 14px;
+  color: var(--muted-foreground);
+}
+
+.catalog-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.site-info-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px;
+}
+
+.site-control-input {
+  border-radius: var(--site-radius-control);
+  border: 1px solid var(--input);
+  background: var(--input-bg);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 16px;
+}

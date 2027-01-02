@@ -3,6 +3,7 @@ import {
   displayNameMaxLengthSchema,
   googleAvatarOrigin,
   localeTagSchema,
+  ONBOARDING_MEDIA_TYPE,
   personalInstructionsMaxLengthSchema,
   themeModeSchema,
   timeZoneSchema,
@@ -12,9 +13,11 @@ import { RPCLink, type RPCLinkOptions } from "@orpc/client/fetch";
 import { oc, type ContractRouterClient } from "@orpc/contract";
 import { z } from "zod";
 import { billingContract, billingReadPaths } from "./billing.ts";
+import { billingOnboardingPaths } from "./openapi-billing-profile.ts";
 import { contractErrors } from "./errors.ts";
 import { serviceContractErrors } from "./config-contract.ts";
 import { privateRpcPrefix } from "./private-rpc-paths.ts";
+import { unfinishedBriefContract, unfinishedBriefReadPath } from "./unfinished-brief.ts";
 
 const preferencesPath = `${privateRpcPrefix}/account/preferences` as const;
 const profilePath = `${privateRpcPrefix}/account/profile` as const;
@@ -23,6 +26,7 @@ const profileReadPath = `${profilePath}/get` as const;
 const privateRpcReadPaths: ReadonlySet<string> = new Set([
   preferencesReadPath,
   profileReadPath,
+  unfinishedBriefReadPath,
   ...billingReadPaths,
 ]);
 
@@ -85,6 +89,7 @@ const emailVerifyInputSchema = z.strictObject({
 export const privateAccountContract = {
   billing: billingContract,
   account: {
+    brief: unfinishedBriefContract,
     preferences: {
       get: oc
         .route({ method: "POST", path: preferencesReadPath, summary: "Read saved preferences" })
@@ -147,6 +152,10 @@ export function createPrivateAccountClient({
   return createORPCClient(
     new RPCLink({
       url: `${origin.replace(/\/$/u, "")}${privateRpcPrefix}`,
+      headers: (_options, path) =>
+        billingOnboardingPaths.has(`${privateRpcPrefix}/${path.join("/")}`)
+          ? { accept: ONBOARDING_MEDIA_TYPE }
+          : {},
       interceptors: [
         (call) => {
           const deadline = AbortSignal.timeout(deadlineMs);

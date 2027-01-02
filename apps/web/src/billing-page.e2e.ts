@@ -50,7 +50,10 @@ test("an owner chooses a plan with the keyboard and reaches Dodo's payment page"
     expect.stringMatching(/^https:\/\/test\.checkout\.dodopayments\.com\/session\/cks_offline_\d+$/),
   ]);
   await page.goBack();
-  await expect(annual).toBeEnabled();
+  await expect(page.getByRole("status")).toContainText("Confirming your payment");
+  const resume = page.getByRole("link", { name: "Continue checkout" });
+  await expect(resume).toBeVisible();
+  await expect(resume).toHaveAttribute("href", paymentPages[0] ?? "");
 });
 
 test("sign-in ignores a destination the link names", async ({ page, frontendApi }) => {

@@ -88,3 +88,4 @@ export {
   workspaceProxySecretHeader,
   type PrivateSessionRenewFailure,
 } from "./lib/private-session.ts";
+export { unfinishedBriefContract, unfinishedBriefSchema } from "./lib/unfinished-brief.ts";

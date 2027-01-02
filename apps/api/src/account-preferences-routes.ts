@@ -34,6 +34,7 @@ import type { ApiRequestContext } from "./error-handler.ts";
 import type { PublicSettingsStore } from "./public-settings-store.ts";
 import { sanitizeRpcError } from "./rpc-routes.ts";
 import { readVerifiedProfile } from "./verified-profile.ts";
+import { createUnfinishedBriefRouter } from "./unfinished-brief-routes.ts";
 
 type PreferencesContext = ApiRequestContext & {
   principal: Principal;
@@ -256,7 +257,11 @@ export function registerAccountPreferencesRoutes<TLogger extends FastifyBaseLogg
   };
   const router = os.$context<PreferencesContext>().router({
     billing: options.billing,
-    account: { preferences: createPreferencesHandlers(os, deps), profile: createProfileHandlers(os, deps) },
+    account: {
+      preferences: createPreferencesHandlers(os, deps),
+      profile: createProfileHandlers(os, deps),
+      brief: createUnfinishedBriefRouter(options),
+    },
   });
   const handler = new RPCHandler<PreferencesContext>(router, { interceptors: [sanitizeRpcError] });
   api.post(`${privateRpcPrefix}/*`, async (request, reply) => {

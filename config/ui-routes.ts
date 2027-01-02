@@ -4,14 +4,31 @@ import {
   ADMIN_CONFIG_PATH,
   ADMIN_PATH,
   APP_ROUTES,
+  defaultCreationCopy,
   defaultPublicContent,
   localOrigins,
   publicSiteRouteSchema,
 } from "@acme/config";
 
+export const publicInjectedRoutes = ["/", "/pricing", "/features", "/contact"] as const;
+
 export const uiRoutes = [
-  { id: "home", app: "site", path: "/", heading: "Home", javascriptKiB: 100 },
+  {
+    id: "home",
+    app: "site",
+    path: "/",
+    heading: "Write one paragraph. Leave with the deck.",
+    title: "Home",
+    javascriptKiB: 100,
+  },
+  { id: "pricing", app: "site", path: "/pricing", heading: "Pricing", javascriptKiB: 100 },
+  { id: "features", app: "site", path: "/features", heading: "Features", javascriptKiB: 100 },
+  { id: "contact", app: "site", path: "/contact", heading: "Contact support", javascriptKiB: 100 },
   { id: "help", app: "site", path: "/help", heading: "Help", javascriptKiB: 100 },
+  { id: "help-plans", app: "site", path: "/help/plans", heading: "Plans", javascriptKiB: 100 },
+  { id: "help-credits", app: "site", path: "/help/credits", heading: "Credits", javascriptKiB: 100 },
+  { id: "help-payments", app: "site", path: "/help/payments", heading: "Payments", javascriptKiB: 100 },
+  { id: "help-cancelling", app: "site", path: "/help/cancelling", heading: "Cancelling", javascriptKiB: 100 },
   { id: "workspace", app: "web", path: "/app", heading: "Workspace", javascriptKiB: 250 },
   {
     id: "help-sign-in",
@@ -37,6 +54,7 @@ export const accountPages: readonly AccountPage[] = [
   { path: APP_ROUTES.billingCheckoutReturn, visitor: "customer", heading: copy.billingCheckoutReturnHeading },
   { path: APP_ROUTES.billingCredits, visitor: "customer", heading: copy.billingCreditsHeading },
   { path: APP_ROUTES.billingInvoices, visitor: "customer", heading: copy.billingInvoicesHeading },
+  { path: APP_ROUTES.create, visitor: "customer", heading: defaultCreationCopy.heading },
   { path: ADMIN_PATH, visitor: "staff", heading: copy.staffConsoleHeading },
   { path: ADMIN_CONFIG_PATH, visitor: "staff", heading: copy.staffConsoleHeading },
 ];
@@ -58,11 +76,12 @@ export type UiRoute = {
   app: "web" | "site" | "api";
   path: string;
   heading: string;
+  title?: string;
   javascriptKiB: number;
 };
 
 export function validateUiRoutes(routes: readonly UiRoute[]) {
-  const published = publishedRoutes();
+  const published = [...new Set([...publishedRoutes(), ...publicInjectedRoutes])].sort();
   const audited = routes
     .filter(({ app }) => app === "site")
     .map(({ path }) => path)

@@ -1,0 +1,228 @@
+---
+import { APP_ROUTES, defaultPublicContent, marketingSettingsFor, projectPublicContent } from "@acme/config";
+import { loadPublicSiteEnv } from "../env.ts";
+import HomeCapabilities from "../components/HomeCapabilities.astro";
+import HomeFaq from "../components/HomeFaq.astro";
+import HomePricing from "../components/HomePricing.astro";
+import HomeStory from "../components/HomeStory.astro";
+import SiteLayout from "../components/SiteLayout.astro";
+import { hasPublicExamples, PRODUCTION_EXAMPLES } from "../lib/examples-catalog.ts";
+import {
+  HOME_FALLBACK_HEADLINES,
+  HOME_ROUTES,
+  HOME_UI_COPY,
+  SECTION_KEYS,
+  buildHomeFaqItems,
+  buildHomeJsonLd,
+  buildHowItWorksSteps,
+  exampleHref,
+  signupHeadingClass,
+  templateHref,
+} from "../lib/home-copy.ts";
+import { buildPricingPageModel } from "../lib/pricing-page.ts";
+import { normalizeCanonicalUrl } from "../lib/seo.ts";
+import { resolveFooterHeadline } from "../lib/site-shell-copy.ts";
+import {
+  PRODUCTION_TEMPLATES,
+  filterPublicStarterTemplates,
+  hasPublicTemplates,
+} from "../lib/templates-catalog.ts";
+
+const builtSettings = loadPublicSiteEnv();
+const settings = builtSettings.productSettings;
+const marketing = marketingSettingsFor(settings);
+const hasExplicitHomeTitle = builtSettings.content.copy.homeTitle !== defaultPublicContent.copy.homeTitle;
+const explicitHomeMetadata =
+  settings.marketing?.searchMetadata ?? (hasExplicitHomeTitle ? [] : marketing.searchMetadata);
+const visibleMarketing =
+  projectPublicContent({ ...settings, marketing: settings.marketing ?? {} }).marketing ?? marketing;
+const appName = builtSettings.branding.appName;
+const locale = builtSettings.localization.locale;
+
+const signUpUrl = new URL(APP_ROUTES.signUp, builtSettings.workspaceUrl).href;
+const signInUrl = new URL(APP_ROUTES.signIn, builtSettings.workspaceUrl).href;
+const pricingModel = buildPricingPageModel({ settings, workspaceUrl: builtSettings.workspaceUrl });
+
+const showTemplates = hasPublicTemplates();
+const showExamples = hasPublicExamples();
+const footerHeadline = resolveFooterHeadline(visibleMarketing);
+const featuredTemplates = filterPublicStarterTemplates(PRODUCTION_TEMPLATES);
+const featuredExamples = PRODUCTION_EXAMPLES;
+
+const sectionByKey = new Map(marketing.sections.map((section) => [section.key, section]));
+const heroSection = sectionByKey.get(SECTION_KEYS.hero);
+const walkthroughSection = sectionByKey.get(SECTION_KEYS.walkthrough);
+const heroVisible = heroSection?.visible === true;
+const walkthroughVisible = walkthroughSection?.visible === true;
+const heroHeadline = heroSection?.headline ?? HOME_FALLBACK_HEADLINES.hero;
+const walkthroughHeadline = walkthroughSection?.headline ?? HOME_FALLBACK_HEADLINES.walkthrough;
+const heroActionLabel = heroSection?.action?.label ?? builtSettings.content.uiLabels.siteGetStarted;
+
+const howItWorksSteps = buildHowItWorksSteps(appName);
+const faqItems = buildHomeFaqItems(appName);
+const canonicalUrl =
+  normalizeCanonicalUrl(builtSettings.siteOrigin, APP_ROUTES.home, builtSettings.staging) ??
+  builtSettings.siteOrigin;
+const homeJsonLd = buildHomeJsonLd({
+  appName,
+  description: builtSettings.content.copy.homeDescription,
+  canonicalUrl,
+  pricingModel,
+  faqItems,
+});
+
+const heroIndex = visibleMarketing.sections.findIndex((section) => section.key === SECTION_KEYS.hero);
+const walkthroughIndex = visibleMarketing.sections.findIndex(
+  (section) => section.key === SECTION_KEYS.walkthrough,
+);
+const includeWalkthroughInHero = walkthroughVisible && heroIndex !== -1 && walkthroughIndex === heroIndex + 1;
+const renderStandaloneWalkthrough = walkthroughVisible && walkthroughIndex !== -1 && !includeWalkthroughInHero;
+const renderSections = visibleMarketing.sections.filter((section) => {
+  if (section.key === SECTION_KEYS.walkthrough) return renderStandaloneWalkthrough;
+  if (section.key === SECTION_KEYS.templates) return showTemplates;
+  if (section.key === SECTION_KEYS.examples) return showExamples;
+  return true;
+});
+---
+
+<SiteLayout
+  title={builtSettings.content.copy.homeTitle}
+  description={builtSettings.content.copy.homeDescription}
+  pathname={APP_ROUTES.home}
+  showStorySteps={walkthroughVisible}
+  marketing={visibleMarketing}
+  explicitSearchMetadata={explicitHomeMetadata}
+  jsonLd={homeJsonLd}
+>
+  {renderSections.map((section) => {
+    switch (section.key) {
+      case SECTION_KEYS.hero:
+        return (
+          <HomeStory
+            heroHeadline={section.headline}
+            heroActionLabel={heroActionLabel}
+            walkthroughHeadline={walkthroughHeadline}
+            marketing={marketing}
+            signUpUrl={signUpUrl}
+            signInUrl={signInUrl}
+            signInLabel={builtSettings.content.uiLabels.siteSignIn}
+            includeWalkthrough={includeWalkthroughInHero}
+          />
+        );
+      case SECTION_KEYS.walkthrough:
+        return (
+          <HomeStory
+            heroHeadline={heroHeadline}
+            heroActionLabel={heroActionLabel}
+            walkthroughHeadline={section.headline}
+            marketing={marketing}
+            signUpUrl={signUpUrl}
+            signInUrl={signInUrl}
+            signInLabel={builtSettings.content.uiLabels.siteSignIn}
+            includeHero={false}
+            includeWalkthrough={true}
+            heroVisible={heroVisible}
+          />
+        );
+      case SECTION_KEYS.howItWorks:
+        return (
+          <section id="how-it-works" class="site-wrap site-section" data-section="how-it-works">
+            <h2 class="site-section-title" data-marketing-headline={section.key}>
+              {section.headline}
+            </h2>
+            <p class="site-lead">{HOME_UI_COPY.howItWorksLead}</p>
+            <ol class="home-steps-grid">
+              {howItWorksSteps.map((step) => (
+                <li class="home-step-card">
+                  <span class="story-outline-num">{step.number}</span>
+                  <h3>{step.title}</h3>
+                  <p>{step.description}</p>
+                </li>
+              ))}
+            </ol>
+            <div class="home-section-links">
+              <a class="site-link" href={HOME_ROUTES.features}>
+                {HOME_UI_COPY.exploreFeaturesLink}
+              </a>
+              <a class="site-link" href={HOME_ROUTES.help}>
+                {HOME_UI_COPY.readHelpGuideLink}
+              </a>
+            </div>
+          </section>
+        );
+      case SECTION_KEYS.capabilities:
+        return <HomeCapabilities headline={section.headline} />;
+      case SECTION_KEYS.templates:
+        return (
+          <section id="templates" class="site-section" data-section="templates">
+            <div class="site-wrap">
+              <h2 class="site-section-title" data-marketing-headline={section.key}>
+                {section.headline}
+              </h2>
+            </div>
+            <div class="templates-reel">
+              {featuredTemplates.map((template) => (
+                <a class="templates-reel-item" href={templateHref(template.slug)}>
+                  <div class="slide-art">
+                    <span class="slide-art-title">{template.title}</span>
+                  </div>
+                  <span>{template.title}</span>
+                </a>
+              ))}
+            </div>
+          </section>
+        );
+      case SECTION_KEYS.examples:
+        return (
+          <section id="examples" class="site-wrap site-section" data-section="examples">
+            <h2 class="site-section-title" data-marketing-headline={section.key}>
+              {section.headline}
+            </h2>
+            <div class="examples-grid">
+              {featuredExamples.map((example) => (
+                <article class="examples-card">
+                  <a href={exampleHref(example.slug)}>
+                    <div class="slide-art">
+                      <span class="slide-art-title">{example.title}</span>
+                    </div>
+                    <h3>{example.title}</h3>
+                  </a>
+                  <p>{example.summary}</p>
+                </article>
+              ))}
+            </div>
+          </section>
+        );
+      case SECTION_KEYS.pricing:
+        return <HomePricing headline={section.headline} pricingModel={pricingModel} locale={locale} />;
+      case SECTION_KEYS.faq:
+        return <HomeFaq headline={section.headline} items={faqItems} />;
+      case SECTION_KEYS.signup:
+        return (
+          <section id="signup" class="site-wrap site-section" data-section="signup">
+            <h2 class={signupHeadingClass(section.headline, footerHeadline)} data-marketing-headline={section.key}>
+              {section.headline}
+            </h2>
+            <div class="home-signup-actions">
+              <a class="site-btn site-btn-primary" href={signUpUrl} data-marketing-action={section.key}>
+                {section.action?.label ?? builtSettings.content.uiLabels.siteGetStarted}
+              </a>
+              <p class="home-invite-note">
+                <span data-invitation-notice>{marketing.invitationNotice}</span>{" "}
+                <a class="site-link" href={signInUrl}>
+                  {builtSettings.content.uiLabels.siteSignIn}
+                </a>
+              </p>
+            </div>
+          </section>
+        );
+      default:
+        return null;
+    }
+  })}
+  <script>
+    import { initStoryView } from "../lib/story-view.ts";
+
+    initStoryView();
+  </script>
+</SiteLayout>

@@ -26,6 +26,7 @@ test("uses the approved navigation order and monthly pricing on older versions",
   ]);
   expect(defaults.footer.map(({ label }) => label)).toEqual(["Product", "Resources", "Company", "Legal"]);
   expect(defaults.defaultBillingInterval).toBe("monthly");
+  expect(defaults.rememberedChoicesTtlMs).toBe(86_400_000);
   expect(defaults.sections[0]?.headline).toBe("Write one paragraph. Leave with the deck.");
 });
 
@@ -41,9 +42,33 @@ test.each([
     ],
   },
   { recommendedPlan: "unknown" },
+  { rememberedChoicesTtlMs: 59_999 },
+  { rememberedChoicesTtlMs: 604_800_001 },
 ])("refuses invalid marketing settings %j", (marketing) => {
   const settings = { ...defaultProductSettings, billing: billingCatalogFor(defaultProductSettings), marketing };
   expect(productSettingsSchema.safeParse(settings).success).toBe(false);
+});
+
+test("projects published plan choices without payment provider identifiers or costs", () => {
+  const catalog = billingCatalogFor(defaultProductSettings);
+  const content = projectPublicContent({ ...defaultProductSettings, billing: catalog });
+  const visible = catalog.plans.filter((plan) => plan.visible);
+  expect(content.onboardingChoices?.plans).toHaveLength(visible.length);
+  for (const [index, plan] of visible.entries()) {
+    const projected = content.onboardingChoices?.plans[index];
+    expect(projected?.key).toBe(plan.key);
+    expect(projected?.monthlyCredits).toBe(plan.monthlyCredits);
+    expect(projected?.prices).toHaveLength(plan.prices.length);
+    for (const [priceIndex, price] of plan.prices.entries()) {
+      expect(projected?.prices[priceIndex]).toEqual({
+        intervalMonths: price.intervalMonths,
+        usdCents: price.usdCents,
+        taxIncluded: price.taxIncluded,
+      });
+    }
+  }
+  expect(JSON.stringify(content.onboardingChoices)).not.toContain("dodoProductId");
+  expect(JSON.stringify(content.onboardingChoices)).not.toContain("providerCostMicrosPerCredit");
 });
 
 test("delivers visible entries in position order and drops groups without visible links", () => {

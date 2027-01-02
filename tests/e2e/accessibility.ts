@@ -30,3 +30,12 @@ export async function fitViewport(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
   await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
 }
+
+/** Switches a public marketing page to dark theme via the footer control and returns to the top. */
+export async function switchSiteDarkFromFooter(page: Page) {
+  const toggle = page.locator("footer [data-site-theme-switch]");
+  await toggle.scrollIntoViewIfNeeded();
+  await toggle.click();
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+}

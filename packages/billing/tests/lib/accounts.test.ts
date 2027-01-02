@@ -8,7 +8,10 @@ const stored = `SELECT dodo_customer_id, customer_request_key, customer_request_
 test("an account keeps its first Dodo customer and forgets the request for it", async () => {
   const account = await openAccount();
   await account.buy(1);
-  expect(await account.buy(2, { address: "moved@example.com" })).toEqual(account.page(2));
+  expect(await account.buy(2, { address: "moved@example.com" })).toEqual({
+    status: "refused",
+    reason: "pending_purchase",
+  });
   expect([...account.dodo.customers.values()].map((customer) => customer.email)).toEqual([account.address]);
   expect(await account.rows(stored)).toEqual([
     {

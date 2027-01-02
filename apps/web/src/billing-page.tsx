@@ -7,6 +7,7 @@ import {
   formatNumber,
   type PublicCopy,
   type PublicLocalization,
+  type CheckoutPolling,
 } from "@acme/config";
 import { Alert, Button, Card, CardContent, Spinner } from "@acme/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -17,6 +18,7 @@ import { intervalLabel } from "./billing-change-shared.tsx";
 import { CheckoutProblem, useCheckout, type Checkout } from "./billing-checkout.tsx";
 import { CreditPacksSection, CreditsNotice } from "./billing-packs.tsx";
 import { isLiveSubscription, SubscriptionSection } from "./billing-subscription-section.tsx";
+import { PendingPaymentNotice } from "./pending-payment-notice.tsx";
 import { billingOverviewQueryKey, createWorkspaceAccountClient, workspaceClient } from "./workspace-client.ts";
 import { AccountErrorAlert } from "./workspace-recovery.tsx";
 import { useRuntimeShell, WorkspaceScreen } from "./workspace-screen.tsx";
@@ -26,7 +28,7 @@ type Overview = Awaited<ReturnType<PrivateAccountClient["billing"]["overview"]>>
 type Plan = Overview["plans"][number];
 type Price = Plan["prices"][number];
 
-type PlanCopy = { copy: PublicCopy; localization: PublicLocalization };
+type PlanCopy = { copy: PublicCopy; localization: PublicLocalization; polling?: CheckoutPolling };
 type Offers = PlanCopy & { checkout: Checkout; salesOpen: boolean; refundRuleId: string };
 
 function BuyAction({ plan, price, priceId, ...offers }: Offers & { plan: Plan; price: Price; priceId: string }) {
@@ -143,7 +145,12 @@ function PlanCatalogSection({ plans, offers }: { plans: Overview["plans"]; offer
   );
 }
 
-function Plans({ overview, copy, localization }: PlanCopy & { overview: Overview }) {
+function shouldShowSalesClosedNotice(overview: Overview, checkout: Checkout): boolean {
+  const hasOffers = overview.plans.length > 0 || overview.packs.length > 0;
+  return !overview.salesOpen && checkout.refusal === undefined && hasOffers;
+}
+
+function Plans({ overview, copy, localization, polling }: PlanCopy & { overview: Overview }) {
   const { plans, packs, salesOpen, subscription } = overview;
   const checkout = useCheckout();
   const cardUpdate = useCardUpdate();
@@ -152,16 +159,20 @@ function Plans({ overview, copy, localization }: PlanCopy & { overview: Overview
   const offers = { copy, localization, checkout, salesOpen, refundRuleId };
   const live = isLiveSubscription(subscription);
   const hasPaidAccess = subscription?.paidAccess === true;
-  const hasOffers = plans.length > 0 || packs.length > 0;
-  const salesNotice = !salesOpen && checkout.refusal === undefined && hasOffers;
+  const salesNotice = shouldShowSalesClosedNotice(overview, checkout);
   return (
     <>
+      <PendingPaymentNotice
+        copy={copy}
+        pendingPayment={overview.pendingPayment}
+        {...(polling ? { polling } : {})}
+      />
       <SubscriptionSection overview={overview} copy={copy} localization={localization} />
       <BillingNotices overview={overview} cardUpdate={cardUpdate} copy={copy} localization={localization} />
       <CheckoutProblem checkout={checkout} copy={copy} />
       {checkout.opening && <output className="sr-only">{copy.billingCheckoutPending}</output>}
       {salesNotice && <Alert className="my-6" title={copy.billingSalesClosedMessage} />}
-      {!live && <PlanCatalogSection offers={offers} plans={plans} />}
+      {!live && overview.pendingPayment === undefined && <PlanCatalogSection offers={offers} plans={plans} />}
       <CreditPacksSection
         {...offers}
         hasPaidAccess={hasPaidAccess}
@@ -175,7 +186,7 @@ function Plans({ overview, copy, localization }: PlanCopy & { overview: Overview
 
 export function BillingPage() {
   const {
-    content: { copy },
+    content: { copy, checkoutPolling },
     screen,
   } = useRuntimeShell();
   const overview = useQuery(
@@ -197,7 +208,14 @@ export function BillingPage() {
           signInHref={BILLING_SIGN_IN_PATH}
         />
       )}
-      {overview.isSuccess && <Plans overview={overview.data} copy={copy} localization={screen.localization} />}
+      {overview.isSuccess && (
+        <Plans
+          overview={overview.data}
+          copy={copy}
+          localization={screen.localization}
+          {...(checkoutPolling ? { polling: checkoutPolling } : {})}
+        />
+      )}
     </WorkspaceScreen>
   );
 }

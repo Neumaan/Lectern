@@ -194,29 +194,35 @@ test("repairs pending delivery explicitly, denies reviewer rollback, and reconci
   expect((await store.read()).settings.appName).toBe("PendingOne");
 }, 30_000);
 
+const expectedReviewedFields = [
+  "appName",
+  "artifactTypes",
+  "theme",
+  "navigation",
+  "copy",
+  "signIn",
+  "uiLabels",
+  "features",
+  "localization",
+  "deckLanguages",
+  "personalInstructionsMaxLength",
+  "displayNameMaxLength",
+  "limits",
+  "rateLimits",
+  "branding",
+  "termsVersion",
+  "billing",
+  "marketing",
+  "checkoutPolling",
+  "onboarding",
+  "onboardingCopy",
+  "creation",
+];
+
 test("reviews every product settings field the schema declares", async () => {
   const { service, operator } = await setupPublisher();
   const published = { appName: "Reviewed", artifactTypes: [{ key: "slides", label: "Decks", available: true }] };
-  expect((await service.review(operator, { settings: published })).changedFields).toEqual([
-    "appName",
-    "artifactTypes",
-    "theme",
-    "navigation",
-    "copy",
-    "signIn",
-    "uiLabels",
-    "features",
-    "localization",
-    "deckLanguages",
-    "personalInstructionsMaxLength",
-    "displayNameMaxLength",
-    "limits",
-    "rateLimits",
-    "branding",
-    "termsVersion",
-    "billing",
-    "marketing",
-  ]);
+  expect((await service.review(operator, { settings: published })).changedFields).toEqual(expectedReviewedFields);
   await service.publish(operator, { expectedVersion: 0, idempotencyKey: "review-fields", settings: published });
   const candidate = {
     ...published,

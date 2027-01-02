@@ -27,7 +27,6 @@ async function publish(
   expectedVersion: number,
   settings: typeof defaultProductSettings,
 ) {
-  // Other specs buy a plan, so a version published here keeps the plans linked.
   const linked = { billing: sellablePlans(), ...settings };
   const response = await request.post(`${api}/internal/config/publish`, {
     headers: { ...headers, accept: CONFIG_BILLING_ACCEPT },
@@ -48,20 +47,25 @@ async function expectPublishedGuestCopy(request: APIRequestContext) {
   expect([unrouted.status(), await unrouted.text()]).toEqual([404, guestCopy.notFoundSiteMessage]);
 }
 
-async function expectPublishedSettings(publicPage: Page, workspace: Page, request: APIRequestContext) {
+async function expectPublishedSettings(
+  publicPage: Page,
+  helpPage: Page,
+  workspace: Page,
+  request: APIRequestContext,
+) {
   await expect(publicPage).toHaveTitle("Runtime Canvas: Studio Home");
   await expect(publicPage.getByRole("link", { name: "Skip", exact: true })).toHaveCount(1);
-  await expect(publicPage.locator('a[rel="next"]')).toContainText("Onward");
   await expect(publicPage.locator(pageIcon)).toHaveAttribute("href", "/runtime-studio-icon.svg");
   await expect(publicPage.getByRole("link", { name: "Launch studio", exact: true })).toBeVisible();
-  await expect(publicPage.getByRole("link", { name: "Get help", exact: true })).toBeHidden();
+  await expect(helpPage.locator('a[rel="next"]')).toContainText("Onward");
+  await expect(publicPage.locator('footer a[href="/help"]')).toBeHidden();
   await expect(workspace).toHaveTitle("Runtime Canvas: Studio");
   await expect(workspace.getByRole("link", { name: "Marketing", exact: true })).toHaveCount(0);
   await expect(workspace.getByRole("link", { name: "Help", exact: true })).toHaveCount(0);
   await expect(workspace.getByRole("list", { name: "Available artifact types" })).toHaveCount(0);
   const bootstrap = await request.get(`${api}/rpc/workspace/bootstrap`, { headers: { origin: web } });
   expect(await bootstrap.json()).toEqual({ json: { appName: "Runtime Canvas", artifactTypes: [] } });
-  for (const app of [publicPage, workspace]) {
+  for (const app of [publicPage, helpPage, workspace]) {
     await expect(app.locator("html")).toHaveCSS("--background", publishedBackground);
     await expect(app.locator("html")).toHaveCSS("color-scheme", "dark");
     await expect(app.locator("html")).toHaveAttribute("lang", "ar");
@@ -70,17 +74,17 @@ async function expectPublishedSettings(publicPage: Page, workspace: Page, reques
   await expectPublishedGuestCopy(request);
 }
 
-async function expectOriginalSettings(publicPage: Page, workspace: Page) {
+async function expectOriginalSettings(publicPage: Page, helpPage: Page, workspace: Page) {
   await expect(publicPage).toHaveTitle("Home | Lectern");
-  await expect(publicPage.locator('a[rel="next"]')).toContainText(defaultPublicContent.uiLabels.next);
   await expect(publicPage.locator(pageIcon)).toHaveAttribute("href", "/favicon.png");
   await expect(publicPage.getByRole("link", { name: "Open workspace", exact: true })).toBeVisible();
-  await expect(publicPage.getByRole("link", { name: "Get help", exact: true })).toBeVisible();
+  await expect(helpPage.locator('a[rel="next"]')).toContainText(defaultPublicContent.uiLabels.next);
+  await expect(publicPage.locator('footer a[href="/help"]')).toBeVisible();
   await expect(workspace).toHaveTitle("Workspace | Lectern");
   await expect(workspace.getByRole("link", { name: "Public site", exact: true })).toBeVisible();
   await expect(workspace.getByRole("link", { name: "Help", exact: true })).toBeVisible();
   await expect(workspace.getByRole("list", { name: "Available artifact types" })).toContainText("Slides");
-  for (const app of [publicPage, workspace]) {
+  for (const app of [publicPage, helpPage, workspace]) {
     await expect(app.locator("html")).not.toHaveCSS("--background", publishedBackground);
     await expect(app.locator("html")).toHaveAttribute("dir", "ltr");
   }
@@ -92,14 +96,15 @@ test("publishes and rolls back settings in both built apps without rebuilding", 
   const headers = { authorization: `Bearer ${token}` };
   const { expectedBeforeEmpty: startVersion } = await ensureOperatorVersion(request, headers);
   const publicPage = await page.context().newPage();
+  const helpPage = await page.context().newPage();
   await publish(request, headers, startVersion, defaultProductSettings);
-  await Promise.all([publicPage.goto(`${site}/`), page.goto(`${web}/app`)]);
-  await expectOriginalSettings(publicPage, page);
+  await Promise.all([publicPage.goto(`${site}/`), helpPage.goto(`${site}/help`), page.goto(`${web}/app`)]);
+  await expectOriginalSettings(publicPage, helpPage, page);
 
   await publish(request, headers, startVersion + 1, changedSettings);
   try {
-    await Promise.all([publicPage.reload(), page.reload()]);
-    await expectPublishedSettings(publicPage, page, request);
+    await Promise.all([publicPage.reload(), helpPage.reload(), page.reload()]);
+    await expectPublishedSettings(publicPage, helpPage, page, request);
   } finally {
     const rollback = await request.post(`${api}/internal/config/rollback`, {
       headers,
@@ -117,8 +122,8 @@ test("publishes and rolls back settings in both built apps without rebuilding", 
       sourceVersion: startVersion + 1,
     });
   }
-  await Promise.all([publicPage.reload(), page.reload()]);
-  await expectOriginalSettings(publicPage, page);
+  await Promise.all([publicPage.reload(), helpPage.reload(), page.reload()]);
+  await expectOriginalSettings(publicPage, helpPage, page);
 });
 
 test("shows published sign-in copy and title template on the sign-in page without rebuilding", async ({
@@ -278,9 +283,8 @@ test("shows an intentional empty catalog state when all artifact types are unava
     expect(await bootstrap.json()).toEqual({ json: { appName: "Lectern", artifactTypes: [] } });
     await expect(page.getByRole("status")).toContainText(defaultPublicContent.copy.emptyArtifactsMessage);
     await expect(page.getByRole("alert")).toHaveCount(0);
-    await expect(page.getByRole("list", { name: "Available artifact types" }).getByRole("listitem")).toHaveCount(
-      0,
-    );
+    const types = page.getByRole("list", { name: "Available artifact types" });
+    await expect(types.getByRole("listitem")).toHaveCount(0);
   } finally {
     const rollback = await request.post(`${api}/internal/config/rollback`, {
       headers,

@@ -184,6 +184,7 @@ test("applies the workspace migrations of the profile when no runner is supplied
       "0017_billing_runs.sql",
       "0018_billing_report.sql",
       "0019_validate_billing_report.sql",
+      "0020_unfinished_briefs.sql",
     ],
     skipped: 0,
   });

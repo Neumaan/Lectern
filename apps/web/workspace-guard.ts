@@ -17,6 +17,7 @@ import {
 } from "@acme/config";
 import { forwardInvoicePdf } from "./invoice-proxy.ts";
 import { forwardPrivateRpc } from "./private-rpc.ts";
+import { rememberedChoicesRequest } from "./remembered-choices.ts";
 import { sessionStatus } from "./session-status.ts";
 import type { Visitor } from "./proxy-headers.ts";
 import {
@@ -56,7 +57,7 @@ export type WorkspaceGuard = {
   proxySecret?: string | undefined;
 };
 
-/** The guard for one request, with the visitor who sent it when both the address and the secret are known. */
+/** Request guard for one visitor (with verified client address + proxy secret when both are known). */
 type RequestGuard = WorkspaceGuard & { visitor?: Visitor | undefined };
 
 /**
@@ -81,6 +82,7 @@ const billingPaths = new Set<string>([
 ]);
 const workspacePaths = new Set<string>([
   APP_ROUTES.workspace,
+  APP_ROUTES.create,
   `${APP_ROUTES.workspace}/`,
   APP_ROUTES.preferences,
   APP_ROUTES.profile,
@@ -88,8 +90,13 @@ const workspacePaths = new Set<string>([
   ...billingPaths,
 ]);
 const adminPaths = new Set<string>([ADMIN_PATH, `${ADMIN_PATH}/`, ADMIN_CONFIG_PATH, `${ADMIN_CONFIG_PATH}/`]);
-/** The Content-Security-Policy applied to workspace HTML documents, allowing only Google's avatar host for images. */
-const workspaceContentSecurityPolicy = `img-src 'self' ${googleAvatarOrigin}`;
+/** CSP for workspace HTML documents (Google avatars + optional public site origin). */
+function workspaceContentSecurityPolicy(origin: string | undefined): string {
+  const url = origin ? URL.parse(origin) : null;
+  const extra =
+    url && /^https?:$/u.test(url.protocol) && url.origin !== googleAvatarOrigin ? ` ${url.origin}` : "";
+  return `img-src 'self' ${googleAvatarOrigin}${extra}`;
+}
 /** The public pages the sign-in document serves, each by its path alone. */
 const signInPaths = new Set<string>([APP_ROUTES.signIn, APP_ROUTES.signUp, GOOGLE_SIGN_IN_CALLBACK_PATH]);
 
@@ -175,10 +182,7 @@ async function routeApiRequest(
   return undefined;
 }
 
-/**
- * The workspace access check, in the Fetch API so that the Vite servers and the Worker share it. Each passes the
- * address its own platform reports for the visitor, never one the request claims.
- */
+/** Workspace access check (Fetch API), shared by Vite servers and the Worker. */
 export async function guardRequest(
   workspaceGuard: WorkspaceGuard,
   request: Request,
@@ -202,12 +206,14 @@ export async function guardRequest(
     return { decision: answer(await sessionStatus(guard.publicSiteOrigin, request, check)), headers };
   }
   const apiResponse = await routeApiRequest(guard, request, path);
+  const choicesResponse = await rememberedChoicesRequest(guard, request, headers);
+  if (choicesResponse !== undefined) return { decision: answer(choicesResponse), headers };
   if (apiResponse !== undefined) return { decision: answer(apiResponse), headers };
   const decision = await navigate(guard, request, path, headers);
   if (decision.kind === "document" && decision.path === `/${shellDocuments.workspace}`) {
     // A no-referrer document sends Origin: null on the sign-out form POST.
     headers.set("referrer-policy", "same-origin");
-    headers.set("content-security-policy", workspaceContentSecurityPolicy);
+    headers.set("content-security-policy", workspaceContentSecurityPolicy(guard.publicSiteOrigin));
   }
   return { decision, headers };
 }

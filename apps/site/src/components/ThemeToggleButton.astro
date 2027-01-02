@@ -1,0 +1,14 @@
+---
+import { DARK_MODE_LABEL, LIGHT_MODE_LABEL } from "../lib/site-shell-copy.ts";
+---
+
+<button
+  type="button"
+  class="site-theme-toggle"
+  data-theme-toggle
+  data-theme-light-label={LIGHT_MODE_LABEL}
+  data-theme-dark-label={DARK_MODE_LABEL}
+  aria-pressed="false"
+>
+  <span data-theme-label>{LIGHT_MODE_LABEL}</span>
+</button>

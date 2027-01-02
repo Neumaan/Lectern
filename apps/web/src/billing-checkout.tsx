@@ -67,6 +67,7 @@ export type Checkout = ReturnType<typeof useCheckout>;
 
 const refusalCopy = {
   sales_closed: "billingSalesClosedMessage",
+  pending_purchase: "billingPendingPurchaseMessage",
   not_for_sale: "billingPlanUnavailableMessage",
   checkout_closed: "billingCheckoutClosedMessage",
   paid_access_required: "billingPaidAccessRequiredMessage",

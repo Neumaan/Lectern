@@ -1,8 +1,8 @@
 import {
   APP_ROUTES,
+  defaultAppName,
   defaultFeatures,
   defaultLocalization,
-  defaultProductSettings,
   defaultPublicContent,
   formatCopy,
   publicSiteHref,
@@ -141,15 +141,32 @@ function WorkspaceHeader({
 function shellQueries() {
   const { workspace } = workspaceClient.client;
   const keys = workspaceClient.orpc.workspace;
+  const staleTime = 5_000;
   return [
-    boundedRead(keys.bootstrap.queryKey(), (signal) => workspace.bootstrap(undefined, { signal }), "app name"),
-    boundedRead(keys.content.queryKey(), (signal) => workspace.content(undefined, { signal }), "content"),
-    boundedRead(keys.features.queryKey(), (signal) => workspace.features(undefined, { signal }), "features"),
-    boundedRead(
-      keys.localization.queryKey(),
-      (signal) => workspace.localization(undefined, { signal }),
-      "localization",
-    ),
+    {
+      ...boundedRead(
+        keys.bootstrap.queryKey(),
+        (signal) => workspace.bootstrap(undefined, { signal }),
+        "app name",
+      ),
+      staleTime,
+    },
+    {
+      ...boundedRead(keys.content.queryKey(), (signal) => workspace.content(undefined, { signal }), "content"),
+      staleTime,
+    },
+    {
+      ...boundedRead(keys.features.queryKey(), (signal) => workspace.features(undefined, { signal }), "features"),
+      staleTime,
+    },
+    {
+      ...boundedRead(
+        keys.localization.queryKey(),
+        (signal) => workspace.localization(undefined, { signal }),
+        "localization",
+      ),
+      staleTime,
+    },
   ] as const;
 }
 
@@ -169,7 +186,7 @@ export function useRuntimeShell() {
   useFallbackReport("features", features.error);
   const published = content.data ?? defaultPublicContent;
   const screen = {
-    appName: settings.data?.appName ?? defaultProductSettings.appName,
+    appName: settings.data?.appName ?? defaultAppName,
     navigation: published.navigation,
     features: features.data ?? defaultFeatures,
     localization: localization.data ?? defaultLocalization,
@@ -211,7 +228,7 @@ type WorkspaceScreenProps = {
 export function WorkspaceScreen({
   wide = false,
   heading,
-  appName = defaultProductSettings.appName,
+  appName = defaultAppName,
   navigation = defaultPublicContent.navigation,
   features = defaultFeatures,
   localization = defaultLocalization,

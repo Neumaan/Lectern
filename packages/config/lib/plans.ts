@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { keptActionSchema } from "./policies.ts";
 import { safeTextSchema, templateTextSchema, copyTokenPattern } from "./content-copy.ts";
-import defaults from "../defaults/plans.json" with { type: "json" };
 
 const positive = z.int().positive();
 const text = z.string().trim().min(1);
@@ -63,18 +62,4 @@ export const billingCatalogSchema = z
     "Plan and pack keys must be unique.",
   );
 
-type BillingCatalog = z.infer<typeof billingCatalogSchema>;
-
-type CatalogSettings = { billing?: BillingCatalog | undefined };
-export function billingCatalogFor(settings: CatalogSettings = {}): BillingCatalog {
-  return billingCatalogSchema.parse(settings.billing ?? defaults, { jitless: true });
-}
-
-export function retainsBillingKeys(active: CatalogSettings = {}, candidate: CatalogSettings): boolean {
-  const current = billingCatalogFor(active);
-  const next = billingCatalogFor(candidate);
-  return (["plans", "packs"] as const).every((kind) => {
-    const keys = new Set(next[kind].map((item) => item.key));
-    return current[kind].every((item) => keys.has(item.key));
-  });
-}
+export type BillingCatalog = z.infer<typeof billingCatalogSchema>;

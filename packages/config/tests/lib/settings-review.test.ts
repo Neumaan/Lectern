@@ -24,6 +24,10 @@ const edits: { [K in keyof Required<ProductSettings>]: ProductSettings[K] } = {
   termsVersion: "2027-01",
   billing: { ...billingCatalogFor(current), newSalesAllowed: false },
   marketing: { defaultBillingInterval: "annual" },
+  checkoutPolling: { initialDelayMs: 5_000, delayMultiplier: 2, maxDelayMs: 30_000, stopAfterMs: 120_000 },
+  onboarding: { briefMaxLength: 10_000 },
+  onboardingCopy: { firstPlanHeading: "Select your first plan" },
+  creation: { heading: "Start a presentation" },
 };
 
 test("reports exactly the settings field an edit changes", () => {

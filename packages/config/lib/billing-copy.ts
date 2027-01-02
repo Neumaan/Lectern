@@ -24,6 +24,15 @@ export const templateTextSchema = (max: number, required: readonly string[], opt
   );
 
 export const billingCopyFields = {
+  billingCheckoutFailedReason: safeTextSchema(240),
+  billingCheckoutCancelledReason: safeTextSchema(240),
+  billingCheckoutExpiredReason: safeTextSchema(240),
+  billingContinueCheckoutLabel: safeTextSchema(80),
+  billingRetryCheckoutLabel: safeTextSchema(80),
+  billingChangePlanLabel: safeTextSchema(80),
+  billingCheckoutPriceChangedMessage: safeTextSchema(240),
+  billingPendingPurchaseMessage: safeTextSchema(240),
+  billingPaymentSupportLabel: safeTextSchema(80),
   billingHeading: safeTextSchema(80),
   billingIntro: safeTextSchema(240),
   billingMonthlyCredits: templateTextSchema(120, ["credits"]),

@@ -18,6 +18,27 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
+async function handleReturnRequest(
+  request: Request,
+  confirmed: boolean,
+  sentOrderIds: string[],
+  claimedOrderIds: string[],
+) {
+  const id = orderStatusRequestSchema.parse(await request.json()).json.orderId;
+  if (request.url.endsWith("/billing/claimFirstCreation")) {
+    claimedOrderIds.push(id);
+    return rpcJson({ claimed: false });
+  }
+  sentOrderIds.push(id);
+  return rpcJson({
+    orderId,
+    status: confirmed ? "confirmed" : "pending",
+    kind: "plan",
+    planKey: "starter",
+    intervalMonths: 1,
+  });
+}
+
 test("strips Dodo query parameters immediately on mount, ignores them, and shows pending then confirmed", async () => {
   window.history.replaceState(
     null,
@@ -26,17 +47,9 @@ test("strips Dodo query parameters immediately on mount, ignores them, and shows
   );
   window.sessionStorage.setItem(CHECKOUT_ORDER_ID_STORAGE_KEY, orderId);
   const sentOrderIds: string[] = [];
+  const claimedOrderIds: string[] = [];
   let confirmed = false;
-  harness.respondWith(async (request) => {
-    sentOrderIds.push(orderStatusRequestSchema.parse(await request.json()).json.orderId);
-    return rpcJson({
-      orderId,
-      status: confirmed ? "confirmed" : "pending",
-      kind: "plan",
-      planKey: "starter",
-      intervalMonths: 1,
-    });
-  });
+  harness.respondWith((request) => handleReturnRequest(request, confirmed, sentOrderIds, claimedOrderIds));
 
   const Page = harness.state.page;
   render(<Page />);
@@ -57,6 +70,7 @@ test("strips Dodo query parameters immediately on mount, ignores them, and shows
   expect(screen.getByRole("status").textContent).toContain("Your starter plan is active.");
   expect(screen.getByRole("link", { name: "Back to billing" }).getAttribute("href")).toBe("/app/billing");
   expect(sentOrderIds).toEqual([orderId, orderId]);
+  expect(claimedOrderIds).toEqual([orderId]);
 });
 
 test("shows failed state with no-charge notice and link back to billing", async () => {

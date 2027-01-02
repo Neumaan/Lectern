@@ -1,0 +1,27 @@
+---
+import { APP_ROUTES } from "@acme/config";
+import { PUBLIC_ROUTES } from "../lib/public-pages-copy.ts";
+
+export interface Props {
+  headingId: string;
+  heading: string;
+  body: string;
+  backHomeLabel: string;
+  viewPricingLabel: string;
+}
+
+const { headingId, heading, body, backHomeLabel, viewPricingLabel } = Astro.props;
+---
+
+<section class="catalog-empty-state" aria-labelledby={headingId}>
+  <h2 id={headingId}>{heading}</h2>
+  <p>{body}</p>
+  <div class="catalog-empty-actions">
+    <a class="site-btn site-btn-primary" href={APP_ROUTES.home}>
+      {backHomeLabel}
+    </a>
+    <a class="site-btn site-btn-secondary" href={PUBLIC_ROUTES.pricing}>
+      {viewPricingLabel}
+    </a>
+  </div>
+</section>

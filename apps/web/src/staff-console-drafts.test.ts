@@ -19,10 +19,10 @@ const review = (activeVersion: number) => ({
   changedFields: ["appName" as const],
 });
 
-test("starts from the active version, offers the other one for rollback and renews the key on each change", () => {
+test("starts from the active version with no compared version, offers the other for rollback and renews the key", () => {
   const drafts = renderDrafts();
   expect(JSON.parse(drafts.current.draft)).toMatchObject({ billing: { estimateMarginPercent: 29 } });
-  expect([drafts.current.comparedVersion, drafts.current.rollbackVersion]).toEqual([2, "1"]);
+  expect([drafts.current.comparedVersion, drafts.current.rollbackVersion]).toEqual([undefined, "1"]);
   const first = drafts.current.publishKey;
   act(() => drafts.current.changePublishReason("Rename"));
   const second = drafts.current.publishKey;
@@ -44,4 +44,22 @@ test("asks for a fresh review once the active version changed, and accepts the v
   expect([drafts.current.comparedVersion, drafts.current.reviewAgain]).toEqual([3, false]);
   act(() => drafts.current.published(4));
   expect([drafts.current.review, drafts.current.comparedVersion]).toEqual([undefined, 4]);
+});
+
+test("clears the compared version when the draft changes after a review or publish so publishing requires re-review", () => {
+  const drafts = renderDrafts();
+  act(() => drafts.current.compareWith(review(2)));
+  expect([drafts.current.review?.activeVersion, drafts.current.comparedVersion]).toEqual([2, 2]);
+  act(() => drafts.current.changeDraft(JSON.stringify({ ...defaultProductSettings, appName: "Changed" })));
+  expect([drafts.current.review, drafts.current.comparedVersion, drafts.current.reviewAgain]).toEqual([
+    undefined,
+    undefined,
+    false,
+  ]);
+  act(() => drafts.current.compareWith(review(2)));
+  expect([drafts.current.review?.activeVersion, drafts.current.comparedVersion]).toEqual([2, 2]);
+  act(() => drafts.current.published(3));
+  expect([drafts.current.review, drafts.current.comparedVersion]).toEqual([undefined, 3]);
+  act(() => drafts.current.changeDraft(JSON.stringify({ ...defaultProductSettings, appName: "After Publish" })));
+  expect([drafts.current.review, drafts.current.comparedVersion]).toEqual([undefined, undefined]);
 });

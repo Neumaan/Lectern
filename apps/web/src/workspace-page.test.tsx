@@ -25,6 +25,8 @@ function renderWorkspacePage() {
 }
 
 function defaultMetaResponse(url: string) {
+  if (url.includes("/billing/overview")) return jsonResponse({ json: { salesOpen: false, plans: [], packs: [] } });
+  if (url.includes("/onboarding/choices")) return jsonResponse({ choices: {}, unavailable: [], expired: false });
   if (url.includes("/workspace/content")) return jsonResponse({ json: defaultPublicContent }, 200);
   if (url.includes("/workspace/features")) return jsonResponse({ json: defaultFeatures }, 200);
   if (url.includes("/workspace/localization")) return jsonResponse({ json: defaultLocalization }, 200);
@@ -37,6 +39,7 @@ test("shows approved error with request reference and recovers on Retry", async 
     const url = String(request instanceof Request ? request.url : request);
     const meta = defaultMetaResponse(url);
     if (meta) return meta;
+    if (!url.includes("/rpc/workspace/bootstrap")) return jsonResponse({}, 404);
     bootstrapCalls += 1;
     return bootstrapCalls === 1
       ? jsonResponse(

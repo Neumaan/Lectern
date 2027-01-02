@@ -1,0 +1,143 @@
+---
+import "../../styles/slide-preview.css";
+import { builtSettings } from "../../built-settings.ts";
+import SiteLayout from "../../components/SiteLayout.astro";
+import SlideDeckPreview from "../../components/SlideDeckPreview.astro";
+import { PUBLIC_ROUTES, templatesPageCopy } from "../../lib/public-pages-copy.ts";
+import { resolveSitePageContext } from "../../lib/seo.ts";
+import {
+  filterPublicStarterTemplates,
+  PRODUCTION_TEMPLATES,
+  templateActionHref,
+  type StarterTemplateRecord,
+} from "../../lib/templates-catalog.ts";
+
+export interface Props {
+  template: StarterTemplateRecord;
+}
+
+export function getStaticPaths() {
+  return filterPublicStarterTemplates(PRODUCTION_TEMPLATES).map((template) => ({
+    params: { slug: template.slug },
+    props: { template },
+  }));
+}
+
+const { template } = Astro.props;
+const pathname = `${PUBLIC_ROUTES.templates}/${template.slug}`;
+const appName = builtSettings.branding.appName;
+const copy = templatesPageCopy(appName);
+const { layoutProps } = resolveSitePageContext({
+  settings: builtSettings.productSettings,
+  pathname,
+  fallbackTitle: copy.detailTitle(template.title),
+  fallbackDescription: template.description,
+  appName,
+  siteOrigin: builtSettings.siteOrigin,
+  staging: builtSettings.staging,
+});
+
+const actionHref = templateActionHref(template.slug, builtSettings.workspaceUrl);
+---
+
+<SiteLayout {...layoutProps}>
+  <article class="site-wrap site-section template-detail">
+    <nav class="template-breadcrumb" aria-label={copy.breadcrumbAriaLabel}>
+      <a class="site-link" href={PUBLIC_ROUTES.templates}>
+        {copy.backToTemplates}
+      </a>
+    </nav>
+
+    <header class="template-header">
+      <div class="template-header-copy">
+        <h1 class="site-section-title">{template.title}</h1>
+        <p class="site-lead">{template.description}</p>
+        <dl class="template-facts">
+          <div>
+            <dt>{copy.categoryLabel}</dt>
+            <dd>{template.category}</dd>
+          </div>
+          <div>
+            <dt>{copy.styleLabel}</dt>
+            <dd>{template.style}</dd>
+          </div>
+          <div>
+            <dt>{copy.useCaseLabel}</dt>
+            <dd>{template.useCase}</dd>
+          </div>
+        </dl>
+      </div>
+      <div class="template-header-action">
+        <a class="site-btn site-btn-primary" href={actionHref}>
+          {copy.useTemplate}
+        </a>
+      </div>
+    </header>
+
+    <SlideDeckPreview title={template.title} slides={template.slides} sectionClass="template-preview" />
+  </article>
+
+  <script>
+    import { initSlidePreview } from "../../lib/templates-client.ts";
+
+    initSlidePreview();
+  </script>
+</SiteLayout>
+
+<style>
+  .template-detail {
+    padding-bottom: clamp(48px, 6vw, 96px);
+  }
+
+  .template-breadcrumb {
+    margin-bottom: 20px;
+  }
+
+  .template-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 24px 40px;
+  }
+
+  .template-header-copy {
+    flex: 1 1 420px;
+  }
+
+  .template-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px 28px;
+    margin-top: 24px;
+  }
+
+  .template-facts div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .template-facts dt {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted-foreground);
+  }
+
+  .template-facts dd {
+    font-size: 16px;
+    color: var(--foreground);
+  }
+
+  .template-header-action {
+    display: flex;
+    align-items: center;
+  }
+
+  .template-preview {
+    margin-top: 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+</style>

@@ -31,5 +31,5 @@ test("requests the extensible labels profile when reading workspace content", as
     },
   });
   expect(await client.workspace.content()).toEqual(defaultPublicContent);
-  expect(accepts).toEqual(["application/json; profile=billing"]);
+  expect(accepts).toEqual(["application/json; profile=onboarding"]);
 });

@@ -1,8 +1,10 @@
 import {
   CONFIG_BILLING_ACCEPT,
   isBillingProfileField,
+  isOnboardingProfileField,
   LABELS_MEDIA_TYPE,
   MARKETING_MEDIA_TYPE,
+  ONBOARDING_MEDIA_TYPE,
   originalUiLabels,
   isOriginalUiLabel,
   CONFIG_PUBLISH_PATH,
@@ -15,6 +17,7 @@ import { z } from "zod";
 import { privateAccountContract } from "./account-preferences.ts";
 import { configErrorPayloadSchema, operatorConfigContract } from "./config-contract.ts";
 import { publicErrorPayloadSchema, serviceErrorPayloadSchema } from "./errors.ts";
+import { addPrivateBillingProfile } from "./openapi-billing-profile.ts";
 import { privateRpcPrefix } from "./private-rpc-paths.ts";
 import {
   privateSessionOpenApiPaths,
@@ -141,11 +144,8 @@ function stripFields(value: unknown, omit: (field: string) => boolean): boolean 
       .array(z.string())
       .parse(value["required"])
       .filter((key) => !omit(key));
-  return (
-    Object.values(value)
-      .map((child) => stripFields(child, omit))
-      .includes(true) || removed.length > 0
-  );
+  const changed = Object.values(value).map((child) => stripFields(child, omit));
+  return changed.includes(true) || removed.length > 0;
 }
 
 const isMarketingField = (field: string) => field === "marketing";
@@ -153,10 +153,13 @@ function addLabelProfile(response: unknown) {
   const content = asRecord(response)?.["content"];
   if (!isObject(content)) return;
   const json = content["application/json"];
+  const onboarding = structuredClone(json);
+  const hasLabels = describeLabels(onboarding, true);
+  const hasOnboarding = stripFields(json, isOnboardingProfileField);
   const marketing = structuredClone(json);
-  const hasLabels = describeLabels(marketing, true);
   const hasMarketing = stripFields(json, isMarketingField);
-  if (!hasLabels && !hasMarketing) return;
+  if (!hasLabels && !hasMarketing && !hasOnboarding) return;
+  if (hasOnboarding) content[ONBOARDING_MEDIA_TYPE] = onboarding;
   content[CONFIG_BILLING_ACCEPT] = structuredClone(marketing);
   stripFields(marketing, isBillingProfileField);
   stripFields(json, isBillingProfileField);
@@ -187,15 +190,17 @@ function alignWorkspaceOperation(operation: Record<string, unknown>) {
   };
 }
 
-function alignPrivateRpcOperation(operation: Record<string, unknown>) {
+function alignPrivateRpcOperation(path: string, operation: Record<string, unknown>) {
   const requestBody = asRecord(operation["requestBody"]);
   const responses = asRecord(operation["responses"]);
+  const success = wrapRpcBody(asRecord(responses?.["200"]));
+  addPrivateBillingProfile(path, success);
   return {
     ...operation,
     security: [{ WorkspaceSession: [] }],
     requestBody: wrapRpcBody(requestBody, requestBody?.["required"] === true),
     responses: {
-      "200": wrapRpcBody(asRecord(responses?.["200"])),
+      "200": success,
       "400": { description: "Bad request", content: rpcErrorContent },
       "401": privateUnauthorizedResponse,
       "403": {
@@ -237,7 +242,7 @@ function alignOperatorOperation(path: string, operation: Record<string, unknown>
 
 function alignPathItem(rawPath: string, item: Record<string, unknown>): Record<string, unknown> {
   const align = rawPath.startsWith(`${privateRpcPrefix}/`)
-    ? alignPrivateRpcOperation
+    ? (op: Record<string, unknown>) => alignPrivateRpcOperation(rawPath, op)
     : (op: Record<string, unknown>) => alignOperatorOperation(rawPath, op);
   const nextItem: Record<string, unknown> = {};
   for (const [method, rawOp] of Object.entries(item)) {
@@ -266,20 +271,11 @@ export async function generateInternalOpenApiDocument() {
   const doc = await createGenerator().generate(
     { ...contract, ...operatorConfigContract, ...privateAccountContract },
     {
-      info: {
-        title: "Internal API (Workspace and Operator Config)",
-        version: "0.0.0",
-      },
+      info: { title: "Internal API (Workspace and Operator Config)", version: "0.0.0" },
       commonSchemas: {
-        PublicErrorPayload: {
-          schema: publicErrorPayloadSchema,
-        },
-        ServiceErrorPayload: {
-          schema: serviceErrorPayloadSchema,
-        },
-        ConfigErrorPayload: {
-          schema: configErrorPayloadSchema,
-        },
+        PublicErrorPayload: { schema: publicErrorPayloadSchema },
+        ServiceErrorPayload: { schema: serviceErrorPayloadSchema },
+        ConfigErrorPayload: { schema: configErrorPayloadSchema },
       },
     },
   );

@@ -69,7 +69,6 @@ test("public projections reveal no private catalog data", () => {
   for (const project of [
     config.projectPublicSettings,
     config.projectPublicTheme,
-    config.projectPublicContent,
     config.projectPublicFeatures,
     config.projectPublicLocalization,
     config.projectPublicBranding,
@@ -78,4 +77,10 @@ test("public projections reveal no private catalog data", () => {
     const output = JSON.stringify(project(published));
     expect(output).not.toMatch(/dodoProductId|providerCostMicrosPerCredit|estimateMarginPercent/u);
   }
+  const publicContent = config.projectPublicContent(published);
+  expect(publicContent.onboardingChoices?.plans.map((entry) => entry.key)).toEqual(["starter", "plus", "pro"]);
+  expect(publicContent.onboardingChoices?.plans.flatMap((entry) => entry.prices)).toHaveLength(6);
+  expect(JSON.stringify(publicContent)).not.toMatch(
+    /dodoProductId|providerCostMicrosPerCredit|estimateMarginPercent/u,
+  );
 });
