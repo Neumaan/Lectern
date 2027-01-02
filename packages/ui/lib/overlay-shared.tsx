@@ -32,7 +32,10 @@ export function keepEscapeInside(
 ) {
   onKeyDown?.(event);
   const inside = event.target instanceof Node && event.currentTarget.contains(event.target);
-  if (event.key === "Escape" && inside) event.stopPropagation();
+  if (event.key === "Escape" && inside) {
+    event.stopPropagation();
+    event.nativeEvent.stopPropagation();
+  }
 }
 
 export type PopupPlacementProps = {
