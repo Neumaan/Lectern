@@ -13,6 +13,13 @@ export const uiRoutes = [
   { id: "home", app: "site", path: "/", heading: "Home", javascriptKiB: 100 },
   { id: "help", app: "site", path: "/help", heading: "Help", javascriptKiB: 100 },
   { id: "workspace", app: "web", path: "/app", heading: "Workspace", javascriptKiB: 250 },
+  {
+    id: "help-sign-in",
+    app: "site",
+    path: "/help/sign-in",
+    heading: "Signing in and account access",
+    javascriptKiB: 100,
+  },
 ] as const;
 
 export type AccountPage = { path: string; visitor: "guest" | "customer" | "staff"; heading: string };
