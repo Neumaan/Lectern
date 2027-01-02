@@ -12,9 +12,19 @@ async function ensurePaid(page: Page) {
   await expect(page).toHaveURL(workspaceOrigin + "/app");
   await page.goto("/app/billing");
   const buy = page.getByRole("button", { name: "Choose Starter (Annual)", exact: true });
+  const resume = page.getByRole("link", { name: "Continue checkout", exact: true });
   const active = page.getByRole("heading", { name: "Starter plan", exact: true });
-  await expect.poll(async () => (await buy.isVisible()) || (await active.isVisible())).toBe(true);
+  await expect
+    .poll(async () => (await buy.isVisible()) || (await resume.isVisible()) || (await active.isVisible()))
+    .toBe(true);
   if (await active.isVisible()) return;
+  if (await resume.isVisible()) {
+    const href = await resume.getAttribute("href");
+    const sessionId = href ? /\/session\/(cks_offline_\d+)$/u.exec(href)?.[1] : undefined;
+    if (sessionId === undefined) throw new Error("Expected the pending Dodo session");
+    await payFakeDodoSession(page.request, sessionId);
+    return;
+  }
   let sessionId: string | undefined;
   await page.route(`${defaultProviders.dodo.checkoutOrigin}/**`, (route) => {
     sessionId = /\/session\/(cks_offline_\d+)$/u.exec(route.request().url())?.[1];

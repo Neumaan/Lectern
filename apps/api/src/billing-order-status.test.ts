@@ -1,7 +1,7 @@
 import { expect, onTestFinished, test } from "vitest";
 import { z } from "zod";
 import { isPrivateRpcWritePath, privateAccessErrors } from "@acme/api-contract";
-import { defaultProductSettings } from "@acme/config";
+import { defaultProductSettings, ONBOARDING_MEDIA_TYPE } from "@acme/config";
 import type { Database } from "@acme/db";
 import { tenantIdSchema, type TenantId } from "@acme/ids";
 import { insertStarterPlanOrder, seedDodoStarterRecords, syncDodoPayment } from "./tests/billing-helpers.ts";
@@ -86,9 +86,19 @@ async function fetchOrderStatusTransitions(
   orderId: string,
   seedPaid: () => Promise<void>,
 ) {
-  const pendingReply = await injectPrivateRpc(api, { url, token, input: { orderId } });
+  const pendingReply = await injectPrivateRpc(api, {
+    url,
+    token,
+    input: { orderId },
+    headers: { accept: ONBOARDING_MEDIA_TYPE },
+  });
   await seedPaid();
-  const confirmedReply = await injectPrivateRpc(api, { url, token, input: { orderId } });
+  const confirmedReply = await injectPrivateRpc(api, {
+    url,
+    token,
+    input: { orderId },
+    headers: { accept: ONBOARDING_MEDIA_TYPE },
+  });
   return {
     pending: [pendingReply.statusCode, pendingReply.headers["cache-control"], pendingReply.json()],
     confirmed: [confirmedReply.statusCode, confirmedReply.json()],

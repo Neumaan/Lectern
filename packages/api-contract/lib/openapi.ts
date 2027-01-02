@@ -17,6 +17,7 @@ import { z } from "zod";
 import { privateAccountContract } from "./account-preferences.ts";
 import { configErrorPayloadSchema, operatorConfigContract } from "./config-contract.ts";
 import { publicErrorPayloadSchema, serviceErrorPayloadSchema } from "./errors.ts";
+import { addPrivateBillingProfile } from "./openapi-billing-profile.ts";
 import { privateRpcPrefix } from "./private-rpc-paths.ts";
 import {
   privateSessionOpenApiPaths,
@@ -189,15 +190,17 @@ function alignWorkspaceOperation(operation: Record<string, unknown>) {
   };
 }
 
-function alignPrivateRpcOperation(operation: Record<string, unknown>) {
+function alignPrivateRpcOperation(path: string, operation: Record<string, unknown>) {
   const requestBody = asRecord(operation["requestBody"]);
   const responses = asRecord(operation["responses"]);
+  const success = wrapRpcBody(asRecord(responses?.["200"]));
+  addPrivateBillingProfile(path, success);
   return {
     ...operation,
     security: [{ WorkspaceSession: [] }],
     requestBody: wrapRpcBody(requestBody, requestBody?.["required"] === true),
     responses: {
-      "200": wrapRpcBody(asRecord(responses?.["200"])),
+      "200": success,
       "400": { description: "Bad request", content: rpcErrorContent },
       "401": privateUnauthorizedResponse,
       "403": {
@@ -239,7 +242,7 @@ function alignOperatorOperation(path: string, operation: Record<string, unknown>
 
 function alignPathItem(rawPath: string, item: Record<string, unknown>): Record<string, unknown> {
   const align = rawPath.startsWith(`${privateRpcPrefix}/`)
-    ? alignPrivateRpcOperation
+    ? (op: Record<string, unknown>) => alignPrivateRpcOperation(rawPath, op)
     : (op: Record<string, unknown>) => alignOperatorOperation(rawPath, op);
   const nextItem: Record<string, unknown> = {};
   for (const [method, rawOp] of Object.entries(item)) {

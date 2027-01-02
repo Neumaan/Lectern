@@ -25,6 +25,7 @@ const onboardingProfileFields = new Set([
   "onboardingCopy",
   "creation",
   "onboardingChoices",
+  "rememberedChoicesTtlMs",
   "billingChangePlanLabel",
   "billingCheckoutCancelledReason",
   "billingCheckoutExpiredReason",
