@@ -27,3 +27,14 @@ test("the desktop search shortcut matches the visible button label", async ({ pa
   await expect(page.getByRole("button", { name: /Search/ }).getByText("Search", { exact: true })).toBeVisible();
   await auditAxe(page);
 });
+
+test("organizes account help and opens the sign-in guide on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(`${localOrigins.site}/help`);
+  const account = page.getByRole("region", { name: "Account access" });
+  await expect(account.getByRole("link")).toHaveCount(1);
+  await account.getByRole("link", { name: /Signing in and account access/ }).press("Enter");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Signing in and account access");
+  await fitViewport(page);
+  await auditAxe(page);
+});

@@ -1,11 +1,3 @@
-import { APP_ROUTES } from "@acme/config";
-
-export const signInGuide = {
-  path: `${APP_ROUTES.help}/sign-in`,
-  title: "Signing in and account access",
-  description: "Find your email code, sign in with Google, and check invitation access.",
-} as const;
-
 /** Starlight displays the shortcut with the search text on desktop and only an icon on mobile. */
 export function syncSearchButtonLabel(button: HTMLButtonElement, desktop: boolean): void {
   const label = button.dataset["searchLabel"] ?? button.getAttribute("aria-label");
