@@ -28,9 +28,10 @@ test("the audit registry includes the published help content, injected public ro
     "/help/payments",
     "/help/cancelling",
     "/app",
+    "/help/sign-in",
   ]);
   expect(uiRoutes.map(({ javascriptKiB }) => javascriptKiB)).toEqual([
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 250,
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 250, 100,
   ]);
   expect(appOrigin("site")).toBe("http://site.workspace.localhost:4321");
   expect(appOrigin("web")).toBe("http://workspace.localhost:5173");

@@ -23,7 +23,7 @@ export const starlightOptions = {
       dir: direction,
     },
   },
-  pagefind: false,
+  pagefind: true,
   components: {
     Head: fileURLToPath(new URL("./src/components/RuntimeHead.astro", import.meta.url)),
     ThemeProvider: fileURLToPath(new URL("./src/components/StarlightThemeProvider.astro", import.meta.url)),

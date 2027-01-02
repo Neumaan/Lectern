@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import config from "./lighthouserc.cjs";
+import { appOrigin, uiRoutes } from "./ui-routes.ts";
 
 const budgets = /** @type {const} */ ([
   ["categories:performance", "minScore", 0.95, "median"],
@@ -15,7 +16,12 @@ const seoBudget = /** @type {const} */ (["categories:seo", "minScore", 0.95, "pe
 const scriptBudget = (/** @type {number} */ kib) =>
   /** @type {const} */ (["resource-summary:script:size", "maxNumericValue", kib * 1024, "median"]);
 
-test("configures deterministic three-sample mobile collection for all routes", () => {
+/** @param {string} value */
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
+test("configures deterministic three-sample mobile collection for all audit routes", () => {
   const { collect, upload } = config.ci;
   assert.equal(collect.numberOfRuns, 3);
   assert.equal(upload.target, "filesystem");
@@ -35,29 +41,27 @@ test("configures deterministic three-sample mobile collection for all routes", (
   assert.equal(collect.settings.disableStorageReset, true);
   assert.equal(collect.settings.locale, "en-US");
   assert.deepEqual(
-    collect.url.map((value) => new URL(value).pathname),
-    ["/", "/help", "/app"],
+    collect.url,
+    uiRoutes.map(({ app, path }) => `${appOrigin(app)}${path}`),
   );
 });
 
 test("enforces route-specific performance, accessibility and SEO budgets", () => {
-  const { collect, assert: gate } = config.ci;
+  const { assert: gate } = config.ci;
   assert.deepEqual(
     gate.assertMatrix.map(({ matchingUrlPattern }) => matchingUrlPattern),
-    [
-      "^http://site\\.workspace\\.localhost:4321/$",
-      "^http://site\\.workspace\\.localhost:4321/help/?$",
-      "^http://workspace\\.localhost:5173/app/?$",
-    ],
+    uiRoutes.map(({ app, path }) => `^${escapeRegExp(`${appOrigin(app)}${path}`)}${path === "/" ? "" : "/?"}$`),
   );
-  for (const url of collect.url) {
+  for (const { app, path, javascriptKiB } of uiRoutes) {
+    const url = `${appOrigin(app)}${path}`;
     const matches = gate.assertMatrix.filter(({ matchingUrlPattern }) =>
       new RegExp(matchingUrlPattern, "u").test(url),
     );
     assert.equal(matches.length, 1, url);
-    const routeBudgets = url.endsWith("/app")
-      ? [...budgets, scriptBudget(250)]
-      : [...budgets, scriptBudget(100), seoBudget];
+    const routeBudgets =
+      app === "web"
+        ? [...budgets, scriptBudget(javascriptKiB)]
+        : [...budgets, scriptBudget(javascriptKiB), seoBudget];
     const assertions = Object.fromEntries(
       routeBudgets.map(([audit, limit, value, aggregationMethod]) => [
         audit,
