@@ -123,9 +123,7 @@ function applyRouteMetadata(copy: Readonly<Record<string, string>>, marketing?: 
     return;
   }
   const keys = PUBLIC_SITE_ROUTE_METADATA[parsedRoute.data];
-  const hasMarketingHero =
-    parsedRoute.data === APP_ROUTES.home &&
-    document.querySelector('[data-marketing-headline="hero"], [data-story]') !== null;
+  const hasMarketingHero = parsedRoute.data === APP_ROUTES.home && hasMarketingHeroOnHome(rawRoute);
   const nextTitle = copy[keys.titleKey];
   const nextDesc = copy[keys.descKey];
   if (!hasMarketingHero && nextTitle) updateText(document.querySelector("main h1"), nextTitle);
@@ -156,10 +154,23 @@ function applyFeatures(features: { helpPage: boolean }) {
   }
 }
 
-function applyResolvedDocumentTitle(titleTemplate: string, metaOverride: SearchMetadataOverride | undefined) {
+function hasMarketingHeroOnHome(pathname: string): boolean {
+  return (
+    pathname === APP_ROUTES.home &&
+    document.querySelector('[data-marketing-headline="hero"], [data-story]') !== null
+  );
+}
+
+function applyResolvedDocumentTitle(
+  titleTemplate: string,
+  metaOverride: SearchMetadataOverride | undefined,
+  homeTitleFallback: string | undefined,
+) {
   const appName = document.querySelector(".site-title span")?.textContent?.trim();
-  if (metaOverride && appName) {
-    const nextTitle = formatCopy(titleTemplate, { heading: metaOverride.title, appName });
+  const headingOverride =
+    metaOverride?.title ?? (hasMarketingHeroOnHome(currentPathname()) ? homeTitleFallback : undefined);
+  if (headingOverride && appName) {
+    const nextTitle = formatCopy(titleTemplate, { heading: headingOverride, appName });
     if (document.title !== nextTitle) document.title = nextTitle;
     return;
   }
@@ -182,5 +193,10 @@ export async function refreshRuntimeConfig(options: {
   if (features) applyFeatures(features);
   if (branding) applyBranding(document, branding);
   const titleTemplate = content ? content.copy.titleTemplate : options.builtTitleTemplate;
-  applyResolvedDocumentTitle(titleTemplate, findSearchMetadata(content?.marketing, currentPathname()));
+  const homeTitleFallback = content?.copy["homeTitle"];
+  applyResolvedDocumentTitle(
+    titleTemplate,
+    findSearchMetadata(content?.marketing, currentPathname()),
+    homeTitleFallback,
+  );
 }

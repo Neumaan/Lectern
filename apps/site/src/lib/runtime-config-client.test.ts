@@ -161,6 +161,7 @@ test("does not overwrite homepage h1 with copy.homeTitle when data-story is pres
   });
 
   expect(document.querySelector("main h1")?.textContent).toBe("Write one paragraph.");
+  expect(document.title).toBe("Home | Lectern");
   expect(document.querySelector('meta[name="description"]')?.getAttribute("content")).toBe(
     "Published home description.",
   );
