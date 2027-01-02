@@ -1,7 +1,25 @@
 import { createHash } from "node:crypto";
-import { ValidationFailure } from "@acme/errors";
+import { ForbiddenFailure, ValidationFailure } from "@acme/errors";
+import type { TenantId } from "@acme/ids";
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest, RawServerDefault } from "fastify";
 import type { IncomingMessage, ServerResponse } from "node:http";
+
+export type SignedWebhookOptions = {
+  tenantId: TenantId;
+  signingSecret: string;
+  /** How far the signed timestamp may be from this clock. */
+  toleranceSeconds: number;
+  now?: () => number;
+};
+
+export function assertValidWebhookSignature(eventId: string | undefined): string {
+  if (eventId === undefined) throw new ForbiddenFailure({ code: "FORBIDDEN", reason: "INVALID_SIGNATURE" });
+  return eventId;
+}
+
+export function throwInvalidWebhookEvent(): never {
+  throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["event"] });
+}
 
 export function parseRawJsonBody(rawBody: Buffer): unknown {
   try {

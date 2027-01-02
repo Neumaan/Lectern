@@ -1,19 +1,22 @@
-import { createSign, generateKeyPairSync } from "node:crypto";
-import { request } from "node:http";
-import { createServer } from "node:net";
 import { privateSessionGrantSchema } from "@acme/api-contract";
 import { tenantIdSchema } from "@acme/ids";
 import { afterEach, expect, test } from "vitest";
-import { createLocalHttpServerHarness, readRequestBody } from "../../../tests/fakes/local-http-server.ts";
+import { createLocalHttpServerHarness } from "../../../tests/fakes/local-http-server.ts";
 import { createFakeR2Server, settingsCredentials } from "../../../tests/fakes/r2-bucket-server.ts";
 import { createMigratedPgliteDatabase } from "../../../tests/fakes/runtime-config-harness.ts";
 import { start } from "./index.ts";
 import { runPublicSettingsInit } from "./initialize-public-settings.ts";
 import { changeStaffViaCli, createMigratedAppDatabase, resolveFixtureUserId } from "./tests/helpers.ts";
+import {
+  callHttp as call,
+  clerkKeys as keys,
+  freePort,
+  issuer,
+  signedBudgetToken as signedToken,
+  startFakeClerkApi,
+  workspaceOrigin,
+} from "./tests/outbound-budget-helpers.ts";
 
-const workspaceOrigin = "http://workspace.example.test";
-const issuer = "https://clerk.example.test";
-const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const clerkApi = createLocalHttpServerHarness();
 const r2 = createFakeR2Server({
   now: () => Date.now(),
@@ -21,15 +24,6 @@ const r2 = createFakeR2Server({
 });
 const running: (() => void)[] = [];
 afterEach(async () => (running.splice(0).forEach((s) => s()), await clerkApi.close(), await r2.close()));
-
-function freePort(): Promise<number> {
-  return new Promise((resolve) => {
-    const probe = createServer().listen(0, "127.0.0.1", () => {
-      const address = probe.address();
-      probe.close(() => resolve(typeof address === "object" && address !== null ? address.port : 0));
-    });
-  });
-}
 
 /** Starts the API the way production does: from the environment alone, through `start`. */
 async function startApi(env: NodeJS.ProcessEnv, resources: Parameters<typeof start>[3] = {}): Promise<number> {
@@ -47,63 +41,10 @@ async function startApi(env: NodeJS.ProcessEnv, resources: Parameters<typeof sta
   return port;
 }
 
-function call(
-  port: number,
-  method: "GET" | "POST",
-  path: string,
-  { headers = {}, body = "" }: { headers?: Record<string, string>; body?: string } = {},
-) {
-  return new Promise<{ status: number; body: string }>((resolve, reject) => {
-    const req = request({ host: "127.0.0.1", port, path, method, headers, timeout: 5_000 }, (res) => {
-      let body = "";
-      res.on("data", (chunk: Buffer) => (body += chunk.toString("utf8")));
-      res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
-    });
-    req.on("error", reject);
-    req.end(body);
-  });
-}
+const startClerkApi = (firstLookup: "unavailable" | "slow", mintedJwt?: string) =>
+  startFakeClerkApi(clerkApi, firstLookup, mintedJwt);
 
-function signedToken(extra: Record<string, unknown> = {}): string {
-  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  const nowSeconds = Math.floor(Date.now() / 1_000);
-  const claims = {
-    iss: issuer,
-    azp: workspaceOrigin,
-    sid: "sess_budget",
-    sub: "user_budget",
-    iat: nowSeconds - 5,
-    ...extra,
-  };
-  // Clerk marks session tokens with this header category; @clerk/backend 3.41 rejects a token without it.
-  const header = { alg: "RS256", typ: "JWT", cat: "cl_B7d4PD111AAA" };
-  const unsigned = `${part(header)}.${part({ ...claims, nbf: nowSeconds - 5, exp: nowSeconds + 300 })}`;
-  return `${unsigned}.${createSign("RSA-SHA256").update(unsigned).sign(keys.privateKey).toString("base64url")}`;
-}
-
-function browserSessionToken(): string {
-  return signedToken();
-}
-
-/** A Clerk Backend API whose first session lookup fails with 503 or answers late, and that records what is minted. */
-async function startClerkApi(firstLookup: "unavailable" | "slow", mintedJwt = "minted.workspace.session") {
-  const calls: string[] = [];
-  const minted: unknown[] = [];
-  const base = await clerkApi.start((req, res) => {
-    calls.push(`${req.method ?? ""} ${req.url ?? ""}`);
-    void readRequestBody(req).then(async (body) => {
-      if (req.method === "POST") minted.push(JSON.parse(body));
-      const first = req.method === "GET" && calls.filter((call) => call.startsWith("GET")).length === 1;
-      if (first && firstLookup === "slow") await new Promise((resolve) => setTimeout(resolve, 400));
-      res.writeHead(first && firstLookup === "unavailable" ? 503 : 200, { "content-type": "application/json" });
-      res.end(
-        JSON.stringify(req.method === "POST" ? { jwt: mintedJwt } : { status: "active", user_id: "user_budget" }),
-      );
-      return undefined;
-    });
-  });
-  return { base, calls, minted };
-}
+const browserSessionToken = () => signedToken();
 
 const unavailable = "unavailable";
 test.each([
@@ -165,12 +106,25 @@ test.each([
 );
 
 const refusal = "Invalid CLERK_MAX_ATTEMPTS. It must not exceed HTTP_MAX_ATTEMPTS, the process HTTP budget.";
+const dodoDeadlineRefusal =
+  "Invalid DODO_DEADLINE_MS. It must not exceed HTTP_DEADLINE_MS, the process HTTP budget.";
+const dodoAttemptsRefusal =
+  "Invalid DODO_MAX_ATTEMPTS. It must not exceed HTTP_MAX_ATTEMPTS, the process HTTP budget.";
+const brevoDeadlineRefusal =
+  "Invalid BREVO_DEADLINE_MS. It must not exceed HTTP_DEADLINE_MS, the process HTTP budget.";
 test.each([
   [
     "refuses to start when the Clerk attempts exceed",
     { CLERK_MAX_ATTEMPTS: "2", HTTP_MAX_ATTEMPTS: "1" },
     [refusal],
   ],
+  ["refuses to start when the Dodo deadline exceeds", { DODO_DEADLINE_MS: "9000" }, [dodoDeadlineRefusal]],
+  [
+    "refuses to start when the Dodo attempts exceed",
+    { DODO_MAX_ATTEMPTS: "2", HTTP_MAX_ATTEMPTS: "1" },
+    [dodoAttemptsRefusal],
+  ],
+  ["refuses to start when the Brevo deadline exceeds", { BREVO_DEADLINE_MS: "9000" }, [brevoDeadlineRefusal]],
   // Render and Infisical allow 3 attempts, but only the staging tooling calls them.
   ["starts with HTTP_MAX_ATTEMPTS=2, below the Render and Infisical attempts of", { HTTP_MAX_ATTEMPTS: "2" }, []],
   ["starts with an R2 deadline within", { HTTP_DEADLINE_MS: "4000", R2_DEADLINE_MS: "3000" }, []],

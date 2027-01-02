@@ -4,6 +4,10 @@ export const APP_ROUTES = {
   home: "/",
   help: "/help",
   workspace: "/app",
+  billing: "/app/billing",
+  billingCredits: "/app/billing/credits",
+  billingInvoices: "/app/billing/invoices",
+  billingCheckoutReturn: "/app/billing/checkout/return",
   preferences: "/app/settings/preferences",
   profile: "/app/settings/profile",
   security: "/app/settings/security",
@@ -11,6 +15,8 @@ export const APP_ROUTES = {
   signUp: "/sign-up",
 } as const;
 
+/** Sign-in that returns to the billing page. The marker is fixed, so no address in a link is ever followed. */
+export const BILLING_SIGN_IN_PATH = `${APP_ROUTES.signIn}#billing`;
 export const GOOGLE_SIGN_IN_CALLBACK_PATH = "/sign-in/google";
 /** The workspace server route that turns a verified sign-in into a workspace session cookie. */
 export const SIGN_IN_SESSION_PATH = "/sign-in/session";
@@ -28,9 +34,10 @@ export const ADMIN_CONFIG_PATH = "/admin/config";
 /** The internal configuration prefix and the paths under it, forwarded by the workspace host. */
 export const CONFIG_INTERNAL_PREFIX = "/internal/config";
 export const CONFIG_HISTORY_PATH = `${CONFIG_INTERNAL_PREFIX}/history`;
+/** A staff page asks for billing details with this type. An older page does not, and its schemas refuse new fields. */
+export const CONFIG_BILLING_ACCEPT = "application/json; profile=billing";
 export const LABELS_MEDIA_TYPE = "application/json; profile=labels";
 export const MARKETING_MEDIA_TYPE = "application/json; profile=marketing";
-export const CONFIG_HISTORY_ACCEPT = "application/json; profile=billing";
 export const CONFIG_REVIEW_PATH = `${CONFIG_INTERNAL_PREFIX}/review`;
 export const CONFIG_PUBLISH_PATH = `${CONFIG_INTERNAL_PREFIX}/publish`;
 export const CONFIG_ROLLBACK_PATH = `${CONFIG_INTERNAL_PREFIX}/rollback`;

@@ -1,13 +1,14 @@
 import {
   configCommandOutcomeSchema,
+  configErrorPayloadSchema,
   configHistoryResponseSchema,
   configRepairOutcomeSchema,
   configReviewResponseSchema,
   readinessResponseSchema,
   readinessUnavailableResponseSchema,
-  serviceErrorPayloadSchema,
   staffConsoleAccessPath,
   type ConfigCommandOutcome,
+  type ConfigErrorPayload,
   type ConfigHistory,
   type ConfigPublishRequest,
   type ConfigRepairDeliveryRequest,
@@ -18,7 +19,7 @@ import {
 } from "@acme/api-contract";
 import {
   CONFIG_HISTORY_PATH,
-  MARKETING_MEDIA_TYPE,
+  CONFIG_BILLING_ACCEPT,
   CONFIG_PUBLISH_PATH,
   CONFIG_REPAIR_PATH,
   CONFIG_REVIEW_PATH,
@@ -48,13 +49,15 @@ export type StaffRequestOptions = {
   readonly deadlineMs?: number;
 };
 
+export type CatalogRefusal = NonNullable<ConfigErrorPayload["catalogRefusal"]>;
+
 export type StaffCommonError =
   | { readonly kind: "not-found" }
   | { readonly kind: "signed-out" }
   | { readonly kind: "reverification-required"; readonly requestId?: string }
   | { readonly kind: "rate-limited"; readonly retryAfterSeconds?: number; readonly requestId?: string }
   | { readonly kind: "conflict"; readonly requestId?: string }
-  | { readonly kind: "error"; readonly requestId?: string };
+  | { readonly kind: "error"; readonly requestId?: string; readonly catalogRefusal?: CatalogRefusal };
 
 export type ConfigHistoryResult =
   | { readonly kind: "ok"; readonly data: ConfigHistory }
@@ -78,7 +81,7 @@ function decodeJson(bytes: Uint8Array): unknown {
 }
 
 function parseErrorPayload(bytes: Uint8Array) {
-  const parsed = ignoreUnknownFields(serviceErrorPayloadSchema).safeParse(decodeJson(bytes), { jitless: true });
+  const parsed = ignoreUnknownFields(configErrorPayloadSchema).safeParse(decodeJson(bytes), { jitless: true });
   return parsed.success ? parsed.data : undefined;
 }
 
@@ -130,7 +133,7 @@ async function sendStaffRaw(
   const result = await safeFetch(new URL(path, window.location.origin).href, {
     method,
     headers: {
-      accept: path === READINESS_PATH || path === CONFIG_REPAIR_PATH ? "application/json" : MARKETING_MEDIA_TYPE,
+      accept: path === READINESS_PATH || path === CONFIG_REPAIR_PATH ? "application/json" : CONFIG_BILLING_ACCEPT,
     },
     ...(options.json === undefined ? {} : { json: options.json }),
     raw: true,
@@ -140,6 +143,12 @@ async function sendStaffRaw(
     ...(options.signal === undefined ? {} : { signal: options.signal }),
   });
   return result.isOk() ? result.value : undefined;
+}
+
+function actionError(bytes: Uint8Array) {
+  const payload = parseErrorPayload(bytes);
+  const error = withRequestId("error", payload?.requestId);
+  return payload?.catalogRefusal ? { ...error, catalogRefusal: payload.catalogRefusal } : error;
 }
 
 async function sendStaffJson<T>(
@@ -157,7 +166,7 @@ async function sendStaffJson<T>(
   if (common !== undefined) return common;
   const okStatuses = options.okStatuses ?? [200];
   if (!okStatuses.includes(response.status)) {
-    return withRequestId("error", parseErrorPayload(response.bytes)?.requestId);
+    return actionError(response.bytes);
   }
   const parsed = schema.safeParse(decodeJson(response.bytes), { jitless: true });
   return parsed.success ? { kind: "ok", data: parsed.data } : { kind: "error" };

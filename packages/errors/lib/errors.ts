@@ -37,6 +37,8 @@ export class RateLimitedFailure extends TaggedError("RateLimitedFailure")<{
 export class UpstreamFailure extends TaggedError("UpstreamFailure")<{
   readonly code: "UPSTREAM_ERROR";
   readonly status?: number;
+  /** The provider's own error code, such as `NOT_FOUND`. It never holds free text. */
+  readonly providerCode?: string;
   readonly retryable: boolean;
 }> {}
 

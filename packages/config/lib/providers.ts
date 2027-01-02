@@ -1,17 +1,14 @@
 import { z } from "zod";
 import providerDefaults from "../defaults/providers.json" with { type: "json" };
 import { isHosted, type EnvRecord } from "./deployment-settings.ts";
-import {
-  limitEnvName,
-  limitsFor,
-  parseBoundedIntEnv,
-  parseLimitsEnv,
-  type ConsumerLimits,
-  type LimitsConfig,
-} from "./limits.ts";
+import { limitsFor, type ConsumerLimits } from "./limit-consumers.ts";
+import { limitEnvName, parseBoundedIntEnv, parseLimitsEnv, type LimitsConfig } from "./limits.ts";
 
 /** Reviewed ceilings for provider call budgets. GET calls retry up to `maxAttempts`; other methods never retry. */
 const providerBounds = {
+  dodo: { deadlineMs: { min: 100, max: 10_000 }, maxAttempts: { min: 1, max: 3 } },
+  /** A send is a POST, so one call makes one attempt. The email queue sends again later. */
+  brevo: { deadlineMs: { min: 100, max: 10_000 }, maxAttempts: { min: 1, max: 1 } },
   clerk: { deadlineMs: { min: 100, max: 10_000 }, maxAttempts: { min: 1, max: 3 } },
   r2: { deadlineMs: { min: 500, max: 60_000 }, maxAttempts: { min: 1, max: 3 } },
   sentry: { deadlineMs: { min: 100, max: 5_000 }, maxAttempts: { min: 1, max: 1 } },
@@ -47,6 +44,11 @@ const endpointSchema = z
 
 const providersSchema = z
   .object({
+    // `checkoutOrigin` is where Dodo hosts its payment pages. Test and live mode each have their own.
+    dodo: budgetSchema(providerBounds.dodo)
+      .extend({ apiBaseUrl: endpointSchema, checkoutOrigin: endpointSchema })
+      .strict(),
+    brevo: budgetSchema(providerBounds.brevo).extend({ apiBaseUrl: endpointSchema }).strict(),
     clerk: budgetSchema(providerBounds.clerk).extend({ apiBaseUrl: endpointSchema }).strict(),
     r2: budgetSchema(providerBounds.r2),
     sentry: budgetSchema(providerBounds.sentry),
@@ -100,7 +102,10 @@ export function readEndpoint(env: EnvRecord, name: string, fallback?: string): s
   return raw.replace(/\/+$/u, "");
 }
 
-function readService<P extends "clerk" | "render" | "infisical" | "cloudflare">(env: EnvRecord, provider: P) {
+function readService<P extends "dodo" | "brevo" | "clerk" | "render" | "infisical" | "cloudflare">(
+  env: EnvRecord,
+  provider: P,
+) {
   const name = `${limitEnvName(provider)}_API_BASE_URL`;
   return {
     ...readBudget(env, provider),
@@ -123,6 +128,11 @@ export function parseKeepAwakeBudget(env: EnvRecord): ProvidersConfig["keepAwake
 /** Non-secret provider settings for one environment. Credentials stay in each app's env module or operator shell. */
 export function parseProvidersEnv(env: EnvRecord): ProvidersConfig {
   return {
+    dodo: {
+      ...readService(env, "dodo"),
+      checkoutOrigin: readEndpoint(env, "DODO_CHECKOUT_ORIGIN", defaultProviders.dodo.checkoutOrigin),
+    },
+    brevo: readService(env, "brevo"),
     clerk: readService(env, "clerk"),
     r2: readBudget(env, "r2"),
     sentry: readBudget(env, "sentry"),

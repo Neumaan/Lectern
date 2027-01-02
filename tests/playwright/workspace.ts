@@ -54,6 +54,16 @@ export async function setClerkSessionStatus(
   expect(response.status()).toBe(204);
 }
 
+export async function payFakeDodoSession(request: APIRequestContext, sessionId: string) {
+  const operatorToken = process.env["SLIDES_E2E_OPERATOR_TOKEN"];
+  if (!operatorToken) throw new Error("Missing SLIDES_E2E_OPERATOR_TOKEN from Playwright setup.");
+  const response = await request.post(`http://${localStack.host}:${localStack.ports.api}/__fixture/dodo/pay`, {
+    data: { sessionId },
+    headers: { authorization: `Bearer ${operatorToken}` },
+  });
+  expect(response.status()).toBe(204);
+}
+
 /** The signed-in header after the product name, in keyboard order. */
 export function workspaceHeaderActions(page: Page): Locator[] {
   const header = page.getByRole("banner");
@@ -64,6 +74,11 @@ export function workspaceHeaderActions(page: Page): Locator[] {
     navigation.preferencesLabel,
     navigation.profileLabel,
     navigation.securityLabel,
+    navigation.billingLabel,
   ].map((name) => header.getByRole("link", { name, exact: true }));
-  return [...links, header.getByRole("button", { name: navigation.signOutLabel, exact: true })];
+  return [
+    ...links,
+    header.getByRole("button", { name: defaultPublicContent.uiLabels.searchCommands, exact: true }),
+    header.getByRole("button", { name: navigation.signOutLabel, exact: true }),
+  ];
 }

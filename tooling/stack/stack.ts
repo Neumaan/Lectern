@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { localStack as local } from "@acme/local-stack";
-import { childEnv } from "./stack-environment.ts";
+import { childEnv, type EnvironmentSettings } from "./stack-environment.ts";
 
 type StoppableChild = {
   pid?: number | undefined;
@@ -21,11 +21,8 @@ type Mode = "dev" | "start";
 type AppName = keyof typeof local.ports;
 type App = { name: AppName; entry: string; args: string[]; route: string };
 export type RunningApp = { name: AppName; child: StoppableChild; closed: Promise<void> };
-type StackSettings = {
+type StackSettings = EnvironmentSettings & {
   appsRoot: string;
-  host: string;
-  workspaceHost: string;
-  ports: Readonly<Record<AppName, number>>;
   startupDeadline: number;
   shutdownDeadline: number;
 };

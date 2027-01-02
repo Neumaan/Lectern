@@ -157,6 +157,14 @@ const retryApplied = [
   "0009_account_preferences_instructions.sql",
   "0010_account_profile_display_name.sql",
   "0011_account_profiles.sql",
+  "0012_credit_ledger.sql",
+  "0013_email_messages.sql",
+  "0014_billing_orders.sql",
+  "0015_subscriptions.sql",
+  "0016_plan_changes.sql",
+  "0017_billing_runs.sql",
+  "0018_billing_report.sql",
+  "0019_validate_billing_report.sql",
 ];
 
 /** Fails the release on a conflicting table, retries after removing it, and returns the final ledger. */

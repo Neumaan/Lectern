@@ -36,6 +36,21 @@ export const limitsBounds = {
   emailChangeSignInWindowSeconds: { min: 300, max: 3_600 },
   staffSecondFactorMaxAgeSeconds: { min: 300, max: 3_600 },
   settingsDeliveryMaxAttempts: { min: 1, max: 10 },
+  catalogCheckDeadlineMs: { min: 200, max: 10_000 },
+  // Dodo allows a business 40 requests a second, and every other billing call shares that allowance.
+  catalogCheckMaxParallel: { min: 1, max: 20 },
+  // Dodo accepts 15 minutes to 24 hours. An hour less keeps every retry inside the 24 hours it remembers a key.
+  // Source: https://docs.dodopayments.com/api-reference/checkout-sessions/create.md
+  checkoutSessionMinutes: { min: 15, max: 1_380 },
+  // Dodo gives up on a webhook after 30 seconds. The rest of that time belongs to the database.
+  // Source: https://docs.dodopayments.com/developer-resources/webhooks.md
+  purchaseSyncDeadlineMs: { min: 1_000, max: 20_000 },
+  dodoWebhookToleranceSeconds: { min: 60, max: 600 },
+  emailMaxAttempts: { min: 1, max: 20 },
+  emailBaseRetryMs: { min: 1_000, max: 3_600_000 },
+  emailMaxRetryMs: { min: 1_000, max: 86_400_000 },
+  // Longer than any Brevo deadline, so no other instance takes a message while its send can still be answered.
+  emailClaimMs: { min: 30_000, max: 600_000 },
   eventReplayHistory: { min: 1, max: 1_000 },
   renderMonthlyInstanceHours: { min: 1, max: 10_000 },
   renderIdleSuspendMinutes: { min: 1, max: 1_440 },
@@ -76,6 +91,15 @@ const limitsObjectSchema = z
     emailChangeSignInWindowSeconds: boundedLimit(limitsBounds.emailChangeSignInWindowSeconds),
     staffSecondFactorMaxAgeSeconds: boundedLimit(limitsBounds.staffSecondFactorMaxAgeSeconds),
     settingsDeliveryMaxAttempts: boundedLimit(limitsBounds.settingsDeliveryMaxAttempts),
+    catalogCheckDeadlineMs: boundedLimit(limitsBounds.catalogCheckDeadlineMs),
+    catalogCheckMaxParallel: boundedLimit(limitsBounds.catalogCheckMaxParallel),
+    checkoutSessionMinutes: boundedLimit(limitsBounds.checkoutSessionMinutes),
+    purchaseSyncDeadlineMs: boundedLimit(limitsBounds.purchaseSyncDeadlineMs),
+    dodoWebhookToleranceSeconds: boundedLimit(limitsBounds.dodoWebhookToleranceSeconds),
+    emailMaxAttempts: boundedLimit(limitsBounds.emailMaxAttempts),
+    emailBaseRetryMs: boundedLimit(limitsBounds.emailBaseRetryMs),
+    emailMaxRetryMs: boundedLimit(limitsBounds.emailMaxRetryMs),
+    emailClaimMs: boundedLimit(limitsBounds.emailClaimMs),
     eventReplayHistory: boundedLimit(limitsBounds.eventReplayHistory),
     renderMonthlyInstanceHours: boundedLimit(limitsBounds.renderMonthlyInstanceHours),
     renderIdleSuspendMinutes: boundedLimit(limitsBounds.renderIdleSuspendMinutes),
@@ -88,8 +112,16 @@ export const limitsSchema = limitsObjectSchema
     "httpMaxBackoffMs must be greater than or equal to httpBaseBackoffMs.",
   )
   .refine(
+    (value) => value.emailMaxRetryMs >= value.emailBaseRetryMs,
+    "emailMaxRetryMs must be greater than or equal to emailBaseRetryMs.",
+  )
+  .refine(
     (value) => value.sessionExchangeDeadlineMs < value.signInSessionDeadlineMs,
     "sessionExchangeDeadlineMs must be shorter than signInSessionDeadlineMs, which includes it.",
+  )
+  .refine(
+    (value) => value.catalogCheckDeadlineMs < value.sessionExchangeDeadlineMs,
+    "catalogCheckDeadlineMs must be shorter than sessionExchangeDeadlineMs, the workspace server's wait for the API.",
   );
 
 export type LimitsConfig = z.infer<typeof limitsSchema>;
@@ -140,140 +172,4 @@ export function parseLimitsEnv(env: EnvRecord): LimitsConfig {
   if (!result.success)
     throw new Error(`Invalid limits. ${result.error.issues.map((issue) => issue.message).join(" ")}`);
   return result.data;
-}
-
-/** The options each consumer takes. A server package declares the same names as its own parameters. */
-export type ConsumerLimits = {
-  database: {
-    connectTimeoutMs: number;
-    idleTimeoutMs: number;
-    statementTimeoutMs: number;
-    maxConnections: number;
-  };
-  /** The advisory lock every migration runner of one database takes before it reads the ledger. */
-  migrationLock: { key: number; timeoutMs: number; retryMs: number };
-  http: { deadlineMs: number; maxAttempts: number; baseBackoffMs: number; maxBackoffMs: number };
-  storage: { temporaryCopyTtlMs: number; maxSignedUrlLifetimeMs: number };
-  /**
-   * `shellDeadlineMs` bounds each workspace and sign-in page's read of the published content and features.
-   * `clerkRequestDeadlineMs` bounds each Clerk request the browser makes over the visitor's own network,
-   * so it is separate from the provider's server-side `clerk.deadlineMs`.
-   * `maxRequestBytes` caps each body the workspace server forwards to the API.
-   * `themeCookieMaxAgeSeconds` is how long the browser keeps the saved theme for the first paint.
-   */
-  workspaceAccess: {
-    handoffDeadlineMs: number;
-    exchangeDeadlineMs: number;
-    checkDeadlineMs: number;
-    shellDeadlineMs: number;
-    clerkRequestDeadlineMs: number;
-    maxRequestBytes: number;
-    themeCookieMaxAgeSeconds: number;
-  };
-  workspaceSession: {
-    lifetimeSeconds: number;
-    staffLifetimeSeconds: number;
-    customerMaxAgeSeconds: number;
-    /** Sign-out everywhere reads the active sessions in pages of `listPageSize`, at most `listMaxPages` of them. */
-    listPageSize: number;
-    listMaxPages: number;
-  };
-  /** How far a signed webhook's timestamp may be from the API's clock. */
-  clerkWebhook: { toleranceSeconds: number };
-  emailChange: { emailChangeSignInWindowSeconds: number };
-  staffAuthorization: { staffSecondFactorMaxAgeSeconds: number };
-  settingsDelivery: { maxAttempts: number };
-  eventStream: { maxHistory: number };
-  /** The Render workspace allowance the API draws on, and how long Render waits before suspending it. */
-  renderBudget: { monthlyInstanceHours: number; idleSuspendMinutes: number };
-};
-
-export type LimitConsumer = keyof ConsumerLimits;
-
-type ReadLimit = (key: keyof LimitsConfig) => number;
-
-/**
- * Which limits.json key feeds each option of each consumer. `limitsFor` and `limitKeysFor` both read this table.
- * Each entry must read each key unconditionally and exactly once, so `limitKeysFor` sees every key in option order.
- */
-const consumerOptions: { readonly [C in LimitConsumer]: (read: ReadLimit) => ConsumerLimits[C] } = {
-  database: (read) => ({
-    connectTimeoutMs: read("dbConnectTimeoutMs"),
-    idleTimeoutMs: read("dbIdleTimeoutMs"),
-    statementTimeoutMs: read("dbStatementTimeoutMs"),
-    maxConnections: read("dbMaxConnections"),
-  }),
-  migrationLock: (read) => ({
-    key: read("migrationLockKey"),
-    timeoutMs: read("migrationLockTimeoutMs"),
-    retryMs: read("migrationLockRetryMs"),
-  }),
-  http: (read) => ({
-    deadlineMs: read("httpDeadlineMs"),
-    maxAttempts: read("httpMaxAttempts"),
-    baseBackoffMs: read("httpBaseBackoffMs"),
-    maxBackoffMs: read("httpMaxBackoffMs"),
-  }),
-  storage: (read) => ({
-    temporaryCopyTtlMs: read("temporaryCopyTtlMs"),
-    maxSignedUrlLifetimeMs: read("maxSignedUrlLifetimeMs"),
-  }),
-  workspaceAccess: (read) => ({
-    handoffDeadlineMs: read("signInSessionDeadlineMs"),
-    exchangeDeadlineMs: read("sessionExchangeDeadlineMs"),
-    checkDeadlineMs: read("sessionCheckDeadlineMs"),
-    shellDeadlineMs: read("signInShellDeadlineMs"),
-    clerkRequestDeadlineMs: read("signInClerkDeadlineMs"),
-    maxRequestBytes: read("workspaceRequestMaxBytes"),
-    themeCookieMaxAgeSeconds: read("themeCookieMaxAgeSeconds"),
-  }),
-  workspaceSession: (read) => ({
-    lifetimeSeconds: read("workspaceSessionLifetimeSeconds"),
-    staffLifetimeSeconds: read("staffWorkspaceSessionLifetimeSeconds"),
-    customerMaxAgeSeconds: read("customerSessionMaxAgeSeconds"),
-    listPageSize: read("sessionListPageSize"),
-    listMaxPages: read("sessionListMaxPages"),
-  }),
-  clerkWebhook: (read) => ({ toleranceSeconds: read("clerkWebhookToleranceSeconds") }),
-  emailChange: (read) => ({ emailChangeSignInWindowSeconds: read("emailChangeSignInWindowSeconds") }),
-  staffAuthorization: (read) => ({ staffSecondFactorMaxAgeSeconds: read("staffSecondFactorMaxAgeSeconds") }),
-  settingsDelivery: (read) => ({ maxAttempts: read("settingsDeliveryMaxAttempts") }),
-  eventStream: (read) => ({ maxHistory: read("eventReplayHistory") }),
-  renderBudget: (read) => ({
-    monthlyInstanceHours: read("renderMonthlyInstanceHours"),
-    idleSuspendMinutes: read("renderIdleSuspendMinutes"),
-  }),
-};
-
-export const limitConsumers: readonly LimitConsumer[] = [
-  "database",
-  "migrationLock",
-  "http",
-  "storage",
-  "workspaceAccess",
-  "workspaceSession",
-  "clerkWebhook",
-  "emailChange",
-  "staffAuthorization",
-  "settingsDelivery",
-  "eventStream",
-  "renderBudget",
-];
-
-/**
- * The budget one consumer receives, named as that consumer's options. The composition root passes it in,
- * so server packages never import this package.
- */
-export function limitsFor<C extends LimitConsumer>(consumer: C, limits: LimitsConfig): ConsumerLimits[C] {
-  return consumerOptions[consumer]((key) => limits[key]);
-}
-
-/** The limits.json keys one consumer reads, in its option order. Env readers and generators use these names. */
-export function limitKeysFor(consumer: LimitConsumer): readonly (keyof LimitsConfig)[] {
-  const keys: (keyof LimitsConfig)[] = [];
-  consumerOptions[consumer]((key) => {
-    keys.push(key);
-    return defaultLimits[key];
-  });
-  return keys;
 }

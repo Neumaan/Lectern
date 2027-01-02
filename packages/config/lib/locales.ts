@@ -1,6 +1,7 @@
 import { z } from "zod";
 import localizationDefaults from "../defaults/localization.json" with { type: "json" };
 
+export const dayMs = 86_400_000;
 export const publicLocalizationPath = "/public/localization";
 
 function isValidLocale(value: string): boolean {

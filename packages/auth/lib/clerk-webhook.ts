@@ -1,40 +1,25 @@
 import { z } from "zod";
+import {
+  verifyStandardWebhook,
+  webhookSigningSecretSchema,
+  type WebhookVerification,
+} from "./standard-webhook.ts";
 import { providerSubjectSchema } from "./workspace-session.ts";
 
-const secretPrefix = "whsec_";
-const base64 = z.base64().min(4);
-export const clerkWebhookSigningSecretSchema = z
-  .string()
-  .startsWith(secretPrefix)
-  .refine((secret) => base64.safeParse(secret.slice(secretPrefix.length)).success);
+export const clerkWebhookSigningSecretSchema = webhookSigningSecretSchema.startsWith("whsec_");
 
 const svixHeaders = z.object({
-  "svix-id": z.string().regex(/^[A-Za-z0-9_-]{1,128}$/u),
-  "svix-timestamp": z.string().regex(/^\d{1,15}$/u),
-  "svix-signature": z.string(),
+  "svix-id": z.unknown(),
+  "svix-timestamp": z.unknown(),
+  "svix-signature": z.unknown(),
 });
 
 /** Verify the original body bytes and return the signed Svix message ID for deduplication. */
-export async function verifyClerkWebhook(
-  body: Uint8Array,
-  headers: unknown,
-  { signingSecret, toleranceSeconds, nowMs }: { signingSecret: string; toleranceSeconds: number; nowMs: number },
-) {
+export async function verifyClerkWebhook(body: Uint8Array, headers: unknown, verification: WebhookVerification) {
   const parsed = svixHeaders.safeParse(headers);
   if (!parsed.success) return undefined;
-  const { "svix-id": id, "svix-timestamp": timestamp, "svix-signature": signatures } = parsed.data;
-  if (Math.abs(Math.floor(nowMs / 1_000) - Number(timestamp)) > toleranceSeconds) return undefined;
-
-  const signed = Buffer.concat([Buffer.from(`${id}.${timestamp}.`), body]);
-  const keyBytes = Buffer.from(signingSecret.slice(secretPrefix.length), "base64");
-  const key = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
-  for (const signature of signatures.split(" ")) {
-    if (/^v1,[A-Za-z0-9+/]{43}=$/u.test(signature)) {
-      const bytes = Buffer.from(signature.slice(3), "base64");
-      if (await crypto.subtle.verify("HMAC", key, bytes, signed)) return id;
-    }
-  }
-  return undefined;
+  const { "svix-id": id, "svix-timestamp": timestamp, "svix-signature": signature } = parsed.data;
+  return verifyStandardWebhook(body, { id, timestamp, signature }, verification);
 }
 
 const eventType = z.object({ type: z.string().min(1) });

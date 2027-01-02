@@ -1,4 +1,6 @@
 import {
+  CONFIG_BILLING_ACCEPT,
+  isBillingProfileField,
   LABELS_MEDIA_TYPE,
   MARKETING_MEDIA_TYPE,
   originalUiLabels,
@@ -10,9 +12,10 @@ import {
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4";
 import { z } from "zod";
-import { privateAccountContract, privateRpcPrefix } from "./account-preferences.ts";
-import { operatorConfigContract } from "./config-contract.ts";
+import { privateAccountContract } from "./account-preferences.ts";
+import { configErrorPayloadSchema, operatorConfigContract } from "./config-contract.ts";
 import { publicErrorPayloadSchema, serviceErrorPayloadSchema } from "./errors.ts";
+import { privateRpcPrefix } from "./private-rpc-paths.ts";
 import {
   privateSessionOpenApiPaths,
   privateUnauthorizedResponse,
@@ -26,7 +29,6 @@ function createGenerator() {
   });
 }
 
-// Source: https://orpc.dev/docs/openapi/openapi-specification
 export async function generateOpenApiDocument() {
   const doc = await createGenerator().generate(contract, {
     info: {
@@ -44,6 +46,7 @@ export async function generateOpenApiDocument() {
 }
 
 const pendingDeliveryPaths = new Set<string>([CONFIG_PUBLISH_PATH, CONFIG_ROLLBACK_PATH, CONFIG_REPAIR_PATH]);
+const catalogCheckPaths = new Set<string>([CONFIG_PUBLISH_PATH, CONFIG_ROLLBACK_PATH]);
 
 const rpcErrorEnvelopeRef = {
   type: "object",
@@ -126,35 +129,44 @@ function describeLabels(value: unknown, extended: boolean): boolean {
   return found;
 }
 
-function stripMarketing(value: unknown): boolean {
-  if (!isObject(value) && !Array.isArray(value)) return false;
-  let found = false;
-  for (const [key, child] of Object.entries(value)) {
-    if (key === "properties" && isObject(child) && "marketing" in child) {
-      delete child["marketing"];
-      found = true;
-    }
-    found = stripMarketing(child) || found;
-  }
-  return found;
+function stripFields(value: unknown, omit: (field: string) => boolean): boolean {
+  if (Array.isArray(value)) return value.map((child) => stripFields(child, omit)).includes(true);
+  if (!isObject(value)) return false;
+  const properties = value["properties"];
+  const removed = isObject(properties) ? Object.keys(properties).filter(omit) : [];
+  if (isObject(properties))
+    value["properties"] = Object.fromEntries(Object.entries(properties).filter(([key]) => !omit(key)));
+  if (Array.isArray(value["required"]))
+    value["required"] = z
+      .array(z.string())
+      .parse(value["required"])
+      .filter((key) => !omit(key));
+  return (
+    Object.values(value)
+      .map((child) => stripFields(child, omit))
+      .includes(true) || removed.length > 0
+  );
 }
 
+const isMarketingField = (field: string) => field === "marketing";
 function addLabelProfile(response: unknown) {
   const content = asRecord(response)?.["content"];
   if (!isObject(content)) return;
   const json = content["application/json"];
   const marketing = structuredClone(json);
   const hasLabels = describeLabels(marketing, true);
-  const hasMarketing = stripMarketing(structuredClone(json));
+  const hasMarketing = stripFields(json, isMarketingField);
   if (!hasLabels && !hasMarketing) return;
+  content[CONFIG_BILLING_ACCEPT] = structuredClone(marketing);
+  stripFields(marketing, isBillingProfileField);
+  stripFields(json, isBillingProfileField);
   if (hasLabels) {
     const labels = structuredClone(json);
     describeLabels(labels, true);
-    stripMarketing(labels);
+    stripFields(labels, isMarketingField);
     content[LABELS_MEDIA_TYPE] = labels;
   }
   describeLabels(json, false);
-  stripMarketing(json);
   if (hasMarketing) content[MARKETING_MEDIA_TYPE] = marketing;
 }
 
@@ -201,15 +213,18 @@ function alignOperatorOperation(path: string, operation: Record<string, unknown>
   if (!responses) return operation;
   addLabelProfile(responses["200"]);
   const flatError = jsonContent({ $ref: "#/components/schemas/ServiceErrorPayload" });
+  const checkError = catalogCheckPaths.has(path)
+    ? { ...flatError, [CONFIG_BILLING_ACCEPT]: { schema: { $ref: "#/components/schemas/ConfigErrorPayload" } } }
+    : flatError;
   const nextResponses: Record<string, unknown> = {
     "200": responses["200"],
-    "400": { description: "Validation error", content: flatError },
+    "400": { description: "Validation error", content: checkError },
     "403": { description: "Forbidden", content: flatError },
     "404": { description: "Not found", content: flatError },
     "409": { description: "Conflict or stale write", content: flatError },
     "429": rateLimitedResponse,
     "500": { description: "Internal error", content: flatError },
-    "503": { description: "Service unavailable", content: flatError },
+    "503": { description: "Service unavailable", content: checkError },
   };
   if (pendingDeliveryPaths.has(path) && responses["200"] !== undefined) {
     nextResponses["202"] = {
@@ -261,6 +276,9 @@ export async function generateInternalOpenApiDocument() {
         },
         ServiceErrorPayload: {
           schema: serviceErrorPayloadSchema,
+        },
+        ConfigErrorPayload: {
+          schema: configErrorPayloadSchema,
         },
       },
     },

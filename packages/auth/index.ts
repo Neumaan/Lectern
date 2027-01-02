@@ -24,3 +24,4 @@ export {
   parseClerkAccountEvent,
   verifyClerkWebhook,
 } from "./lib/clerk-webhook.ts";
+export { verifyStandardWebhook, webhookSigningSecretSchema } from "./lib/standard-webhook.ts";

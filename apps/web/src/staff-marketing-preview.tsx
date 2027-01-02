@@ -1,6 +1,52 @@
-import { marketingSettingsFor, type ProductSettings, type UiLabels } from "@acme/config";
+import {
+  formatCopy,
+  marketingSettingsFor,
+  type ProductSettings,
+  type PublicCopy,
+  type UiLabels,
+} from "@acme/config";
+import { Alert, Badge } from "@acme/ui";
 
 declare const __PUBLIC_SITE_ORIGIN__: string;
+
+export function ReviewChangesContent({
+  copy,
+  notForSale = [],
+  changedFields,
+}: {
+  copy: PublicCopy;
+  notForSale?: readonly { label: string; intervalMonths?: number | undefined }[] | undefined;
+  changedFields: readonly string[];
+}) {
+  const names = notForSale.map(({ label, intervalMonths }) =>
+    intervalMonths === undefined
+      ? label
+      : formatCopy(copy.staffConsolePlanInterval, { plan: label, months: intervalMonths }),
+  );
+  return (
+    <>
+      {names.length > 0 && (
+        <Alert variant="warning" title={copy.staffConsoleNotForSale}>
+          {names.join(", ")}
+        </Alert>
+      )}
+      {changedFields.length === 0 ? (
+        <p className="text-muted-foreground">{copy.staffConsoleNoChangesMessage}</p>
+      ) : (
+        <div>
+          <p className="text-sm font-medium">{copy.staffConsoleChangedFieldsLabel}</p>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {changedFields.map((field) => (
+              <li key={field}>
+                <Badge variant="secondary">{field}</Badge>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}
 
 export function MarketingPreview({ uiLabels, settings }: { uiLabels: UiLabels; settings: ProductSettings }) {
   const { artwork, motionPreset, defaultBillingInterval } = marketingSettingsFor(settings);

@@ -66,7 +66,8 @@ function resolveAllowedOrigin(
     route === staffConsoleAccessPath ||
     path === staffConsoleAccessPath ||
     path === privateRpcPrefix ||
-    path.startsWith(`${privateRpcPrefix}/`)
+    path.startsWith(`${privateRpcPrefix}/`) ||
+    path.startsWith("/private/billing/invoices/")
   ) {
     return undefined;
   }

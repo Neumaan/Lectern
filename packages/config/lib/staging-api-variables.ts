@@ -1,4 +1,5 @@
-import { defaultLimits, limitEnvName, limitKeysFor } from "./limits.ts";
+import { limitKeysFor } from "./limit-consumers.ts";
+import { defaultLimits, limitEnvName } from "./limits.ts";
 
 // The parts of the staging declaration that fix API constants.
 type ApiConstantSource = {

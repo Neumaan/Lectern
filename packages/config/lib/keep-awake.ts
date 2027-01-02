@@ -1,5 +1,6 @@
 import { invalidEnvironmentMessage, resolveProfile, type EnvRecord } from "./deployment-settings.ts";
-import { limitsFor, parseLimitsEnv, type ConsumerLimits } from "./limits.ts";
+import { limitsFor, type ConsumerLimits } from "./limit-consumers.ts";
+import { parseLimitsEnv } from "./limits.ts";
 import { parseKeepAwakeBudget, readEndpoint, type ProvidersConfig } from "./providers.ts";
 
 const targetName = "KEEP_AWAKE_TARGET_ORIGIN";

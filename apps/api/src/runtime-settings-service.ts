@@ -1,9 +1,10 @@
 import {
-  configPublishRequestSchema,
-  configRepairDeliveryRequestSchema,
-  configReviewRequestSchema,
-  configRollbackRequestSchema,
+  configPublishRequestSchema as publishRequestSchema,
+  configRepairDeliveryRequestSchema as repairDeliveryRequestSchema,
+  configReviewRequestSchema as reviewRequestSchema,
+  configRollbackRequestSchema as rollbackRequestSchema,
 } from "@acme/api-contract";
+import { checkCatalog, offersNotForSale, type BillingSettings } from "@acme/billing";
 import { canRepairConfigDelivery, evaluateConfigAccess, type ConfigAction, type ConfigActor } from "@acme/authz";
 import {
   billingCatalogFor,
@@ -13,6 +14,8 @@ import {
   type PublishedSettingsEnvelope,
 } from "@acme/config";
 import {
+  prepareConfigMutation,
+  previousBillingCatalogs,
   UnknownCommitOutcomeFailure,
   computeConfigRequestHash,
   getActiveConfigEnvelope,
@@ -27,13 +30,9 @@ import {
 } from "@acme/db";
 import { ForbiddenFailure, NotFoundFailure, ValidationFailure } from "@acme/errors";
 import type { TenantId } from "@acme/ids";
-import { requireVisibleLabels } from "./label-profile.ts";
+import { CatalogRefusedError, requireRecommendedPlan } from "./catalog-refusal.ts";
+import { requireVisibleBilling, requireVisibleLabels } from "./label-profile.ts";
 import type { DeliveryResult, PublicSettingsStore } from "./public-settings-store.ts";
-
-const publishRequestSchema = configPublishRequestSchema;
-const rollbackRequestSchema = configRollbackRequestSchema;
-const reviewRequestSchema = configReviewRequestSchema;
-const repairDeliveryRequestSchema = configRepairDeliveryRequestSchema;
 
 type ConfigCommandOutcome = {
   readonly status: "delivered" | "pending_delivery";
@@ -46,7 +45,14 @@ type ConfigCommandOutcome = {
   readonly envelope: PublishedSettingsEnvelope;
 };
 
-type ServiceDeps = { database: Database; publicCopy: PublicSettingsStore; initial?: ProductSettings | undefined };
+type ServiceDeps = {
+  billing?: BillingSettings | undefined;
+  database: Database;
+  publicCopy: PublicSettingsStore;
+  initial?: ProductSettings | undefined;
+  onCatalogPublished?: (() => Promise<void> | void) | undefined;
+  logger?: { warn: (obj: Record<string, unknown>, msg?: string) => void } | undefined;
+};
 
 function requireConfigAction(actor: ConfigActor | undefined, action: ConfigAction): ConfigActor {
   const decision = evaluateConfigAccess({ actor, action });
@@ -103,19 +109,58 @@ async function deliverNewest(deps: ServiceDeps, tenantId: TenantId, requested: P
   return { ...delivery, skippedAsStale: superseded || delivery.skippedAsStale };
 }
 
+async function notifyCatalogPublished(deps: ServiceDeps): Promise<void> {
+  if (deps.onCatalogPublished === undefined) return;
+  try {
+    await deps.onCatalogPublished();
+  } catch (error) {
+    deps.logger?.warn(
+      { errCode: error instanceof Error ? error.name : "UNKNOWN_ERROR" },
+      "Catalog reconciliation hook failed",
+    );
+  }
+}
+
 async function finalizeDelivery(
   deps: ServiceDeps,
   tenantId: TenantId,
   result: ConfigMutationResult,
+  notifyCatalog = false,
 ): Promise<ConfigCommandOutcome> {
-  return buildOutcome(result, await deliverNewest(deps, tenantId, result.envelope));
+  const outcome = buildOutcome(result, await deliverNewest(deps, tenantId, result.envelope));
+  if (notifyCatalog && !result.replayed) await notifyCatalogPublished(deps);
+  return outcome;
 }
 
 async function runWithReconcile(
   deps: ServiceDeps,
   lookup: { tenantId: TenantId; operation: "publish" | "rollback"; idempotencyKey: string; requestHash: string },
+  input: { expectedVersion: number } & ({ settings: ProductSettings } | { sourceVersion: number }),
   commit: () => Promise<ConfigMutationResult>,
 ): Promise<ConfigMutationResult> {
+  const { tenantId } = lookup;
+  const prepared = await deps.database.withTenant(tenantId, async (tx) => {
+    const base = await prepareConfigMutation(tx, { ...lookup, expectedVersion: input.expectedVersion });
+    if ("replay" in base) return base;
+    const active = base.active ? await getConfigVersion(tx, tenantId, base.active) : undefined;
+    const next =
+      "settings" in input ? input.settings : (await getConfigVersion(tx, tenantId, input.sourceVersion))?.settings;
+    if (!next) throw new NotFoundFailure({ code: "NOT_FOUND" });
+    return { active: active?.settings ?? deps.initial, next };
+  });
+  if ("replay" in prepared) return prepared.replay;
+  const { active, next } = prepared;
+  // No transaction spans a provider request. The write rechecks the receipt and version under the same lock.
+  const refusal = await checkCatalog(
+    billingCatalogFor(active),
+    billingCatalogFor(next),
+    deps.billing,
+    async () => {
+      const prior = await deps.database.withTenant(tenantId, (tx) => previousBillingCatalogs(tx, tenantId));
+      return [billingCatalogFor(deps.initial), ...prior];
+    },
+  );
+  if (refusal) throw new CatalogRefusedError(refusal);
   try {
     return await commit();
   } catch (error) {
@@ -126,17 +171,12 @@ async function runWithReconcile(
   }
 }
 
-function requireRecommendedPlan(settings: ProductSettings) {
-  const key = settings.marketing?.recommendedPlan;
-  if (key == null || billingCatalogFor(settings).plans.some((plan) => plan.key === key)) return;
-  throw new ValidationFailure({
-    code: "VALIDATION_ERROR",
-    fields: ["marketing"],
-    issues: [{ path: "settings.marketing.recommendedPlan", message: "Choose a plan in the billing catalog." }],
-  });
-}
-
-async function executeReview(deps: ServiceDeps, actor: ConfigActor | undefined, raw: unknown) {
+async function executeReview(
+  deps: ServiceDeps,
+  actor: ConfigActor | undefined,
+  raw: unknown,
+  includeOffers: boolean,
+) {
   const authorized = requireConfigAction(actor, "publish");
   const parsed = reviewRequestSchema.safeParse(raw);
   if (!parsed.success) throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["settings"] });
@@ -144,15 +184,21 @@ async function executeReview(deps: ServiceDeps, actor: ConfigActor | undefined, 
   const active = await deps.database.withTenant(authorized.tenantId, (tx) =>
     getActiveConfigEnvelope(tx, authorized.tenantId),
   );
+  const billing = billingCatalogFor(parsed.data.settings);
   return {
     activeVersion: active?.settingsVersion ?? 0,
     currentSettings: active?.settings ?? null,
-    candidate: parsed.data.settings,
+    candidate: { ...parsed.data.settings, billing },
     changedFields: changedSettingsFields(active?.settings, parsed.data.settings),
+    ...(includeOffers && { notForSale: offersNotForSale(billing) }),
   };
 }
-
-async function executePublish(deps: ServiceDeps, actor: ConfigActor | undefined, raw: unknown, extended: boolean) {
+async function executePublish(
+  deps: ServiceDeps,
+  actor: ConfigActor | undefined,
+  raw: unknown,
+  visibility: { extended: boolean; billing: boolean },
+) {
   const authorized = requireConfigAction(actor, "publish");
   const parsed = publishRequestSchema.safeParse(raw);
   if (!parsed.success) throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["publish"] });
@@ -168,18 +214,19 @@ async function executePublish(deps: ServiceDeps, actor: ConfigActor | undefined,
   const committed = await runWithReconcile(
     deps,
     { tenantId: authorized.tenantId, operation: "publish", idempotencyKey: input.idempotencyKey, requestHash },
+    input,
     () =>
       deps.database.withTenant(authorized.tenantId, (tx) =>
         publishConfigVersion(tx, command, (active, next) => {
           const current = active ?? deps.initial;
-          requireVisibleLabels(current?.uiLabels, extended);
+          requireVisibleLabels(current?.uiLabels, visibility.extended);
+          requireVisibleBilling(current, visibility.billing);
           return retainsBillingKeys(current, next);
         }),
       ),
   );
-  return finalizeDelivery(deps, authorized.tenantId, committed);
+  return finalizeDelivery(deps, authorized.tenantId, committed, true);
 }
-
 async function executeRollback(deps: ServiceDeps, actor: ConfigActor | undefined, raw: unknown) {
   const authorized = requireConfigAction(actor, "rollback");
   const parsed = rollbackRequestSchema.safeParse(raw);
@@ -195,12 +242,13 @@ async function executeRollback(deps: ServiceDeps, actor: ConfigActor | undefined
   const committed = await runWithReconcile(
     deps,
     { tenantId: authorized.tenantId, operation: "rollback", idempotencyKey: input.idempotencyKey, requestHash },
+    input,
     () =>
       deps.database.withTenant(authorized.tenantId, (tx) =>
         rollbackConfigVersion(tx, command, retainsBillingKeys),
       ),
   );
-  return finalizeDelivery(deps, authorized.tenantId, committed);
+  return finalizeDelivery(deps, authorized.tenantId, committed, true);
 }
 
 async function executeRepair(deps: ServiceDeps, actor: ConfigActor | undefined, raw: unknown = {}) {
@@ -233,9 +281,10 @@ export function createRuntimeSettingsService(deps: ServiceDeps) {
       const seed = history.activeVersion === 0 ? deps.initial : undefined;
       return includeDefaults ? { ...history, billingDefaults: billingCatalogFor(seed) } : history;
     },
-    review: (actor: ConfigActor | undefined, raw: unknown) => executeReview(deps, actor, raw),
-    publish: (actor: ConfigActor | undefined, raw: unknown, extended = false) =>
-      executePublish(deps, actor, raw, extended),
+    review: (actor: ConfigActor | undefined, raw: unknown, includeOffers = false) =>
+      executeReview(deps, actor, raw, includeOffers),
+    publish: (actor: ConfigActor | undefined, raw: unknown, visibility = { extended: false, billing: true }) =>
+      executePublish(deps, actor, raw, visibility),
     rollback: (actor: ConfigActor | undefined, raw: unknown) => executeRollback(deps, actor, raw),
     repairDelivery: (actor: ConfigActor | undefined, raw: unknown = {}) => executeRepair(deps, actor, raw),
     resolveVersion(tenantId: TenantId, pinnedVersion?: number) {

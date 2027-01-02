@@ -33,6 +33,10 @@ export const accountPages: readonly AccountPage[] = [
   { path: APP_ROUTES.preferences, visitor: "customer", heading: copy.preferencesHeading },
   { path: APP_ROUTES.profile, visitor: "customer", heading: copy.profileHeading },
   { path: APP_ROUTES.security, visitor: "customer", heading: copy.securityHeading },
+  { path: APP_ROUTES.billing, visitor: "customer", heading: copy.billingHeading },
+  { path: APP_ROUTES.billingCheckoutReturn, visitor: "customer", heading: copy.billingCheckoutReturnHeading },
+  { path: APP_ROUTES.billingCredits, visitor: "customer", heading: copy.billingCreditsHeading },
+  { path: APP_ROUTES.billingInvoices, visitor: "customer", heading: copy.billingInvoicesHeading },
   { path: ADMIN_PATH, visitor: "staff", heading: copy.staffConsoleHeading },
   { path: ADMIN_CONFIG_PATH, visitor: "staff", heading: copy.staffConsoleHeading },
 ];

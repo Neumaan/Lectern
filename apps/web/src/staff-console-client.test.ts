@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
+import { defaultProductSettings } from "@acme/config";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { createTestFetch, jsonResponse } from "./tests/page-helpers.ts";
 import { commandOutcome, twoVersionHistory } from "./tests/staff-fixtures.ts";
-import { defaultProductSettings } from "@acme/config";
 import type * as StaffClient from "./staff-console-client.ts";
 
 const fetchHarness = createTestFetch();
@@ -61,7 +61,34 @@ test("validates /readyz responses with api-contract Zod schemas and reuses commo
   expect(await client.checkReadiness()).toEqual({ kind: "not-found" });
 });
 
+const refusal = { code: "VALIDATION_ERROR", message: "Check the fields.", requestId: "req-billing" };
+const publishRequest = { expectedVersion: 1, idempotencyKey: "publish-1", settings: defaultProductSettings };
 const newerSettings = { ...defaultProductSettings, uiLabels: { close: "Shut", dockPanel: "Dock panel" } };
+
+test("asks for marketing/billing details on settings calls and keeps catalog refusals", async () => {
+  const accepts: (string | null)[] = [];
+  const catalogRefusal = { reason: "price_mismatch", offer: "Starter" };
+  fetchHarness.respondWith((input, init) => {
+    accepts.push(new Request(input, init).headers.get("accept"));
+    return jsonResponse({ ...refusal, catalogRefusal }, 400);
+  });
+  const expected = { kind: "error", requestId: "req-billing", catalogRefusal };
+  expect(await client.publishConfig(publishRequest)).toEqual(expected);
+  const rollback = { expectedVersion: 2, sourceVersion: 1, idempotencyKey: "rollback-1", reason: "Undo" };
+  expect(await client.rollbackConfig(rollback)).toEqual(expected);
+  await client.reviewConfig({ settings: defaultProductSettings });
+  await client.checkReadiness();
+  expect(accepts).toEqual([
+    ...Array.from({ length: 3 }, () => "application/json; profile=billing"),
+    "application/json",
+  ]);
+});
+
+test("keeps other billing errors generic", async () => {
+  const issues = [{ path: "billing", message: "Check this field and enter a valid value." }];
+  fetchHarness.respondWith(() => jsonResponse({ ...refusal, issues }, 400));
+  expect(await client.publishConfig(publishRequest)).toEqual({ kind: "error", requestId: "req-billing" });
+});
 
 test("loads history from a newer API and keeps the settings this build does not know", async () => {
   const history = twoVersionHistory(2);
@@ -74,7 +101,7 @@ test("loads history from a newer API and keeps the settings this build does not 
     return jsonResponse({ ...history, versions });
   });
   const result = await client.fetchConfigHistory();
-  expect(accepts).toEqual(["application/json; profile=marketing"]);
+  expect(accepts).toEqual(["application/json; profile=billing"]);
   expect(result).toEqual({ kind: "ok", data: { ...history, versions } });
 });
 

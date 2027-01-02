@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { configHistoryResponseSchema, configPublishRequestSchema } from "@acme/api-contract";
 import { workspaceSessionCookie } from "@acme/auth";
 import {
+  CONFIG_BILLING_ACCEPT,
   CONFIG_INTERNAL_PREFIX,
   defaultProductSettings,
   publicContentPath,
@@ -11,6 +12,7 @@ import {
 import { localStack as local } from "@acme/local-stack";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { z } from "zod";
+import { sellablePlans } from "../../../tests/fakes/dodo.ts";
 import {
   staffSessionToken,
   staffWithoutHistorySessionToken,
@@ -132,6 +134,26 @@ async function verifyReviewedMarketing(
   expect(await readPublicMarketing(request)).toEqual(originalMarketing);
 }
 
+async function correctRejectedDraft(page: Page, baselineSettings: typeof defaultProductSettings) {
+  await page.goto(`${workspace}/admin/config`);
+  const draft = page.getByLabel("Settings JSON");
+  const { billing } = configPublishRequestSchema.shape.settings.parse(JSON.parse(await draft.inputValue()));
+  if (!billing) throw new Error("Missing billing catalog in staff settings");
+  const [pack] = billing.packs;
+  if (!pack) throw new Error("Missing configured pack");
+  pack.dodoProductId = pack.key;
+  pack.usdCents += 1;
+  await draft.fill(JSON.stringify({ ...baselineSettings, billing }));
+  await page.getByRole("button", { name: "Review changes" }).click();
+  await expect(page.getByText(/Not for sale/u)).toBeVisible();
+  await page.getByRole("button", { name: "Publish version" }).click();
+  await expect(
+    page.getByText(`The price for ${pack.label} does not match its Dodo product. No settings were changed.`),
+  ).toBeVisible();
+  pack.usdCents -= 1;
+  return { billing, draft };
+}
+
 async function runPublishAndRollback(
   page: Page,
   request: APIRequestContext,
@@ -145,10 +167,7 @@ async function runPublishAndRollback(
     motionPreset: "still",
     defaultBillingInterval: "annual",
   };
-  await page.goto(`${workspace}/admin/config`);
-  const draft = page.getByLabel("Settings JSON");
-  const { billing } = configPublishRequestSchema.shape.settings.parse(JSON.parse(await draft.inputValue()));
-  if (!billing) throw new Error("Missing billing catalog in staff settings");
+  const { billing, draft } = await correctRejectedDraft(page, baselineSettings);
   billing.newSalesAllowed = !billing.newSalesAllowed;
   await draft.fill(JSON.stringify({ ...baselineSettings, billing, appName: updatedAppName, marketing }, null, 2));
   await page.locator("#staff-publish-reason").fill("E2E publish check");
@@ -175,20 +194,20 @@ async function runPublishAndRollback(
 
 async function readHistory(request: APIRequestContext, staffToken: string) {
   const response = await request.get(`${api}/internal/config/history`, {
-    headers: { authorization: `Bearer ${staffToken}` },
+    headers: { authorization: `Bearer ${staffToken}`, accept: CONFIG_BILLING_ACCEPT },
   });
   return configHistoryResponseSchema.parse(await response.json());
 }
 
-/** A fresh database has no version to roll back to, so the approved defaults become its first version. */
+/** A fresh database has no version to roll back to, so its initial settings become the first version. */
 async function ensurePublishedBaseline(request: APIRequestContext, staffToken: string) {
   const history = await readHistory(request, staffToken);
   if (history.activeVersion > 0) return history;
   const published = await request.post(`${api}${CONFIG_INTERNAL_PREFIX}/publish`, {
-    headers: { authorization: `Bearer ${staffToken}` },
+    headers: { authorization: `Bearer ${staffToken}`, accept: CONFIG_BILLING_ACCEPT },
     data: configPublishRequestSchema.parse({
       expectedVersion: history.activeVersion,
-      settings: defaultProductSettings,
+      settings: { ...defaultProductSettings, billing: sellablePlans() },
       idempotencyKey: randomUUID(),
       reason: "E2E baseline",
     }),

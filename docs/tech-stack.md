@@ -118,7 +118,7 @@ The public [format catalog](https://docconv-pl98.onrender.com/v1/formats) and [O
 
 Guest URLs open the published revision at the requested page. Publishing updates is explicit, and access is governed by the artifact's share grant. [Artifact routes](../.scratch/phase-8-public-website-and-onboarding/spec.md#artifact-routes) · [Sharing spec](../.scratch/phase-13-exports-publishing-and-comments/spec.md#sharing-comments-and-analytics)
 
-The credit ledger uses confirmed usage when available and the approved estimate when the fallback applies. Settlement for failures with unknown provider costs and cancellations with missing usage is open. [Billing and metering](../.scratch/phase-7-billing-and-credits/decisions.md#consequences)
+The credit ledger uses confirmed usage when available and the estimate when the fallback applies. The approved reservation (estimate plus margin) caps the charge. If a failed action's provider cost stays unknown through the configured deadline, release the reservation in full. For cancellations, charge only started steps, using reported usage where available and each step's estimate otherwise. [Settlement rules](../.scratch/phase-7-billing-and-credits/spec.md#estimates-holds-and-settlement)
 
 ### B12. Hosting detail
 
