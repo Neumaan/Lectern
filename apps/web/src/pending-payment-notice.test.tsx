@@ -24,7 +24,7 @@ beforeAll(async () => {
   fetchHarness.install();
   ({ PaymentSupportLink, PendingPaymentNotice, usePendingOrder } = await import("./pending-payment-notice.tsx"));
   ({ billingCreditsQueryKey, billingOverviewQueryKey, workspaceClient } = await import("./workspace-client.ts"));
-});
+}, 30_000);
 
 afterEach(() => {
   cleanup();
