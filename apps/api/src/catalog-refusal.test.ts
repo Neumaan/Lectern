@@ -15,7 +15,7 @@ async function answer(error: Error, accept: string) {
     throw error;
   });
   const reply = await api.inject({ url: "/", headers: { accept } });
-  return { status: reply.statusCode, body: reply.json<unknown>() };
+  return { status: reply.statusCode, body: reply.json<unknown>(), type: reply.headers["content-type"] };
 }
 
 test("adds the refusal for a page that accepts it and keeps the generic error for every other caller", async () => {
@@ -25,12 +25,14 @@ test("adds the refusal for a page that accepts it and keeps the generic error fo
     message: "This service is temporarily unavailable. Try again.",
     requestId: "req-refused",
   };
-  expect(await answer(outage, "application/json")).toEqual({ status: 503, body: generic });
+  const plain = await answer(outage, "application/json");
+  expect(plain.status).toBe(503);
+  expect(plain.body).toEqual(generic);
+  expect(plain.type).toContain("application/json; charset");
   const detailed = await answer(outage, CONFIG_BILLING_ACCEPT);
-  expect(detailed).toEqual({
-    status: 503,
-    body: { ...generic, catalogRefusal: { reason: "provider_unavailable" } },
-  });
+  expect(detailed.status).toBe(503);
+  expect(detailed.type).toMatch(/^application\/json; profile="?billing"?;/u);
+  expect(detailed.body).toEqual({ ...generic, catalogRefusal: { reason: "provider_unavailable" } });
   expect(configErrorPayloadSchema.parse(detailed.body)).toEqual(detailed.body);
 });
 

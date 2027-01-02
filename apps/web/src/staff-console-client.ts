@@ -19,7 +19,7 @@ import {
 } from "@acme/api-contract";
 import {
   CONFIG_HISTORY_PATH,
-  MARKETING_MEDIA_TYPE,
+  CONFIG_BILLING_ACCEPT,
   CONFIG_PUBLISH_PATH,
   CONFIG_REPAIR_PATH,
   CONFIG_REVIEW_PATH,
@@ -133,7 +133,7 @@ async function sendStaffRaw(
   const result = await safeFetch(new URL(path, window.location.origin).href, {
     method,
     headers: {
-      accept: path === READINESS_PATH || path === CONFIG_REPAIR_PATH ? "application/json" : MARKETING_MEDIA_TYPE,
+      accept: path === READINESS_PATH || path === CONFIG_REPAIR_PATH ? "application/json" : CONFIG_BILLING_ACCEPT,
     },
     ...(options.json === undefined ? {} : { json: options.json }),
     raw: true,

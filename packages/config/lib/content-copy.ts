@@ -3,6 +3,22 @@ import { billingCopyFields, safeTextSchema, templateTextSchema } from "./billing
 
 export { copyTokenPattern, safeTextSchema, templateTextSchema } from "./billing-copy.ts";
 
+const billingProfileFields = new Set([
+  ...Object.keys(billingCopyFields),
+  "billing",
+  "billingDefaults",
+  "billingLabel",
+  "notForSale",
+  "staffConsolePriceError",
+  "staffConsoleDodoUnavailable",
+  "staffConsoleNotForSale",
+  "staffConsolePlanInterval",
+]);
+
+export function isBillingProfileField(key: string) {
+  return billingProfileFields.has(key);
+}
+
 export const publicCopySchema = z
   .object({
     homeTitle: safeTextSchema(80),

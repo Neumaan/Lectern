@@ -165,3 +165,19 @@ test("publish keeps the request strict and offers both label formats on delivere
     },
   });
 });
+
+test("documents billing fields solely for the billing workspace profile", async () => {
+  const { paths } = await generateInternalOpenApiDocument();
+  const response = ["get", "responses", "200", "content"];
+  const copy = ["schema", "properties", "json", "properties", "copy", "properties", "billingHeading"];
+  const content = paths["/rpc/workspace/content"];
+  expect(content).not.toHaveProperty([...response, "application/json", ...copy]);
+  expect(content).not.toHaveProperty([...response, labelsMedia, ...copy]);
+  expect(content).not.toHaveProperty([...response, "application/json; profile=marketing", ...copy]);
+  expect(content).toHaveProperty([...response, "application/json; profile=billing", ...copy], {
+    type: "string",
+    minLength: 1,
+    maxLength: 80,
+    pattern: "^[^<>]+$",
+  });
+});

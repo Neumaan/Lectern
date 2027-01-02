@@ -293,5 +293,5 @@ export function sendSanitizedFastifyError(
   reply: FastifyReply,
 ) {
   const mapped = mapAndLogError(error, requestId, log);
-  return reply.code(mapped.status).send(withCatalogRefusal(mapped.payload, error, reply.request));
+  return reply.code(mapped.status).send(withCatalogRefusal(mapped.payload, error, reply));
 }

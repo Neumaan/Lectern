@@ -79,7 +79,7 @@ test("asks for marketing/billing details on settings calls and keeps catalog ref
   await client.reviewConfig({ settings: defaultProductSettings });
   await client.checkReadiness();
   expect(accepts).toEqual([
-    ...Array.from({ length: 3 }, () => "application/json; profile=marketing"),
+    ...Array.from({ length: 3 }, () => "application/json; profile=billing"),
     "application/json",
   ]);
 });
@@ -101,7 +101,7 @@ test("loads history from a newer API and keeps the settings this build does not 
     return jsonResponse({ ...history, versions });
   });
   const result = await client.fetchConfigHistory();
-  expect(accepts).toEqual(["application/json; profile=marketing"]);
+  expect(accepts).toEqual(["application/json; profile=billing"]);
   expect(result).toEqual({ kind: "ok", data: { ...history, versions } });
 });
 
