@@ -17,8 +17,13 @@ import {
 
 test("the audit registry includes the published help content and workspace entry", () => {
   expect(() => validateUiRoutes(uiRoutes)).not.toThrow();
-  expect(uiRoutes.map(({ app, path }) => new URL(path, appOrigin(app)).pathname)).toEqual(["/", "/help", "/app"]);
-  expect(uiRoutes.map(({ javascriptKiB }) => javascriptKiB)).toEqual([100, 100, 250]);
+  expect(uiRoutes.map(({ app, path }) => new URL(path, appOrigin(app)).pathname)).toEqual([
+    "/",
+    "/help",
+    "/app",
+    "/help/sign-in",
+  ]);
+  expect(uiRoutes.map(({ javascriptKiB }) => javascriptKiB)).toEqual([100, 100, 250, 100]);
   expect(appOrigin("site")).toBe("http://site.workspace.localhost:4321");
   expect(appOrigin("web")).toBe("http://workspace.localhost:5173");
 });

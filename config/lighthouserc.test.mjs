@@ -36,7 +36,7 @@ test("configures deterministic three-sample mobile collection for all routes", (
   assert.equal(collect.settings.locale, "en-US");
   assert.deepEqual(
     collect.url.map((value) => new URL(value).pathname),
-    ["/", "/help", "/app"],
+    ["/", "/help", "/app", "/help/sign-in"],
   );
 });
 
@@ -48,6 +48,7 @@ test("enforces route-specific performance, accessibility and SEO budgets", () =>
       "^http://site\\.workspace\\.localhost:4321/$",
       "^http://site\\.workspace\\.localhost:4321/help/?$",
       "^http://workspace\\.localhost:5173/app/?$",
+      "^http://site\\.workspace\\.localhost:4321/help/sign-in/?$",
     ],
   );
   for (const url of collect.url) {

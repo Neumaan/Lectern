@@ -14,3 +14,5 @@ Status: ready-for-agent
 - [ ] Search, categories and guides work by keyboard and on a phone.
 
 ## Comments
+
+2027-01-02. This slice enables Starlight's full-text search and adds the sign-in guide. Browser tests cover opening the guide by keyboard at 360px and the desktop search button's accessible name. Categories, billing guides, and the contact page remain open.

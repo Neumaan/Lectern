@@ -6,6 +6,7 @@ import "../../apps/site/src/worker.e2e.ts";
 import "../../apps/site/src/components/WorkspaceLinks.e2e.ts";
 import "../../apps/site/src/e2e/legal.e2e.ts";
 import "../../apps/site/src/e2e/changelog.e2e.ts";
+import "../../apps/site/src/e2e/help-search.e2e.ts";
 
 const { site, workspace: web, api } = localOrigins;
 
