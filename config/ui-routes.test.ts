@@ -15,15 +15,30 @@ import {
   type UiRoute,
 } from "./ui-routes.ts";
 
-test("the audit registry includes the published help content and workspace entry", () => {
+test("the audit registry includes the published help content, injected public routes, and workspace entry", () => {
   expect(() => validateUiRoutes(uiRoutes)).not.toThrow();
-  expect(uiRoutes.map(({ app, path }) => new URL(path, appOrigin(app)).pathname)).toEqual(["/", "/help", "/app"]);
-  expect(uiRoutes.map(({ javascriptKiB }) => javascriptKiB)).toEqual([100, 100, 250]);
+  expect(uiRoutes.map(({ app, path }) => new URL(path, appOrigin(app)).pathname)).toEqual([
+    "/",
+    "/pricing",
+    "/features",
+    "/contact",
+    "/help",
+    "/help/plans",
+    "/help/credits",
+    "/help/payments",
+    "/help/cancelling",
+    "/app",
+  ]);
+  expect(uiRoutes.map(({ javascriptKiB }) => javascriptKiB)).toEqual([
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 250,
+  ]);
   expect(appOrigin("site")).toBe("http://site.workspace.localhost:4321");
   expect(appOrigin("web")).toBe("http://workspace.localhost:5173");
 });
 
 test("rejects a registry with either the help or workspace entry removed", () => {
+  const workspaceRoute = uiRoutes.find((route) => route.id === "workspace");
+  if (!workspaceRoute) throw new Error("Expected workspace route in uiRoutes");
   expect(() => validateUiRoutes(uiRoutes.filter(({ id }) => id !== "help"))).toThrow(
     "Every public content route must appear in the UI audit.",
   );
@@ -36,7 +51,7 @@ test("rejects a registry with either the help or workspace entry removed", () =>
   expect(() => validateUiRoutes(uiRoutes.filter(({ app }) => app !== "web"))).toThrow(
     "The workspace entry route must appear in the UI audit.",
   );
-  expect(() => validateUiRoutes([...uiRoutes, { ...uiRoutes[2], id: "other", path: "/other" }])).toThrow(
+  expect(() => validateUiRoutes([...uiRoutes, { ...workspaceRoute, id: "other", path: "/other" }])).toThrow(
     "The workspace entry route must appear in the UI audit.",
   );
 });

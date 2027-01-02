@@ -1,0 +1,55 @@
+/* Home story hero action, invite note, outline metadata, and home section grid styles. */
+.home-cta-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+.home-invite-note {
+  font-size: 16px;
+  color: var(--muted-foreground);
+  max-width: 52ch;
+}
+.story-outline-source {
+  font-size: 15px;
+  color: var(--muted-foreground);
+}
+.home-steps-grid {
+  margin-top: 40px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+  border-top: 1px solid var(--border-strong);
+  padding-top: 24px;
+}
+.home-step-card h3 {
+  margin-top: 12px;
+  font-size: 26px;
+  letter-spacing: -0.025em;
+}
+.home-step-card p {
+  margin-top: 8px;
+  font-size: 17px;
+  color: var(--muted-foreground);
+}
+.home-section-links {
+  margin-top: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+.home-signup-actions {
+  margin-top: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+}
+@media (max-width: 860px) {
+  .story-outline-source {
+    grid-column: 2;
+  }
+  .home-steps-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,140 @@
+---
+import "@acme/ui/tokens.css";
+import { formatCopy } from "@acme/config";
+import "../styles/site.css";
+import { builtSettings } from "../built-settings.ts";
+import { resolvePageMetadata, serializeJsonLd } from "../lib/seo.ts";
+import {
+  defaultVisibleMarketing,
+  resolveFaviconType,
+  resolveFooterHeadline,
+  resolveFooterPrimaryAction,
+  type SiteMarketingSettings,
+} from "../lib/site-shell-copy.ts";
+import SiteFooter from "./SiteFooter.astro";
+import SiteHeader from "./SiteHeader.astro";
+import StarlightThemeProvider from "./StarlightThemeProvider.astro";
+
+export interface Props {
+  title: string;
+  description?: string;
+  pathname?: string;
+  published?: boolean;
+  showStorySteps?: boolean;
+  marketing?: SiteMarketingSettings;
+  jsonLd?: Record<string, unknown> | readonly Record<string, unknown>[];
+  socialImage?: string;
+  bodyClass?: string;
+}
+
+const {
+  title,
+  description = builtSettings.content.copy.homeDescription,
+  pathname = Astro.url.pathname,
+  published = true,
+  showStorySteps = false,
+  marketing = defaultVisibleMarketing(),
+  jsonLd,
+  socialImage,
+  bodyClass,
+} = Astro.props;
+
+const { locale, direction } = builtSettings.localization;
+const appName = builtSettings.branding.appName;
+const meta = resolvePageMetadata({
+  pathname,
+  fallbackTitle: title,
+  fallbackDescription: description,
+  searchMetadata: marketing.searchMetadata,
+  appName,
+  siteOrigin: builtSettings.siteOrigin,
+  staging: builtSettings.staging,
+  published,
+  socialImage,
+});
+
+const documentTitle = formatCopy(builtSettings.content.copy.titleTemplate, {
+  heading: meta.title,
+  appName,
+});
+const faviconType = resolveFaviconType(builtSettings.branding.faviconUrl);
+
+const footerHeadline = resolveFooterHeadline(marketing);
+const footerPrimaryAction = resolveFooterPrimaryAction({
+  header: marketing.header,
+  workspaceUrl: builtSettings.workspaceUrl,
+  getStartedLabel: builtSettings.content.uiLabels.siteGetStarted,
+  signInLabel: builtSettings.content.uiLabels.siteSignIn,
+});
+---
+
+<!doctype html>
+<html lang={locale} dir={direction}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <StarlightThemeProvider />
+    <title>{documentTitle}</title>
+    <meta name="description" content={meta.description} />
+    <meta name="robots" content={meta.robots} />
+    <link rel="shortcut icon" href={builtSettings.branding.faviconUrl} type={faviconType} />
+    {meta.canonicalUrl && <link rel="canonical" href={meta.canonicalUrl} />}
+    <meta property="og:type" content={meta.openGraph.type} />
+    <meta property="og:site_name" content={meta.openGraph.siteName} />
+    <meta property="og:title" content={meta.openGraph.title} />
+    <meta property="og:description" content={meta.openGraph.description} />
+    {meta.openGraph.url && <meta property="og:url" content={meta.openGraph.url} />}
+    {meta.openGraph.image && <meta property="og:image" content={meta.openGraph.image} />}
+    <meta name="twitter:card" content={meta.twitter.card} />
+    <meta name="twitter:title" content={meta.twitter.title} />
+    <meta name="twitter:description" content={meta.twitter.description} />
+    {meta.twitter.image && <meta name="twitter:image" content={meta.twitter.image} />}
+    {jsonLd && <script type="application/ld+json" is:inline set:html={serializeJsonLd(jsonLd)} />}
+  </head>
+  <body class={bodyClass}>
+    <a class="site-skip-link sl-skip-link" href="#main-content" data-config-nav="skipToContentLabel">
+      {builtSettings.content.navigation.skipToContentLabel}
+    </a>
+    <SiteHeader
+      headerItems={marketing.header}
+      workspaceUrl={builtSettings.workspaceUrl}
+      sessionCheckDeadlineMs={builtSettings.sessionCheckDeadlineMs}
+      serviceStatusUrl={marketing.serviceStatusUrl}
+      showStorySteps={showStorySteps}
+      appName={appName}
+      signInLabel={builtSettings.content.uiLabels.siteSignIn}
+      getStartedLabel={builtSettings.content.uiLabels.siteGetStarted}
+      openWorkspaceLabel={builtSettings.content.navigation.openWorkspaceLabel}
+      currentPath={pathname}
+    />
+    <main id="main-content" tabindex="-1">
+      <slot />
+    </main>
+    <SiteFooter
+      headline={footerHeadline}
+      footerGroups={marketing.footer}
+      socialLinks={marketing.socialLinks}
+      serviceStatusUrl={marketing.serviceStatusUrl}
+      copyright={marketing.copyright}
+      workspaceUrl={builtSettings.workspaceUrl}
+      primaryAction={footerPrimaryAction}
+    />
+
+    <script>
+      import { PUBLIC_API_ORIGIN } from "astro:env/client";
+      import { refreshRuntimeConfig } from "../lib/runtime-config-client.ts";
+      import { initSiteShell } from "../lib/site-shell.ts";
+
+      declare const __RUNTIME_CONFIG_DEADLINE_MS__: number;
+      declare const __BUILT_TITLE_TEMPLATE__: string;
+
+      initSiteShell();
+
+      void refreshRuntimeConfig({
+        apiOrigin: PUBLIC_API_ORIGIN,
+        budget: { deadlineMs: __RUNTIME_CONFIG_DEADLINE_MS__, maxAttempts: 1 },
+        builtTitleTemplate: __BUILT_TITLE_TEMPLATE__,
+      });
+    </script>
+  </body>
+</html>

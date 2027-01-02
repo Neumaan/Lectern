@@ -1,0 +1,192 @@
+/* ============================================================================
+ * Footer 5-panel booklet
+ * Starts FLAT in HTML (--fold: 0) and folds subtly only while scrolling in.
+ * ============================================================================ */
+
+.site-footer {
+  margin-top: clamp(96px, 12vw, 180px);
+  background: var(--surface-sunken);
+  padding: clamp(64px, 8vw, 112px) 0 56px;
+  overflow: hidden;
+}
+
+.site-footer-headline {
+  font-size: var(--site-text-footer);
+  margin-bottom: clamp(36px, 5vw, 72px);
+  max-width: 14ch;
+}
+
+.site-booklet {
+  --fold: 0;
+  --panel-angle: calc(var(--fold) * 14deg);
+  display: grid;
+  grid-template-columns: repeat(var(--panel-count, 5), 1fr);
+  width: min(1320px, calc(100% - var(--site-gutter) * 2));
+  margin-inline: auto;
+  perspective: 2200px;
+  perspective-origin: 50% 35%;
+}
+
+.site-booklet-panel {
+  position: relative;
+  min-height: clamp(300px, 30vw, 420px);
+  padding: 26px 22px;
+  display: flex;
+  flex-direction: column;
+  transform-origin: 50% 50%;
+  transition: transform var(--motion-base) ease;
+}
+
+/* Subtle accordion fold when --fold > 0; completely flat when --fold is 0. */
+.site-booklet-panel:nth-child(odd) {
+  transform: rotateY(var(--panel-angle));
+}
+
+.site-booklet-panel:nth-child(even) {
+  transform: rotateY(calc(var(--panel-angle) * -1));
+}
+
+.site-booklet-panel svg {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 55%;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+.site-booklet-title {
+  position: relative;
+  z-index: 2;
+  font-size: clamp(24px, 2.2vw, 34px);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  margin-bottom: 14px;
+}
+
+.site-booklet-list {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.site-booklet-list a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 500;
+  color: inherit;
+  text-decoration: none;
+}
+
+.site-booklet-list a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.site-booklet-cta {
+  position: relative;
+  z-index: 2;
+  align-self: flex-start;
+  background: var(--deck-ink-bg);
+  color: var(--deck-ink-fg);
+}
+
+.site-booklet-cta:hover {
+  background: var(--surface-elevated);
+}
+
+@media (max-width: 860px) {
+  .site-booklet {
+    grid-template-columns: 1fr;
+    perspective: none;
+    width: 100%;
+  }
+
+  .site-booklet-panel {
+    min-height: 180px;
+    padding: 24px var(--site-gutter);
+    transform: none !important;
+  }
+
+  .site-booklet-panel svg {
+    width: 48%;
+    height: 100%;
+    left: auto;
+  }
+}
+
+.site-footer-meta {
+  width: min(1320px, calc(100% - var(--site-gutter) * 2));
+  margin: 32px auto 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  font-size: 15px;
+  color: var(--muted-foreground);
+}
+
+.site-footer-meta-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+}
+
+.site-footer-meta-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--foreground);
+  text-decoration: none;
+}
+
+.site-footer-meta-links a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.site-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--site-radius-control);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  color: var(--foreground);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.site-theme-toggle:hover {
+  background: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-booklet-panel {
+    transform: none !important;
+  }
+
+  .site-menu-dialog[open] .site-menu-sheet {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

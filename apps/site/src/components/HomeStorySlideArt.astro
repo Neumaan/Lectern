@@ -1,0 +1,84 @@
+---
+import { HOME_UI_COPY } from "../lib/home-copy.ts";
+import { ARIA_BOOL } from "../lib/public-pages-copy.ts";
+import {
+  SAMPLE_EXPORT_FORMATS,
+  SAMPLE_GUEST_COMMENT,
+  slideSkinStyle,
+  type SampleSlide,
+} from "../lib/sample-deck.ts";
+
+export interface Props {
+  slide?: SampleSlide | undefined;
+  showTitle?: boolean;
+  showAiTag?: boolean;
+  showVersionSaved?: boolean;
+  showGuestComment?: boolean;
+  guestCommentClass?: string | undefined;
+  showExports?: boolean;
+  hideInnerAria?: boolean;
+}
+
+const {
+  slide,
+  showTitle = false,
+  showAiTag = false,
+  showVersionSaved = false,
+  showGuestComment = false,
+  guestCommentClass,
+  showExports = false,
+  hideInnerAria = false,
+} = Astro.props;
+---
+
+{slide && (
+  <>
+    <div class="slide-art" style={slideSkinStyle(slide.skinCssVars)}>
+      <Fragment set:html={slide.svgMarkup} />
+      {showTitle && <span class="slide-art-title">{slide.title}</span>}
+    </div>
+    {showAiTag && slide.isAiSource && <span class="ai-tag">{HOME_UI_COPY.aiTagLabel}</span>}
+  </>
+)}
+
+{showVersionSaved && (
+  <div class="version-saved">
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden={hideInnerAria ? ARIA_BOOL.true : undefined}
+    >
+      <path d="m3.5 8.5 3 3 6-7" />
+    </svg>
+    <span>{HOME_UI_COPY.versionSavedLabel}</span>
+  </div>
+)}
+
+{showGuestComment && (
+  <div class={guestCommentClass}>
+    <span class="guest-comment-pin" aria-hidden={hideInnerAria ? ARIA_BOOL.true : undefined}>
+      {HOME_UI_COPY.guestInitial}
+    </span>
+    <div class="guest-comment-bubble">
+      <strong>{SAMPLE_GUEST_COMMENT.label}</strong>
+      <span>{SAMPLE_GUEST_COMMENT.body}</span>
+    </div>
+  </div>
+)}
+
+{showExports && (
+  <ul class="story-export-list">
+    {SAMPLE_EXPORT_FORMATS.map((item) => (
+      <li>
+        <strong>{item.format}</strong>
+        <span>{item.note}</span>
+      </li>
+    ))}
+  </ul>
+)}

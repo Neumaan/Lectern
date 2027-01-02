@@ -8,11 +8,13 @@ Status: ready-for-agent
 
 [Decisions](../decisions.md#round-3-navigation-and-visual-direction) Q29–Q33 · [Decisions](../decisions.md#round-4-marketing-design) Q55–Q59, Q88–Q92 · [Design spec](../marketing-site-spec.md)
 
-- [ ] Build the full-width header, its compact form on scroll, the menus, the phone drawer and the footer from the chosen design and settings.
-- [ ] Put the light and dark switch in the footer and the phone menu. Remember the choice and apply it before the first paint.
-- [ ] Fix audit items 1, 4 to 6, 10 and 11.
-- [ ] Every link works by keyboard and screen reader, and without the effects. Honor reduced motion.
-- [ ] Use the shared design system colors, Albert Sans and both light and dark modes. The light page background is white instead of Paper, and the site opens in light mode. Record the white background as a site-only row in the design system’s variant table. Add no separate marketing palette. Amber appears only on AI marks and blue only on guests. The footer booklet uses the violet, slate, orange, green and taupe chart values.
+- [x] Build the full-width header, its compact form on scroll, the menus, the phone drawer and the footer from the chosen design and settings.
+- [x] Put the light and dark switch in the footer and the phone menu. Remember the choice and apply it before the first paint.
+- [x] Fix audit items 1, 4 to 6, 10 and 11.
+- [x] Every link works by keyboard and screen reader, and without the effects. Honor reduced motion.
+- [x] Use the shared design system colors, Albert Sans and both light and dark modes. The light page background is white instead of Paper, and the site opens in light mode. Record the white background as a site-only row in the design system’s variant table. Add no separate marketing palette. Amber appears only on AI marks and blue only on guests. The footer booklet uses the violet, slate, orange, green and taupe chart values.
 - [ ] Set a page weight and speed budget and check it in the existing Lighthouse run.
 
 ## Comments
+
+2027-01-02 (`feat/phase8-complete`): Implemented `SiteLayout.astro`, `SiteHeader.astro`, `SiteFooter.astro`, `BrandMark.astro`, `SlidePreviewLink.astro`, `site-shell.ts`, `site-shell-copy.ts`, and split CSS partials under `apps/site/src/styles/`. Passed `oxlint`, `ast-grep`, `complexity`, `test-policy`, `knip`, `dup`, `deps:check`, `tsc -b`, `template-copy.test.ts`, `RuntimeHead.test.mjs` (10/10), Vitest unit tests, and real-stack Playwright E2E (`home.e2e.ts` including axe at top/steps/footer/menu in light & dark, native `<dialog>` focus/Escape/return-focus, dark-device light-default + reload persistence). Keeping box 6 open because `lhci autorun` was not executed in this session (existing Lighthouse budgets in `config/lighthouserc.cjs` already enforce 512KB total / 100 KiB script). Stryker mutation tests not run.

@@ -1,0 +1,189 @@
+---
+import { APP_ROUTES, marketingSettingsFor, projectPublicFeatures } from "@acme/config";
+import { builtSettings } from "../built-settings.ts";
+import SiteLayout from "../components/SiteLayout.astro";
+import { buildFeaturesPageModel } from "../lib/features-page.ts";
+import {
+  FEATURES_PAGE_COPY,
+  formatStepNumber,
+  PAGE_IDS,
+  PUBLIC_ROUTES,
+  titleWithApp,
+} from "../lib/public-pages-copy.ts";
+import { resolvePageMetadata } from "../lib/seo.ts";
+
+const pathname = PUBLIC_ROUTES.features;
+const marketing = marketingSettingsFor(builtSettings.productSettings);
+const activeFeatures = projectPublicFeatures(builtSettings.productSettings);
+const model = buildFeaturesPageModel({
+  settings: builtSettings.productSettings,
+  features: activeFeatures,
+});
+
+const appName = builtSettings.branding.appName;
+const meta = resolvePageMetadata({
+  pathname,
+  fallbackTitle: titleWithApp(FEATURES_PAGE_COPY.title, appName),
+  fallbackDescription: model.storyLabel,
+  searchMetadata: marketing.searchMetadata,
+  appName,
+  siteOrigin: builtSettings.siteOrigin,
+  staging: builtSettings.staging,
+});
+
+const getStartedHref = new URL(APP_ROUTES.signUp, builtSettings.workspaceUrl).href;
+---
+
+<SiteLayout title={meta.title} description={meta.description} pathname={pathname}>
+  <section class="site-wrap site-section features-page">
+    <header class="features-header">
+      <h1 class="site-section-title">{FEATURES_PAGE_COPY.heading}</h1>
+      <p class="site-lead">{model.storyLabel}</p>
+      <div class="features-actions">
+        <a class="site-btn site-btn-primary" href={getStartedHref}>
+          {builtSettings.content.uiLabels.siteGetStarted}
+        </a>
+        <a class="site-btn site-btn-secondary" href={PUBLIC_ROUTES.pricing}>
+          {FEATURES_PAGE_COPY.viewPricing}
+        </a>
+      </div>
+    </header>
+
+    <section class="features-steps" aria-labelledby={PAGE_IDS.howItWorks}>
+      <h2 id={PAGE_IDS.howItWorks}>{model.howItWorks.headline}</h2>
+      <ol class="features-steps-grid">
+        {model.howItWorks.steps.map((step, index) => (
+          <li class="features-step-card site-info-card">
+            <span class="features-step-num" aria-hidden="true">
+              {formatStepNumber(index)}
+            </span>
+            <h3>{step.title}</h3>
+            <p>{step.body}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
+
+    {model.capabilities.length > 0 && (
+      <section class="features-capabilities" aria-labelledby={PAGE_IDS.capabilities}>
+        <h2 id={PAGE_IDS.capabilities}>{FEATURES_PAGE_COPY.capabilitiesHeading}</h2>
+        <div class="features-cap-grid">
+          {model.capabilities.map((capability) => (
+            <article class="features-cap-card" data-capability={capability.key}>
+              <h3>{capability.title}</h3>
+              <p>{capability.description}</p>
+              {capability.href && (
+                <a class="site-link" href={capability.href}>
+                  {FEATURES_PAGE_COPY.learnMore}
+                </a>
+              )}
+            </article>
+          ))}
+        </div>
+      </section>
+    )}
+
+    <section class="features-cta" aria-labelledby={PAGE_IDS.featuresCta}>
+      <h2 id={PAGE_IDS.featuresCta}>{FEATURES_PAGE_COPY.ctaHeading}</h2>
+      <div class="features-actions">
+        <a class="site-btn site-btn-primary" href={getStartedHref}>
+          {builtSettings.content.uiLabels.siteGetStarted}
+        </a>
+        <a class="site-btn site-btn-secondary" href={PUBLIC_ROUTES.pricing}>
+          {FEATURES_PAGE_COPY.comparePlans}
+        </a>
+      </div>
+    </section>
+  </section>
+</SiteLayout>
+
+<style>
+  .features-page {
+    padding-bottom: clamp(48px, 6vw, 96px);
+  }
+
+  .features-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 28px;
+  }
+
+  .features-steps,
+  .features-capabilities,
+  .features-cta {
+    margin-top: clamp(56px, 7vw, 96px);
+    padding-top: 32px;
+    border-top: 1px solid var(--border-strong);
+  }
+
+  .features-steps h2,
+  .features-capabilities h2,
+  .features-cta h2 {
+    font-size: clamp(28px, 3.2vw, 44px);
+  }
+
+  .features-steps-grid {
+    margin-top: 28px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .features-step-num {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .features-step-card h3 {
+    font-size: 26px;
+    letter-spacing: -0.02em;
+  }
+
+  .features-step-card p {
+    font-size: 16px;
+    color: var(--muted-foreground);
+  }
+
+  .features-cap-grid {
+    margin-top: 28px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 18px;
+  }
+
+  .features-cap-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 24px;
+    border-radius: var(--site-radius-box);
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .features-cap-card h3 {
+    font-size: 22px;
+    letter-spacing: -0.02em;
+  }
+
+  .features-cap-card p {
+    font-size: 16px;
+    color: var(--muted-foreground);
+  }
+
+  @media (max-width: 960px) {
+    .features-steps-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 600px) {
+    .features-steps-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

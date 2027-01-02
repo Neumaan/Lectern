@@ -29,12 +29,21 @@ const renderConsole = (
   handler: ConsoleHandler,
   options: { onReverify?: ReverifySecondFactor; createIdempotencyKey?: () => string } = {},
 ) => renderStaffConsole(harness, handler, options);
-
-function inputById(id: string): HTMLInputElement {
-  const element = document.getElementById(id);
-  if (!(element instanceof HTMLInputElement)) throw new Error(`Missing input #${id}.`);
-  return element;
-}
+const inputById = (id: string): HTMLInputElement => {
+  const el = document.getElementById(id);
+  if (!(el instanceof HTMLInputElement)) throw new Error(`Missing input #${id}.`);
+  return el;
+};
+const notFound = () => new Response(null, { status: 404 });
+const buttonByName = (name: string) => screen.getByRole("button", { name });
+const draftJson = (appName: string) => JSON.stringify({ ...defaultProductSettings, appName }, null, 2);
+const reviewPayload = (activeVersion: number, currentAppName: string, candidateAppName: string) =>
+  jsonResponse({
+    activeVersion,
+    currentSettings: { ...defaultProductSettings, appName: currentAppName },
+    candidate: { ...defaultProductSettings, appName: candidateAppName },
+    changedFields: ["appName"],
+  });
 
 test("reviews changed fields, publishes with reason and idempotency key, and reloads history", async () => {
   const requests: Array<{ path: string; method: string; body: unknown }> = [];
@@ -43,29 +52,17 @@ test("reviews changed fields, publishes with reason and idempotency key, and rel
     (path, method, body) => {
       requests.push({ path, method, body });
       if (path === historyPath) return jsonResponse(twoVersionHistory((historyCalls += 1) === 1 ? 2 : 3));
-      if (path === reviewPath)
-        return jsonResponse({
-          activeVersion: 2,
-          currentSettings: { ...defaultProductSettings, appName: "Lectern Studio" },
-          candidate: { ...defaultProductSettings, appName: "Lectern Next" },
-          changedFields: ["appName"],
-        });
-      return path === publishPath
-        ? jsonResponse(commandOutcome({ resultingVersion: 3 }))
-        : new Response(null, { status: 404 });
+      if (path === reviewPath) return reviewPayload(2, "Lectern Studio", "Lectern Next");
+      return path === publishPath ? jsonResponse(commandOutcome({ resultingVersion: 3 })) : notFound();
     },
     { createIdempotencyKey: makeKeySequence("pub-key-1", "rb-key-1", "pub-key-2", "pub-key-3") },
   );
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Review changes" }).textContent).toBe("Review changes"),
-  );
-  fireEvent.change(screen.getByLabelText("Settings JSON"), {
-    target: { value: JSON.stringify({ ...defaultProductSettings, appName: "Lectern Next" }, null, 2) },
-  });
+  await waitFor(() => expect(buttonByName("Review changes").textContent).toBe("Review changes"));
+  fireEvent.change(screen.getByLabelText("Settings JSON"), { target: { value: draftJson("Lectern Next") } });
   fireEvent.change(inputById("staff-publish-reason"), { target: { value: "Launch updated name" } });
-  fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+  fireEvent.click(buttonByName("Review changes"));
   await waitFor(() => expect(screen.getByText("appName").textContent).toBe("appName"));
-  fireEvent.click(screen.getByRole("button", { name: "Publish version" }));
+  fireEvent.click(buttonByName("Publish version"));
   await waitFor(() => expect(screen.getByText("Published version v3.").textContent).toBe("Published version v3."));
   await waitFor(() => expect(historyCalls).toBe(2));
   expect(requests.find((item) => item.path === publishPath)?.body).toEqual({
@@ -76,6 +73,29 @@ test("reviews changed fields, publishes with reason and idempotency key, and rel
   });
 });
 
+test("refuses publishing a different draft edited after review until reviewed again", async () => {
+  const publishCalls: unknown[] = [];
+  await renderConsole((path, _method, body) => {
+    if (path === historyPath) return jsonResponse(twoVersionHistory(2));
+    if (path === reviewPath) return reviewPayload(2, "Lectern Studio", "Reviewed Draft");
+    if (path !== publishPath) return notFound();
+    publishCalls.push(body);
+    return jsonResponse(commandOutcome({ resultingVersion: 3 }));
+  });
+  const draftField = await screen.findByLabelText("Settings JSON");
+  fireEvent.change(draftField, { target: { value: draftJson("Reviewed Draft") } });
+  fireEvent.click(buttonByName("Review changes"));
+  await waitFor(() => expect(screen.getByText("appName").textContent).toBe("appName"));
+  const publishButton = () => buttonByName("Publish version");
+  expect(publishButton().hasAttribute("disabled")).toBe(false);
+  fireEvent.change(draftField, { target: { value: draftJson("Different Draft") } });
+  expect(publishButton().hasAttribute("disabled")).toBe(true);
+  fireEvent.click(publishButton());
+  expect(publishCalls).toEqual([]);
+  fireEvent.click(buttonByName("Review changes"));
+  await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(false));
+});
+
 test("publishes settings from a newer API without losing one it does not know, and refuses a mistyped one", async () => {
   const { copy } = defaultPublicContent;
   const newerSettings = { ...defaultProductSettings, uiLabels: { dockPanel: "Dock panel" } };
@@ -84,14 +104,14 @@ test("publishes settings from a newer API without losing one it does not know, a
   const published: unknown[] = [];
   await renderConsole((path, _method, body) => {
     if (path === historyPath) return jsonResponse({ ...history, versions });
-    if (path !== publishPath) return new Response(null, { status: 404 });
+    if (path !== publishPath) return notFound();
     published.push(configPublishBody.parse(body).settings);
     return jsonResponse(commandOutcome({ resultingVersion: 3 }));
   });
   const draft = await screen.findByLabelText(copy.staffConsoleDraftLabel);
   const publish = (settings: object) => {
     fireEvent.change(draft, { target: { value: JSON.stringify(settings) } });
-    fireEvent.click(screen.getByRole("button", { name: copy.staffConsolePublishSubmitAction }));
+    fireEvent.click(buttonByName(copy.staffConsolePublishSubmitAction));
   };
   publish({ ...newerSettings, apName: "Typo" });
   expect((await screen.findByText(copy.staffConsoleInvalidDraftMessage)).textContent).toBe(
@@ -112,14 +132,12 @@ test("rolls back with required reason and idempotency key", async () => {
       if (path === historyPath) return jsonResponse(twoVersionHistory((historyCalls += 1) === 1 ? 2 : 3));
       return path === rollbackPath
         ? jsonResponse(commandOutcome({ resultingVersion: 3, sourceVersion: 1 }))
-        : new Response(null, { status: 404 });
+        : notFound();
     },
     { createIdempotencyKey: makeKeySequence("pub-key-1", "rb-key-1", "rb-key-2", "rb-key-3") },
   );
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Roll back version" }).textContent).toBe("Roll back version"),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Roll back version" }));
+  await waitFor(() => expect(buttonByName("Roll back version").textContent).toBe("Roll back version"));
+  fireEvent.click(buttonByName("Roll back version"));
   await waitFor(() =>
     expect(screen.getByText("Enter a reason before rolling back.").textContent).toBe(
       "Enter a reason before rolling back.",
@@ -127,7 +145,7 @@ test("rolls back with required reason and idempotency key", async () => {
   );
   fireEvent.change(screen.getByLabelText("Source version"), { target: { value: "1" } });
   fireEvent.change(inputById("staff-rollback-reason"), { target: { value: "Restore baseline" } });
-  fireEvent.click(screen.getByRole("button", { name: "Roll back version" }));
+  fireEvent.click(buttonByName("Roll back version"));
   await waitFor(() =>
     expect(screen.getByText("Rolled back to version v1 as v3.").textContent).toBe(
       "Rolled back to version v1 as v3.",
@@ -147,7 +165,7 @@ test("rolls back using explicit versions without a history grant", async () => {
   await renderConsole(
     (path, _method, body) => {
       if (path === staffConsoleAccessPath) return new Response(null, { status: 204 });
-      if (path !== rollbackPath) return new Response(null, { status: 404 });
+      if (path !== rollbackPath) return notFound();
       requests.push(body);
       return jsonResponse(commandOutcome({ resultingVersion: 5, sourceVersion: 2 }));
     },
@@ -169,34 +187,25 @@ test("repairs delivery, and after a 409 publishes only once the draft is reviewe
   let historyCalls = 0;
   const expectedVersions: number[] = [];
   await renderConsole((path, _method, body) => {
-    if (path === historyPath) {
-      historyCalls += 1;
-      return jsonResponse(twoVersionHistory(historyCalls === 1 ? 2 : 3));
-    }
+    if (path === historyPath) return jsonResponse(twoVersionHistory((historyCalls += 1) === 1 ? 2 : 3));
     if (path === reviewPath)
-      return jsonResponse({
-        activeVersion: 3,
-        currentSettings: defaultProductSettings,
-        candidate: defaultProductSettings,
-        changedFields: ["appName"],
-      });
-    if (path === publishPath) expectedVersions.push(configPublishRequestSchema.parse(body).expectedVersion);
+      return reviewPayload(3, defaultProductSettings.appName, defaultProductSettings.appName);
     if (path === repairPath)
       return jsonResponse({ status: "delivered", targetVersion: 2, activeVersion: 2, skippedAsStale: false });
-    return path === publishPath
-      ? jsonResponse({ code: "CONFLICT", message: "Version changed.", requestId: "req-conflict-7" }, 409)
-      : new Response(null, { status: 404 });
+    if (path !== publishPath) return notFound();
+    expectedVersions.push(configPublishRequestSchema.parse(body).expectedVersion);
+    return jsonResponse({ code: "CONFLICT", message: "Version changed.", requestId: "req-conflict-7" }, 409);
   });
   fireEvent.click(await screen.findByRole("button", { name: "Repair delivery" }));
   await screen.findByText("Public delivery is up to date at version v2.");
-  fireEvent.click(screen.getByRole("button", { name: "Publish version" }));
+  fireEvent.click(buttonByName("Publish version"));
   await screen.findByText("Reference: req-conflict-7");
-  fireEvent.click(screen.getByRole("button", { name: "Reload history" }));
+  fireEvent.click(buttonByName("Reload history"));
   await waitFor(() => expect(historyCalls).toBe(2));
-  const publish = () => screen.getByRole("button", { name: "Publish version" });
+  const publish = () => buttonByName("Publish version");
   await screen.findByText(defaultPublicContent.copy.staffConsoleReviewAgainMessage);
   expect(publish().hasAttribute("disabled")).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+  fireEvent.click(buttonByName("Review changes"));
   await waitFor(() => expect(publish().hasAttribute("disabled")).toBe(false));
   expect(screen.queryByText(defaultPublicContent.copy.staffConsoleReviewAgainMessage)).toBeNull();
   fireEvent.click(publish());
@@ -214,13 +223,11 @@ test("re-verifies second factor on REVERIFICATION_REQUIRED and keeps the idempot
   await renderConsole(
     (path, _method, body) => {
       if (path === historyPath) return jsonResponse(twoVersionHistory(2));
-      if (path === publishPath) {
-        publishBodies.push(configPublishRequestSchema.parse(body));
-        return (attempts += 1) === 1
-          ? jsonResponse({ code: "REVERIFICATION_REQUIRED", message: "Verify.", requestId: "req-mfa-42" }, 403)
-          : jsonResponse(commandOutcome({ resultingVersion: 3 }));
-      }
-      return new Response(null, { status: 404 });
+      if (path !== publishPath) return notFound();
+      publishBodies.push(configPublishRequestSchema.parse(body));
+      return (attempts += 1) === 1
+        ? jsonResponse({ code: "REVERIFICATION_REQUIRED", message: "Verify.", requestId: "req-mfa-42" }, 403)
+        : jsonResponse(commandOutcome({ resultingVersion: 3 }));
     },
     { onReverify, createIdempotencyKey: makeKeySequence("stable-pub-key", "stable-rb-key", "next-pub-key") },
   );
@@ -228,14 +235,11 @@ test("re-verifies second factor on REVERIFICATION_REQUIRED and keeps the idempot
   await waitFor(() => expect(screen.getByText("Reference: req-mfa-42").textContent).toBe("Reference: req-mfa-42"));
   const codeInput = screen.getByLabelText("Authenticator code");
   fireEvent.change(codeInput, { target: { value: "000000" } });
-  fireEvent.click(screen.getByRole("button", { name: "Verify code" }));
-  await waitFor(() =>
-    expect(screen.getByText(defaultPublicContent.signIn.authenticatorIncorrectBody).textContent).toBe(
-      defaultPublicContent.signIn.authenticatorIncorrectBody,
-    ),
-  );
+  fireEvent.click(buttonByName("Verify code"));
+  const incorrect = defaultPublicContent.signIn.authenticatorIncorrectBody;
+  await waitFor(() => expect(screen.getByText(incorrect).textContent).toBe(incorrect));
   fireEvent.change(codeInput, { target: { value: "123456" } });
-  fireEvent.click(screen.getByRole("button", { name: "Verify code" }));
+  fireEvent.click(buttonByName("Verify code"));
   await waitFor(() => expect(screen.getByText("Published version v3.").textContent).toBe("Published version v3."));
   expect([submittedCodes, publishBodies.map((b) => b.idempotencyKey)]).toEqual([
     ["000000", "123456"],
@@ -247,7 +251,7 @@ test("handles action 404, readiness ready/unavailable, 429 RateLimitNotice, and 
   let readinessCalls = 0;
   await renderConsole((path) => {
     if (path === historyPath) return jsonResponse(twoVersionHistory(2));
-    if (path === repairPath) return new Response(null, { status: 404 });
+    if (path === repairPath) return notFound();
     if (path === publishPath)
       return jsonResponse({ code: "RATE_LIMITED", message: "Slow down.", requestId: "req-act-429" }, 429);
     if (path === reviewPath) return new Response(null, { status: 401 });
@@ -255,7 +259,7 @@ test("handles action 404, readiness ready/unavailable, 429 RateLimitNotice, and 
       return (readinessCalls += 1) === 1
         ? jsonResponse({ status: "ready" }, 200)
         : jsonResponse({ status: "unavailable" }, 503);
-    return new Response(null, { status: 404 });
+    return notFound();
   });
   fireEvent.click(await screen.findByRole("button", { name: "Repair delivery" }));
   await waitFor(() =>
@@ -264,20 +268,20 @@ test("handles action 404, readiness ready/unavailable, 429 RateLimitNotice, and 
     ),
   );
   expect(within(screen.getByRole("region", { name: "Version history" })).getByText("v2").textContent).toBe("v2");
-  fireEvent.click(screen.getByRole("button", { name: "Check readiness" }));
+  fireEvent.click(buttonByName("Check readiness"));
   await waitFor(() =>
     expect(screen.getByText("Database readiness check passed.").textContent).toBe(
       "Database readiness check passed.",
     ),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Check readiness" }));
+  fireEvent.click(buttonByName("Check readiness"));
   await waitFor(() =>
     expect(screen.getByText("Database readiness check reported unavailable.").textContent).toBe(
       "Database readiness check reported unavailable.",
     ),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Publish version" }));
+  fireEvent.click(buttonByName("Publish version"));
   await waitFor(() => expectRateLimitedAlert(screen.getByRole("alert")));
-  fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+  fireEvent.click(buttonByName("Review changes"));
   await waitFor(() => expectSessionExpiredAlert(screen.getByRole("alert")));
 });

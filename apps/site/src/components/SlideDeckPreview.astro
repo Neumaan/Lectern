@@ -1,0 +1,76 @@
+---
+import { ARIA_BOOL, HTML_ATTRS, SLIDE_PREVIEW_COPY } from "../lib/public-pages-copy.ts";
+
+export interface SlidePreviewItem {
+  readonly title: string;
+  readonly caption: string;
+  readonly imageUrl?: string | undefined;
+}
+
+export interface Props {
+  title: string;
+  slides: readonly SlidePreviewItem[];
+  sectionClass: string;
+}
+
+const { title, slides, sectionClass } = Astro.props;
+const totalSlides = slides.length;
+---
+
+{totalSlides > 0 && (
+  <section class={sectionClass} aria-label={SLIDE_PREVIEW_COPY.regionAriaLabel(title)} data-slide-preview>
+    <div class="preview-toolbar">
+      <p class="preview-status" role="status" aria-live={HTML_ATTRS.livePolite} data-slide-status>
+        {SLIDE_PREVIEW_COPY.initialStatus(totalSlides)}
+      </p>
+      <div class="preview-controls">
+        <button type="button" class="site-btn site-btn-secondary" data-slide-prev>
+          {SLIDE_PREVIEW_COPY.previousSlide}
+        </button>
+        <button type="button" class="site-btn site-btn-secondary" data-slide-next>
+          {SLIDE_PREVIEW_COPY.nextSlide}
+        </button>
+        <button type="button" class="site-btn site-btn-secondary" data-slide-fullscreen aria-pressed="false">
+          {SLIDE_PREVIEW_COPY.fullscreen}
+        </button>
+      </div>
+    </div>
+
+    <div class="preview-stage" data-slide-stage tabindex="0">
+      {slides.map((slide, idx) => (
+        <figure class="preview-panel" data-slide-panel data-slide-index={idx} hidden={idx !== 0}>
+          {slide.imageUrl ? (
+            <img src={slide.imageUrl} alt={SLIDE_PREVIEW_COPY.slideAlt(slide.title, slide.caption)} />
+          ) : (
+            <div class="preview-frame">
+              <span class="preview-frame-index">{SLIDE_PREVIEW_COPY.slideNumberLabel(idx)}</span>
+              <h2>{slide.title}</h2>
+            </div>
+          )}
+          <figcaption class="preview-caption">
+            <strong>{slide.title}</strong>
+            <span>{slide.caption}</span>
+          </figcaption>
+        </figure>
+      ))}
+    </div>
+
+    <div class="preview-thumbs" role="group" aria-label={SLIDE_PREVIEW_COPY.thumbnailsAriaLabel}>
+      {slides.map((slide, idx) => (
+        <button
+          type="button"
+          class="preview-thumb"
+          data-slide-thumb
+          aria-current={idx === 0 ? ARIA_BOOL.true : ARIA_BOOL.false}
+          aria-label={SLIDE_PREVIEW_COPY.thumbnailAriaLabel(idx, slide.title)}
+        >
+          {slide.imageUrl ? (
+            <img src={slide.imageUrl} alt={HTML_ATTRS.empty} />
+          ) : (
+            <span class="preview-thumb-label">{SLIDE_PREVIEW_COPY.thumbnailText(idx, slide.title)}</span>
+          )}
+        </button>
+      ))}
+    </div>
+  </section>
+)}

@@ -62,6 +62,9 @@ export function useActionDrafts(history: ConfigHistory | undefined, createIdempo
   const changeDraft = (value: string) => {
     setDraft(value);
     setPublishKey(createIdempotencyKey());
+    if (reviewed.review !== undefined && value !== draft) {
+      setComparedVersion(undefined);
+    }
     setReview(undefined);
   };
   const published = (version: number) => {

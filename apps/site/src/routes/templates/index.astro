@@ -1,0 +1,183 @@
+---
+import "../../styles/templates.css";
+import { marketingSettingsFor } from "@acme/config";
+import { builtSettings } from "../../built-settings.ts";
+import EmptyCatalogState from "../../components/EmptyCatalogState.astro";
+import SiteLayout from "../../components/SiteLayout.astro";
+import {
+  HTML_ATTRS,
+  PAGE_IDS,
+  PUBLIC_ROUTES,
+  templateCardView,
+  templatesPageCopy,
+  titleWithApp,
+} from "../../lib/public-pages-copy.ts";
+import { resolvePageMetadata } from "../../lib/seo.ts";
+import {
+  availableTemplateFilters,
+  filterPublicStarterTemplates,
+  hasPublicTemplates,
+  PRODUCTION_TEMPLATES,
+} from "../../lib/templates-catalog.ts";
+
+const pathname = PUBLIC_ROUTES.templates;
+const appName = builtSettings.branding.appName;
+const copy = templatesPageCopy(appName);
+const marketing = marketingSettingsFor(builtSettings.productSettings);
+const publicTemplates = filterPublicStarterTemplates(PRODUCTION_TEMPLATES);
+const filters = availableTemplateFilters(publicTemplates);
+const hasTemplates = hasPublicTemplates(publicTemplates);
+
+const meta = resolvePageMetadata({
+  pathname,
+  fallbackTitle: titleWithApp(copy.title, appName),
+  fallbackDescription: copy.fallbackDescription,
+  searchMetadata: marketing.searchMetadata,
+  appName,
+  siteOrigin: builtSettings.siteOrigin,
+  staging: builtSettings.staging,
+  published: hasTemplates,
+});
+---
+
+<SiteLayout title={meta.title} description={meta.description} pathname={pathname} published={hasTemplates}>
+  <section class="site-wrap site-section templates-page">
+    <header class="templates-header">
+      <h1 class="site-section-title">{copy.heading}</h1>
+      <p class="site-lead">{copy.lead}</p>
+    </header>
+
+    {!hasTemplates ? (
+      <EmptyCatalogState
+        headingId={PAGE_IDS.templatesEmpty}
+        heading={copy.emptyHeading}
+        body={copy.emptyBody}
+        backHomeLabel={copy.backHome}
+        viewPricingLabel={copy.viewPricing}
+      />
+    ) : (
+      <div class="templates-catalog" data-template-filters>
+        <form class="templates-controls" role="search" aria-label={copy.filterAriaLabel}>
+          <div class="templates-field templates-field-search">
+            <label for="template-search-input">{copy.searchLabel}</label>
+            <input
+              id="template-search-input"
+              class="site-control-input"
+              type="search"
+              autocomplete="off"
+              data-template-search
+            />
+          </div>
+
+          <div class="templates-field">
+            <label for="template-category-select">{copy.categoryLabel}</label>
+            <select
+              id="template-category-select"
+              class="site-control-input"
+              data-template-filter={HTML_ATTRS.filterCategory}
+            >
+              <option value={HTML_ATTRS.empty}>{copy.allCategories}</option>
+              {filters.categories.map((category) => (
+                <option value={category}>{category}</option>
+              ))}
+            </select>
+          </div>
+
+          <div class="templates-field">
+            <label for="template-style-select">{copy.styleLabel}</label>
+            <select
+              id="template-style-select"
+              class="site-control-input"
+              data-template-filter={HTML_ATTRS.filterStyle}
+            >
+              <option value={HTML_ATTRS.empty}>{copy.allStyles}</option>
+              {filters.styles.map((style) => (
+                <option value={style}>{style}</option>
+              ))}
+            </select>
+          </div>
+
+          <div class="templates-field">
+            <label for="template-use-case-select">{copy.useCaseLabel}</label>
+            <select
+              id="template-use-case-select"
+              class="site-control-input"
+              data-template-filter={HTML_ATTRS.filterUseCase}
+            >
+              <option value={HTML_ATTRS.empty}>{copy.allUseCases}</option>
+              {filters.useCases.map((useCase) => (
+                <option value={useCase}>{useCase}</option>
+              ))}
+            </select>
+          </div>
+
+          <div class="templates-field templates-field-reset">
+            <button type="button" class="site-btn site-btn-secondary" data-template-reset>
+              {copy.resetFilters}
+            </button>
+          </div>
+        </form>
+
+        <p class="templates-count" role="status" aria-live={HTML_ATTRS.livePolite} data-template-count>
+          {copy.showingAllCount(publicTemplates.length)}
+        </p>
+
+        <div class="templates-grid">
+          {publicTemplates.map((template) => {
+            const card = templateCardView(template);
+            return (
+              <article
+                class="templates-card"
+                data-template-card
+                data-search-text={card.searchText}
+                data-category={template.category}
+                data-style={template.style}
+                data-use-case={template.useCase}
+              >
+                <a class="templates-card-link" href={card.href}>
+                  <div class="templates-thumb">
+                    {card.firstSlideImageUrl ? (
+                      <img src={card.firstSlideImageUrl} alt={card.thumbAlt} loading="lazy" />
+                    ) : (
+                      <div class="templates-thumb-frame">
+                        <span>{card.firstSlideTitle}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div class="templates-card-body">
+                    <h2>{template.title}</h2>
+                    <p>{template.description}</p>
+                    <dl class="templates-meta">
+                      <div>
+                        <dt class="sr-only">{copy.categoryLabel}</dt>
+                        <dd>{template.category}</dd>
+                      </div>
+                      <div>
+                        <dt class="sr-only">{copy.styleLabel}</dt>
+                        <dd>{template.style}</dd>
+                      </div>
+                      <div>
+                        <dt class="sr-only">{copy.useCaseLabel}</dt>
+                        <dd>{template.useCase}</dd>
+                      </div>
+                    </dl>
+                  </div>
+                </a>
+              </article>
+            );
+          })}
+        </div>
+
+        <p class="templates-empty-results" hidden data-template-empty-results>
+          {copy.emptyResults}
+        </p>
+      </div>
+    )}
+  </section>
+
+  <script>
+    import { initTemplateFilters } from "../../lib/templates-client.ts";
+
+    initTemplateFilters();
+  </script>
+</SiteLayout>

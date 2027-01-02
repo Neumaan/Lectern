@@ -1,0 +1,74 @@
+---
+import {
+  ANNUAL_BILLING_INTERVAL,
+  HOME_ROUTES,
+  HOME_UI_COPY,
+  formatCreditsLabel,
+  formatPlanChoiceLabel,
+  formatTaxIntervalMeta,
+} from "../lib/home-copy.ts";
+import type { PricingPageModel } from "../lib/pricing-page.ts";
+
+export interface Props {
+  headline: string;
+  pricingModel: PricingPageModel;
+  locale: string;
+}
+
+const { headline, pricingModel, locale } = Astro.props;
+---
+
+<section id="pricing" class="site-wrap site-section" data-section="pricing">
+  <h2 class="site-section-title">{headline}</h2>
+  <p class="site-lead">{HOME_UI_COPY.pricingLead}</p>
+  <div class="pricing-rows">
+    {pricingModel.plans.map((plan) => {
+      const activePrice =
+        pricingModel.defaultInterval === ANNUAL_BILLING_INTERVAL
+          ? (plan.annual ?? plan.monthly)
+          : (plan.monthly ?? plan.annual);
+      return (
+        <article class="pricing-row" data-plan-key={plan.key} data-recommended={String(plan.recommended)}>
+          <div>
+            <h3>{plan.label}</h3>
+            {plan.recommended && <p class="home-recommended-label">{HOME_UI_COPY.recommendedLabel}</p>}
+          </div>
+          <p class="pricing-amount">
+            {activePrice?.priceFormatted ?? HOME_UI_COPY.missingPriceSymbol}
+            <small>{formatTaxIntervalMeta(activePrice?.intervalMonths, activePrice?.taxLabel)}</small>
+          </p>
+          <p class="home-plan-credits">{formatCreditsLabel(plan.monthlyCredits, locale)}</p>
+          <a class="site-btn site-btn-primary" href={plan.actionHref}>
+            {formatPlanChoiceLabel(plan.label)}
+          </a>
+        </article>
+      );
+    })}
+  </div>
+  <div class="home-section-links">
+    <a class="site-link" href={HOME_ROUTES.pricing}>
+      {HOME_UI_COPY.seeAllPricingLink}
+    </a>
+  </div>
+</section>
+
+<style>
+  .home-recommended-label {
+    margin-top: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+
+  .home-plan-credits {
+    font-size: 18px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .home-section-links {
+    margin-top: 24px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+  }
+</style>

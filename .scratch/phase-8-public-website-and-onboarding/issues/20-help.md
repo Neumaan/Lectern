@@ -14,3 +14,5 @@ Status: ready-for-agent
 - [ ] Search, categories and guides work by keyboard and on a phone.
 
 ## Comments
+
+2027-01-02 (`feat/phase8-complete`): Added non-overlapping slice (leaving PR #59's `help-search.*`, `help/sign-in.md`, and `help.mdx` untouched): guides `plans.md`, `credits.md`, `payments.md`, `cancelling.md` under `apps/site/src/content/docs/help/`, plus `/contact` (`apps/site/src/routes/contact.astro`, `contact.ts`) with validated optional support email (no fake `mailto:`), categorized help links, report checklist, and NO form. Verified with `contact.test.ts` and real-stack Playwright E2E (`public-pages.e2e.ts`). Leaving `ready-for-agent` until parallel PR #59 merges.

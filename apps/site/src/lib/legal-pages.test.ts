@@ -1,3 +1,4 @@
+import { defaultProductSettings, productSettingsSchema } from "@acme/config";
 import { expect, test } from "vitest";
 import {
   approvedLegalHrefs,
@@ -33,4 +34,15 @@ test("resolves the configured termsVersion or null when unset", () => {
   expect(resolveLegalVersion({ termsVersion: "  2027-01-01  " })).toBe("2027-01-01");
   expect(resolveLegalVersion({ termsVersion: undefined })).toBeNull();
   expect(resolveLegalVersion({ termsVersion: "   " })).toBeNull();
+});
+
+test("matches productSettingsSchema termsVersion normalization used at account provisioning", () => {
+  expect(resolveLegalVersion(defaultProductSettings)).toBeNull();
+  const parsed = productSettingsSchema.parse({
+    ...defaultProductSettings,
+    termsVersion: "  2027-01-01  ",
+  });
+  expect(parsed.termsVersion).toBe("2027-01-01");
+  expect(resolveLegalVersion(parsed)).toBe(parsed.termsVersion);
+  expect(productSettingsSchema.safeParse({ ...defaultProductSettings, termsVersion: "   " }).success).toBe(false);
 });

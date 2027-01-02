@@ -9,9 +9,18 @@ import {
   publicSiteRouteSchema,
 } from "@acme/config";
 
+export const publicInjectedRoutes = ["/", "/pricing", "/features", "/contact"] as const;
+
 export const uiRoutes = [
   { id: "home", app: "site", path: "/", heading: "Home", javascriptKiB: 100 },
+  { id: "pricing", app: "site", path: "/pricing", heading: "Pricing", javascriptKiB: 100 },
+  { id: "features", app: "site", path: "/features", heading: "Features", javascriptKiB: 100 },
+  { id: "contact", app: "site", path: "/contact", heading: "Contact", javascriptKiB: 100 },
   { id: "help", app: "site", path: "/help", heading: "Help", javascriptKiB: 100 },
+  { id: "help-plans", app: "site", path: "/help/plans", heading: "Plans", javascriptKiB: 100 },
+  { id: "help-credits", app: "site", path: "/help/credits", heading: "Credits", javascriptKiB: 100 },
+  { id: "help-payments", app: "site", path: "/help/payments", heading: "Payments", javascriptKiB: 100 },
+  { id: "help-cancelling", app: "site", path: "/help/cancelling", heading: "Cancelling", javascriptKiB: 100 },
   { id: "workspace", app: "web", path: "/app", heading: "Workspace", javascriptKiB: 250 },
 ] as const;
 
@@ -51,7 +60,7 @@ export type UiRoute = {
 };
 
 export function validateUiRoutes(routes: readonly UiRoute[]) {
-  const published = publishedRoutes();
+  const published = [...new Set([...publishedRoutes(), ...publicInjectedRoutes])].sort();
   const audited = routes
     .filter(({ app }) => app === "site")
     .map(({ path }) => path)

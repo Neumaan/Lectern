@@ -1,0 +1,166 @@
+---
+import "../../styles/slide-preview.css";
+import { marketingSettingsFor } from "@acme/config";
+import { builtSettings } from "../../built-settings.ts";
+import SiteLayout from "../../components/SiteLayout.astro";
+import SlideDeckPreview from "../../components/SlideDeckPreview.astro";
+import {
+  EXAMPLE_CATEGORIES,
+  exampleActionHref,
+  PRODUCTION_EXAMPLES,
+  type ExampleRecord,
+} from "../../lib/examples-catalog.ts";
+import { examplesPageCopy, PAGE_IDS, PUBLIC_ROUTES } from "../../lib/public-pages-copy.ts";
+import { resolvePageMetadata } from "../../lib/seo.ts";
+
+export interface Props {
+  example: ExampleRecord;
+}
+
+export function getStaticPaths() {
+  return PRODUCTION_EXAMPLES.map((example) => ({
+    params: { slug: example.slug },
+    props: { example },
+  }));
+}
+
+const { example } = Astro.props;
+const pathname = `${PUBLIC_ROUTES.examples}/${example.slug}`;
+const marketing = marketingSettingsFor(builtSettings.productSettings);
+const appName = builtSettings.branding.appName;
+const copy = examplesPageCopy(appName);
+const meta = resolvePageMetadata({
+  pathname,
+  fallbackTitle: copy.detailTitle(example.title),
+  fallbackDescription: example.summary,
+  searchMetadata: marketing.searchMetadata,
+  appName,
+  siteOrigin: builtSettings.siteOrigin,
+  staging: builtSettings.staging,
+});
+
+const categoryLabel =
+  EXAMPLE_CATEGORIES.find((category) => category.key === example.category)?.label ?? example.category;
+const actionHref = exampleActionHref(example.slug, builtSettings.workspaceUrl);
+---
+
+<SiteLayout title={meta.title} description={meta.description} pathname={pathname}>
+  <article class="site-wrap site-section example-detail">
+    <nav class="example-breadcrumb" aria-label={copy.breadcrumbAriaLabel}>
+      <a class="site-link" href={PUBLIC_ROUTES.examples}>
+        {copy.backToExamples}
+      </a>
+    </nav>
+
+    <header class="example-header">
+      <div class="example-header-copy">
+        <p class="example-category">{categoryLabel}</p>
+        <h1 class="site-section-title">{example.title}</h1>
+        <p class="site-lead">{example.summary}</p>
+      </div>
+      <div class="example-header-action">
+        <a class="site-btn site-btn-primary" href={actionHref}>
+          {copy.createSimilar}
+        </a>
+      </div>
+    </header>
+
+    <SlideDeckPreview title={example.title} slides={example.slides} sectionClass="example-preview" />
+
+    <section class="example-brief" aria-labelledby={PAGE_IDS.exampleBrief}>
+      <h2 id={PAGE_IDS.exampleBrief}>{copy.briefHeading}</h2>
+      <p class="example-brief-note">{copy.briefNote}</p>
+      <label class="sr-only" for="example-brief-draft">
+        {copy.briefLabel}
+      </label>
+      <textarea id="example-brief-draft" class="example-brief-textarea site-control-input" rows="6">{
+        example.briefDraft
+      }</textarea>
+      <div class="example-brief-actions">
+        <a class="site-btn site-btn-primary" href={actionHref}>
+          {copy.createSimilar}
+        </a>
+      </div>
+    </section>
+  </article>
+
+  <script>
+    import { initSlidePreview } from "../../lib/templates-client.ts";
+
+    initSlidePreview();
+  </script>
+</SiteLayout>
+
+<style>
+  .example-detail {
+    padding-bottom: clamp(48px, 6vw, 96px);
+  }
+
+  .example-breadcrumb {
+    margin-bottom: 20px;
+  }
+
+  .example-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 24px 40px;
+  }
+
+  .example-header-copy {
+    flex: 1 1 420px;
+  }
+
+  .example-category {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted-foreground);
+    margin-bottom: 8px;
+  }
+
+  .example-header-action {
+    display: flex;
+    align-items: center;
+  }
+
+  .example-preview {
+    margin-top: 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .example-brief {
+    margin-top: clamp(48px, 6vw, 80px);
+    padding: 28px;
+    max-width: 72ch;
+    border-radius: var(--site-radius-box);
+    border: 1px solid var(--border-strong);
+    background: var(--surface-elevated);
+  }
+
+  .example-brief h2 {
+    font-size: clamp(26px, 3vw, 36px);
+  }
+
+  .example-brief-note {
+    margin-top: 10px;
+    color: var(--muted-foreground);
+    font-size: 16px;
+  }
+
+  .example-brief-textarea {
+    display: block;
+    width: 100%;
+    margin-top: 16px;
+    padding: 14px 16px;
+    min-height: 140px;
+    line-height: 1.5;
+    resize: vertical;
+  }
+
+  .example-brief-actions {
+    margin-top: 20px;
+  }
+</style>

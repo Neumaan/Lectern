@@ -1,0 +1,119 @@
+/* Slide artwork shared container */
+.slide-art {
+  container-type: size;
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+}
+
+.slide-art,
+.site-booklet-panel {
+  overflow: hidden;
+  background: var(--slide-bg, var(--deck-sleep-bg));
+  color: var(--slide-fg, var(--deck-sleep-fg));
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.slide-art svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.slide-art-title {
+  position: absolute;
+  left: 6cqw;
+  top: 7cqw;
+  font-weight: 500;
+  font-size: 9.4cqw;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  white-space: pre-line;
+  z-index: 2;
+}
+
+/* Authorship marks (strict color rules from docs/design.md & marketing-site-spec.md) */
+.ai-tag {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  padding: 0.45em 0.55em;
+  border-radius: 4px;
+  background: var(--author-ai);
+  color: var(--author-ai-foreground);
+  box-shadow: 0 0 0 1px var(--author-ai-foreground);
+}
+
+.ai-mark {
+  background: var(--author-ai-soft);
+  color: var(--foreground);
+  border-radius: 4px;
+  padding: 3px 8px;
+}
+
+.ai-note {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 14px;
+  padding-left: 12px;
+  border-left: 2px solid var(--author-ai-edge);
+  color: var(--foreground);
+}
+
+.guest-comment {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  max-width: 260px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.guest-comment-pin {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 15px 15px 15px 3px;
+  background: var(--author-guest);
+  color: var(--author-guest-foreground);
+  font-weight: 600;
+  font-size: 14px;
+  box-shadow: 0 0 0 2px var(--surface-elevated);
+}
+
+.guest-comment-bubble {
+  background: var(--author-guest-soft);
+  border: 1px solid var(--author-guest-border);
+  color: var(--foreground);
+  border-radius: 8px;
+  padding: 9px 12px;
+}
+
+.guest-comment-bubble strong {
+  display: block;
+  font-weight: 600;
+}
+
+.version-saved {
+  display: inline-flex;
+  width: fit-content;
+  gap: 8px;
+  align-items: center;
+  margin-top: 14px;
+  padding: 6px 12px 6px 9px;
+  border-radius: var(--site-radius-control);
+  border: 1px solid var(--success-soft-border);
+  background: var(--success-soft-bg);
+  color: var(--success-soft-fg);
+  font-size: 16px;
+  font-weight: 500;
+}

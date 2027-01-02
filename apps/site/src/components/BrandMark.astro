@@ -1,0 +1,26 @@
+---
+import { APP_ROUTES } from "@acme/config";
+
+export interface Props {
+  brandLabel: string;
+  homeAriaLabel?: string | undefined;
+  linkClass: string;
+  textClass?: string | undefined;
+}
+
+const { brandLabel, homeAriaLabel, linkClass, textClass } = Astro.props;
+---
+
+<a class={linkClass} href={APP_ROUTES.home} aria-label={homeAriaLabel}>
+  <svg
+    class="site-brand-mark"
+    viewBox="0 0 28 24"
+    aria-hidden="true"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2.6"
+  >
+    <path d="M2 10.5 26 4.5M14 8v12M8 21h13" />
+  </svg>
+  <span class={textClass}>{brandLabel}</span>
+</a>

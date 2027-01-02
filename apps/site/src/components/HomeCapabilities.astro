@@ -1,0 +1,96 @@
+---
+import { DEFAULT_THEME_LOOK_ID, HOME_CAPABILITIES, HOME_UI_COPY } from "../lib/home-copy.ts";
+import { SAMPLE_SLIDES, SAMPLE_THEME_LOOKS, slideSkinStyle } from "../lib/sample-deck.ts";
+
+export interface Props {
+  headline: string;
+}
+
+const { headline } = Astro.props;
+const previewSlide = SAMPLE_SLIDES[0];
+const defaultSkin = previewSlide?.skinCssVars;
+---
+
+<section id="capabilities" class="site-wrap site-section" data-section="capabilities">
+  <h2 class="site-section-title">{headline}</h2>
+  <p class="site-lead">{HOME_UI_COPY.capabilitiesLead}</p>
+  <div class="capabilities-grid">
+    <div>
+      {previewSlide && (
+        <div
+          id="theme-preview-slide"
+          class="slide-art"
+          data-theme-preview
+          style={slideSkinStyle(previewSlide.skinCssVars)}
+        >
+          <Fragment set:html={previewSlide.svgMarkup} />
+          <span class="slide-art-title">{previewSlide.title}</span>
+          {previewSlide.isAiSource && <span class="ai-tag home-preview-ai">{HOME_UI_COPY.aiTagLabel}</span>}
+        </div>
+      )}
+      <div class="theme-dial" role="group" aria-label={HOME_UI_COPY.themeDialLabel}>
+        {SAMPLE_THEME_LOOKS.map((look) => {
+          const skin = look.skinCssVars ?? defaultSkin;
+          return (
+            <button
+              type="button"
+              data-theme-look={look.id}
+              data-slide-bg={skin?.background}
+              data-slide-fg={skin?.foreground}
+              data-slide-accent={skin?.accent}
+              data-slide-hand={skin?.hand ?? ""}
+              aria-pressed={String(look.id === DEFAULT_THEME_LOOK_ID)}
+            >
+              {look.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+    <dl class="capabilities-list">
+      {HOME_CAPABILITIES.map((capability) => (
+        <>
+          <dt>{capability.title}</dt>
+          <dd>{capability.description}</dd>
+        </>
+      ))}
+    </dl>
+  </div>
+</section>
+
+<script>
+  import { SLIDE_STYLE_VARS } from "../lib/home-copy.ts";
+
+  const previewSlide = document.querySelector<HTMLElement>("[data-theme-preview]");
+  const dialButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-theme-look]")];
+
+  for (const button of dialButtons) {
+    button.addEventListener("click", () => {
+      if (!previewSlide) return;
+      const bg = button.dataset["slideBg"];
+      const fg = button.dataset["slideFg"];
+      const accent = button.dataset["slideAccent"];
+      const hand = button.dataset["slideHand"];
+      if (bg) previewSlide.style.setProperty(SLIDE_STYLE_VARS.bg, bg);
+      if (fg) previewSlide.style.setProperty(SLIDE_STYLE_VARS.fg, fg);
+      if (accent) previewSlide.style.setProperty(SLIDE_STYLE_VARS.accent, accent);
+      if (hand) {
+        previewSlide.style.setProperty(SLIDE_STYLE_VARS.hand, hand);
+      } else {
+        previewSlide.style.removeProperty(SLIDE_STYLE_VARS.hand);
+      }
+      for (const candidate of dialButtons) {
+        candidate.setAttribute("aria-pressed", String(candidate === button));
+      }
+    });
+  }
+</script>
+
+<style>
+  .home-preview-ai {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 3;
+  }
+</style>

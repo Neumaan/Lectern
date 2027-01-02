@@ -1,0 +1,227 @@
+---
+import { APP_ROUTES } from "@acme/config";
+import { builtSettings } from "../built-settings.ts";
+import { SAMPLE_SLIDES, SAMPLE_STORY_STEPS } from "../lib/sample-deck.ts";
+import {
+  CLOSE_MENU_LABEL,
+  HEADER_GROUP_KIND,
+  LIGHT_MODE_LABEL,
+  MENU_DIALOG_ID,
+  MENU_HASPOPUP,
+  MENU_LABEL,
+  MENU_LINKS_LABEL,
+  SIGN_IN_UI_KEY,
+  STORY_NAV_LABEL,
+  defaultVisibleMarketing,
+  resolveHeaderItems,
+  type SiteMarketingSettings,
+} from "../lib/site-shell-copy.ts";
+import BrandMark from "./BrandMark.astro";
+import SlidePreviewLink from "./SlidePreviewLink.astro";
+
+export interface Props {
+  headerItems?: SiteMarketingSettings["header"];
+  workspaceUrl?: string;
+  sessionCheckDeadlineMs?: number;
+  serviceStatusUrl?: SiteMarketingSettings["serviceStatusUrl"];
+  showStorySteps?: boolean;
+  appName?: string;
+  signInLabel?: string;
+  getStartedLabel?: string;
+  openWorkspaceLabel?: string;
+  currentPath?: string;
+}
+
+const visibleDefaults = defaultVisibleMarketing();
+
+const {
+  headerItems = visibleDefaults.header,
+  workspaceUrl = builtSettings.workspaceUrl,
+  sessionCheckDeadlineMs = builtSettings.sessionCheckDeadlineMs,
+  serviceStatusUrl = visibleDefaults.serviceStatusUrl,
+  showStorySteps = false,
+  appName = builtSettings.branding.appName,
+  signInLabel = builtSettings.content.uiLabels.siteSignIn,
+  getStartedLabel = builtSettings.content.uiLabels.siteGetStarted,
+  openWorkspaceLabel = builtSettings.content.navigation.openWorkspaceLabel,
+  currentPath = Astro.url.pathname,
+} = Astro.props;
+
+const model = resolveHeaderItems({
+  headerItems,
+  workspaceUrl,
+  serviceStatusUrl,
+  appName,
+  signInLabel,
+  getStartedLabel,
+  currentPath,
+  showStorySteps,
+});
+---
+
+<header
+  class="site-header"
+  data-compact="false"
+  data-scrolled="false"
+  data-has-story-steps={model.hasStoryStepsAttr}
+>
+  <div class="site-header-inner">
+    <BrandMark
+      brandLabel={model.brandLabel}
+      homeAriaLabel={model.homeAriaLabel}
+      linkClass="site-logo site-title"
+      textClass="site-logo-text"
+    />
+
+    <nav
+      class="site-nav"
+      aria-label={builtSettings.content.navigation.siteNavLabel}
+      data-config-nav-label="siteNavLabel"
+    >
+      {model.navItems.map((item) =>
+        item.kind === HEADER_GROUP_KIND ? (
+          <div class="site-nav-item">
+            <button
+              type="button"
+              class="site-nav-trigger"
+              data-dropdown-trigger
+              aria-expanded="false"
+              aria-controls={item.panelId}
+            >
+              <span>{item.label}</span>
+              <svg
+                class="site-nav-chevron"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path d="m4 6 4 4 4-4" />
+              </svg>
+            </button>
+            <div class="site-dropdown-panel" id={item.panelId} hidden>
+              <ul class="site-dropdown-links">
+                {item.items.map((sub) => (
+                  <li>
+                    <a href={sub.href} aria-current={sub.ariaCurrent}>
+                      {sub.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              <div class="site-dropdown-previews">
+                {model.dropdownPreviews.map((slide) => (
+                  <SlidePreviewLink slide={slide} linkClass={model.dropdownPreviewClass} />
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div class="site-nav-item">
+            <a class="site-nav-link" href={item.href} aria-current={item.ariaCurrent}>
+              {item.label}
+            </a>
+          </div>
+        ),
+      )}
+    </nav>
+
+    {showStorySteps && (
+      <div class="site-story-track" role="group" aria-label={STORY_NAV_LABEL}>
+        {SAMPLE_STORY_STEPS.map((step, i) => (
+          <button type="button" class="site-story-step-btn" data-story-step={i}>
+            {step}
+          </button>
+        ))}
+      </div>
+    )}
+
+    <div class="site-header-actions">
+      {model.signInAction && (
+        <a
+          class="site-btn site-btn-ghost site-header-signin"
+          data-signed-out
+          data-config-ui-label={SIGN_IN_UI_KEY}
+          href={model.signInAction.href}
+        >
+          {model.signInAction.label}
+        </a>
+      )}
+      <a
+        class="site-btn site-btn-primary"
+        data-signed-out
+        data-config-ui-label={model.primaryAction.uiKey}
+        href={model.primaryAction.href}
+      >
+        {model.primaryAction.label}
+      </a>
+      <a
+        class="site-btn site-btn-primary"
+        data-open-workspace
+        data-session-deadline={sessionCheckDeadlineMs}
+        data-config-nav="openWorkspaceLabel"
+        href={workspaceUrl}
+        hidden
+        style="display: none"
+      >
+        {openWorkspaceLabel}
+      </a>
+      <button
+        type="button"
+        class="site-menu-btn"
+        data-menu-open
+        aria-haspopup={MENU_HASPOPUP}
+        aria-controls={MENU_DIALOG_ID}
+      >
+        {MENU_LABEL}
+      </button>
+    </div>
+  </div>
+</header>
+
+<dialog class="site-menu-dialog" id={MENU_DIALOG_ID} aria-label={MENU_LABEL}>
+  <div class="site-menu-sheet">
+    <div class="site-menu-head">
+      <BrandMark brandLabel={model.brandLabel} linkClass="site-logo" />
+      <button type="button" class="site-menu-close" data-menu-close aria-label={CLOSE_MENU_LABEL}>
+        <svg
+          viewBox="0 0 20 20"
+          width="20"
+          height="20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path d="m5 5 10 10M15 5 5 15" />
+        </svg>
+      </button>
+    </div>
+    <nav aria-label={MENU_LINKS_LABEL}>
+      <ul class="site-menu-links">
+        {model.mobileLinks.map((link) => (
+          <li>
+            <a href={link.href}>{link.label}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  </div>
+  <div class="site-menu-sheet">
+    <div class="site-menu-previews">
+      {SAMPLE_SLIDES.map((slide) => (
+        <SlidePreviewLink slide={slide} linkClass={model.menuPreviewClass} />
+      ))}
+    </div>
+    <div class="site-menu-footer-row">
+      <button type="button" class="site-theme-toggle" data-theme-toggle aria-pressed="false">
+        <span data-theme-label>{LIGHT_MODE_LABEL}</span>
+      </button>
+      <a class="site-btn site-btn-primary" href={model.primaryAction.href}>
+        {model.primaryAction.label}
+      </a>
+    </div>
+  </div>
+</dialog>

@@ -14,3 +14,5 @@ Status: ready-for-agent
 - [ ] **Use this template** remembers the choice through sign-up and checkout.
 
 ## Comments
+
+2027-01-02 (`feat/phase8-complete`): Built `/templates` and `/templates/[slug]` (`apps/site/src/routes/templates/**`, `SlideDeckPreview.astro`, `EmptyCatalogState.astro`, `templates-catalog.ts`, `templates-client.ts`, `styles/templates.css`, `styles/slide-preview.css`). Strict `ownerType === "catalog" && visibility === "public"` filter prevents customer/private templates from ever appearing (unit-tested in `templates-catalog.test.ts`). Search/filters, slide stepping, keyboard, swipe, and fullscreen verified in `templates-client.test.ts`. Kept hidden (`noindex, nofollow`, excluded from nav & sitemap) while `PRODUCTION_TEMPLATES` is empty until Phase 10. Leaving `ready-for-agent` until Ticket 02 handoff and Phase 10 catalog.

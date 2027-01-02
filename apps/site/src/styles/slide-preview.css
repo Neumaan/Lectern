@@ -1,0 +1,114 @@
+.preview-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.preview-status {
+  font-size: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.preview-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.preview-stage {
+  border-radius: var(--site-radius-box);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  overflow: hidden;
+}
+
+.preview-panel {
+  margin: 0;
+}
+
+.preview-panel img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.preview-frame {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 12px;
+  aspect-ratio: 16 / 9;
+  padding: clamp(24px, 5vw, 56px);
+  background: var(--surface-sunken);
+}
+
+.preview-frame-index {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.preview-frame h2 {
+  font-size: clamp(28px, 4vw, 52px);
+}
+
+.preview-caption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--border);
+  font-size: 15px;
+  color: var(--muted-foreground);
+}
+
+.preview-caption strong {
+  color: var(--foreground);
+}
+
+.preview-thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.preview-thumb {
+  min-height: 44px;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--site-radius-control);
+  border: 2px solid var(--border);
+  background: var(--surface);
+  overflow: hidden;
+  text-align: left;
+  transition: border-color var(--motion-fast) ease;
+}
+
+.preview-thumb:hover {
+  border-color: var(--border-strong);
+}
+
+.preview-thumb[aria-current="true"] {
+  border-color: var(--primary);
+}
+
+.preview-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.preview-thumb-label {
+  display: flex;
+  align-items: center;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--foreground);
+}

@@ -1,0 +1,192 @@
+---
+import { marketingSettingsFor } from "@acme/config";
+import { builtSettings } from "../built-settings.ts";
+import SiteLayout from "../components/SiteLayout.astro";
+import { buildContactPageModel } from "../lib/contact.ts";
+import { CONTACT_PAGE_COPY, PAGE_IDS, PUBLIC_ROUTES, titleWithApp } from "../lib/public-pages-copy.ts";
+import { resolvePageMetadata } from "../lib/seo.ts";
+
+const pathname = PUBLIC_ROUTES.contact;
+const marketing = marketingSettingsFor(builtSettings.productSettings);
+const model = buildContactPageModel();
+
+const appName = builtSettings.branding.appName;
+const meta = resolvePageMetadata({
+  pathname,
+  fallbackTitle: titleWithApp(model.title, appName),
+  fallbackDescription: model.intro,
+  searchMetadata: marketing.searchMetadata,
+  appName,
+  siteOrigin: builtSettings.siteOrigin,
+  staging: builtSettings.staging,
+});
+---
+
+<SiteLayout title={meta.title} description={meta.description} pathname={pathname}>
+  <section class="site-wrap site-section contact-page">
+    <header class="contact-header">
+      <h1 class="site-section-title">{model.title}</h1>
+      <p class="site-lead">{model.intro}</p>
+
+      <div class="contact-direct site-panel" aria-labelledby={PAGE_IDS.directSupport}>
+        <h2 id={PAGE_IDS.directSupport}>{CONTACT_PAGE_COPY.directSupportHeading}</h2>
+        {model.supportEmail !== null && model.supportMailto !== null ? (
+          <a class="site-btn site-btn-primary contact-email-link" href={model.supportMailto}>
+            {CONTACT_PAGE_COPY.emailButtonLabel(model.supportEmail)}
+          </a>
+        ) : (
+          <p class="contact-unconfigured" role="status">
+            {model.unconfiguredMessage}
+          </p>
+        )}
+      </div>
+    </header>
+
+    <section class="contact-categories" aria-labelledby={PAGE_IDS.helpTopics}>
+      <h2 id={PAGE_IDS.helpTopics}>{CONTACT_PAGE_COPY.browseTopicsHeading}</h2>
+      <div class="contact-category-grid">
+        {model.categories.map((category) => (
+          <article class="contact-category-card" data-support-category={category.key}>
+            <h3>{category.title}</h3>
+            <ul class="contact-link-list">
+              {category.links.map((link) => (
+                <li>
+                  <a class="contact-topic-link" href={link.href}>
+                    <span class="contact-topic-label">{link.label}</span>
+                    <span class="contact-topic-desc">{link.description}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <section class="contact-checklist" aria-labelledby={PAGE_IDS.reportChecklist}>
+      <h2 id={PAGE_IDS.reportChecklist}>{model.reportChecklistHeading}</h2>
+      <ul class="contact-checklist-items">
+        {model.reportChecklist.map((item) => (
+          <li>{item}</li>
+        ))}
+      </ul>
+    </section>
+  </section>
+</SiteLayout>
+
+<style>
+  .contact-page {
+    padding-bottom: clamp(48px, 6vw, 96px);
+  }
+
+  .contact-direct {
+    margin-top: 32px;
+    padding: 24px;
+  }
+
+  .contact-direct h2 {
+    font-size: 24px;
+    letter-spacing: -0.02em;
+  }
+
+  .contact-email-link {
+    margin-top: 14px;
+  }
+
+  .contact-unconfigured {
+    margin-top: 10px;
+    color: var(--muted-foreground);
+    font-size: 16px;
+  }
+
+  .contact-categories,
+  .contact-checklist {
+    margin-top: clamp(56px, 7vw, 88px);
+    padding-top: 32px;
+    border-top: 1px solid var(--border-strong);
+  }
+
+  .contact-categories h2,
+  .contact-checklist h2 {
+    font-size: clamp(28px, 3vw, 40px);
+  }
+
+  .contact-category-grid {
+    margin-top: 28px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .contact-category-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 24px;
+    border-radius: var(--site-radius-box);
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .contact-category-card h3 {
+    font-size: 24px;
+    letter-spacing: -0.02em;
+  }
+
+  .contact-link-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .contact-topic-link {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-height: 44px;
+    padding: 10px 12px;
+    border-radius: var(--site-radius-control);
+    border: 1px solid transparent;
+    text-decoration: none;
+    transition:
+      background-color var(--motion-fast) ease,
+      border-color var(--motion-fast) ease;
+  }
+
+  .contact-topic-link:hover {
+    background: var(--accent);
+    border-color: var(--border-strong);
+  }
+
+  .contact-topic-label {
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .contact-topic-desc {
+    font-size: 15px;
+    color: var(--muted-foreground);
+  }
+
+  .contact-checklist-items {
+    margin-top: 20px;
+    max-width: 64ch;
+    list-style: disc;
+    padding-left: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 17px;
+    color: var(--foreground);
+  }
+
+  @media (max-width: 900px) {
+    .contact-category-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

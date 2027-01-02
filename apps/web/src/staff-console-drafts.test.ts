@@ -45,3 +45,17 @@ test("asks for a fresh review once the active version changed, and accepts the v
   act(() => drafts.current.published(4));
   expect([drafts.current.review, drafts.current.comparedVersion]).toEqual([undefined, 4]);
 });
+
+test("clears the compared version when the draft changes after a review so publishing requires re-review", () => {
+  const drafts = renderDrafts();
+  act(() => drafts.current.compareWith(review(2)));
+  expect([drafts.current.review?.activeVersion, drafts.current.comparedVersion]).toEqual([2, 2]);
+  act(() => drafts.current.changeDraft(JSON.stringify({ ...defaultProductSettings, appName: "Changed" })));
+  expect([drafts.current.review, drafts.current.comparedVersion, drafts.current.reviewAgain]).toEqual([
+    undefined,
+    undefined,
+    false,
+  ]);
+  act(() => drafts.current.compareWith(review(2)));
+  expect([drafts.current.review?.activeVersion, drafts.current.comparedVersion]).toEqual([2, 2]);
+});
