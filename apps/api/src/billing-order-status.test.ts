@@ -1,12 +1,13 @@
+import { expect, onTestFinished, test } from "vitest";
+import { z } from "zod";
 import { isPrivateRpcWritePath, privateAccessErrors } from "@acme/api-contract";
 import { defaultProductSettings } from "@acme/config";
 import type { Database } from "@acme/db";
 import { tenantIdSchema, type TenantId } from "@acme/ids";
-import { expect, onTestFinished, test } from "vitest";
-import { clerkFixture } from "../../../tests/fakes/clerk.ts";
-import { startDodo } from "../../../tests/fakes/dodo.ts";
 import { insertStarterPlanOrder, seedDodoStarterRecords, syncDodoPayment } from "./tests/billing-helpers.ts";
 import { createTwoAccountRpcApi, injectPrivateRpc } from "./tests/helpers.ts";
+import { clerkFixture } from "../../../tests/fakes/clerk.ts";
+import { startDodo } from "../../../tests/fakes/dodo.ts";
 
 const url = "/private/rpc/billing/orderStatus";
 const origin = "https://app.example.test";
@@ -142,5 +143,26 @@ test("order status route requires auth, validates input, isolates tenants with i
   );
   const expectedBase = { orderId, kind: "plan", planKey: "starter", intervalMonths: 1 };
   expect(pending).toEqual([200, "no-store", { json: { ...expectedBase, status: "pending" } }]);
-  expect(confirmed).toEqual([200, { json: { ...expectedBase, status: "confirmed" } }]);
+  expect(confirmed).toEqual([200, { json: { ...expectedBase, status: "confirmed", initialSubscription: true } }]);
+}, 30_000);
+
+test("first creation is claimed once across simultaneous tabs only by the confirmed first order's owner", async () => {
+  const { api, database, dodo, first, second, firstAccount, orderId, now } = await setupOrderStatusFixture();
+  const claimUrl = "/private/rpc/billing/claimFirstCreation";
+  const claim = (token: string) => injectPrivateRpc(api, { url: claimUrl, token, input: { orderId } });
+  expect((await claim(first.workspaceToken)).json()).toEqual({ json: { claimed: false } });
+  await seedPaidOrder({ database, dodo, tenantId: firstAccount.tenantId, orderId, now });
+  expect((await claim(second.workspaceToken)).json()).toEqual({ json: { claimed: false } });
+  const claimResponseSchema = z.object({ json: z.object({ claimed: z.boolean() }) });
+  const results = await Promise.all([claim(first.workspaceToken), claim(first.workspaceToken)]);
+  const claimedFlags = results
+    .map((reply) => claimResponseSchema.parse(reply.json()).json.claimed)
+    .toSorted((a, b) => Number(a) - Number(b));
+  expect(claimedFlags).toEqual([false, true]);
+  expect((await claim(first.workspaceToken)).json()).toEqual({ json: { claimed: false } });
+  expect(
+    await database.withTenant(firstAccount.tenantId, (tx) =>
+      tx.execute("SELECT first_creation_opened, dismissed FROM app.creation_guidance"),
+    ),
+  ).toEqual([{ first_creation_opened: true, dismissed: false }]);
 }, 30_000);

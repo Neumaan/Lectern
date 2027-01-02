@@ -1,4 +1,13 @@
 {
+  "billingCheckoutFailedReason": "Your payment provider reported that this payment failed.",
+  "billingCheckoutCancelledReason": "Your payment provider reported that this payment was cancelled.",
+  "billingCheckoutExpiredReason": "This checkout expired before a payment was started.",
+  "billingContinueCheckoutLabel": "Continue checkout",
+  "billingRetryCheckoutLabel": "Try again",
+  "billingChangePlanLabel": "Change plan",
+  "billingCheckoutPriceChangedMessage": "The offer has changed since your checkout. Review the current price and credits in billing before trying again.",
+  "billingPendingPurchaseMessage": "Your payment is still being confirmed. Check its status before starting another plan purchase.",
+  "billingPaymentSupportLabel": "Contact support",
   "billingHeading": "Billing",
   "billingIntro": "Every plan includes the same features. Credits refresh monthly, even when you pay annually. All prices are in USD.",
   "billingMonthlyCredits": "{credits} credits per month",

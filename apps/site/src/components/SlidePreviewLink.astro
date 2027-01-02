@@ -1,0 +1,19 @@
+---
+import { APP_ROUTES } from "@acme/config";
+import { slideSkinStyle, type SampleSlide } from "../lib/sample-deck.ts";
+
+interface Props {
+  slide: SampleSlide;
+  linkClass: string;
+}
+
+const { slide, linkClass } = Astro.props;
+---
+
+<a class={linkClass} href={APP_ROUTES.home}>
+  <span class="slide-art" style={slideSkinStyle(slide.skinCssVars)}>
+    <Fragment set:html={slide.svgMarkup} />
+    <span class="slide-art-title">{slide.title}</span>
+  </span>
+  <span>{slide.shortTitle}</span>
+</a>

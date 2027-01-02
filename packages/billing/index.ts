@@ -62,6 +62,9 @@ export {
   type ProratedCreditDeltaInput,
 } from "./lib/annual-upgrade.ts";
 export { readOrderStatus } from "./lib/order-status.ts";
+export { readCheckoutSession } from "./lib/checkout-session.ts";
+export { packOffer, planOffer, visiblePacks, visiblePlans } from "./lib/customer-catalog.ts";
+export { claimFirstCreation } from "./lib/first-creation.ts";
 export { recordMismatch } from "./lib/sync-store.ts";
 export {
   runDailyBillingPass,

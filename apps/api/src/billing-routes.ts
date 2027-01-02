@@ -149,6 +149,9 @@ export function createBillingRouter(options: BillingRouterOptions) {
     invoices: os.invoices.handler(({ input, context: { principal } }) =>
       customer.invoices(principal.tenantId, input),
     ),
+    claimFirstCreation: os.claimFirstCreation.handler(({ input, context: { principal } }) =>
+      customer.claimFirstCreation(principal.tenantId, input.orderId),
+    ),
     orderStatus: os.orderStatus.handler(async ({ input, context: { principal } }) => {
       const status = await customer.orderStatus(principal.tenantId, input.orderId);
       if (status === undefined) throw new NotFoundFailure({ code: "NOT_FOUND" });

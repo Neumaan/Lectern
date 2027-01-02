@@ -20,6 +20,7 @@ export function loadPublicSiteEnv(env: NodeJS.ProcessEnv = process.env) {
   const http = limitsFor("http", limits);
   return {
     ...site,
+    supportEmail: env["SUPPORT_EMAIL"],
     staging: env["APP_ENVIRONMENT"] === "staging",
     sessionCheckDeadlineMs: limitsFor("workspaceAccess", limits).checkDeadlineMs,
     /** The page reads the published settings once each, within the deployment's HTTP deadline. */

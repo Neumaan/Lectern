@@ -30,12 +30,12 @@ test("two requests at once with one key share one customer, order and checkout",
   expect(await account.rows("SELECT id FROM app.billing_orders")).toHaveLength(1);
 });
 
-test("two purchases at once create one customer", async () => {
+test("two plan purchases at once create one customer and refuse a duplicate", async () => {
   const account = await openAccount();
   const urls = (await Promise.all([account.buy(1), account.buy(2)])).map((result) =>
     result.status === "open" ? result.url : result.reason,
   );
-  expect(urls.toSorted()).toEqual([account.page(1).url, account.page(2).url]);
+  expect(urls.toSorted()).toEqual(["pending_purchase", account.page(1).url].toSorted());
   expect(account.dodo.customers.size).toBe(1);
 });
 
@@ -49,14 +49,19 @@ test("a customer whose result Dodo lost is found again instead of created twice"
   ).toEqual([{ dodo_customer_id: account.customerId(1), customer_request_address: null }]);
 });
 
-test("after Dodo forgets the key, a retry looks for the customer at the address first used", async () => {
+test("an expired unresolved order refuses a new key without creating another customer", async () => {
   const account = await openAccount({ deadlineMs: 400 });
   const resume = account.dodo.pause("/customers");
   await expect(account.buy(1)).rejects.toMatchObject(unavailable);
   resume();
   account.dodo.clock.now = new Date(account.dodo.clock.now.getTime() + 25 * hour);
-  expect(await account.buy(2, { address: "moved@example.com" })).toEqual(account.page(1));
-  expect([...account.dodo.customers.values()].map((customer) => customer.email)).toEqual([account.address]);
+  const customers = [...account.dodo.customers.values()];
+  expect(await account.buy(2, { address: "moved@example.com" })).toEqual({
+    status: "refused",
+    reason: "pending_purchase",
+  });
+  expect(await account.buy(1)).toEqual({ status: "refused", reason: "checkout_closed" });
+  expect([...account.dodo.customers.values()]).toEqual(customers);
 });
 
 test("a customer Dodo never made is requested again with a new key and the current address", async () => {

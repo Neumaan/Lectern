@@ -43,6 +43,15 @@ test.use({
   ),
 });
 
+async function reviewAndPublish(page: Page, reason: string) {
+  const publishButton = page.getByRole("button", { name: "Publish version" });
+  await page.locator("#staff-publish-reason").fill(reason);
+  await expect(publishButton).toBeDisabled();
+  await page.getByRole("button", { name: "Review changes" }).click();
+  await expect(publishButton).toBeEnabled();
+  await publishButton.click();
+}
+
 test("a staff member re-verifies an authenticator code and publishes the retained action once", async ({
   page,
   frontendApi,
@@ -54,8 +63,7 @@ test("a staff member re-verifies an authenticator code and publishes the retaine
   const idempotencyKeys = observePublishKeys(page);
   await page.goto(consolePath);
   const reason = "Confirm staff settings with a fresh second factor";
-  await page.locator("#staff-publish-reason").fill(reason);
-  await page.getByRole("button", { name: "Publish version" }).click();
+  await reviewAndPublish(page, reason);
 
   const copy = defaultPublicContent.signIn;
   const authenticator = page.getByLabel(copy.authenticatorCodeLabel);

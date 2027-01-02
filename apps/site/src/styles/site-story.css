@@ -1,0 +1,232 @@
+/* ============================================================================
+ * Story: still (default SSR & fallback) and pinned (enhanced scroll stage)
+ * ============================================================================ */
+
+.story-still-sections {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(56px, 8vw, 112px);
+}
+
+.story-pinned-stage {
+  display: none;
+}
+
+[data-story-mode="pinned"] .story-still-sections {
+  /* Keep the semantic content accessible to screen readers while the visual stage plays. */
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  max-height: 100vh;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-story-mode="pinned"] {
+  position: relative;
+  height: 760vh;
+}
+
+[data-story-mode="pinned"] .story-pinned-stage {
+  display: block;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--background);
+}
+
+.story-step-card {
+  padding-top: clamp(40px, 6vw, 72px);
+}
+
+.story-hero-title {
+  font-size: var(--site-text-hero);
+  max-width: 12ch;
+}
+
+.story-step-title {
+  font-size: var(--site-text-step);
+  max-width: 16ch;
+}
+
+.story-step-copy {
+  margin-top: 16px;
+  font-size: 19px;
+  color: var(--muted-foreground);
+  max-width: 44ch;
+}
+
+.story-brief-box {
+  margin-top: clamp(28px, 4vw, 48px);
+  padding: clamp(20px, 3vw, 32px);
+}
+
+.story-brief-box,
+.stage-paper {
+  border-radius: var(--site-radius-box);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 16px 32px -8px var(--site-shadow-lg-stack);
+}
+
+.story-brief-prose {
+  font-size: clamp(24px, 3.2vw, 42px);
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  color: var(--muted-foreground);
+}
+
+.story-brief-prose strong {
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.story-brief-footer {
+  margin-top: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.story-sample-badge {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.story-outline-list {
+  margin-top: 28px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.story-outline-item {
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.story-outline-num {
+  color: var(--muted-foreground);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.story-outline-text {
+  font-size: clamp(20px, 2.2vw, 30px);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+}
+
+.story-outline-ai {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+
+@media (max-width: 860px) {
+  /* Audit item #12: Show AI picture label right under each sentence on phones. */
+  .story-outline-item {
+    grid-template-columns: 28px 1fr;
+  }
+
+  .story-outline-ai {
+    grid-column: 2;
+    margin-top: 2px;
+  }
+}
+
+.story-slides-grid {
+  margin-top: 28px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.story-slides-grid-item {
+  position: relative;
+}
+
+.story-slides-grid-item .slide-art {
+  border-radius: var(--site-radius-control);
+}
+
+.story-slides-grid-item .ai-tag {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+}
+
+.story-slides-meta {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+
+@media (max-width: 860px) {
+  .story-slides-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.story-room-frame {
+  margin-top: 24px;
+  border-radius: var(--site-radius-box);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.story-files-layout {
+  margin-top: 28px;
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 40px;
+  align-items: center;
+}
+
+.story-files-preview {
+  position: relative;
+}
+
+.story-files-preview .slide-art {
+  border-radius: var(--site-radius-control);
+}
+
+.story-files-comment {
+  margin-top: 16px;
+}
+
+.story-export-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  border-top: 1px solid var(--border-strong);
+  padding: 13px 0;
+  font-size: 19px;
+}
+
+.story-export-list li:last-child {
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.story-export-list strong {
+  font-weight: 600;
+}
+
+@media (max-width: 860px) {
+  .story-files-layout {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+}

@@ -1,0 +1,191 @@
+---
+import "../styles/pricing.css";
+import { builtSettings } from "../built-settings.ts";
+import SiteLayout from "../components/SiteLayout.astro";
+import { buildPricingPageModel, PACK_PAID_ACCESS_NOTE } from "../lib/pricing-page.ts";
+import {
+  ARIA_BOOL,
+  formatCount,
+  HTML_ATTRS,
+  PAGE_IDS,
+  pricingCardView,
+  pricingPageCopy,
+  PUBLIC_ROUTES,
+} from "../lib/public-pages-copy.ts";
+import { resolveSitePageContext } from "../lib/seo.ts";
+
+const pathname = PUBLIC_ROUTES.pricing;
+const locale = builtSettings.localization.locale;
+const appName = builtSettings.branding.appName;
+const copy = pricingPageCopy(appName);
+const model = buildPricingPageModel({
+  settings: builtSettings.productSettings,
+  workspaceUrl: builtSettings.workspaceUrl,
+  locale,
+});
+
+const { layoutProps } = resolveSitePageContext({
+  settings: builtSettings.productSettings,
+  pathname,
+  fallbackTitle: copy.title,
+  fallbackDescription: copy.fallbackDescription,
+  appName,
+  siteOrigin: builtSettings.siteOrigin,
+  staging: builtSettings.staging,
+});
+
+const hasAnnualOption = model.plans.some((plan) => plan.annual !== null);
+const hasMonthlyOption = model.plans.some((plan) => plan.monthly !== null);
+const defaultIsAnnual = model.defaultInterval === HTML_ATTRS.intervalAnnual;
+---
+
+<SiteLayout {...layoutProps}>
+  <section
+    class="site-wrap site-section pricing-page"
+    data-pricing-root
+    data-billing-interval={model.defaultInterval}
+  >
+    <header class="pricing-header">
+      <h1 class="site-section-title">{copy.heading}</h1>
+      <p class="site-lead">{copy.lead}</p>
+
+      {hasMonthlyOption && hasAnnualOption && (
+        <div class="pricing-toggle-wrap" role="group" aria-label={copy.billingIntervalAriaLabel}>
+          <button
+            type="button"
+            class="pricing-toggle-btn"
+            data-billing-toggle={HTML_ATTRS.intervalMonthly}
+            aria-pressed={defaultIsAnnual ? ARIA_BOOL.false : ARIA_BOOL.true}
+          >
+            {copy.monthlyLabel}
+          </button>
+          <button
+            type="button"
+            class="pricing-toggle-btn"
+            data-billing-toggle={HTML_ATTRS.intervalAnnual}
+            aria-pressed={defaultIsAnnual ? ARIA_BOOL.true : ARIA_BOOL.false}
+          >
+            {copy.annualLabel}
+          </button>
+        </div>
+      )}
+
+      {!model.newSalesAllowed && (
+        <p class="pricing-notice" role="status">
+          {copy.newSalesPausedNotice}
+        </p>
+      )}
+    </header>
+
+    <div class="pricing-rows" aria-label={copy.plansAriaLabel}>
+      {model.plans.map((plan) => {
+        const view = pricingCardView(plan, defaultIsAnnual);
+        return (
+          <article
+            class="pricing-row"
+            data-plan-card
+            data-plan-key={plan.key}
+            data-recommended={view.recommendedAttr}
+            data-active-interval={view.initialInterval}
+            data-monthly-price={view.monthlyPrice}
+            data-monthly-tax={view.monthlyTax}
+            data-annual-price={view.annualPrice}
+            data-annual-monthly-equiv={view.annualMonthlyEquiv}
+            data-annual-savings={view.annualSavings}
+            data-annual-savings-percent={view.annualSavingsPercentAttr}
+            data-annual-tax={view.annualTax}
+          >
+            <div class="pricing-plan-heading">
+              <h2>{plan.label}</h2>
+              {plan.recommended && <span class="pricing-badge">{copy.recommendedBadge}</span>}
+            </div>
+
+            <div class="pricing-amount">
+              <span data-plan-price>{view.initialPrice}</span>
+              <small data-plan-frequency>{view.initialFrequency}</small>
+              <small class="pricing-tax" data-plan-tax>
+                {view.initialTax}
+              </small>
+              <small class="pricing-annual-detail" data-plan-annual-detail hidden={!view.showAnnualComparison}>
+                {view.annualDetailText}
+              </small>
+              <small class="pricing-savings" data-plan-savings hidden={!view.showSavings}>
+                {view.savingsText}
+              </small>
+            </div>
+
+            <p class="pricing-credits">
+              <strong>{formatCount(plan.monthlyCredits, locale)}</strong> {copy.creditsPerMonthLabel}
+            </p>
+
+            <div class="pricing-action">
+              {model.newSalesAllowed ? (
+                <a class="site-btn site-btn-primary" href={plan.actionHref} data-plan-choice>
+                  {view.chooseLabel}
+                </a>
+              ) : (
+                <button type="button" class="site-btn site-btn-primary" disabled aria-disabled={ARIA_BOOL.true}>
+                  {view.chooseLabel}
+                </button>
+              )}
+            </div>
+          </article>
+        );
+      })}
+    </div>
+
+    <section class="pricing-shared" aria-labelledby={PAGE_IDS.sharedFeatures}>
+      <h2 id={PAGE_IDS.sharedFeatures}>{copy.sharedFeaturesHeading}</h2>
+      <ul class="pricing-shared-list">
+        {model.sharedFeatures.map((feature) => (
+          <li>{feature}</li>
+        ))}
+      </ul>
+    </section>
+
+    {model.creditPacks.length > 0 && (
+      <section class="pricing-packs" aria-labelledby={PAGE_IDS.creditPacks}>
+        <div class="pricing-packs-head">
+          <h2 id={PAGE_IDS.creditPacks}>{copy.creditPacksHeading}</h2>
+          <p class="site-lead">{PACK_PAID_ACCESS_NOTE}</p>
+        </div>
+        <div class="pricing-pack-grid">
+          {model.creditPacks.map((pack) => (
+            <article class="pricing-pack-card site-info-card" data-pack-key={pack.key}>
+              <h3>{pack.label}</h3>
+              <p class="pricing-pack-price">
+                <span>{pack.priceFormatted}</span>
+                <small>{pack.taxLabel}</small>
+              </p>
+              {pack.label !== `${formatCount(pack.credits, locale)} ${copy.creditsLabel}` && (
+                <p class="pricing-pack-credits">
+                  <strong>{formatCount(pack.credits, locale)}</strong> {copy.creditsLabel}
+                </p>
+              )}
+              <p class="pricing-pack-meta">{copy.packValidity(pack.validDays)}</p>
+              <p class="pricing-pack-note">{pack.paidAccessNote}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+    )}
+
+    {model.showCountryRestrictions && model.buyerCountries.length > 0 && (
+      <section class="pricing-countries" aria-labelledby={PAGE_IDS.buyerCountries}>
+        <h2 id={PAGE_IDS.buyerCountries}>{copy.buyerCountriesHeading}</h2>
+        <p class="site-lead">{copy.buyerCountriesLead}</p>
+        <ul class="pricing-country-list">
+          {model.buyerCountries.map((country) => (
+            <li>{country}</li>
+          ))}
+        </ul>
+      </section>
+    )}
+  </section>
+
+  <script>
+    import { initPricingToggle } from "../lib/pricing-client.ts";
+
+    initPricingToggle();
+  </script>
+</SiteLayout>

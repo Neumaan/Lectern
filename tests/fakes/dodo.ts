@@ -131,6 +131,7 @@ function routeGet(
   const direct = exact.get(pathname);
   if (direct !== undefined) return direct();
   const patterns: readonly [RegExp, (id: string) => Promise<DodoAnswer>][] = [
+    [/^\/checkouts\/([\w-]+)$/u, (id) => checkout.readSession(id, [...records.payments.values()])],
     [/^\/subscriptions\/([\w-]+)$/u, records.readSubscription],
     [/^\/payments\/([\w-]+)$/u, records.readPayment],
     [/^\/invoices\/payments\/([\w-]+)$/u, records.readInvoicePdf],

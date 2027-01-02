@@ -37,6 +37,41 @@ function customerBody(id: string, input: z.infer<typeof newCustomer>, createdAt:
   };
 }
 
+type SessionEntry = {
+  url: string;
+  request: z.infer<typeof newSession>;
+  createdAt: Date;
+  expiresAt: Date;
+};
+
+function buildSessionEntry(
+  origin: string,
+  id: string,
+  input: z.infer<typeof newSession>,
+  now: Date,
+): SessionEntry {
+  const url = `${origin}/session/${id}`;
+  return {
+    url,
+    request: input,
+    createdAt: new Date(now.getTime()),
+    expiresAt: new Date(now.getTime() + input.session_expires_in_minutes * 60_000),
+  };
+}
+
+function sessionCreatedAnswer(id: string, url: string): DodoAnswer {
+  return {
+    status: 200,
+    body: {
+      session_id: id,
+      checkout_url: url,
+      client_secret: null,
+      payment_id: null,
+      publishable_key: null,
+    },
+  };
+}
+
 /** The customers and sessions a shop holds, and the requests that add to them. */
 function createRecords(checkoutOrigin: string, sells: (productId: string) => boolean) {
   const clock = { now: new Date("2026-12-30T09:00:00.000Z") };
@@ -44,7 +79,7 @@ function createRecords(checkoutOrigin: string, sells: (productId: string) => boo
   /** Part of every ID, so that tests which share a database can keep their references apart. */
   const ids = { label: "offline" };
   const customers = new Map<string, ReturnType<typeof customerBody>>();
-  const sessions = new Map<string, { url: string; request: z.infer<typeof newSession> }>();
+  const sessions = new Map<string, SessionEntry>();
 
   function createCustomer(body: unknown): DodoAnswer {
     const input = newCustomer.safeParse(body);
@@ -58,13 +93,13 @@ function createRecords(checkoutOrigin: string, sells: (productId: string) => boo
     const input = newSession.safeParse(body);
     if (!input.success) return refuse(422, "INVALID_REQUEST_BODY");
     const { product_cart: cart, customer } = input.data;
-    const known = customers.has(customer.customer_id) && cart.every((item) => sells(item.product_id));
-    if (!known) return refuse(404, "NOT_FOUND");
+    if (!customers.has(customer.customer_id) || !cart.every((item) => sells(item.product_id))) {
+      return refuse(404, "NOT_FOUND");
+    }
     const id = `cks_${ids.label}_${sessions.size + 1}`;
-    const url = `${page.origin}/session/${id}`;
-    sessions.set(id, { url, request: input.data });
-    const unused = { client_secret: null, payment_id: null, publishable_key: null };
-    return { status: 200, body: { session_id: id, checkout_url: url, ...unused } };
+    const entry = buildSessionEntry(page.origin, id, input.data, clock.now);
+    sessions.set(id, entry);
+    return sessionCreatedAnswer(id, entry.url);
   }
   const operations = new Map([
     ["/customers", createCustomer],
@@ -106,10 +141,47 @@ function createFaults() {
   return { shown: { refusals, losses, pause }, answerWith };
 }
 
+type CheckoutRecords = ReturnType<typeof createRecords>["shown"];
+type CheckoutFaults = ReturnType<typeof createFaults>;
+
+function applyCustomerPatch(customers: CheckoutRecords["customers"], id: string, text: string): DodoAnswer {
+  const existing = customers.get(id);
+  if (existing === undefined) return refuse(404, "NOT_FOUND");
+  const patch = z.object({ email: z.email(), name: z.string().optional() }).safeParse(JSON.parse(text));
+  if (!patch.success) return refuse(422, "INVALID_REQUEST_BODY");
+  const updated = {
+    ...existing,
+    email: patch.data.email,
+    ...(patch.data.name !== undefined && { name: patch.data.name }),
+  };
+  customers.set(id, updated);
+  return { status: 200, body: updated };
+}
+
+function readSessionAnswer(
+  sessions: CheckoutRecords["sessions"],
+  id: string,
+  payments: readonly { payment_id: string; status: string; metadata: Record<string, string | number | boolean> }[],
+): DodoAnswer {
+  const session = sessions.get(id);
+  if (session === undefined) return refuse(404, "NOT_FOUND");
+  const payment = payments.find((item) => item.metadata["order_id"] === session.request.metadata["order_id"]);
+  return {
+    status: 200,
+    body: {
+      id,
+      created_at: session.createdAt.toISOString(),
+      expires_at: session.expiresAt.toISOString(),
+      payment_id: payment?.payment_id ?? null,
+      payment_status: payment?.status ?? null,
+    },
+  };
+}
+
 /** Dodo's customers and checkout sessions. `clock` moves its time, which ends idempotency keys. */
 export function createDodoCheckout(checkoutOrigin: string, sells: (productId: string) => boolean) {
   const { shown, operations } = createRecords(checkoutOrigin, sells);
-  const faults = createFaults();
+  const faults: CheckoutFaults = createFaults();
   const changes: { path: string; key: string | undefined }[] = [];
   const runOnce = createIdempotencyKeys(() => shown.clock.now.getTime());
 
@@ -125,21 +197,16 @@ export function createDodoCheckout(checkoutOrigin: string, sells: (productId: st
     const matches = [...shown.customers.values()].filter((customer) => customer.email === query.get("email"));
     return { status: 200, body: { items: matches.slice(0, Number(query.get("page_size") ?? 10)) } };
   }
-  async function patchCustomer(id: string, text: string): Promise<DodoAnswer> {
-    const path = `/customers/${id}`;
-    return faults.answerWith(path, () => {
-      const existing = shown.customers.get(id);
-      if (existing === undefined) return refuse(404, "NOT_FOUND");
-      const patch = z.object({ email: z.email(), name: z.string().optional() }).safeParse(JSON.parse(text));
-      if (!patch.success) return refuse(422, "INVALID_REQUEST_BODY");
-      const updated = {
-        ...existing,
-        email: patch.data.email,
-        ...(patch.data.name !== undefined && { name: patch.data.name }),
-      };
-      shown.customers.set(id, updated);
-      return { status: 200, body: updated };
-    });
-  }
-  return { ...shown, ...faults.shown, changes, change, listCustomers, patchCustomer };
+  const patchCustomer = (id: string, text: string) =>
+    faults.answerWith(`/customers/${id}`, () => applyCustomerPatch(shown.customers, id, text));
+  // Source: https://docs.dodopayments.com/api-reference/checkout-sessions/get-checkouts.md
+  const readSession = (
+    id: string,
+    payments: readonly {
+      payment_id: string;
+      status: string;
+      metadata: Record<string, string | number | boolean>;
+    }[],
+  ) => faults.answerWith(`/checkouts/${id}`, () => readSessionAnswer(shown.sessions, id, payments));
+  return { ...shown, ...faults.shown, changes, change, listCustomers, patchCustomer, readSession };
 }

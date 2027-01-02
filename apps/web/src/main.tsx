@@ -31,6 +31,11 @@ const preferencesRoute = createRoute({
   path: APP_ROUTES.preferences,
   errorComponent: workspaceErrorComponent,
 }).lazy(async () => (await import("./preferences-page.tsx")).preferencesPage);
+const creationRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: APP_ROUTES.create,
+  errorComponent: workspaceErrorComponent,
+}).lazy(async () => (await import("./creation-page.tsx")).creationPage);
 const profileRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: APP_ROUTES.profile,
@@ -75,6 +80,7 @@ const staffConfigRoute = createRoute({
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
     workspaceRoute,
+    creationRoute,
     preferencesRoute,
     profileRoute,
     securityRoute,

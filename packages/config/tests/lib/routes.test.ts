@@ -15,6 +15,7 @@ test("builds relative or cross-origin site URLs from shared route constants", ()
     home: "/",
     help: "/help",
     workspace: "/app",
+    create: "/app/create",
     preferences: "/app/settings/preferences",
     profile: "/app/settings/profile",
     security: "/app/settings/security",

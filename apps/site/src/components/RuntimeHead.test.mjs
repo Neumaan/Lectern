@@ -91,11 +91,10 @@ function request(path) {
 test("home serves usable HTML with links to help and the workspace", async () => {
   const response = await request("/");
   expect(response.status).toBe(200);
-  expect(response.text).toContain("<title>Canvas & Co: Studio Home</title>");
-  expect(response.text).toMatch(/<h1[^>]*>Studio Home<\/h1>/u);
-  expect(response.text).toContain('<meta name="description" content="Start in the studio."/>');
-  expect(response.text).toContain('<meta property="og:title" content="Studio Home"/>');
-  expect(response.text).toContain("Pick up where your team left off.");
+  expect(response.text).toContain("<title>Canvas &amp; Co: Studio Home</title>");
+  expect(response.text).toMatch(/<h1[^>]*>Write one paragraph\. Leave with the deck\.<\/h1>/u);
+  expect(response.text).toContain('<meta name="description" content="Start in the studio.">');
+  expect(response.text).toContain('<meta property="og:title" content="Studio Home">');
   expect(response.text).toContain('aria-label="Site navigation"');
   expect(response.text).toContain('href="/help"');
   expect(response.text).toContain('href="http://127.0.0.1:5555/sign-in"');
@@ -139,15 +138,12 @@ test("pages declare the language and direction of the build's localization", asy
 
 test("Starlight's skip and pagination links use the copy, not Starlight's translation of the locale", async () => {
   const home = await request("/");
-  expect(home.text).toMatch(/<a class="sl-skip-link"[^>]*>Jump to the page<\/a>/u);
-  expect(home.text).toContain("Onward");
+  expect(home.text).toMatch(/<a class="site-skip-link sl-skip-link"[^>]*>Jump to the page<\/a>/u);
   const help = await request("/help");
+  expect(help.text).toMatch(/<a class="sl-skip-link"[^>]*>Jump to the page<\/a>/u);
   // RuntimeHead's applyStarlightLabels finds the labels by this markup, as the label's leading text.
-  expect(home.text).toMatch(
-    /<div class="pagination-links[^"]*"[^>]*>.*?rel="next"[^>]*>.*?<span[^>]*>\s*Onward\s*<br/su,
-  );
   expect(help.text).toMatch(
-    /<div class="pagination-links[^"]*"[^>]*>.*?rel="prev"[^>]*>.*?<span[^>]*>\s*Back a page\s*<br/su,
+    /<div class="pagination-links[^"]*"[^>]*>.*?rel="next"[^>]*>.*?<span[^>]*>\s*Onward\s*<br/su,
   );
 });
 
@@ -160,8 +156,8 @@ test("pages carry the markup applyDocumentTitle reads the heading and product na
 test("pages link the favicon of the build's branding", async () => {
   for (const path of ["/", "/help", "/missing-page"]) {
     const response = await request(path);
-    expect(response.text).toContain(
-      '<link rel="shortcut icon" href="/brand/studio-icon.svg" type="image/svg+xml"/>',
+    expect(response.text).toMatch(
+      /<link rel="shortcut icon" href="\/brand\/studio-icon\.svg" type="image\/svg\+xml"\/?>/u,
     );
   }
 });

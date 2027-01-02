@@ -5,7 +5,7 @@ import { gzipSync } from "node:zlib";
 import { defaultLocalization, defaultProductSettings } from "@acme/config";
 import { expect, test, workspaceHeaderActions } from "../playwright/workspace.ts";
 import { appOrigin, uiRoutes } from "../../config/ui-routes.ts";
-import { auditAxe, fitViewport, viewports } from "./accessibility.ts";
+import { auditAxe, fitViewport, switchSiteDarkFromFooter, viewports } from "./accessibility.ts";
 
 test.use({ deviceScaleFactor: 1 });
 
@@ -15,11 +15,18 @@ const productName = defaultProductSettings.appName;
 /** The font swap alone cost the help page 0.14 on Linux. */
 const fontSwapShiftTolerance = 0.01;
 
+function isMarketingRoute(route: Route) {
+  return route.app === "site" && !route.path.startsWith("/help");
+}
+function pageTitle(route: Route) {
+  return "title" in route && route.title ? route.title : route.heading;
+}
+
 async function openRoute(page: Page, route: Route) {
   const response = await page.goto(new URL(route.path, appOrigin(route.app)).href);
   expect(response?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(route.heading);
-  await expect(page).toHaveTitle(`${route.heading} | ${productName}`);
+  await expect(page).toHaveTitle(`${pageTitle(route)} | ${productName}`);
   await expect(page.getByRole("main")).toBeVisible();
 }
 
@@ -27,41 +34,47 @@ function link(page: Page | Locator, name: string) {
   return page.getByRole("link", { name, exact: true });
 }
 
-function themeToggle(page: Page) {
-  return page.locator("[data-site-footer]").getByRole("button", { name: "Dark", exact: true });
+function themeSelect(page: Page) {
+  return page.getByRole("combobox", { name: "Select theme" });
 }
 
-function actions(page: Page, route: Route): Locator[] {
+async function marketingActions(header: Locator, width: number): Promise<Locator[]> {
+  const signedIn = await header.locator("a[data-open-workspace]").isVisible();
+  const base = [link(header, `${productName} home`)];
+  const cta = link(header, signedIn ? "Open workspace" : "Sign in");
+  if (width <= 860) return [...base, cta, header.locator("[data-menu-open]")];
+  const nav = header.getByRole("navigation", { name: "Site navigation" });
+  return [
+    ...base,
+    nav.getByRole("button", { name: "Product" }),
+    link(nav, "Pricing"),
+    nav.getByRole("button", { name: "Resources" }),
+    cta,
+  ];
+}
+
+async function actions(page: Page, route: Route, width: number): Promise<Locator[]> {
   const header = page.getByRole("banner");
-  const common = [link(page, "Skip to content"), link(header, productName)];
-  if (route.id === "workspace") return [...common, ...workspaceHeaderActions(page)];
-  if (route.id === "help-sign-in") return [...common, link(page, "Help center"), themeToggle(page)];
-  const navigation = page.getByRole("navigation", { name: "Site navigation" });
-  if (route.id === "home") {
-    return [
-      ...common,
-      link(navigation, "Open workspace"),
-      link(navigation, "Get help"),
-      page.locator("a[rel=next]"),
-      themeToggle(page),
-    ];
-  }
+  const skip = link(page, "Skip to content");
+  if (isMarketingRoute(route)) return [skip, ...(await marketingActions(header, width))];
+  const common = [skip, link(header, productName), page.locator("site-search button[data-open-modal]")];
+  if (route.id === "workspace") return [skip, link(header, productName), ...workspaceHeaderActions(page)];
+  if (width >= 800) common.push(themeSelect(page));
+  if (route.id !== "help") return common;
+  const nav = page.getByRole("navigation", { name: "Site navigation" });
   return [
     ...common,
+    link(page, "Signing in and account access"),
     page.locator('a[href="#open-the-workspace"]'),
     page.locator('a[href="#find-your-way-back"]'),
-    link(navigation, "Home"),
-    link(navigation, "Open workspace"),
-    page.locator("a[rel=prev]"),
-    themeToggle(page),
+    link(nav, "Home"),
+    link(nav, "Open workspace"),
+    page.locator("a[rel=next]"),
   ];
 }
 
 async function tabTo(page: Page, action: Locator) {
-  for (let step = 0; step < 30; step++) {
-    await page.keyboard.press("Tab");
-    if (await action.and(page.locator(":focus")).count()) break;
-  }
+  await page.keyboard.press("Tab");
   await expect(action).toBeFocused();
   await expect(action.and(page.locator(":focus-visible"))).toBeVisible();
   await expect(action).toBeInViewport();
@@ -111,10 +124,11 @@ for (const route of uiRoutes) {
       if (viewport.width < 1440) await page.emulateMedia({ reducedMotion: "reduce" });
       await page.setViewportSize(viewport);
       await openRoute(page, route);
+      if (isMarketingRoute(route)) await page.waitForLoadState("networkidle");
       await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveText(route.heading);
       await fitViewport(page);
       await auditAxe(page);
-      for (const action of actions(page, route)) await tabTo(page, action);
+      for (const action of await actions(page, route, viewport.width)) await tabTo(page, action);
     });
 
     test(`${route.id} at ${viewport.width}px matches its light screenshot`, async ({ page }, testInfo) => {
@@ -131,14 +145,12 @@ for (const route of uiRoutes) {
     await openRoute(page, route);
     await tabTo(page, link(page, "Skip to content"));
     await page.keyboard.press("Enter");
-    if (route.id === "workspace") {
+    if (route.id === "workspace" || isMarketingRoute(route)) {
       await expect(page.getByRole("main")).toBeFocused();
-    } else {
-      await expect(page).toHaveURL(/#_top$/u);
-      const firstContentAction =
-        route.id === "home" ? link(page, "Open workspace") : page.locator('a[href="#open-the-workspace"]');
-      await tabTo(page, firstContentAction);
+      return;
     }
+    await expect(page).toHaveURL(/#_top$/u);
+    if (route.id === "help") await tabTo(page, link(page, "Signing in and account access"));
   });
 
   test(`${route.id} keeps its text in place when the web font swaps in`, async ({ page }) => {
@@ -222,15 +234,23 @@ for (const route of uiRoutes) {
     test(`${route.id} theme changes by keyboard and survives reload`, async ({ page }) => {
       await page.setViewportSize(viewports[2]);
       await openRoute(page, route);
-      const theme = themeToggle(page);
-      await tabTo(page, theme);
-      await expect(theme).toHaveAttribute("aria-pressed", "false");
-      await page.keyboard.press("Space");
-      await expect(theme).toHaveAttribute("aria-pressed", "true");
-      await expect(theme).toBeFocused();
-      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      const html = page.locator("html");
+      if (isMarketingRoute(route)) {
+        const toggle = page.locator("footer [data-theme-toggle]");
+        await expect(toggle).toHaveAttribute("aria-pressed", "false");
+        await toggle.focus();
+        await page.keyboard.press("Enter");
+      } else {
+        for (const action of (await actions(page, route, 1440)).slice(0, 4)) await tabTo(page, action);
+        const theme = themeSelect(page);
+        await expect(theme).toHaveValue("auto");
+        await page.keyboard.press("Home");
+        await expect(theme).toHaveValue("dark");
+        await expect(theme).toBeFocused();
+      }
+      await expect(html).toHaveAttribute("data-theme", "dark");
       await page.reload();
-      await expect(theme).toHaveAttribute("aria-pressed", "true");
+      await expect(html).toHaveAttribute("data-theme", "dark");
       await auditAxe(page);
     });
 
@@ -238,7 +258,10 @@ for (const route of uiRoutes) {
       await page.setViewportSize(viewports[2]);
       await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
       await openRoute(page, route);
-      await themeToggle(page).click();
+      if (isMarketingRoute(route)) {
+        await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+        await switchSiteDarkFromFooter(page);
+      }
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       await auditAxe(page);
       await screenshot(page, testInfo, `${route.id}-1440-dark`);

@@ -215,6 +215,7 @@ async function createBrowserApi(path: string, token: string) {
       database.withTenant(operationsTenantId, async (tx) => (await listStaffPermissions(tx, userId)).length > 0),
   };
   const dodo = await startDodo();
+  dodo.checkout.clock.now = new Date();
   const api = createApi(undefined, {
     productSettings: settings,
     billing: dodo.billing,

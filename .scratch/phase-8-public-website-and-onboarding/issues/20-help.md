@@ -16,3 +16,5 @@ Status: ready-for-agent
 ## Comments
 
 2027-01-02. This slice enables Starlight's full-text search and adds the sign-in guide. Browser tests cover opening the guide by keyboard at 360px and the desktop search button's accessible name. Categories, billing guides, and the contact page remain open.
+
+2027-01-02 (`feat/phase8-complete`): Added non-overlapping slice (leaving PR #59's `help-search.*`, `help/sign-in.md`, and `help.mdx` untouched): guides `plans.md`, `credits.md`, `payments.md`, `cancelling.md` under `apps/site/src/content/docs/help/`, plus `/contact` (`apps/site/src/routes/contact.astro`, `contact.ts`) with validated optional support email (no fake `mailto:`), categorized help links, report checklist, and NO form. Review fixes on `feat/phase8-complete` wired `SUPPORT_EMAIL` and completed secondary page SEO metadata. Verified with `contact.test.ts` and real-stack Playwright E2E (`public-pages.e2e.ts`). Leaving `ready-for-agent` until parallel PR #59 merges and help categories land.

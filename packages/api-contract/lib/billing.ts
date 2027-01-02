@@ -63,7 +63,13 @@ const packCheckoutInputSchema = z.strictObject({
   packKey: planKeySchema,
 });
 /** `checkout_closed` means that this request key is used up. The next attempt needs a new one. */
-const checkoutRefusalSchema = z.enum(["sales_closed", "not_for_sale", "checkout_closed", "paid_access_required"]);
+const checkoutRefusalSchema = z.enum([
+  "sales_closed",
+  "not_for_sale",
+  "checkout_closed",
+  "paid_access_required",
+  "pending_purchase",
+]);
 export type CheckoutRefusal = z.infer<typeof checkoutRefusalSchema>;
 const checkoutOutputSchema = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("open"), url: httpsUrlSchema, orderId: z.uuid() }),
@@ -175,6 +181,13 @@ const orderStatusOutputSchema = z.strictObject({
   planKey: z.string().min(1).optional(),
   intervalMonths: positiveIntSchema.optional(),
   packKey: z.string().min(1).optional(),
+  checkoutUrl: httpsUrlSchema.optional(),
+  priceChanged: z.boolean().optional(),
+  recordedTerms: z
+    .strictObject({ usdCents: positiveIntSchema, taxIncluded: z.boolean(), monthlyCredits: positiveIntSchema })
+    .optional(),
+  initialSubscription: z.boolean().optional(),
+  failureReason: z.enum(["failed", "cancelled", "expired"]).optional(),
 });
 
 export const billingContract = {
@@ -189,6 +202,7 @@ export const billingContract = {
         packs: z.array(visiblePackSchema),
         subscription: subscriptionSummarySchema.optional(),
         pendingChange: pendingRenewalChangeSchema.optional(),
+        pendingPayment: orderStatusOutputSchema.optional(),
         credits: creditsSummarySchema.optional(),
       }),
     ),
@@ -202,6 +216,15 @@ export const billingContract = {
     .errors(contractErrors)
     .input(invoicesInputSchema)
     .output(invoicesOutputSchema),
+  claimFirstCreation: oc
+    .route({
+      method: "POST",
+      path: `${billingPath}/claimFirstCreation`,
+      summary: "Claim the first confirmed subscription's creation entry once",
+    })
+    .errors(serviceContractErrors)
+    .input(orderStatusInputSchema)
+    .output(z.strictObject({ claimed: z.boolean() })),
   orderStatus: oc
     .route({
       method: "POST",

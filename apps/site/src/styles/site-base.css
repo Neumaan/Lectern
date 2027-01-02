@@ -1,0 +1,230 @@
+/*
+ * Public marketing site base stylesheet.
+ * Uses `@acme/ui/tokens.css` as its base, with the two site-only light overrides from docs/design.md Section 2.6.
+ * Dark mode tokens stay identical to the design system.
+ */
+
+:root {
+  --site-radius-control: 8px;
+  --site-radius-box: 12px;
+  --site-shadow-md-stack: light-dark(0 4px 8px -2px rgb(26 26 26 / 0.1), 0 4px 10px -2px rgb(0 0 0 / 0.55));
+  --site-shadow-lg-stack: light-dark(0 16px 32px -8px rgb(26 26 26 / 0.18), 0 18px 36px -8px rgb(0 0 0 / 0.65));
+
+  /* Deck theme tokens (identical in both light and dark site modes). */
+  --deck-sleep-bg: #6b5b95;
+  --deck-sleep-fg: #faf9f6;
+  --deck-sleep-accent: #b7a6e6;
+
+  --deck-bell-bg: #475569;
+  --deck-bell-fg: #faf9f6;
+  --deck-bell-accent: #94a3b8;
+  --deck-bell-hand: #1a1a1a;
+
+  --deck-move-bg: #ff8a5c;
+  --deck-move-fg: #1a1a1a;
+  --deck-move-accent: #faf9f6;
+
+  --deck-buses-bg: #1f7a5a;
+  --deck-buses-fg: #faf9f6;
+  --deck-buses-accent: #4fc2a0;
+
+  --deck-vote-bg: #73665c;
+  --deck-vote-fg: #faf9f6;
+  --deck-vote-accent: #b8a99a;
+
+  --deck-ink-bg: #faf9f6;
+  --deck-ink-fg: #1a1a1a;
+  --deck-ink-accent: #bdbbb4;
+
+  --deck-ember-bg: #c2410c;
+  --deck-ember-fg: #faf9f6;
+  --deck-ember-accent: #ff8a5c;
+
+  /* Site-specific display scale tokens (larger than the app's display tokens). */
+  --site-text-hero: clamp(50px, 8vw, 128px);
+  --site-text-section: clamp(42px, 6.4vw, 100px);
+  --site-text-step: clamp(40px, 4.9vw, 78px);
+  --site-text-footer: clamp(46px, 7.6vw, 122px);
+  --site-text-plan: clamp(34px, 4vw, 60px);
+  --site-leading-display: 1;
+  --site-tracking-display: -0.035em;
+  --site-tracking-plan: -0.04em;
+  --site-gutter: 32px;
+  --site-header-h: 72px;
+}
+
+/* Site-only light override from docs/design.md Section 2.6. Dark mode is unchanged. */
+html[data-theme="light"] {
+  --background: #ffffff;
+  --surface-sunken: #ffffff;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --site-text-hero: 13.6vw;
+  }
+}
+
+@media (max-width: 860px) {
+  :root {
+    --site-gutter: 18px;
+    --site-header-h: 64px;
+  }
+}
+
+/* Hindi line heights and zero tracking so Devanagari matras never clip. */
+:lang(hi) {
+  letter-spacing: 0;
+  --site-leading-display: 1.3;
+  --site-tracking-display: 0;
+  --site-tracking-plan: 0;
+  --leading-tight: 1.3;
+  --leading-snug: 1.45;
+  --leading-normal: 1.7;
+  --leading-relaxed: 1.85;
+  --tracking-tight: 0;
+  --tracking-normal: 0;
+  --tracking-wide: 0;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+body {
+  margin: 0;
+  overflow-x: clip;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 18px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+p,
+figure,
+blockquote,
+dl,
+dd {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  line-height: var(--site-leading-display);
+  letter-spacing: var(--site-tracking-display);
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+ul,
+ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Skip link: first focusable element, visually hidden until focused. */
+.site-skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 100;
+  transform: translateY(-200%);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: var(--site-radius-control);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+}
+
+.site-skip-link:focus,
+.site-skip-link:focus-visible {
+  transform: translateY(0);
+}
+
+/* Layout container & sections. */
+.site-wrap {
+  width: min(1320px, calc(100% - var(--site-gutter) * 2));
+  margin-inline: auto;
+}
+
+.site-section {
+  padding-top: clamp(72px, 10vw, 156px);
+}
+
+.site-section-title {
+  font-size: var(--site-text-section);
+  max-width: 14ch;
+}
+
+.site-lead {
+  font-size: clamp(18px, 1.4vw, 21px);
+  line-height: 1.5;
+  color: var(--muted-foreground);
+  max-width: 48ch;
+  margin-top: 20px;
+}

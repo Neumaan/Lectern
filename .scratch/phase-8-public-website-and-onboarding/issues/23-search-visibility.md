@@ -13,3 +13,5 @@ Status: ready-for-agent
 - [ ] A test lists every built page and fails when one is in neither the public list nor the excluded list.
 
 ## Comments
+
+2027-01-02 (`feat/phase8-complete`): Implemented `apps/site/src/lib/seo.ts` (canonical URLs, titles, descriptions, OG/Twitter, JSON-LD with `<` escaping, staging `noindex, nofollow`), updated `public-content-routes.ts` sitemap exclusions (`/404`, unpublished legal, empty changelog, empty templates/examples), and added the built-page inventory test in `apps/site/src/e2e/public-pages.e2e.ts` checking every `.html` file in `dist/public-site/` against indexable/excluded routes and `sitemap-0.xml`. Review fixes on `feat/phase8-complete` completed secondary page SEO metadata and expanded `home` and `public-pages` E2E coverage. Verified passing in Vitest (`seo.test.ts`, `public-content-routes.test.ts`) and real-stack Playwright E2E (`public-pages.e2e.ts`). Leaving `ready-for-agent` until tickets 16–20 close.

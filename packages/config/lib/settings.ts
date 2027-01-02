@@ -17,7 +17,11 @@ import {
   visibleMarketingContent,
   type MarketingSettings,
 } from "./marketing.ts";
-import { billingCatalogSchema } from "./plans.ts";
+import { billingCatalogFor, billingCatalogSchema } from "./plans.ts";
+import { checkoutPollingSchema } from "./checkout-polling.ts";
+import { onboardingOverridesSchema } from "./onboarding.ts";
+import { defaultOnboardingCopy, onboardingCopyOverridesSchema, onboardingCopySchema } from "./onboarding-copy.ts";
+import { creationCopyOverridesSchema, mergeCreationCopy } from "./creation-copy.ts";
 import { brandingOverridesSchema, faviconUrlSchema, mergeBranding } from "./site.ts";
 import {
   deckLanguageOverridesSchema,
@@ -92,6 +96,10 @@ export const productSettingsSchema = z
     termsVersion: termsVersionSchema.optional(),
     billing: billingCatalogSchema.optional(),
     marketing: marketingOverridesSchema.optional(),
+    checkoutPolling: checkoutPollingSchema.optional(),
+    onboarding: onboardingOverridesSchema.optional(),
+    onboardingCopy: onboardingCopyOverridesSchema.optional(),
+    creation: creationCopyOverridesSchema.optional(),
   })
   .strict()
   .refine(
@@ -208,9 +216,34 @@ export function projectPublicContent(settings: ProductSettings, plans?: PlanAvai
     signIn: settings.signIn,
     uiLabels: settings.uiLabels,
   });
-  return settings.marketing === undefined
-    ? content
-    : { ...content, marketing: visibleMarketingContent(marketingSettingsFor(settings, plans)) };
+  return {
+    ...content,
+    ...(settings.marketing === undefined
+      ? {}
+      : { marketing: visibleMarketingContent(marketingSettingsFor(settings, plans)) }),
+    ...(settings.checkoutPolling === undefined ? {} : { checkoutPolling: settings.checkoutPolling }),
+    ...(settings.onboardingCopy === undefined
+      ? {}
+      : { onboardingCopy: onboardingCopySchema.parse({ ...defaultOnboardingCopy, ...settings.onboardingCopy }) }),
+    ...(settings.creation === undefined ? {} : { creation: mergeCreationCopy(settings.creation) }),
+    ...(settings.billing === undefined
+      ? {}
+      : {
+          onboardingChoices: {
+            plans: billingCatalogFor(settings)
+              .plans.filter((plan) => plan.visible)
+              .map(({ key, monthlyCredits, prices }) => ({
+                key,
+                monthlyCredits,
+                prices: prices.map(({ intervalMonths, usdCents, taxIncluded }) => ({
+                  intervalMonths,
+                  usdCents,
+                  taxIncluded,
+                })),
+              })),
+          },
+        }),
+  };
 }
 
 export function projectPublicFeatures(settings: ProductSettings): PublicFeatures {

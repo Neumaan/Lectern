@@ -5,12 +5,13 @@ import { defaultGuardLimits, expectRedirectToSignIn, requestPath } from "./tests
 import { guardRequest, type WorkspaceGuard } from "./workspace-guard.ts";
 
 const fetchHarness = createFetchHarness();
-const guard = (development: boolean, warnings: string[] = []): WorkspaceGuard => ({
+const guard = (development: boolean, warnings: string[] = [], publicSiteOrigin?: string): WorkspaceGuard => ({
   apiOrigin: "http://127.0.0.1:3999",
   development,
   limits: defaultGuardLimits,
   logger: { warn: (message) => warnings.push(message) },
   release: "5e316f6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e",
+  ...(publicSiteOrigin === undefined ? {} : { publicSiteOrigin }),
 });
 
 afterEach(() => {
@@ -128,6 +129,32 @@ test("serves the same opaque 404 on missing routes and denied staff admission", 
     expect(result.decision.response.status).toBe(404);
   }
 });
+
+test("includes a valid publicSiteOrigin in workspace content-security-policy and ignores invalid ones", async () => {
+  stubSessionAndAdmission(() => new Response(null, { status: 204 }));
+  const baseCsp = "img-src 'self' https://lh3.googleusercontent.com";
+  const withOrigin = (origin?: string) => (path: string) =>
+    guardRequest(
+      guard(false, [], origin),
+      new Request(`https://app.example.test${path}`, { headers: signedInHeaders }),
+    );
+  for (const path of ["/admin/config", "/app"]) {
+    const allowed = await withOrigin("https://lectern.example.test/preview")(path);
+    expect(allowed.headers.get("content-security-policy"), path).toBe(`${baseCsp} https://lectern.example.test`);
+  }
+  for (const ignored of [
+    undefined,
+    "",
+    "not-a-url",
+    "javascript:alert(1)",
+    "ftp://files.example.test",
+    "https://lh3.googleusercontent.com",
+  ]) {
+    const result = await withOrigin(ignored)("/admin/config");
+    expect(result.headers.get("content-security-policy"), String(ignored)).toBe(baseCsp);
+  }
+});
+
 test("the billing page preserves only a fixed destination through sign-in", async () => {
   const { decision } = await decide("/app/billing?returnTo=https://evil.example");
   if (decision.kind !== "response") throw new Error("Expected a redirect");

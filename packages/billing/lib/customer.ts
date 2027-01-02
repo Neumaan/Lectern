@@ -9,8 +9,8 @@ import { syncCustomerAddress } from "./dodo-customer.ts";
 import type { PlanCatalog } from "./catalog-types.ts";
 import { listCustomerPayments } from "./dodo-records.ts";
 import { listInvoices } from "./invoices.ts";
-import { readOrderStatus, type OrderStatus } from "./order-status.ts";
-import type { Offer } from "./orders.ts";
+import { readPendingPayment, readOrderStatus, type OrderStatus } from "./order-status.ts";
+import { packOffer, planOffer, visiblePacks, visiblePlans } from "./customer-catalog.ts";
 import {
   previewMonthlyUpgrade,
   startMonthlyUpgrade,
@@ -23,6 +23,9 @@ import {
   scheduleRenewalChange,
   type RenewalChangeChoice,
 } from "./renewal-changes.ts";
+import { claimFirstCreation } from "./first-creation.ts";
+import { bigintSchema } from "./pricing.ts";
+import { readCheckoutSession } from "./checkout-session.ts";
 import { readSubscriptionState } from "./subscription-state.ts";
 import type { AccessEndedNotifier, SyncTarget } from "./sync.ts";
 import { readCustomerCredits, toSubscriptionSummary } from "./customer-credits.ts";
@@ -59,70 +62,6 @@ export type PackChoice = {
   /** The owner's verified sign-in address, which becomes the Dodo customer's address. */
   address: string;
 };
-
-function planOffer(catalog: PlanCatalog, { planKey, intervalMonths }: PlanChoice): Offer | undefined {
-  const plan = catalog.plans.find((item) => item.key === planKey && item.visible);
-  const price = plan?.prices.find((item) => item.intervalMonths === intervalMonths);
-  if (plan === undefined || price?.dodoProductId === undefined) return undefined;
-  return {
-    kind: "plan",
-    key: plan.key,
-    intervalMonths,
-    usdCents: price.usdCents,
-    taxIncluded: price.taxIncluded,
-    credits: plan.monthlyCredits,
-    productId: price.dodoProductId,
-    settingsVersion: catalog.version,
-  };
-}
-
-function packOffer(catalog: PlanCatalog, packKey: string): Offer | undefined {
-  const pack = (catalog.packs ?? []).find((item) => item.key === packKey && item.visible);
-  if (pack?.dodoProductId === undefined) return undefined;
-  return {
-    kind: "pack",
-    key: pack.key,
-    validDays: pack.validDays,
-    usdCents: pack.usdCents,
-    taxIncluded: pack.taxIncluded,
-    credits: pack.credits,
-    productId: pack.dodoProductId,
-    settingsVersion: catalog.version,
-  };
-}
-
-/** Names each field a customer may see, so product IDs, provider cost and margin stay on the server. */
-function visiblePlans({ plans }: PlanCatalog) {
-  return plans
-    .filter((plan) => plan.visible)
-    .toSorted((a, b) => a.order - b.order)
-    .map(({ key, label, monthlyCredits, prices }) => ({
-      key,
-      label,
-      monthlyCredits,
-      prices: prices.map(({ intervalMonths, usdCents, taxIncluded, dodoProductId }) => ({
-        intervalMonths,
-        usdCents,
-        taxIncluded,
-        forSale: dodoProductId !== undefined,
-      })),
-    }));
-}
-
-function visiblePacks({ packs = [] }: PlanCatalog) {
-  return packs
-    .filter((pack) => pack.visible)
-    .toSorted((a, b) => a.order - b.order)
-    .map(({ key, label, credits, usdCents, taxIncluded, validDays, dodoProductId }) => ({
-      key,
-      label,
-      credits,
-      usdCents,
-      taxIncluded,
-      validDays,
-      forSale: dodoProductId !== undefined,
-    }));
-}
 
 const dueSubscriptionSchema = z.object({
   dodo_subscription_id: z.string(),
@@ -202,12 +141,15 @@ async function readOverview(options: CustomerOptions, tenantId?: TenantId, addre
     await syncCustomerAddress({ database: options.database, dodo: options.selling?.dodo }, tenantId, address);
   }
   await syncIfPeriodEnded(options, tenantId);
+  const pendingPayment =
+    tenantId === undefined ? undefined : await readPendingPayment(orderStatusOptions(options), tenantId);
   const catalog = await options.catalog();
   const { subscription, pendingChange, credits } = await overviewState(options, tenantId, catalog, options.now());
   return {
     salesOpen: options.selling !== undefined && catalog.newSalesAllowed,
     plans: visiblePlans(catalog),
     packs: visiblePacks(catalog),
+    ...(pendingPayment !== undefined ? { pendingPayment } : {}),
     ...(subscription !== undefined ? { subscription } : {}),
     ...(pendingChange !== undefined ? { pendingChange } : {}),
     ...(credits !== undefined ? { credits } : {}),
@@ -221,10 +163,41 @@ function orderStatusOptions(options: CustomerOptions) {
     ...(selling !== undefined
       ? {
           deadlineMs: selling.dodo.deadlineMs,
+          readSession: (sessionId: string) => readCheckoutSession(selling.dodo, sessionId),
           listCustomerPayments: (customerId: string, signal: AbortSignal) =>
             listCustomerPayments(selling.dodo, customerId, signal),
         }
       : {}),
+  };
+}
+
+async function readRecoveryStatus(options: CustomerOptions, tenantId: TenantId, orderId: string) {
+  const status = await readOrderStatus(orderStatusOptions(options), tenantId, orderId);
+  if (status?.status !== "failed" || status.kind !== "plan") return status;
+  const [row] = await options.database.withTenant(tenantId, (tx) =>
+    tx.execute(
+      "SELECT usd_cents, tax_included, credits FROM app.billing_orders WHERE tenant_id = app.current_tenant_id() AND id = $1",
+      [orderId],
+    ),
+  );
+  const recorded = z
+    .object({ usd_cents: bigintSchema, tax_included: z.boolean(), credits: bigintSchema })
+    .parse(row);
+  const catalog = await options.catalog();
+  const plan = catalog.plans.find((item) => item.key === status.planKey && item.visible);
+  const price = plan?.prices.find((item) => item.intervalMonths === status.intervalMonths);
+  return {
+    ...status,
+    recordedTerms: {
+      usdCents: recorded.usd_cents,
+      taxIncluded: recorded.tax_included,
+      monthlyCredits: recorded.credits,
+    },
+    priceChanged:
+      price === undefined ||
+      price.usdCents !== recorded.usd_cents ||
+      price.taxIncluded !== recorded.tax_included ||
+      plan?.monthlyCredits !== recorded.credits,
   };
 }
 
@@ -261,8 +234,8 @@ export function createCustomer(options: CustomerOptions) {
       readCustomerCredits(options, tenantId, page),
     invoices: (tenantId: TenantId, page: { limit?: number | undefined; before?: string | undefined } = {}) =>
       listInvoices(database, tenantId, page),
-    orderStatus: (tenantId: TenantId, orderId: string) =>
-      readOrderStatus(orderStatusOptions(options), tenantId, orderId),
+    claimFirstCreation: (tenantId: TenantId, orderId: string) => claimFirstCreation(database, tenantId, orderId),
+    orderStatus: (tenantId: TenantId, orderId: string) => readRecoveryStatus(options, tenantId, orderId),
     previewUpgrade: (tenantId: TenantId, choice: UpgradePreviewChoice) =>
       previewMonthlyUpgrade(options, tenantId, choice),
     startUpgrade: (tenantId: TenantId, choice: MonthlyUpgradeChoice) =>

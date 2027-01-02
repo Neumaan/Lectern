@@ -28,13 +28,21 @@ test("the desktop search shortcut matches the visible button label", async ({ pa
   await auditAxe(page);
 });
 
-test("organizes account help and opens the sign-in guide on a phone", async ({ page }) => {
+test("browses Help categories and related guides by keyboard on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(`${localOrigins.site}/help`);
   const account = page.getByRole("region", { name: "Account access" });
   await expect(account.getByRole("link")).toHaveCount(1);
-  await account.getByRole("link", { name: /Signing in and account access/ }).press("Enter");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Signing in and account access");
+  await expect(account).toContainText("Signing in and account access");
+  await expect(page.getByRole("region", { name: "Plans & credits" }).getByRole("link")).toHaveText([
+    "Plans",
+    "Credits",
+  ]);
+  const billing = page.getByRole("region", { name: "Billing & cancellation" });
+  await billing.getByRole("link", { name: "Payments" }).press("Enter");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Payments");
+  await page.getByRole("link", { name: "Cancelling", exact: true }).first().press("Enter");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Cancelling");
   await fitViewport(page);
   await auditAxe(page);
 });
