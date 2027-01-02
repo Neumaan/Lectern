@@ -31,20 +31,25 @@ for (const [name, url] of [
   ["site", `${site}/`],
   ["workspace", `${web}/app`],
 ] as const) {
-  test(`applies Authorship light and dark system tokens on ${name}`, async ({ page }) => {
+  test(`applies Authorship light and dark tokens on ${name}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await page.goto(url);
-    expect(await readResolvedTokens(page)).toEqual({
+    const lightTokens = {
       bg: "rgb(250, 249, 246)",
       fg: "rgb(26, 26, 26)",
       chart2: "rgb(71, 85, 105)",
       chart3: "rgb(115, 102, 92)",
       ring: "rgb(26, 26, 26)",
       transition: "1e-05s",
-    });
+    };
+    expect(await readResolvedTokens(page)).toEqual(lightTokens);
 
     await page.emulateMedia({ colorScheme: "dark" });
     await page.reload();
+    if (name === "site") {
+      expect(await readResolvedTokens(page)).toEqual(lightTokens);
+      await page.locator("[data-site-footer]").getByRole("button", { name: "Dark", exact: true }).click();
+    }
     expect(await readResolvedTokens(page)).toEqual({
       bg: "rgb(22, 22, 20)",
       fg: "rgb(242, 241, 237)",
