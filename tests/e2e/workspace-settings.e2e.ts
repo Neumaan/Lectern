@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "../playwright/workspace.ts";
-import { defaultProductSettings, defaultPublicContent, localOrigins } from "@acme/config";
+import { CONFIG_BILLING_ACCEPT, defaultProductSettings, defaultPublicContent, localOrigins } from "@acme/config";
 import { z } from "zod";
 import { sellablePlans } from "../fakes/dodo.ts";
 
@@ -30,7 +30,7 @@ async function publish(
   // Other specs buy a plan, so a version published here keeps the plans linked.
   const linked = { billing: sellablePlans(), ...settings };
   const response = await request.post(`${api}/internal/config/publish`, {
-    headers,
+    headers: { ...headers, accept: CONFIG_BILLING_ACCEPT },
     data: { expectedVersion, settings: linked, idempotencyKey: `browser-publish-${expectedVersion}` },
   });
   expect(response.status()).toBe(200);

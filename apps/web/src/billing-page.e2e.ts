@@ -12,7 +12,11 @@ test("billing returns from email sign-in and compares the plans for sale", async
   await expect(page).toHaveURL(workspaceOrigin + "/app/billing");
   expect(frontendApi.calls).toContain("POST /v1/client/sign_ins");
   const main = page.getByRole("main");
-  await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Starter", "Plus", "Pro"]);
+  await expect(main.getByRole("listitem").getByRole("heading", { level: 2 })).toHaveText([
+    "Starter",
+    "Plus",
+    "Pro",
+  ]);
   const starter = main.getByRole("listitem").first();
   await expect(starter).toContainText("300 credits per month");
   await expect(starter.getByRole("term")).toHaveText(["Monthly", "Annual"]);

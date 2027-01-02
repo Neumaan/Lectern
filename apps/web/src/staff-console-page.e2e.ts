@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { configHistoryResponseSchema, configPublishRequestSchema } from "@acme/api-contract";
 import { workspaceSessionCookie } from "@acme/auth";
 import {
+  CONFIG_BILLING_ACCEPT,
   CONFIG_INTERNAL_PREFIX,
   defaultProductSettings,
   publicContentPath,
@@ -193,7 +194,7 @@ async function runPublishAndRollback(
 
 async function readHistory(request: APIRequestContext, staffToken: string) {
   const response = await request.get(`${api}/internal/config/history`, {
-    headers: { authorization: `Bearer ${staffToken}` },
+    headers: { authorization: `Bearer ${staffToken}`, accept: CONFIG_BILLING_ACCEPT },
   });
   return configHistoryResponseSchema.parse(await response.json());
 }
@@ -203,7 +204,7 @@ async function ensurePublishedBaseline(request: APIRequestContext, staffToken: s
   const history = await readHistory(request, staffToken);
   if (history.activeVersion > 0) return history;
   const published = await request.post(`${api}${CONFIG_INTERNAL_PREFIX}/publish`, {
-    headers: { authorization: `Bearer ${staffToken}` },
+    headers: { authorization: `Bearer ${staffToken}`, accept: CONFIG_BILLING_ACCEPT },
     data: configPublishRequestSchema.parse({
       expectedVersion: history.activeVersion,
       settings: { ...defaultProductSettings, billing: sellablePlans() },
