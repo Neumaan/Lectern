@@ -56,7 +56,7 @@ test("applies Authorship light override, light-default under dark OS, and toggle
   await page.reload();
   expect(await readResolvedTokens(page)).toEqual(siteLight);
 
-  const toggle = page.locator("footer [data-theme-toggle]");
+  const toggle = page.locator("footer [data-site-theme-switch]");
   await toggle.scrollIntoViewIfNeeded();
   await toggle.click();
   expect(await readResolvedTokens(page)).toEqual(darkTokens);

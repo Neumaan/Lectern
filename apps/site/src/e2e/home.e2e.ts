@@ -152,10 +152,7 @@ test.describe("theme preference ignores dark OS color scheme", () => {
 
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 
-    const toggle = page.locator("footer [data-theme-toggle]");
-    await toggle.scrollIntoViewIfNeeded();
-    await toggle.click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await switchSiteDarkFromFooter(page);
 
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");

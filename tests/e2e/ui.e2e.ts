@@ -236,7 +236,7 @@ for (const route of uiRoutes) {
       await openRoute(page, route);
       const html = page.locator("html");
       if (isMarketingRoute(route)) {
-        const toggle = page.locator("footer [data-theme-toggle]");
+        const toggle = page.locator("footer [data-site-theme-switch]");
         await expect(toggle).toHaveAttribute("aria-pressed", "false");
         await toggle.focus();
         await page.keyboard.press("Enter");
