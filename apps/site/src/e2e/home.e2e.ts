@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { localOrigins } from "@acme/config";
+import { APP_ROUTES, localOrigins } from "@acme/config";
 import { expect, test, type Page } from "@playwright/test";
 import { auditAxe } from "../../../../tests/e2e/accessibility.ts";
 
@@ -18,9 +18,23 @@ async function expectStillModeSteps(page: Page) {
 
 async function clickStoryStep(page: Page, step: number) {
   const button = page.locator(`[data-story-step="${step}"]`);
+  await expect(button).toBeVisible();
   await button.click();
   await expect(button).toHaveAttribute("aria-current", "step");
 }
+
+test("visible hero Get started link in pinned mode navigates to workspace sign-up", async ({ page }) => {
+  await openHome(page, { width: 1440, height: 900 });
+  await expect(page.locator("[data-story]")).toHaveAttribute("data-story-mode", "pinned");
+
+  const cta = page.locator(".stage-paper-actions a[href]");
+  await expect(cta).toBeVisible();
+  const expectedHref = new URL(APP_ROUTES.signUp, localOrigins.workspace).href;
+  await expect(cta).toHaveAttribute("href", expectedHref);
+
+  await cta.click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe(APP_ROUTES.signUp);
+});
 
 test("step buttons navigate through the story and scroll back returns to the brief", async ({ page }) => {
   await openHome(page);

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { localOrigins } from "@acme/config";
+import { defaultProductSettings, localOrigins, marketingSettingsFor, projectPublicContent } from "@acme/config";
 import { expect, test } from "@playwright/test";
 import { auditAxe } from "../../../../tests/e2e/accessibility.ts";
 import { EXCLUDED_ROUTES, PUBLIC_INDEXABLE_ROUTES, classifyRoute, normalizePathname } from "../lib/seo.ts";
@@ -145,4 +145,33 @@ test("built-page inventory matches known routes, canonicals, and sitemap entries
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/gu)].map((match) => match[1] ?? "");
   expect(locs.length).toBeGreaterThan(0);
   verifySitemapLocs(locs);
+});
+
+test("homepage applies published marketing hero headline from /public/content without overwriting with Home", async ({
+  page,
+}) => {
+  const updatedHeadline = "Live headline from published marketing settings.";
+  const baseMarketing = marketingSettingsFor(defaultProductSettings);
+  const updatedMarketing = {
+    ...baseMarketing,
+    sections: baseMarketing.sections.map((section) =>
+      section.key === "hero" ? { ...section, headline: updatedHeadline } : section,
+    ),
+  };
+  const payload = projectPublicContent({ ...defaultProductSettings, marketing: updatedMarketing });
+
+  await page.route("**/public/content", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify(payload),
+    });
+  });
+
+  const response = await page.goto(`${localOrigins.site}/`);
+  expect(response?.status()).toBe(200);
+  const heading = page.locator("main h1");
+  await expect(heading).toHaveText(updatedHeadline);
+  await expect(heading).not.toHaveText("Home");
 });

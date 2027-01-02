@@ -19,13 +19,20 @@ type FeatureCapabilityCard = {
   readonly href?: string | undefined;
 };
 
+type FeatureArtifactType = {
+  readonly key: string;
+  readonly label: string;
+};
+
 export type FeaturesPageModel = {
   readonly storyLabel: string;
+  readonly walkthroughBadge: string;
   readonly howItWorks: {
     readonly headline: string;
     readonly steps: readonly HowItWorksStep[];
   };
   readonly capabilities: readonly FeatureCapabilityCard[];
+  readonly availableArtifactTypes: readonly FeatureArtifactType[];
 };
 
 export type BuildFeaturesPageInput = {
@@ -81,13 +88,18 @@ export function buildFeaturesPageModel({ settings, features }: BuildFeaturesPage
   ];
 
   const capabilities = CAPABILITY_DEFINITIONS.filter((capability) => activeFeatures[capability.key]);
+  const availableArtifactTypes: readonly FeatureArtifactType[] = activeFeatures.artifactCatalog
+    ? settings.artifactTypes.filter((item) => item.available).map(({ key, label }) => ({ key, label }))
+    : [];
 
   return {
     storyLabel: marketing.storyLabel,
+    walkthroughBadge: marketing.storyLabel,
     howItWorks: {
       headline: howItWorksSection?.headline ?? "How it works",
       steps,
     },
     capabilities,
+    availableArtifactTypes,
   };
 }

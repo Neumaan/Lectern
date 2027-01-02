@@ -1,11 +1,4 @@
-/**
- * Client-side shell behavior shared by public marketing pages:
- * - compact floating header transition (never swaps links while focus is inside the header)
- * - native `<dialog>` folded 2-sheet menu with focus return and Escape/backdrop close
- * - footer booklet fold-on-approach (`--fold` 0..1, flat under reduced motion / mobile)
- * - theme toggle persisted under `SITE_THEME_STORAGE_KEY`
- * - workspace signed-in check via `@acme/http` `safeFetch`
- */
+/** Client-side shell behavior for public pages (header, menu dialog, booklet fold, theme, session check). */
 
 import { SESSION_STATUS_PATH, sessionStatusSchema } from "@acme/config";
 import { safeFetch } from "@acme/http";
@@ -33,9 +26,10 @@ function applyThemePreference(theme: SiteTheme) {
 
 function syncThemeToggleButtons(theme: SiteTheme) {
   const isDark = theme === "dark";
-  const text = isDark ? "Dark mode" : "Light mode";
   for (const button of document.querySelectorAll<HTMLButtonElement>("[data-theme-toggle]")) {
     button.setAttribute("aria-pressed", String(isDark));
+    const text = isDark ? button.dataset["themeDarkLabel"] : button.dataset["themeLightLabel"];
+    if (!text) continue;
     const label = button.querySelector<HTMLElement>("[data-theme-label]");
     if (label) label.textContent = text;
     else button.textContent = text;
@@ -45,7 +39,8 @@ function syncThemeToggleButtons(theme: SiteTheme) {
 function readSafeStorage(): Storage | undefined {
   try {
     return window.localStorage;
-  } catch {
+  } catch (error) {
+    reportError(error instanceof Error ? error : new Error("Could not access localStorage."));
     return undefined;
   }
 }
@@ -159,16 +154,45 @@ function setupMenuDialog(signal: AbortSignal) {
   );
 }
 
-function updateHeaderCompactState(header: HTMLElement, story: HTMLElement | null, hasStorySteps: boolean) {
-  if (!story || !hasStorySteps || story.dataset["storyMode"] !== "pinned") {
-    if (header.dataset["compact"] !== "false") header.dataset["compact"] = "false";
-    return;
-  }
-  // Never swap header links for step buttons while keyboard focus is inside the header.
-  if (document.activeElement instanceof Node && header.contains(document.activeElement)) return;
+function isInStoryBand(story: HTMLElement): boolean {
   const span = Math.max(1, story.offsetHeight - window.innerHeight);
-  const inStory = window.scrollY > 60 && window.scrollY < story.offsetTop + span + window.innerHeight * 0.4;
-  header.dataset["compact"] = String(inStory);
+  return window.scrollY > 60 && window.scrollY < story.offsetTop + span + window.innerHeight * 0.4;
+}
+
+function bindStepPointerGuard(header: HTMLElement, signal: AbortSignal): () => boolean {
+  let stepPressed = false;
+  header.addEventListener(
+    "pointerdown",
+    (event) => {
+      stepPressed = event.target instanceof Element && event.target.closest(".site-story-step-btn") !== null;
+    },
+    { signal },
+  );
+  const release = () => {
+    stepPressed = false;
+  };
+  window.addEventListener("pointerup", release, { signal });
+  window.addEventListener("pointercancel", release, { signal });
+  return () => stepPressed;
+}
+
+function canPinHeader(story: HTMLElement | null, hasStorySteps: boolean): story is HTMLElement {
+  return story !== null && hasStorySteps && story.dataset["storyMode"] === "pinned";
+}
+
+function shouldHoldCompact(header: HTMLElement, story: HTMLElement | null, pressed: boolean): boolean {
+  return pressed && story !== null && isInStoryBand(story) && header.dataset["compact"] === "true";
+}
+function updateHeaderCompactState(
+  header: HTMLElement,
+  story: HTMLElement | null,
+  hasStorySteps: boolean,
+  stepPressed: boolean,
+) {
+  if (shouldHoldCompact(header, story, stepPressed)) return;
+  if (!canPinHeader(story, hasStorySteps)) return void (header.dataset["compact"] = "false");
+  if (document.activeElement instanceof Node && header.contains(document.activeElement)) return;
+  header.dataset["compact"] = String(isInStoryBand(story));
 }
 
 function updateBookletFold(booklet: HTMLElement | null, reducedMotion: boolean) {
@@ -188,12 +212,13 @@ function setupHeaderAndBooklet(header: HTMLElement, signal: AbortSignal) {
   const booklet = document.querySelector<HTMLElement>("[data-booklet]");
   const hasStorySteps = header.dataset["hasStorySteps"] === "true";
   const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY);
+  const isStepPressed = bindStepPointerGuard(header, signal);
   let rafId = 0;
 
   const update = () => {
     rafId = 0;
     header.dataset["scrolled"] = String(window.scrollY > 12);
-    updateHeaderCompactState(header, story, hasStorySteps);
+    updateHeaderCompactState(header, story, hasStorySteps, isStepPressed());
     updateBookletFold(booklet, reducedMotion.matches);
   };
 

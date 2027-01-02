@@ -13,9 +13,9 @@ function useRollbackDraft(history: ConfigHistory | undefined, createIdempotencyK
 }
 
 /** The review a draft last had, and the version it was compared with. Publishing over any other undoes it unseen. */
-function useDraftReview(history: ConfigHistory | undefined) {
+function useDraftReview() {
   const [review, setReview] = useState<ConfigReviewResponse | undefined>(undefined);
-  const [comparedVersion, setComparedVersion] = useState(history?.activeVersion);
+  const [comparedVersion, setComparedVersion] = useState<number | undefined>(undefined);
   const [reviewAgain, setReviewAgain] = useState(false);
   const compareWith = (reviewed: ConfigReviewResponse) => {
     setReview(reviewed);
@@ -57,15 +57,15 @@ export function useActionDrafts(history: ConfigHistory | undefined, createIdempo
   const [draft, setDraft] = useState(() => initialDraftJson(history));
   const [publishReason, setPublishReason] = useState("");
   const [publishKey, setPublishKey] = useState(() => createIdempotencyKey());
-  const { setReview, setComparedVersion, ...reviewed } = useDraftReview(history);
+  const { setReview, setComparedVersion, ...reviewed } = useDraftReview();
   const rollback = useRollbackDraft(history, createIdempotencyKey);
   const changeDraft = (value: string) => {
     setDraft(value);
     setPublishKey(createIdempotencyKey());
-    if (reviewed.review !== undefined && value !== draft) {
+    if (value !== draft) {
       setComparedVersion(undefined);
+      setReview(undefined);
     }
-    setReview(undefined);
   };
   const published = (version: number) => {
     setPublishKey(createIdempotencyKey());

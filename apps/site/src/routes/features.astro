@@ -1,5 +1,5 @@
 ---
-import { APP_ROUTES, marketingSettingsFor, projectPublicFeatures } from "@acme/config";
+import { APP_ROUTES, projectPublicFeatures } from "@acme/config";
 import { builtSettings } from "../built-settings.ts";
 import SiteLayout from "../components/SiteLayout.astro";
 import { buildFeaturesPageModel } from "../lib/features-page.ts";
@@ -10,10 +10,9 @@ import {
   PUBLIC_ROUTES,
   titleWithApp,
 } from "../lib/public-pages-copy.ts";
-import { resolvePageMetadata } from "../lib/seo.ts";
+import { resolveSitePageContext } from "../lib/seo.ts";
 
 const pathname = PUBLIC_ROUTES.features;
-const marketing = marketingSettingsFor(builtSettings.productSettings);
 const activeFeatures = projectPublicFeatures(builtSettings.productSettings);
 const model = buildFeaturesPageModel({
   settings: builtSettings.productSettings,
@@ -21,11 +20,11 @@ const model = buildFeaturesPageModel({
 });
 
 const appName = builtSettings.branding.appName;
-const meta = resolvePageMetadata({
+const { layoutProps } = resolveSitePageContext({
+  settings: builtSettings.productSettings,
   pathname,
   fallbackTitle: titleWithApp(FEATURES_PAGE_COPY.title, appName),
   fallbackDescription: model.storyLabel,
-  searchMetadata: marketing.searchMetadata,
   appName,
   siteOrigin: builtSettings.siteOrigin,
   staging: builtSettings.staging,
@@ -34,7 +33,7 @@ const meta = resolvePageMetadata({
 const getStartedHref = new URL(APP_ROUTES.signUp, builtSettings.workspaceUrl).href;
 ---
 
-<SiteLayout title={meta.title} description={meta.description} pathname={pathname}>
+<SiteLayout {...layoutProps}>
   <section class="site-wrap site-section features-page">
     <header class="features-header">
       <h1 class="site-section-title">{FEATURES_PAGE_COPY.heading}</h1>
@@ -50,7 +49,11 @@ const getStartedHref = new URL(APP_ROUTES.signUp, builtSettings.workspaceUrl).hr
     </header>
 
     <section class="features-steps" aria-labelledby={PAGE_IDS.howItWorks}>
-      <h2 id={PAGE_IDS.howItWorks}>{model.howItWorks.headline}</h2>
+      <div class="features-steps-head">
+        <span class="story-sample-badge">{model.walkthroughBadge}</span>
+        <h2 id={PAGE_IDS.howItWorks}>{model.howItWorks.headline}</h2>
+        <p class="features-walkthrough-note">{FEATURES_PAGE_COPY.walkthroughNote}</p>
+      </div>
       <ol class="features-steps-grid">
         {model.howItWorks.steps.map((step, index) => (
           <li class="features-step-card site-info-card">
@@ -80,6 +83,16 @@ const getStartedHref = new URL(APP_ROUTES.signUp, builtSettings.workspaceUrl).hr
             </article>
           ))}
         </div>
+        {model.availableArtifactTypes.length > 0 && (
+          <div class="features-artifacts">
+            <h3>{FEATURES_PAGE_COPY.artifactTypesHeading}</h3>
+            <ul class="features-artifact-list">
+              {model.availableArtifactTypes.map((artifact) => (
+                <li data-artifact-type={artifact.key}>{artifact.label}</li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
     )}
 
@@ -121,6 +134,19 @@ const getStartedHref = new URL(APP_ROUTES.signUp, builtSettings.workspaceUrl).hr
   .features-capabilities h2,
   .features-cta h2 {
     font-size: clamp(28px, 3.2vw, 44px);
+  }
+
+  .features-steps-head {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .features-walkthrough-note {
+    max-width: 62ch;
+    font-size: 16px;
+    color: var(--muted-foreground);
   }
 
   .features-steps-grid {
@@ -173,6 +199,31 @@ const getStartedHref = new URL(APP_ROUTES.signUp, builtSettings.workspaceUrl).hr
   .features-cap-card p {
     font-size: 16px;
     color: var(--muted-foreground);
+  }
+
+  .features-artifacts {
+    margin-top: 28px;
+  }
+
+  .features-artifacts h3 {
+    font-size: 18px;
+    margin-bottom: 12px;
+  }
+
+  .features-artifact-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    list-style: none;
+    padding: 0;
+  }
+
+  .features-artifact-list li {
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 15px;
   }
 
   @media (max-width: 960px) {

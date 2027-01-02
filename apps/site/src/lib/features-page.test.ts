@@ -9,6 +9,7 @@ test("includes how-it-works steps from marketing story copy and all enabled capa
   });
 
   expect(model.storyLabel).toBe("Sample deck");
+  expect(model.walkthroughBadge).toBe("Sample deck");
   expect(model.howItWorks.headline).toBe("How it works");
   expect(model.howItWorks.steps.map((step) => step.key)).toEqual(["outline", "slides", "room", "files"]);
   expect(model.howItWorks.steps[0]?.body).toContain("First, an outline.");
@@ -20,6 +21,11 @@ test("includes how-it-works steps from marketing story copy and all enabled capa
     "helpPage",
     "publicSiteLink",
   ]);
+  expect(model.availableArtifactTypes).toEqual(
+    defaultProductSettings.artifactTypes
+      .filter((item) => item.available)
+      .map(({ key, label }) => ({ key, label })),
+  );
 });
 
 test("omits every disabled capability card and its wording", () => {
@@ -75,4 +81,5 @@ test("reads published feature flags and custom how-it-works headline from settin
 
   expect(model.howItWorks.headline).toBe("From idea to deck");
   expect(model.capabilities.map((card) => card.key)).toEqual(["emailCodeSignIn", "publicSiteLink"]);
+  expect(model.availableArtifactTypes).toEqual([]);
 });

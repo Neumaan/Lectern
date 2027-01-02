@@ -79,6 +79,7 @@ export function clearInlineStyles(story: HTMLElement): void {
     node.style.opacity = "";
     node.style.visibility = "";
     node.style.zIndex = "";
+    node.style.pointerEvents = "";
   }
 }
 
@@ -94,6 +95,11 @@ function applyPaperFrame(paper: HTMLElement | null, frame: StoryFrame): void {
   paper.style.height = `${frame.paper.height.toFixed(1)}px`;
   paper.style.transform = `translate3d(${frame.paper.x.toFixed(1)}px, ${frame.paper.y.toFixed(1)}px, 0)`;
   setVisibilityByOpacity(paper, frame.paper.opacity);
+  const isVisible = frame.paper.opacity > 0.02;
+  paper.style.pointerEvents = isVisible ? "" : "none";
+  for (const link of paper.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+    link.tabIndex = isVisible ? 0 : -1;
+  }
 }
 
 function applyPhraseFrames(dom: StoryDom, frame: StoryFrame): void {

@@ -9,7 +9,7 @@ A **Plan** is a paid subscription that sets your billing interval, your **Subscr
 
 Visit the [Pricing](/pricing) page to view the **Plans** currently offered in the **Billing catalog**, including each plan's monthly price, annual option, tax wording, and monthly **Credit** amount.
 
-- **Same features on every plan:** You choose a plan based on how many **Credits** you expect to use each **Credit month**, not to unlock separate product tiers.
+- **Same features on every plan:** You choose a plan based on how many **Credits** you expect to use each **Credit month**, not to unlock separate product features.
 - **Monthly or annual billing:** Annual subscriptions cover twelve **Credit months** in a single term.
 - **Tax wording:** Each offered price states whether tax is included or excluded.
 

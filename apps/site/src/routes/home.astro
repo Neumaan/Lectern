@@ -1,6 +1,6 @@
 ---
-import { APP_ROUTES, marketingSettingsFor, projectPublicContent } from "@acme/config";
-import { builtSettings } from "../built-settings.ts";
+import { APP_ROUTES, defaultPublicContent, marketingSettingsFor, projectPublicContent } from "@acme/config";
+import { loadPublicSiteEnv } from "../env.ts";
 import HomeCapabilities from "../components/HomeCapabilities.astro";
 import HomeFaq from "../components/HomeFaq.astro";
 import HomePricing from "../components/HomePricing.astro";
@@ -26,8 +26,12 @@ import {
   hasPublicTemplates,
 } from "../lib/templates-catalog.ts";
 
+const builtSettings = loadPublicSiteEnv();
 const settings = builtSettings.productSettings;
 const marketing = marketingSettingsFor(settings);
+const hasExplicitHomeTitle = builtSettings.content.copy.homeTitle !== defaultPublicContent.copy.homeTitle;
+const explicitHomeMetadata =
+  settings.marketing?.searchMetadata ?? (hasExplicitHomeTitle ? [] : marketing.searchMetadata);
 const visibleMarketing =
   projectPublicContent({ ...settings, marketing: settings.marketing ?? {} }).marketing ?? marketing;
 const appName = builtSettings.branding.appName;
@@ -68,8 +72,7 @@ const heroIndex = visibleMarketing.sections.findIndex((section) => section.key =
 const walkthroughIndex = visibleMarketing.sections.findIndex(
   (section) => section.key === SECTION_KEYS.walkthrough,
 );
-const includeWalkthroughInHero =
-  walkthroughVisible && walkthroughIndex !== -1 && heroIndex !== -1 && heroIndex < walkthroughIndex;
+const includeWalkthroughInHero = walkthroughVisible && heroIndex !== -1 && walkthroughIndex === heroIndex + 1;
 const renderStandaloneWalkthrough = walkthroughVisible && walkthroughIndex !== -1 && !includeWalkthroughInHero;
 const renderSections = visibleMarketing.sections.filter((section) => {
   if (section.key === SECTION_KEYS.walkthrough) return renderStandaloneWalkthrough;
@@ -80,11 +83,12 @@ const renderSections = visibleMarketing.sections.filter((section) => {
 ---
 
 <SiteLayout
-  title={appName}
+  title={builtSettings.content.copy.homeTitle}
   description={builtSettings.content.copy.homeDescription}
   pathname={APP_ROUTES.home}
   showStorySteps={walkthroughVisible}
   marketing={visibleMarketing}
+  explicitSearchMetadata={explicitHomeMetadata}
   jsonLd={homeJsonLd}
 >
   {renderSections.map((section) => {
@@ -104,30 +108,25 @@ const renderSections = visibleMarketing.sections.filter((section) => {
         );
       case SECTION_KEYS.walkthrough:
         return (
-          <section
-            id="walkthrough"
-            class="site-wrap site-section"
-            data-story
-            data-story-mode="still"
-            data-motion-preset={marketing.motionPreset}
-            data-section="walkthrough"
-          >
-            <div class="story-still-sections">
-              <div class="story-step-card" data-still-step="0">
-                {heroVisible ? (
-                  <h2 class="site-section-title">{section.headline}</h2>
-                ) : (
-                  <h1 class="story-hero-title">{heroHeadline}</h1>
-                )}
-                <p class="story-step-copy">{marketing.storyCopy.outline}</p>
-              </div>
-            </div>
-          </section>
+          <HomeStory
+            heroHeadline={heroHeadline}
+            heroActionLabel={heroActionLabel}
+            walkthroughHeadline={section.headline}
+            marketing={marketing}
+            signUpUrl={signUpUrl}
+            signInUrl={signInUrl}
+            signInLabel={builtSettings.content.uiLabels.siteSignIn}
+            includeHero={false}
+            includeWalkthrough={true}
+            heroVisible={heroVisible}
+          />
         );
       case SECTION_KEYS.howItWorks:
         return (
           <section id="how-it-works" class="site-wrap site-section" data-section="how-it-works">
-            <h2 class="site-section-title">{section.headline}</h2>
+            <h2 class="site-section-title" data-marketing-headline={section.key}>
+              {section.headline}
+            </h2>
             <p class="site-lead">{HOME_UI_COPY.howItWorksLead}</p>
             <ol class="home-steps-grid">
               {howItWorksSteps.map((step) => (
@@ -154,7 +153,9 @@ const renderSections = visibleMarketing.sections.filter((section) => {
         return (
           <section id="templates" class="site-section" data-section="templates">
             <div class="site-wrap">
-              <h2 class="site-section-title">{section.headline}</h2>
+              <h2 class="site-section-title" data-marketing-headline={section.key}>
+                {section.headline}
+              </h2>
             </div>
             <div class="templates-reel">
               {featuredTemplates.map((template) => (
@@ -171,7 +172,9 @@ const renderSections = visibleMarketing.sections.filter((section) => {
       case SECTION_KEYS.examples:
         return (
           <section id="examples" class="site-wrap site-section" data-section="examples">
-            <h2 class="site-section-title">{section.headline}</h2>
+            <h2 class="site-section-title" data-marketing-headline={section.key}>
+              {section.headline}
+            </h2>
             <div class="examples-grid">
               {featuredExamples.map((example) => (
                 <article class="examples-card">
@@ -194,13 +197,15 @@ const renderSections = visibleMarketing.sections.filter((section) => {
       case SECTION_KEYS.signup:
         return (
           <section id="signup" class="site-wrap site-section" data-section="signup">
-            <h2 class="site-section-title">{section.headline}</h2>
+            <h2 class="site-section-title" data-marketing-headline={section.key}>
+              {section.headline}
+            </h2>
             <div class="home-signup-actions">
-              <a class="site-btn site-btn-primary" href={signUpUrl}>
+              <a class="site-btn site-btn-primary" href={signUpUrl} data-marketing-action={section.key}>
                 {section.action?.label ?? builtSettings.content.uiLabels.siteGetStarted}
               </a>
               <p class="home-invite-note">
-                {marketing.invitationNotice}{" "}
+                <span data-invitation-notice>{marketing.invitationNotice}</span>{" "}
                 <a class="site-link" href={signInUrl}>
                   {builtSettings.content.uiLabels.siteSignIn}
                 </a>

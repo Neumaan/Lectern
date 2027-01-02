@@ -13,4 +13,4 @@ Status: done
 
 ## Comments
 
-2027-01-02 (`feat/phase8-complete`): Built `apps/site/src/routes/features.astro` and `apps/site/src/lib/features-page.ts`. Unit tests (`features-page.test.ts`) verify that turning off any `PublicFeatures` flag removes its capability card and wording. Real-stack Playwright E2E (`public-pages.e2e.ts`) caught a missing `FEATURES_PAGE_COPY.heading` (fixed) and now passes rendering + axe. Stryker mutation tests not run.
+2027-01-02 (`feat/phase8-complete`): Built `apps/site/src/routes/features.astro` and `apps/site/src/lib/features-page.ts`. Unit tests (`features-page.test.ts`) verify that turning off any `PublicFeatures` flag removes its capability card and wording. Review fixes on `feat/phase8-complete` aligned glossary wording to `"features"` and completed secondary page SEO metadata. Real-stack Playwright E2E (`public-pages.e2e.ts`) caught a missing `FEATURES_PAGE_COPY.heading` (fixed) and now passes rendering + axe. Stryker mutation tests not run.

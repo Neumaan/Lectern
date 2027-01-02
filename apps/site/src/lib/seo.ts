@@ -1,11 +1,8 @@
-/**
- * Pure SEO, canonical URL, Open Graph, JSON-LD, and route-indexability helpers.
- * Safe for both build-time Astro rendering and Vitest unit tests.
- */
+/** Pure SEO, canonical URL, Open Graph, JSON-LD, and route-indexability helpers. */
 
-import { APP_ROUTES, type marketingSettingsFor } from "@acme/config";
+import { APP_ROUTES, marketingSettingsFor, projectPublicContent, type ProductSettings } from "@acme/config";
 
-type SearchMetadataEntry = ReturnType<typeof marketingSettingsFor>["searchMetadata"][number];
+export type SearchMetadataEntry = ReturnType<typeof marketingSettingsFor>["searchMetadata"][number];
 
 export const PUBLIC_INDEXABLE_ROUTES = [
   "/",
@@ -20,7 +17,6 @@ export const PUBLIC_INDEXABLE_ROUTES = [
   "/legal/privacy",
   "/legal/refunds",
 ] as const;
-
 export const EXCLUDED_ROUTES = [
   APP_ROUTES.workspace,
   "/admin",
@@ -177,18 +173,65 @@ export function resolvePageMetadata(input: PageMetadataInput): ResolvedPageMetad
   };
 }
 
+function buildSchemaObject(
+  type: "WebSite" | "WebPage",
+  input: { readonly name: string; readonly description: string; readonly url: string },
+): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": type,
+    name: input.name,
+    description: input.description,
+    url: input.url,
+  };
+}
+
 export function buildWebSiteJsonLd(input: {
   readonly name: string;
   readonly description: string;
   readonly url: string;
 }): Record<string, unknown> {
-  return {
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    name: input.name,
-    description: input.description,
-    url: input.url,
+  return buildSchemaObject("WebSite", input);
+}
+
+type SchemaPageInput = { readonly name: string; readonly description: string; readonly url: string };
+
+export function buildWebPageJsonLd(input: SchemaPageInput): Record<string, unknown> {
+  return buildSchemaObject("WebPage", input);
+}
+
+function resolvePublicMarketing(settings: ProductSettings) {
+  const marketing = marketingSettingsFor(settings);
+  return projectPublicContent({ ...settings, marketing: settings.marketing ?? {} }).marketing ?? marketing;
+}
+
+export function resolveSitePageContext(input: {
+  readonly settings: ProductSettings;
+  readonly pathname: string;
+  readonly fallbackTitle: string;
+  readonly fallbackDescription: string;
+  readonly appName: string;
+  readonly siteOrigin: string | undefined;
+  readonly staging: boolean;
+  readonly published?: boolean | undefined;
+}) {
+  const { settings, ...pageInput } = input;
+  const visibleMarketing = resolvePublicMarketing(settings);
+  const explicitSearchMetadata = settings.marketing?.searchMetadata;
+  const meta = resolvePageMetadata({ ...pageInput, searchMetadata: explicitSearchMetadata });
+  const url = meta.canonicalUrl ?? input.siteOrigin;
+  const jsonLd = url ? buildWebPageJsonLd({ name: meta.title, description: meta.description, url }) : undefined;
+  const layoutProps = {
+    title: meta.title,
+    description: meta.description,
+    pathname: input.pathname,
+    ...(input.published === undefined ? {} : { published: input.published }),
+    marketing: visibleMarketing,
+    explicitSearchMetadata,
+    ...(meta.openGraph.image === undefined ? {} : { socialImage: meta.openGraph.image }),
+    ...(jsonLd === undefined ? {} : { jsonLd }),
   };
+  return { visibleMarketing, explicitSearchMetadata, meta, jsonLd, layoutProps };
 }
 
 export function buildSoftwareApplicationJsonLd(input: {

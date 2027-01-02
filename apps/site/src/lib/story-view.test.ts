@@ -26,7 +26,7 @@ function buildStoryMarkup(preset = "story"): string {
     '<button type="button" data-story-step="2">Slides</button>',
     "</div>",
     `<section data-story data-motion-preset="${preset}" data-story-mode="still">`,
-    '<div data-still-step="0"></div><div data-still-step="2"></div>',
+    '<div class="story-still-sections"><div data-still-step="0"><a href="/sign-up">Get started</a></div><div data-still-step="2"></div></div>',
     '<div class="story-pinned-stage"><div class="stage-paper"></div><div class="stage-rows"></div><div class="stage-guest-comment"></div></div>',
     "</section>",
   ].join("");
@@ -68,6 +68,8 @@ test("upgrades to pinned mode when allowed and responds to step button clicks an
 
   cleanup = initStoryView();
   expect(story?.dataset["storyMode"]).toBe("pinned");
+  const stillLink = story?.querySelector<HTMLAnchorElement>(".story-still-sections a[href]");
+  expect(stillLink?.tabIndex).toBe(-1);
 
   const stepTwo = document.querySelector<HTMLButtonElement>('[data-story-step="2"]');
   stepTwo?.click();
@@ -75,6 +77,18 @@ test("upgrades to pinned mode when allowed and responds to step button clicks an
 
   prefersReduced = true;
   document.dispatchEvent(new Event("site:copy-updated"));
+  expect(story?.dataset["storyMode"]).toBe("still");
+  expect(stillLink?.hasAttribute("tabindex")).toBe(false);
+});
+
+test("stays in still mode when no pinned stage element is rendered", () => {
+  document.body.innerHTML = [
+    '<section data-story data-motion-preset="story" data-story-mode="still">',
+    '<div class="story-still-sections"><div data-still-step="1"></div></div>',
+    "</section>",
+  ].join("");
+  const story = document.querySelector<HTMLElement>("[data-story]");
+  cleanup = initStoryView();
   expect(story?.dataset["storyMode"]).toBe("still");
 });
 

@@ -3,6 +3,7 @@
  * and slide preview galleries shared by /templates/[slug] and /examples/[slug].
  */
 
+import { formatTemplateFilterCount, SLIDE_PREVIEW_COPY } from "./public-pages-copy.ts";
 import { clampSlideIndex } from "./templates-catalog.ts";
 
 const SWIPE_THRESHOLD_PX = 40;
@@ -33,13 +34,6 @@ type PreviewElements = {
   readonly stage: HTMLElement | null;
   readonly fullscreenBtn: HTMLButtonElement | null;
 };
-
-function formatFilterCount(visible: number, total: number): string {
-  if (visible === 0) return "No starter templates match your filters.";
-  if (total === 1) return "Showing 1 starter template.";
-  if (visible === total) return `Showing all ${total} starter templates.`;
-  return `Showing ${visible} of ${total} starter templates.`;
-}
 
 function matchesFilterValue(actual: string, selected: string): boolean {
   const normalized = selected.trim().toLowerCase();
@@ -88,7 +82,8 @@ function applyTemplateFilters(controls: FilterControls): void {
     if (matches) visible += 1;
   }
 
-  if (controls.countNode) controls.countNode.textContent = formatFilterCount(visible, controls.cards.length);
+  if (controls.countNode)
+    controls.countNode.textContent = formatTemplateFilterCount(visible, controls.cards.length);
   if (controls.emptyResultsNode) controls.emptyResultsNode.hidden = visible > 0;
 }
 
@@ -149,7 +144,7 @@ function renderActiveSlide(elements: PreviewElements, index: number): void {
   }
   if (elements.prevBtn) elements.prevBtn.disabled = index === 0;
   if (elements.nextBtn) elements.nextBtn.disabled = index === total - 1;
-  if (elements.statusNode) elements.statusNode.textContent = `Slide ${index + 1} of ${total}`;
+  if (elements.statusNode) elements.statusNode.textContent = SLIDE_PREVIEW_COPY.slideStatus(index, total);
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -215,7 +210,8 @@ async function toggleStageFullscreen(stage: HTMLElement, button: HTMLButtonEleme
     } else {
       await stage.requestFullscreen();
     }
-  } catch {
+  } catch (error) {
+    reportError(error instanceof Error ? error : new Error("Fullscreen toggle failed."));
     button.hidden = true;
     button.dataset["fullscreenUnavailable"] = "true";
   }
@@ -231,7 +227,7 @@ function bindPreviewFullscreen(elements: PreviewElements, signal: AbortSignal): 
   const syncState = (): void => {
     const active = document.fullscreenElement === stage;
     fullscreenBtn.setAttribute("aria-pressed", String(active));
-    fullscreenBtn.textContent = active ? "Exit fullscreen" : "Fullscreen";
+    fullscreenBtn.textContent = active ? SLIDE_PREVIEW_COPY.exitFullscreen : SLIDE_PREVIEW_COPY.fullscreen;
   };
   document.addEventListener("fullscreenchange", syncState, { signal });
   fullscreenBtn.addEventListener("click", () => void toggleStageFullscreen(stage, fullscreenBtn), { signal });
@@ -275,7 +271,8 @@ function parseSlugList(raw: string | undefined): string[] {
   try {
     const parsed: unknown = JSON.parse(raw ?? "[]");
     return Array.isArray(parsed) && parsed.every((item): item is string => typeof item === "string") ? parsed : [];
-  } catch {
+  } catch (error) {
+    reportError(error instanceof Error ? error : new Error("Failed to parse known example slugs."));
     return [];
   }
 }

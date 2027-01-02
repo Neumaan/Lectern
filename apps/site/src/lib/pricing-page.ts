@@ -96,7 +96,10 @@ export function formatUsdCents(cents: number, locale: string = defaultLocalizati
   return `${sign}$${formattedDollars}.${String(remainder).padStart(2, "0")}`;
 }
 
-/** Single action URL seam so Phase 8 Ticket 02 can switch to the workspace choice handoff route. */
+/**
+ * Intentionally points to `/sign-up` without query params per Phase 6 Q22
+ * until Phase 8 Ticket 02 implements the workspace choice handoff endpoint.
+ */
 export function pricingActionHref(workspaceUrl: string): string {
   return new URL(APP_ROUTES.signUp, workspaceUrl).href;
 }

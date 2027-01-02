@@ -5,7 +5,7 @@ import {
   HOME_UI_COPY,
   formatSlideMeta,
   formatStepNumber,
-  formatStoryBadge,
+  formatStoryBadgePrefix,
 } from "../lib/home-copy.ts";
 import {
   SAMPLE_BRIEF_INTRO,
@@ -26,6 +26,8 @@ export interface Props {
   signInUrl: string;
   signInLabel: string;
   includeWalkthrough: boolean;
+  includeHero?: boolean;
+  heroVisible?: boolean;
 }
 
 const {
@@ -37,29 +39,46 @@ const {
   signInUrl,
   signInLabel,
   includeWalkthrough,
+  includeHero = true,
+  heroVisible = true,
 } = Astro.props;
 
 const roomSlide = SAMPLE_SLIDES[2];
-const stepBadge = (index: number) => formatStoryBadge(SAMPLE_STORY_STEPS[index] ?? "", marketing.storyLabel);
+const stepPrefix = (index: number) => formatStoryBadgePrefix(SAMPLE_STORY_STEPS[index] ?? "");
 ---
 
 {includeWalkthrough ? (
   <div class="home-story" data-story data-story-mode="still" data-motion-preset={marketing.motionPreset}>
     <div class="story-still-sections">
-      <HomeHeroCard
-        heroHeadline={heroHeadline}
-        heroActionLabel={heroActionLabel}
-        marketing={marketing}
-        signUpUrl={signUpUrl}
-        signInUrl={signInUrl}
-        signInLabel={signInLabel}
-        stillStep={0}
-      />
+      {includeHero && (
+        <HomeHeroCard
+          heroHeadline={heroHeadline}
+          heroActionLabel={heroActionLabel}
+          marketing={marketing}
+          signUpUrl={signUpUrl}
+          signInUrl={signInUrl}
+          signInLabel={signInLabel}
+          stillStep={0}
+        />
+      )}
 
       <section id="walkthrough" class="site-wrap story-step-card" data-still-step="1" data-section="walkthrough">
-        <p class="story-sample-badge">{stepBadge(1)}</p>
-        <h2 class="story-step-title">{walkthroughHeadline}</h2>
-        <p class="story-step-copy">{marketing.storyCopy.outline}</p>
+        <p class="story-sample-badge">
+          {stepPrefix(1)}
+          <span data-story-label>{marketing.storyLabel}</span>
+        </p>
+        {includeHero || heroVisible ? (
+          <h2 class="story-step-title" data-marketing-headline="walkthrough">
+            {walkthroughHeadline}
+          </h2>
+        ) : (
+          <h1 class="story-step-title" data-marketing-headline="walkthrough">
+            {walkthroughHeadline}
+          </h1>
+        )}
+        <p class="story-step-copy" data-story-copy="outline">
+          {marketing.storyCopy.outline}
+        </p>
         <ol class="story-outline-list">
           {SAMPLE_PHRASES.map((phrase) => (
             <li class="story-outline-item">
@@ -81,9 +100,14 @@ const stepBadge = (index: number) => formatStoryBadge(SAMPLE_STORY_STEPS[index] 
       </section>
 
       <section class="site-wrap story-step-card" data-still-step="2">
-        <p class="story-sample-badge">{stepBadge(2)}</p>
+        <p class="story-sample-badge">
+          {stepPrefix(2)}
+          <span data-story-label>{marketing.storyLabel}</span>
+        </p>
         <h2 class="story-step-title">{HOME_FALLBACK_HEADLINES.slidesStep}</h2>
-        <p class="story-step-copy">{marketing.storyCopy.slides}</p>
+        <p class="story-step-copy" data-story-copy="slides">
+          {marketing.storyCopy.slides}
+        </p>
         <div class="story-slides-grid">
           {SAMPLE_SLIDES.map((slide) => (
             <figure class="story-slides-grid-item">
@@ -97,9 +121,14 @@ const stepBadge = (index: number) => formatStoryBadge(SAMPLE_STORY_STEPS[index] 
       </section>
 
       <section class="site-wrap story-step-card" data-still-step="3">
-        <p class="story-sample-badge">{stepBadge(3)}</p>
+        <p class="story-sample-badge">
+          {stepPrefix(3)}
+          <span data-story-label>{marketing.storyLabel}</span>
+        </p>
         <h2 class="story-step-title">{HOME_FALLBACK_HEADLINES.roomStep}</h2>
-        <p class="story-step-copy">{marketing.storyCopy.room}</p>
+        <p class="story-step-copy" data-story-copy="room">
+          {marketing.storyCopy.room}
+        </p>
         {roomSlide && (
           <div class="story-room-frame">
             <HomeStorySlideArt slide={roomSlide} showTitle />
@@ -108,8 +137,13 @@ const stepBadge = (index: number) => formatStoryBadge(SAMPLE_STORY_STEPS[index] 
       </section>
 
       <section class="site-wrap story-step-card" data-still-step="4">
-        <p class="story-sample-badge">{stepBadge(4)}</p>
-        <h2 class="story-step-title">{marketing.storyCopy.files}</h2>
+        <p class="story-sample-badge">
+          {stepPrefix(4)}
+          <span data-story-label>{marketing.storyLabel}</span>
+        </p>
+        <h2 class="story-step-title" data-story-copy="files">
+          {marketing.storyCopy.files}
+        </h2>
         <div class="story-files-layout">
           <div class="story-files-preview">
             {roomSlide && <HomeStorySlideArt slide={roomSlide} showTitle />}
@@ -125,70 +159,92 @@ const stepBadge = (index: number) => formatStoryBadge(SAMPLE_STORY_STEPS[index] 
       </section>
     </div>
 
-    <div class="story-pinned-stage" aria-hidden="true">
-      <div class="stage-cap stage-cap-0">
-        <p class="story-hero-title">{heroHeadline}</p>
-      </div>
-      <div class="stage-paper">
-        <p class="stage-phrase-intro sr-only">{SAMPLE_BRIEF_INTRO}</p>
-        <p class="stage-phrase-outro sr-only">{SAMPLE_BRIEF_OUTRO}</p>
-        <div class="stage-paper-actions">
-          <span class="story-sample-badge">{marketing.storyLabel}</span>
-          <span class="site-btn site-btn-primary">{heroActionLabel}</span>
+    {includeHero && (
+      <div class="story-pinned-stage">
+        <div class="stage-cap stage-cap-0" aria-hidden="true">
+          <p class="story-hero-title" data-marketing-headline="hero">
+            {heroHeadline}
+          </p>
         </div>
-      </div>
-      <div class="stage-rows">
+        <div class="stage-paper">
+          <p class="stage-phrase-intro sr-only" aria-hidden="true">
+            {SAMPLE_BRIEF_INTRO}
+          </p>
+          <p class="stage-phrase-outro sr-only" aria-hidden="true">
+            {SAMPLE_BRIEF_OUTRO}
+          </p>
+          <div class="stage-paper-actions">
+            <span class="story-sample-badge" data-story-label>
+              {marketing.storyLabel}
+            </span>
+            <a class="site-btn site-btn-primary" href={signUpUrl} data-marketing-action="hero">
+              {heroActionLabel}
+            </a>
+          </div>
+        </div>
+        <div class="stage-rows" aria-hidden="true">
+          {SAMPLE_PHRASES.map((phrase) => (
+            <div class="stage-row" data-row-index={phrase.index}>
+              <div class="stage-row-line" />
+              <span class="stage-row-num">{formatStepNumber(phrase.index)}</span>
+              {phrase.isAiSource && (
+                <span class="stage-row-ai">
+                  <span class="ai-tag">{HOME_UI_COPY.aiTagLabel}</span>
+                  <span>{phrase.pictureLabel}</span>
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
         {SAMPLE_PHRASES.map((phrase) => (
-          <div class="stage-row" data-row-index={phrase.index}>
-            <div class="stage-row-line" />
-            <span class="stage-row-num">{formatStepNumber(phrase.index)}</span>
-            {phrase.isAiSource && (
-              <span class="stage-row-ai">
-                <span class="ai-tag">{HOME_UI_COPY.aiTagLabel}</span>
-                <span>{phrase.pictureLabel}</span>
-              </span>
-            )}
+          <>
+            <span class="stage-phrase" data-phrase={phrase.index} data-half="0" aria-hidden="true">
+              {phrase.firstHalf}
+              <span class="stage-phrase-glue"> </span>
+            </span>
+            <span class="stage-phrase" data-phrase={phrase.index} data-half="1" aria-hidden="true">
+              {phrase.secondHalf}
+              <span class="stage-phrase-glue">.</span>
+            </span>
+          </>
+        ))}
+        {SAMPLE_SLIDES.map((slide) => (
+          <div class="stage-slide" data-slide-index={slide.index} aria-hidden="true">
+            <HomeStorySlideArt slide={slide} showAiTag />
           </div>
         ))}
-      </div>
-      {SAMPLE_PHRASES.map((phrase) => (
-        <>
-          <span class="stage-phrase" data-phrase={phrase.index} data-half="0">
-            {phrase.firstHalf}
-            <span class="stage-phrase-glue"> </span>
-          </span>
-          <span class="stage-phrase" data-phrase={phrase.index} data-half="1">
-            {phrase.secondHalf}
-            <span class="stage-phrase-glue">.</span>
-          </span>
-        </>
-      ))}
-      {SAMPLE_SLIDES.map((slide) => (
-        <div class="stage-slide" data-slide-index={slide.index}>
-          <HomeStorySlideArt slide={slide} showAiTag />
+        <div class="stage-guest-comment" aria-hidden="true">
+          <HomeStorySlideArt showGuestComment guestCommentClass="guest-comment" />
         </div>
-      ))}
-      <div class="stage-guest-comment">
-        <HomeStorySlideArt showGuestComment guestCommentClass="guest-comment" />
+        <div class="stage-cap stage-cap-1" aria-hidden="true">
+          <p class="story-step-title" data-marketing-headline="walkthrough">
+            {walkthroughHeadline}
+          </p>
+          <p class="story-step-copy" data-story-copy="outline">
+            {marketing.storyCopy.outline}
+          </p>
+        </div>
+        <div class="stage-cap stage-cap-2" aria-hidden="true">
+          <p class="story-step-title">{HOME_FALLBACK_HEADLINES.slidesStep}</p>
+          <p class="story-step-copy" data-story-copy="slides">
+            {marketing.storyCopy.slides}
+          </p>
+        </div>
+        <div class="stage-cap stage-cap-3" aria-hidden="true">
+          <p class="story-step-title">{HOME_FALLBACK_HEADLINES.roomStep}</p>
+          <p class="story-step-copy" data-story-copy="room">
+            {marketing.storyCopy.room}
+          </p>
+        </div>
+        <div class="stage-cap stage-cap-4" aria-hidden="true">
+          <p class="story-step-title" data-story-copy="files">
+            {marketing.storyCopy.files}
+          </p>
+          <HomeStorySlideArt showVersionSaved />
+          <HomeStorySlideArt showExports />
+        </div>
       </div>
-      <div class="stage-cap stage-cap-1">
-        <p class="story-step-title">{walkthroughHeadline}</p>
-        <p class="story-step-copy">{marketing.storyCopy.outline}</p>
-      </div>
-      <div class="stage-cap stage-cap-2">
-        <p class="story-step-title">{HOME_FALLBACK_HEADLINES.slidesStep}</p>
-        <p class="story-step-copy">{marketing.storyCopy.slides}</p>
-      </div>
-      <div class="stage-cap stage-cap-3">
-        <p class="story-step-title">{HOME_FALLBACK_HEADLINES.roomStep}</p>
-        <p class="story-step-copy">{marketing.storyCopy.room}</p>
-      </div>
-      <div class="stage-cap stage-cap-4">
-        <p class="story-step-title">{marketing.storyCopy.files}</p>
-        <HomeStorySlideArt showVersionSaved />
-        <HomeStorySlideArt showExports />
-      </div>
-    </div>
+    )}
   </div>
 ) : (
   <HomeHeroCard

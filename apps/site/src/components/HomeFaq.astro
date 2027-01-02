@@ -10,7 +10,9 @@ const { headline, items } = Astro.props;
 ---
 
 <section id="faq" class="site-wrap site-section" data-section="faq">
-  <h2 class="site-section-title">{headline}</h2>
+  <h2 class="site-section-title" data-marketing-headline="faq">
+    {headline}
+  </h2>
   <div class="faq-rows">
     {items.map((item) => (
       <details class="faq-item">

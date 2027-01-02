@@ -4,7 +4,6 @@ import { builtSettings } from "../built-settings.ts";
 import { SAMPLE_SLIDES, slideSkinStyle } from "../lib/sample-deck.ts";
 import {
   BOOKLET_TURN_HEADING,
-  LIGHT_MODE_LABEL,
   SERVICE_STATUS_LABEL,
   bookletStyle,
   defaultVisibleMarketing,
@@ -12,6 +11,7 @@ import {
   resolveFooterHeadline,
   type SiteMarketingSettings,
 } from "../lib/site-shell-copy.ts";
+import ThemeToggleButton from "./ThemeToggleButton.astro";
 
 export interface Props {
   headline?: string;
@@ -73,7 +73,7 @@ const firstSlide = SAMPLE_SLIDES[0];
 
   <div class="site-footer-meta">
     <div class="site-footer-meta-links">
-      <span>{copyright}</span>
+      <span data-marketing-copyright>{copyright}</span>
       {socialLinks.map((social) => (
         <a href={social.href} rel="noopener noreferrer">
           {social.label}
@@ -86,8 +86,6 @@ const firstSlide = SAMPLE_SLIDES[0];
       )}
     </div>
 
-    <button type="button" class="site-theme-toggle" data-theme-toggle aria-pressed="false">
-      <span data-theme-label>{LIGHT_MODE_LABEL}</span>
-    </button>
+    <ThemeToggleButton />
   </div>
 </footer>

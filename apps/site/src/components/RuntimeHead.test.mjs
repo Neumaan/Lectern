@@ -91,10 +91,10 @@ function request(path) {
 test("home serves usable HTML with links to help and the workspace", async () => {
   const response = await request("/");
   expect(response.status).toBe(200);
-  expect(response.text).toContain("<title>Canvas &amp; Co: Lectern</title>");
+  expect(response.text).toContain("<title>Canvas &amp; Co: Studio Home</title>");
   expect(response.text).toMatch(/<h1[^>]*>Write one paragraph\. Leave with the deck\.<\/h1>/u);
-  expect(response.text).toContain('<meta name="description" content="Write one paragraph. Leave with the deck.">');
-  expect(response.text).toContain('<meta property="og:title" content="Lectern">');
+  expect(response.text).toContain('<meta name="description" content="Start in the studio.">');
+  expect(response.text).toContain('<meta property="og:title" content="Studio Home">');
   expect(response.text).toContain('aria-label="Site navigation"');
   expect(response.text).toContain('href="/help"');
   expect(response.text).toContain('href="http://127.0.0.1:5555/sign-in"');

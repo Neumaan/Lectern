@@ -63,7 +63,10 @@ export const FEATURES_PAGE_COPY = {
   title: "Features",
   heading: "Features",
   viewPricing: "View pricing",
+  walkthroughNote:
+    "Illustrative walkthrough showing the intended flow from brief to deck. Enabled workspace capabilities appear below.",
   capabilitiesHeading: "Enabled capabilities",
+  artifactTypesHeading: "Available artifact types",
   learnMore: "Learn more",
   ctaHeading: "Ready to start?",
   comparePlans: "Compare plans",
@@ -252,12 +255,21 @@ export function exampleCardView(example: ExampleRecord, categoryLabels: Readonly
   };
 }
 
+export function formatTemplateFilterCount(visible: number, total: number): string {
+  if (visible === 0) return "No starter templates match your filters.";
+  if (total === 1) return "Showing 1 starter template.";
+  if (visible === total) return `Showing all ${total} starter templates.`;
+  return `Showing ${visible} of ${total} starter templates.`;
+}
+
 export const SLIDE_PREVIEW_COPY = {
   regionAriaLabel: (title: string) => `Slide preview for ${title}`,
+  slideStatus: (index: number, total: number) => `Slide ${index + 1} of ${total}`,
   initialStatus: (total: number) => `Slide 1 of ${total}`,
   previousSlide: "Previous slide",
   nextSlide: "Next slide",
   fullscreen: "Fullscreen",
+  exitFullscreen: "Exit fullscreen",
   thumbnailsAriaLabel: "Slide thumbnails",
   slideNumberLabel: (index: number) => `Slide ${index + 1}`,
   slideAlt: (title: string, caption: string) => `${title}: ${caption}`,

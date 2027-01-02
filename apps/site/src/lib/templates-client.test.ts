@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { requireEl } from "./dom-test-utils.ts";
 import { initExamplesMissingNotice, initSlidePreview, initTemplateFilters } from "./templates-client.ts";
 
@@ -129,4 +129,24 @@ test("reveals the missing-example notice only for unknown example query paramete
   window.history.replaceState(null, "", "/examples?example=missing");
   initExamplesMissingNotice(root);
   expect(notice?.hidden).toBe(false);
+});
+
+test("reports malformed known-example slug JSON via reportError instead of failing silently", () => {
+  const reported: Error[] = [];
+  vi.stubGlobal("reportError", (error: Error) => {
+    reported.push(error);
+  });
+  try {
+    const root = document.createElement("div");
+    root.innerHTML = `
+      <section data-examples-root data-known-example-slugs='{not-json'></section>
+      <aside hidden data-example-missing-notice></aside>
+    `;
+    window.history.replaceState(null, "", "/examples?example=missing");
+    initExamplesMissingNotice(root);
+    expect(reported).toHaveLength(1);
+    expect(root.querySelector<HTMLElement>("[data-example-missing-notice]")?.hidden).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

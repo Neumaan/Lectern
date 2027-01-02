@@ -16,7 +16,9 @@ const { heroHeadline, heroActionLabel, marketing, signUpUrl, signInUrl, signInLa
 ---
 
 <section class="site-wrap story-step-card" data-still-step={stillStep} data-section="hero">
-  <h1 class="story-hero-title">{heroHeadline}</h1>
+  <h1 class="story-hero-title" data-marketing-headline="hero">
+    {heroHeadline}
+  </h1>
   <div class="story-brief-box">
     <p class="story-brief-prose">
       {SAMPLE_BRIEF_INTRO}{" "}
@@ -32,17 +34,19 @@ const { heroHeadline, heroActionLabel, marketing, signUpUrl, signInUrl, signInLa
     </p>
     <div class="story-brief-footer">
       <div class="home-cta-group">
-        <a class="site-btn site-btn-primary" href={signUpUrl}>
+        <a class="site-btn site-btn-primary" href={signUpUrl} data-marketing-action="hero">
           {heroActionLabel}
         </a>
         <p class="home-invite-note">
-          {marketing.invitationNotice}{" "}
+          <span data-invitation-notice>{marketing.invitationNotice}</span>{" "}
           <a class="site-link" href={signInUrl}>
             {signInLabel}
           </a>
         </p>
       </div>
-      <span class="story-sample-badge">{marketing.storyLabel}</span>
+      <span class="story-sample-badge" data-story-label>
+        {marketing.storyLabel}
+      </span>
     </div>
   </div>
 </section>

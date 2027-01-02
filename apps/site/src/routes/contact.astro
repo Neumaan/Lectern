@@ -1,28 +1,26 @@
 ---
-import { marketingSettingsFor } from "@acme/config";
 import { builtSettings } from "../built-settings.ts";
 import SiteLayout from "../components/SiteLayout.astro";
 import { buildContactPageModel } from "../lib/contact.ts";
 import { CONTACT_PAGE_COPY, PAGE_IDS, PUBLIC_ROUTES, titleWithApp } from "../lib/public-pages-copy.ts";
-import { resolvePageMetadata } from "../lib/seo.ts";
+import { resolveSitePageContext } from "../lib/seo.ts";
 
 const pathname = PUBLIC_ROUTES.contact;
-const marketing = marketingSettingsFor(builtSettings.productSettings);
-const model = buildContactPageModel();
+const model = buildContactPageModel({ supportEmail: builtSettings.supportEmail });
 
 const appName = builtSettings.branding.appName;
-const meta = resolvePageMetadata({
+const { layoutProps } = resolveSitePageContext({
+  settings: builtSettings.productSettings,
   pathname,
   fallbackTitle: titleWithApp(model.title, appName),
   fallbackDescription: model.intro,
-  searchMetadata: marketing.searchMetadata,
   appName,
   siteOrigin: builtSettings.siteOrigin,
   staging: builtSettings.staging,
 });
 ---
 
-<SiteLayout title={meta.title} description={meta.description} pathname={pathname}>
+<SiteLayout {...layoutProps}>
   <section class="site-wrap site-section contact-page">
     <header class="contact-header">
       <h1 class="site-section-title">{model.title}</h1>

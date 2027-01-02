@@ -1,6 +1,5 @@
 ---
 import "../../styles/templates.css";
-import { marketingSettingsFor } from "@acme/config";
 import { builtSettings } from "../../built-settings.ts";
 import EmptyCatalogState from "../../components/EmptyCatalogState.astro";
 import SiteLayout from "../../components/SiteLayout.astro";
@@ -12,7 +11,7 @@ import {
   templatesPageCopy,
   titleWithApp,
 } from "../../lib/public-pages-copy.ts";
-import { resolvePageMetadata } from "../../lib/seo.ts";
+import { resolveSitePageContext } from "../../lib/seo.ts";
 import {
   availableTemplateFilters,
   filterPublicStarterTemplates,
@@ -23,24 +22,23 @@ import {
 const pathname = PUBLIC_ROUTES.templates;
 const appName = builtSettings.branding.appName;
 const copy = templatesPageCopy(appName);
-const marketing = marketingSettingsFor(builtSettings.productSettings);
 const publicTemplates = filterPublicStarterTemplates(PRODUCTION_TEMPLATES);
 const filters = availableTemplateFilters(publicTemplates);
 const hasTemplates = hasPublicTemplates(publicTemplates);
 
-const meta = resolvePageMetadata({
+const { layoutProps } = resolveSitePageContext({
+  settings: builtSettings.productSettings,
+  appName,
   pathname,
+  published: hasTemplates,
   fallbackTitle: titleWithApp(copy.title, appName),
   fallbackDescription: copy.fallbackDescription,
-  searchMetadata: marketing.searchMetadata,
-  appName,
   siteOrigin: builtSettings.siteOrigin,
   staging: builtSettings.staging,
-  published: hasTemplates,
 });
 ---
 
-<SiteLayout title={meta.title} description={meta.description} pathname={pathname} published={hasTemplates}>
+<SiteLayout {...layoutProps}>
   <section class="site-wrap site-section templates-page">
     <header class="templates-header">
       <h1 class="site-section-title">{copy.heading}</h1>

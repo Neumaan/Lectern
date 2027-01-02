@@ -19,7 +19,9 @@ const { headline, pricingModel, locale } = Astro.props;
 ---
 
 <section id="pricing" class="site-wrap site-section" data-section="pricing">
-  <h2 class="site-section-title">{headline}</h2>
+  <h2 class="site-section-title" data-marketing-headline="pricing">
+    {headline}
+  </h2>
   <p class="site-lead">{HOME_UI_COPY.pricingLead}</p>
   <div class="pricing-rows">
     {pricingModel.plans.map((plan) => {
@@ -38,9 +40,15 @@ const { headline, pricingModel, locale } = Astro.props;
             <small>{formatTaxIntervalMeta(activePrice?.intervalMonths, activePrice?.taxLabel)}</small>
           </p>
           <p class="home-plan-credits">{formatCreditsLabel(plan.monthlyCredits, locale)}</p>
-          <a class="site-btn site-btn-primary" href={plan.actionHref}>
-            {formatPlanChoiceLabel(plan.label)}
-          </a>
+          {pricingModel.newSalesAllowed ? (
+            <a class="site-btn site-btn-primary" href={plan.actionHref}>
+              {formatPlanChoiceLabel(plan.label)}
+            </a>
+          ) : (
+            <button type="button" class="site-btn site-btn-primary" disabled aria-disabled="true">
+              {formatPlanChoiceLabel(plan.label)}
+            </button>
+          )}
         </article>
       );
     })}

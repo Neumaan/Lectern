@@ -60,6 +60,7 @@ test("lists the site's Astro templates and MDX pages", async () => {
     "src/components/SlideDeckPreview.astro",
     "src/components/SlidePreviewLink.astro",
     "src/components/StarlightThemeProvider.astro",
+    "src/components/ThemeToggleButton.astro",
     "src/components/WorkspaceLinks.astro",
     "src/content/docs/help.mdx",
     "src/routes/changelog.astro",

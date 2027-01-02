@@ -37,13 +37,18 @@ const inputById = (id: string): HTMLInputElement => {
 const notFound = () => new Response(null, { status: 404 });
 const buttonByName = (name: string) => screen.getByRole("button", { name });
 const draftJson = (appName: string) => JSON.stringify({ ...defaultProductSettings, appName }, null, 2);
-const reviewPayload = (activeVersion: number, currentAppName: string, candidateAppName: string) =>
+const reviewPayload = (activeVersion: number, current = defaultProductSettings.appName, candidate = current) =>
   jsonResponse({
     activeVersion,
-    currentSettings: { ...defaultProductSettings, appName: currentAppName },
-    candidate: { ...defaultProductSettings, appName: candidateAppName },
+    currentSettings: { ...defaultProductSettings, appName: current },
+    candidate: { ...defaultProductSettings, appName: candidate },
     changedFields: ["appName"],
   });
+const reviewAndPublish = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: "Review changes" }));
+  await waitFor(() => expect(buttonByName("Publish version").hasAttribute("disabled")).toBe(false));
+  fireEvent.click(buttonByName("Publish version"));
+};
 
 test("reviews changed fields, publishes with reason and idempotency key, and reloads history", async () => {
   const requests: Array<{ path: string; method: string; body: unknown }> = [];
@@ -73,7 +78,7 @@ test("reviews changed fields, publishes with reason and idempotency key, and rel
   });
 });
 
-test("refuses publishing a different draft edited after review until reviewed again", async () => {
+test("refuses publishing an unreviewed or edited draft until reviewed again", async () => {
   const publishCalls: unknown[] = [];
   await renderConsole((path, _method, body) => {
     if (path === historyPath) return jsonResponse(twoVersionHistory(2));
@@ -83,17 +88,20 @@ test("refuses publishing a different draft edited after review until reviewed ag
     return jsonResponse(commandOutcome({ resultingVersion: 3 }));
   });
   const draftField = await screen.findByLabelText("Settings JSON");
+  const publish = () => buttonByName("Publish version");
+  expect(publish().hasAttribute("disabled")).toBe(true);
+  fireEvent.click(publish());
   fireEvent.change(draftField, { target: { value: draftJson("Reviewed Draft") } });
+  expect(publish().hasAttribute("disabled")).toBe(true);
+  fireEvent.click(publish());
   fireEvent.click(buttonByName("Review changes"));
-  await waitFor(() => expect(screen.getByText("appName").textContent).toBe("appName"));
-  const publishButton = () => buttonByName("Publish version");
-  expect(publishButton().hasAttribute("disabled")).toBe(false);
+  await waitFor(() => expect(publish().hasAttribute("disabled")).toBe(false));
   fireEvent.change(draftField, { target: { value: draftJson("Different Draft") } });
-  expect(publishButton().hasAttribute("disabled")).toBe(true);
-  fireEvent.click(publishButton());
+  expect(publish().hasAttribute("disabled")).toBe(true);
+  fireEvent.click(publish());
   expect(publishCalls).toEqual([]);
   fireEvent.click(buttonByName("Review changes"));
-  await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(false));
+  await waitFor(() => expect(publish().hasAttribute("disabled")).toBe(false));
 });
 
 test("publishes settings from a newer API without losing one it does not know, and refuses a mistyped one", async () => {
@@ -104,21 +112,21 @@ test("publishes settings from a newer API without losing one it does not know, a
   const published: unknown[] = [];
   await renderConsole((path, _method, body) => {
     if (path === historyPath) return jsonResponse({ ...history, versions });
+    if (path === reviewPath) return reviewPayload(2, newerSettings.appName, "Lectern Next");
     if (path !== publishPath) return notFound();
     published.push(configPublishBody.parse(body).settings);
     return jsonResponse(commandOutcome({ resultingVersion: 3 }));
   });
   const draft = await screen.findByLabelText(copy.staffConsoleDraftLabel);
-  const publish = (settings: object) => {
-    fireEvent.change(draft, { target: { value: JSON.stringify(settings) } });
-    fireEvent.click(buttonByName(copy.staffConsolePublishSubmitAction));
-  };
-  publish({ ...newerSettings, apName: "Typo" });
+  const setDraft = (settings: object) => fireEvent.change(draft, { target: { value: JSON.stringify(settings) } });
+  setDraft({ ...newerSettings, apName: "Typo" });
+  fireEvent.click(buttonByName("Review changes"));
   expect((await screen.findByText(copy.staffConsoleInvalidDraftMessage)).textContent).toBe(
     copy.staffConsoleInvalidDraftMessage,
   );
   expect(published).toEqual([]);
-  publish({ ...newerSettings, appName: "Lectern Next" });
+  setDraft({ ...newerSettings, appName: "Lectern Next" });
+  await reviewAndPublish();
   await screen.findByText("Published version v3.");
   expect(published).toEqual([{ ...newerSettings, appName: "Lectern Next" }]);
 });
@@ -188,8 +196,7 @@ test("repairs delivery, and after a 409 publishes only once the draft is reviewe
   const expectedVersions: number[] = [];
   await renderConsole((path, _method, body) => {
     if (path === historyPath) return jsonResponse(twoVersionHistory((historyCalls += 1) === 1 ? 2 : 3));
-    if (path === reviewPath)
-      return reviewPayload(3, defaultProductSettings.appName, defaultProductSettings.appName);
+    if (path === reviewPath) return reviewPayload(historyCalls === 1 ? 2 : 3);
     if (path === repairPath)
       return jsonResponse({ status: "delivered", targetVersion: 2, activeVersion: 2, skippedAsStale: false });
     if (path !== publishPath) return notFound();
@@ -198,7 +205,7 @@ test("repairs delivery, and after a 409 publishes only once the draft is reviewe
   });
   fireEvent.click(await screen.findByRole("button", { name: "Repair delivery" }));
   await screen.findByText("Public delivery is up to date at version v2.");
-  fireEvent.click(buttonByName("Publish version"));
+  await reviewAndPublish();
   await screen.findByText("Reference: req-conflict-7");
   fireEvent.click(buttonByName("Reload history"));
   await waitFor(() => expect(historyCalls).toBe(2));
@@ -223,6 +230,7 @@ test("re-verifies second factor on REVERIFICATION_REQUIRED and keeps the idempot
   await renderConsole(
     (path, _method, body) => {
       if (path === historyPath) return jsonResponse(twoVersionHistory(2));
+      if (path === reviewPath) return reviewPayload(2);
       if (path !== publishPath) return notFound();
       publishBodies.push(configPublishRequestSchema.parse(body));
       return (attempts += 1) === 1
@@ -231,7 +239,7 @@ test("re-verifies second factor on REVERIFICATION_REQUIRED and keeps the idempot
     },
     { onReverify, createIdempotencyKey: makeKeySequence("stable-pub-key", "stable-rb-key", "next-pub-key") },
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Publish version" }));
+  await reviewAndPublish();
   await waitFor(() => expect(screen.getByText("Reference: req-mfa-42").textContent).toBe("Reference: req-mfa-42"));
   const codeInput = screen.getByLabelText("Authenticator code");
   fireEvent.change(codeInput, { target: { value: "000000" } });
@@ -247,20 +255,32 @@ test("re-verifies second factor on REVERIFICATION_REQUIRED and keeps the idempot
   ]);
 });
 
-test("handles action 404, readiness ready/unavailable, 429 RateLimitNotice, and 401 SessionExpired", async () => {
-  let readinessCalls = 0;
-  await renderConsole((path) => {
-    if (path === historyPath) return jsonResponse(twoVersionHistory(2));
-    if (path === repairPath) return notFound();
-    if (path === publishPath)
-      return jsonResponse({ code: "RATE_LIMITED", message: "Slow down.", requestId: "req-act-429" }, 429);
-    if (path === reviewPath) return new Response(null, { status: 401 });
-    if (path === readinessPath)
-      return (readinessCalls += 1) === 1
-        ? jsonResponse({ status: "ready" }, 200)
-        : jsonResponse({ status: "unavailable" }, 503);
+const actionResponse = (status: number, body?: unknown) =>
+  body === undefined ? new Response(null, { status }) : jsonResponse(body, status);
+
+function makeActionErrorHandler(): ConsoleHandler {
+  let [readinessCalls, reviewCalls] = [0, 0];
+  const fixed = new Map([
+    [historyPath, () => jsonResponse(twoVersionHistory(2))],
+    [
+      publishPath,
+      () => actionResponse(429, { code: "RATE_LIMITED", message: "Slow down.", requestId: "req-act-429" }),
+    ],
+  ]);
+  return (path) => {
+    const hit = fixed.get(path);
+    if (hit) return hit();
+    if (path === reviewPath) return (reviewCalls += 1) === 1 ? reviewPayload(2) : actionResponse(401);
+    if (path === readinessPath) {
+      const ok = (readinessCalls += 1) === 1;
+      return actionResponse(ok ? 200 : 503, { status: ok ? "ready" : "unavailable" });
+    }
     return notFound();
-  });
+  };
+}
+
+test("handles action 404, readiness ready/unavailable, 429 RateLimitNotice, and 401 SessionExpired", async () => {
+  await renderConsole(makeActionErrorHandler());
   fireEvent.click(await screen.findByRole("button", { name: "Repair delivery" }));
   await waitFor(() =>
     expect(screen.getByText("You do not have permission for this action.").textContent).toBe(
@@ -269,18 +289,10 @@ test("handles action 404, readiness ready/unavailable, 429 RateLimitNotice, and 
   );
   expect(within(screen.getByRole("region", { name: "Version history" })).getByText("v2").textContent).toBe("v2");
   fireEvent.click(buttonByName("Check readiness"));
-  await waitFor(() =>
-    expect(screen.getByText("Database readiness check passed.").textContent).toBe(
-      "Database readiness check passed.",
-    ),
-  );
+  await screen.findByText("Database readiness check passed.");
   fireEvent.click(buttonByName("Check readiness"));
-  await waitFor(() =>
-    expect(screen.getByText("Database readiness check reported unavailable.").textContent).toBe(
-      "Database readiness check reported unavailable.",
-    ),
-  );
-  fireEvent.click(buttonByName("Publish version"));
+  await screen.findByText("Database readiness check reported unavailable.");
+  await reviewAndPublish();
   await waitFor(() => expectRateLimitedAlert(screen.getByRole("alert")));
   fireEvent.click(buttonByName("Review changes"));
   await waitFor(() => expectSessionExpiredAlert(screen.getByRole("alert")));

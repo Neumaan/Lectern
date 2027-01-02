@@ -112,3 +112,10 @@ test("reads the process environment when no environment is passed", () => {
     staging: false,
   });
 });
+
+test("passes optional SUPPORT_EMAIL through loadPublicSiteEnv and leaves it undefined when unset", () => {
+  expect(loadPublicSiteEnv({ APP_PROFILE: "local" }).supportEmail).toBeUndefined();
+  expect(loadPublicSiteEnv({ APP_PROFILE: "local", SUPPORT_EMAIL: "support@example.test" }).supportEmail).toBe(
+    "support@example.test",
+  );
+});

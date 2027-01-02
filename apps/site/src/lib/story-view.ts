@@ -48,9 +48,17 @@ function measureStoryElements(dom: StoryDom): MeasuredElements {
   };
 }
 
+function setStillLinksTabIndex(story: HTMLElement, tabIndex: number | null) {
+  for (const link of story.querySelectorAll<HTMLAnchorElement>(".story-still-sections a[href]")) {
+    if (tabIndex === null) link.removeAttribute("tabindex");
+    else link.tabIndex = tabIndex;
+  }
+}
+
 function resetStillMode(dom: StoryDom) {
   dom.story.dataset["storyMode"] = "still";
   clearInlineStyles(dom.story);
+  setStillLinksTabIndex(dom.story, null);
   for (const button of dom.stepButtons) {
     button.removeAttribute("aria-current");
     button.style.removeProperty("--step-progress");
@@ -82,7 +90,10 @@ function createStoryRuntime(dom: StoryDom) {
   let rafId = 0;
 
   const canPin = () =>
-    motionPreset === "story" && !reducedMotionQuery.matches && window.innerHeight >= MIN_PINNED_HEIGHT;
+    dom.stage !== null &&
+    motionPreset === "story" &&
+    !reducedMotionQuery.matches &&
+    window.innerHeight >= MIN_PINNED_HEIGHT;
 
   const renderFrame = () => {
     rafId = 0;
@@ -92,6 +103,7 @@ function createStoryRuntime(dom: StoryDom) {
   const measureAndSync = () => {
     if (!canPin()) return resetStillMode(dom);
     story.dataset["storyMode"] = "pinned";
+    setStillLinksTabIndex(story, -1);
     measured = measureStoryElements(dom);
     renderFrame();
   };

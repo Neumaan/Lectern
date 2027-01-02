@@ -173,8 +173,12 @@ export function formatPlanChoiceLabel(label: string): string {
   return `Choose ${label}`;
 }
 
+export function formatStoryBadgePrefix(stepLabel: string): string {
+  return `${stepLabel} · `;
+}
+
 export function formatStoryBadge(stepLabel: string, storyLabel: string): string {
-  return `${stepLabel} · ${storyLabel}`;
+  return `${formatStoryBadgePrefix(stepLabel)}${storyLabel}`;
 }
 
 export function formatTaxIntervalMeta(intervalMonths: number | undefined, taxLabel: string | undefined): string {

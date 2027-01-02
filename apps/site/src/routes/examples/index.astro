@@ -1,5 +1,5 @@
 ---
-import { APP_ROUTES, marketingSettingsFor } from "@acme/config";
+import { APP_ROUTES } from "@acme/config";
 import { builtSettings } from "../../built-settings.ts";
 import EmptyCatalogState from "../../components/EmptyCatalogState.astro";
 import SiteLayout from "../../components/SiteLayout.astro";
@@ -17,20 +17,19 @@ import {
   PUBLIC_ROUTES,
   titleWithApp,
 } from "../../lib/public-pages-copy.ts";
-import { resolvePageMetadata } from "../../lib/seo.ts";
+import { resolveSitePageContext } from "../../lib/seo.ts";
 
 const pathname = PUBLIC_ROUTES.examples;
 const appName = builtSettings.branding.appName;
 const copy = examplesPageCopy(appName);
-const marketing = marketingSettingsFor(builtSettings.productSettings);
 const hasExamples = hasPublicExamples(PRODUCTION_EXAMPLES);
 const knownSlugsJson = JSON.stringify(PRODUCTION_EXAMPLES.map((example) => example.slug));
 
-const meta = resolvePageMetadata({
+const { layoutProps } = resolveSitePageContext({
+  settings: builtSettings.productSettings,
   pathname,
   fallbackTitle: titleWithApp(copy.title, appName),
   fallbackDescription: copy.fallbackDescription,
-  searchMetadata: marketing.searchMetadata,
   appName,
   siteOrigin: builtSettings.siteOrigin,
   staging: builtSettings.staging,
@@ -46,7 +45,7 @@ const cards = PRODUCTION_EXAMPLES.map((example) => ({
 }));
 ---
 
-<SiteLayout title={meta.title} description={meta.description} pathname={pathname} published={hasExamples}>
+<SiteLayout {...layoutProps}>
   <section
     class="site-wrap site-section examples-page"
     data-examples-root

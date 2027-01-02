@@ -1,12 +1,15 @@
+import { defaultProductSettings } from "@acme/config";
 import { expect, test } from "vitest";
 import {
   buildFaqPageJsonLd,
   buildSoftwareApplicationJsonLd,
+  buildWebPageJsonLd,
   buildWebSiteJsonLd,
   classifyRoute,
   normalizeCanonicalUrl,
   normalizePathname,
   resolvePageMetadata,
+  resolveSitePageContext,
   serializeJsonLd,
 } from "./seo.ts";
 
@@ -112,4 +115,34 @@ test("classifies public indexable and excluded routes accurately", () => {
   expect(classifyRoute("/s/abc123")).toBe("excluded");
   expect(classifyRoute("/pricing", { staging: true })).toBe("excluded");
   expect(classifyRoute("/legal/terms", { published: false })).toBe("excluded");
+});
+
+test("buildWebPageJsonLd and resolveSitePageContext produce page metadata and structured data", () => {
+  const webPage = buildWebPageJsonLd({
+    name: "Pricing — Lectern",
+    description: "Compare plans.",
+    url: "https://lectern.example/pricing",
+  });
+  expect(webPage).toEqual({
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    name: "Pricing — Lectern",
+    description: "Compare plans.",
+    url: "https://lectern.example/pricing",
+  });
+
+  const ctx = resolveSitePageContext({
+    settings: defaultProductSettings,
+    pathname: "/pricing",
+    fallbackTitle: "Pricing — Lectern",
+    fallbackDescription: "Compare plans.",
+    appName: "Lectern",
+    siteOrigin: "https://lectern.example",
+    staging: false,
+  });
+  expect(ctx.explicitSearchMetadata).toBeUndefined();
+  expect(ctx.meta.title).toBe("Pricing — Lectern");
+  expect(ctx.meta.canonicalUrl).toBe("https://lectern.example/pricing");
+  expect(ctx.jsonLd).toEqual(webPage);
+  expect(ctx.visibleMarketing.sections.every((section) => section.visible)).toBe(true);
 });

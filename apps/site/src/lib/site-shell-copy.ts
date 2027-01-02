@@ -1,7 +1,4 @@
-/**
- * Copy, attribute tokens, and pure view-model helpers for SiteHeader, SiteFooter, and SiteLayout.
- * Keeps all string literals out of `.astro` templates so `template-copy.test.ts` stays clean.
- */
+/** Copy, attribute tokens, and view-model helpers for SiteHeader, SiteFooter, and SiteLayout. */
 
 import { APP_ROUTES, defaultProductSettings, marketingSettingsFor } from "@acme/config";
 import { SAMPLE_SLIDES, type SampleSlide } from "./sample-deck.ts";
@@ -14,6 +11,7 @@ const FOOTER_SECTION_KEY = "footer";
 export const BOOKLET_TURN_HEADING = "Your turn.";
 export const SERVICE_STATUS_LABEL = "Service status";
 export const LIGHT_MODE_LABEL = "Light mode";
+export const DARK_MODE_LABEL = "Dark mode";
 const HOME_ARIA_SUFFIX = "home";
 export const STORY_NAV_LABEL = "How a deck is made";
 export const MENU_LABEL = "Menu";

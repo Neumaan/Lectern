@@ -1,6 +1,5 @@
 ---
 import "../../styles/slide-preview.css";
-import { marketingSettingsFor } from "@acme/config";
 import { builtSettings } from "../../built-settings.ts";
 import SiteLayout from "../../components/SiteLayout.astro";
 import SlideDeckPreview from "../../components/SlideDeckPreview.astro";
@@ -11,7 +10,7 @@ import {
   type ExampleRecord,
 } from "../../lib/examples-catalog.ts";
 import { examplesPageCopy, PAGE_IDS, PUBLIC_ROUTES } from "../../lib/public-pages-copy.ts";
-import { resolvePageMetadata } from "../../lib/seo.ts";
+import { resolveSitePageContext } from "../../lib/seo.ts";
 
 export interface Props {
   example: ExampleRecord;
@@ -26,14 +25,13 @@ export function getStaticPaths() {
 
 const { example } = Astro.props;
 const pathname = `${PUBLIC_ROUTES.examples}/${example.slug}`;
-const marketing = marketingSettingsFor(builtSettings.productSettings);
 const appName = builtSettings.branding.appName;
 const copy = examplesPageCopy(appName);
-const meta = resolvePageMetadata({
+const { layoutProps } = resolveSitePageContext({
+  settings: builtSettings.productSettings,
   pathname,
   fallbackTitle: copy.detailTitle(example.title),
   fallbackDescription: example.summary,
-  searchMetadata: marketing.searchMetadata,
   appName,
   siteOrigin: builtSettings.siteOrigin,
   staging: builtSettings.staging,
@@ -44,7 +42,7 @@ const categoryLabel =
 const actionHref = exampleActionHref(example.slug, builtSettings.workspaceUrl);
 ---
 
-<SiteLayout title={meta.title} description={meta.description} pathname={pathname}>
+<SiteLayout {...layoutProps}>
   <article class="site-wrap site-section example-detail">
     <nav class="example-breadcrumb" aria-label={copy.breadcrumbAriaLabel}>
       <a class="site-link" href={PUBLIC_ROUTES.examples}>

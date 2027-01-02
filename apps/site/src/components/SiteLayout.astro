@@ -2,8 +2,8 @@
 import "@acme/ui/tokens.css";
 import { formatCopy } from "@acme/config";
 import "../styles/site.css";
-import { builtSettings } from "../built-settings.ts";
-import { resolvePageMetadata, serializeJsonLd } from "../lib/seo.ts";
+import { loadPublicSiteEnv } from "../env.ts";
+import { resolvePageMetadata, serializeJsonLd, type SearchMetadataEntry } from "../lib/seo.ts";
 import {
   defaultVisibleMarketing,
   resolveFaviconType,
@@ -17,16 +17,18 @@ import StarlightThemeProvider from "./StarlightThemeProvider.astro";
 
 export interface Props {
   title: string;
-  description?: string;
-  pathname?: string;
-  published?: boolean;
-  showStorySteps?: boolean;
-  marketing?: SiteMarketingSettings;
-  jsonLd?: Record<string, unknown> | readonly Record<string, unknown>[];
-  socialImage?: string;
-  bodyClass?: string;
+  description?: string | undefined;
+  pathname?: string | undefined;
+  published?: boolean | undefined;
+  showStorySteps?: boolean | undefined;
+  marketing?: SiteMarketingSettings | undefined;
+  explicitSearchMetadata?: readonly SearchMetadataEntry[] | undefined;
+  jsonLd?: Record<string, unknown> | readonly Record<string, unknown>[] | undefined;
+  socialImage?: string | undefined;
+  bodyClass?: string | undefined;
 }
 
+const builtSettings = loadPublicSiteEnv();
 const {
   title,
   description = builtSettings.content.copy.homeDescription,
@@ -34,6 +36,7 @@ const {
   published = true,
   showStorySteps = false,
   marketing = defaultVisibleMarketing(),
+  explicitSearchMetadata,
   jsonLd,
   socialImage,
   bodyClass,
@@ -45,7 +48,7 @@ const meta = resolvePageMetadata({
   pathname,
   fallbackTitle: title,
   fallbackDescription: description,
-  searchMetadata: marketing.searchMetadata,
+  searchMetadata: explicitSearchMetadata ?? marketing.searchMetadata,
   appName,
   siteOrigin: builtSettings.siteOrigin,
   staging: builtSettings.staging,

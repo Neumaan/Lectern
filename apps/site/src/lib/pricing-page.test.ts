@@ -223,3 +223,14 @@ test("clears recommended flag when the recommended plan is hidden and hides empt
   expect(model.showCountryRestrictions).toBe(false);
   expect(collectKeys(model).has("slideRange")).toBe(false);
 });
+
+test("surfaces newSalesAllowed: false when new sales are paused", () => {
+  const baseCatalog = billingCatalogFor(defaultProductSettings);
+  const model = buildPricingPageModel({
+    settings: defaultProductSettings,
+    plansCatalog: { ...baseCatalog, newSalesAllowed: false },
+    workspaceUrl,
+  });
+
+  expect(model.newSalesAllowed).toBe(false);
+});
