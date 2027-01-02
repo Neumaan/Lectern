@@ -1,5 +1,6 @@
 import { UpstreamFailure } from "@acme/errors";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { sign } from "node:crypto";
+import { createJwtSigner } from "./clerk-test-helpers.ts";
 import { expect, test } from "vitest";
 import {
   approvedClerkToken,
@@ -237,9 +238,7 @@ test("rejects a token at or past exp using the injected clock before contacting 
 });
 
 function buildSignedJwtFactory(issuer: string, sid: string, sub: string) {
-  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  const header = encode({ alg: "RS256", typ: "JWT", cat: "cl_B7d4PD111AAA" });
+  const { privateKey, publicKey, encode, header } = createJwtSigner();
   const iat = Date.parse("2020-01-01T00:00:00.000Z") / 1_000;
   const exp = iat + 600;
   const signJwt = (override: object = {}) => {

@@ -1,10 +1,12 @@
 import { isPrivateRpcPath } from "@acme/api-contract";
+import { workspaceCookieAuthorization } from "@acme/auth";
 import {
   ADMIN_CONFIG_PATH,
   ADMIN_PATH,
   APP_ROUTES,
   BILLING_SIGN_IN_PATH,
   GOOGLE_SIGN_IN_CALLBACK_PATH,
+  SESSION_STATUS_PATH,
   SIGN_IN_SESSION_PATH,
   SIGN_IN_SESSION_REVERIFY_PATH,
   SIGN_OUT_EVERYWHERE_PATH,
@@ -15,6 +17,7 @@ import {
 } from "@acme/config";
 import { forwardInvoicePdf } from "./invoice-proxy.ts";
 import { forwardPrivateRpc } from "./private-rpc.ts";
+import { sessionStatus } from "./session-status.ts";
 import type { Visitor } from "./proxy-headers.ts";
 import {
   clearWorkspaceSessionCookie,
@@ -30,6 +33,7 @@ import {
   checkStaffConsoleAccess,
   checkWorkspaceSession,
   currentTime,
+  probeSession,
   renewForCall,
 } from "./workspace-session.ts";
 
@@ -39,6 +43,7 @@ export { escapeHtml };
 export const shellDocuments = { workspace: "index.html", signIn: "sign-in.html" } as const;
 
 export type WorkspaceGuard = {
+  publicSiteOrigin?: string;
   apiOrigin: string;
   development: boolean;
   limits: ConsumerLimits["workspaceAccess"];
@@ -190,10 +195,18 @@ export async function guardRequest(
     return { decision: { kind: "asset" }, headers: guardHeaders(guard, true) };
   }
   const headers = guardHeaders(guard);
+  if (path === SESSION_STATUS_PATH) {
+    const authorization = workspaceCookieAuthorization(request.headers.get("cookie") ?? undefined);
+    const check = async () =>
+      authorization !== undefined && (await probeSession(guard, authorization)) === "active";
+    return { decision: answer(await sessionStatus(guard.publicSiteOrigin, request, check)), headers };
+  }
   const apiResponse = await routeApiRequest(guard, request, path);
   if (apiResponse !== undefined) return { decision: answer(apiResponse), headers };
   const decision = await navigate(guard, request, path, headers);
   if (decision.kind === "document" && decision.path === `/${shellDocuments.workspace}`) {
+    // A no-referrer document sends Origin: null on the sign-out form POST.
+    headers.set("referrer-policy", "same-origin");
     headers.set("content-security-policy", workspaceContentSecurityPolicy);
   }
   return { decision, headers };

@@ -30,7 +30,8 @@ function providerEnv({ dodo, brevo }: Pick<EnvironmentSettings, "dodo" | "brevo"
 
 export function childEnv(app: { name: AppName }, settings: EnvironmentSettings): NodeJS.ProcessEnv {
   const localEnv = { ...process.env, ...providerEnv() };
-  const siteOrigin = `http://${settings.host}:${settings.ports.site}`;
+  const siteHost = settings.workspaceHost === localStack.workspaceHost ? localStack.siteHost : settings.host;
+  const siteOrigin = `http://${siteHost}:${settings.ports.site}`;
   const webOrigin = `http://${settings.workspaceHost}:${settings.ports.web}`;
   const apiOrigin = `http://${settings.host}:${settings.ports.api}`;
   if (app.name === "api") {

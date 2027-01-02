@@ -187,6 +187,17 @@
     "emailChangeCodeExpiredMessage": "That code has expired. Cancel, then send a new code."
   },
   "uiLabels": {
+    "siteSignIn": "Sign in",
+    "siteGetStarted": "Get started",
+    "siteSignInHelp": "Select Sign in below to open your workspace. To create an account, select Get started.",
+    "staffConsoleMarketingPreviewHeading": "Marketing preview",
+    "staffConsoleNoArtworkMessage": "No artwork selected.",
+    "staffConsoleMotionPresetLabel": "Motion preset",
+    "staffConsoleMotionStoryLabel": "Story",
+    "staffConsoleMotionStillLabel": "Still",
+    "staffConsoleDefaultIntervalLabel": "Default billing interval",
+    "staffConsoleIntervalAnnualLabel": "Annual",
+    "staffConsoleIntervalMonthlyLabel": "Monthly",
     "close": "Close",
     "back": "Back",
     "loading": "Loading",

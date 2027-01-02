@@ -43,6 +43,7 @@ beforeAll(async () => {
   };
   vi.stubEnv("APP_PROFILE", "local");
   vi.stubEnv("HTTP_DEADLINE_MS", "4321");
+  vi.stubEnv("SESSION_CHECK_DEADLINE_MS", "1234");
   vi.stubEnv("PUBLIC_WORKSPACE_URL", workspaceUrl);
   vi.stubEnv("PRODUCT_SETTINGS_JSON", JSON.stringify(settings));
   try {
@@ -97,6 +98,10 @@ test("home serves usable HTML with links to help and the workspace", async () =>
   expect(response.text).toContain("Pick up where your team left off.");
   expect(response.text).toContain('aria-label="Site navigation"');
   expect(response.text).toContain('href="/help"');
+  expect(response.text).toContain('href="http://127.0.0.1:5555/sign-in"');
+  expect(response.text).toContain('href="http://127.0.0.1:5555/sign-up"');
+  expect(response.text).toContain("Get started");
+  expect(response.text).toContain('data-session-deadline="1234"');
   expect(response.text).toContain(`href="${workspaceUrl}"`);
 });
 
@@ -173,16 +178,17 @@ test("the runtime settings script reads within the build's HTTP deadline", async
   const dist = join(fixture, "dist");
   const scripts = (await readdir(dist, { recursive: true })).filter((file) => file.endsWith(".js"));
   const sources = await Promise.all(scripts.map((file) => readFile(join(dist, file), "utf8")));
-  const runtimeHead = sources.filter((source) => source.includes("/public/content"));
+  const runtimeHead = sources.filter((_, index) => scripts[index]?.includes("RuntimeHead.astro"));
   expect(runtimeHead).toHaveLength(1);
   // The page already shows the built defaults, so each read gets one attempt within the build's deadline.
   expect(runtimeHead[0]).toMatch(/\{deadlineMs:4321,maxAttempts:1\}/u);
   expect(sources.some((source) => source.includes("__RUNTIME_CONFIG_DEADLINE_MS__"))).toBe(false);
-  // A failed copy read keeps the build's title template, which the build inlines.
   expect(runtimeHead[0]).toContain("{appName}: {heading}");
   expect(sources.some((source) => source.includes("__BUILT_TITLE_TEMPLATE__"))).toBe(false);
+  const runtimeClient =
+    sources.find((_, index) => scripts[index]?.includes("runtime-config-client")) ?? runtimeHead[0];
   // The published favicon replaces the built one after load.
-  expect(runtimeHead[0]).toContain(`link[rel~="icon"]`);
+  expect(runtimeClient).toContain(`link[rel~="icon"]`);
   // Each failed read goes to the browser's error reporting rather than falling back silently (D-037).
-  expect(runtimeHead[0]).toContain("reportError(");
+  expect(runtimeClient).toContain("reportError(");
 });

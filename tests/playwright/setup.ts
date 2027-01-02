@@ -201,7 +201,7 @@ function registerDodoFixtureRoute(
 async function createBrowserApi(path: string, token: string) {
   const settings = { ...defaultProductSettings, billing: sellablePlans() };
   await initializePublicCopy(path, settings, "2026-12-23T10:00:00.000Z");
-  const { host, ports } = localStack;
+  const { ports } = localStack;
   const database = await createMigratedPgliteDatabase();
   const workspaceOrigin = `http://${localStack.workspaceHost}:${ports.web}`;
   const clerk = browserClerk(workspaceOrigin);
@@ -220,7 +220,7 @@ async function createBrowserApi(path: string, token: string) {
     billing: dodo.billing,
     workspaceOrigin,
     workspaceAuth: (accounts) => createClerkWorkspaceAuth(session, clerk.provider, accounts),
-    siteOrigin: `http://${host}:${ports.site}`,
+    siteOrigin: `http://${localStack.siteHost}:${ports.site}`,
     publicSettingsCopyFile: path,
     settingsDelivery: limitsFor("settingsDelivery", defaultLimits),
     staffAuthorization,

@@ -53,7 +53,7 @@ test("builds the MPA configuration with the workspace history middleware and com
   expect(config.appType).toBe("mpa");
   expect(config.envPrefix).toEqual([]);
   expect(config.define).toEqual({
-    __PUBLIC_SITE_ORIGIN__: '"http://127.0.0.1:4321"',
+    __PUBLIC_SITE_ORIGIN__: '"http://site.workspace.localhost:4321"',
     __API_ORIGIN__: '"http://127.0.0.1:3000"',
     __CLERK_PUBLISHABLE_KEY__: JSON.stringify(`pk_test_${btoa("clerk.lectern.test$")}`),
     __SIGN_IN_HANDOFF_DEADLINE_MS__: "5000",

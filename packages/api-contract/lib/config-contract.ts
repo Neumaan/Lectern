@@ -43,13 +43,17 @@ export const configRepairDeliveryRequestSchema = z
   .object({ targetVersion: z.number().int().min(1).optional() })
   .strict();
 
+const versionFields = {
+  previousVersion: z.number().int().positive().nullable(),
+  resultingVersion: z.number().int().positive(),
+  sourceVersion: z.number().int().positive().nullable(),
+};
+
 export const configCommandOutcomeSchema = z
   .object({
     status: z.enum(["delivered", "pending_delivery"]),
     activeVersion: z.number().int().min(0),
-    previousVersion: z.number().int().positive().nullable(),
-    resultingVersion: z.number().int().positive(),
-    sourceVersion: z.number().int().positive().nullable(),
+    ...versionFields,
     replayed: z.boolean(),
     skippedAsStale: z.boolean(),
     envelope: publishedSettingsEnvelopeSchema,
@@ -108,9 +112,7 @@ export const configAuditRecordSchema = z
     id: z.string().min(1),
     action: z.enum(["publish", "rollback"]),
     actorId: z.string().min(1),
-    previousVersion: z.number().int().positive().nullable(),
-    resultingVersion: z.number().int().positive(),
-    sourceVersion: z.number().int().positive().nullable(),
+    ...versionFields,
     reason: z.string().nullable(),
     createdAt: z.iso.datetime(),
   })

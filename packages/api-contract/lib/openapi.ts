@@ -1,4 +1,12 @@
-import { CONFIG_PUBLISH_PATH, CONFIG_REPAIR_PATH, CONFIG_ROLLBACK_PATH } from "@acme/config";
+import {
+  LABELS_MEDIA_TYPE,
+  MARKETING_MEDIA_TYPE,
+  originalUiLabels,
+  isOriginalUiLabel,
+  CONFIG_PUBLISH_PATH,
+  CONFIG_REPAIR_PATH,
+  CONFIG_ROLLBACK_PATH,
+} from "@acme/config";
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4";
 import { z } from "zod";
@@ -21,7 +29,7 @@ function createGenerator() {
 
 // Source: https://orpc.dev/docs/openapi/openapi-specification
 export async function generateOpenApiDocument() {
-  return createGenerator().generate(contract, {
+  const doc = await createGenerator().generate(contract, {
     info: {
       title: "Internal API",
       version: "0.0.0",
@@ -32,6 +40,8 @@ export async function generateOpenApiDocument() {
       },
     },
   });
+  addLabelProfile(doc.paths?.["/workspace/content"]?.get?.responses?.["200"]);
+  return doc;
 }
 
 const pendingDeliveryPaths = new Set<string>([CONFIG_PUBLISH_PATH, CONFIG_ROLLBACK_PATH, CONFIG_REPAIR_PATH]);
@@ -93,13 +103,72 @@ function wrapRpcBody(body: Record<string, unknown> | undefined, required = true)
     : body;
 }
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Limit the negotiated change to label maps. Keep every envelope and known field constraint intact. */
+function describeLabels(value: unknown, extended: boolean): boolean {
+  if (!isObject(value) && !Array.isArray(value)) return false;
+  let found = false;
+  for (const [key, child] of Object.entries(value)) {
+    if (key !== "uiLabels" || !isObject(child) || !isObject(child["properties"])) {
+      found = describeLabels(child, extended) || found;
+      continue;
+    }
+    found = true;
+    if (extended) {
+      child["additionalProperties"] = true;
+      continue;
+    }
+    child["properties"] = originalUiLabels(child["properties"]);
+    const required = child["required"];
+    if (required !== undefined) child["required"] = z.array(z.string()).parse(required).filter(isOriginalUiLabel);
+  }
+  return found;
+}
+
+function stripMarketing(value: unknown): boolean {
+  if (!isObject(value) && !Array.isArray(value)) return false;
+  let found = false;
+  for (const [key, child] of Object.entries(value)) {
+    if (key === "properties" && isObject(child) && "marketing" in child) {
+      delete child["marketing"];
+      found = true;
+    }
+    found = stripMarketing(child) || found;
+  }
+  return found;
+}
+
+function addLabelProfile(response: unknown) {
+  const content = asRecord(response)?.["content"];
+  if (!isObject(content)) return;
+  const json = content["application/json"];
+  const marketing = structuredClone(json);
+  const hasLabels = describeLabels(marketing, true);
+  const hasMarketing = stripMarketing(structuredClone(json));
+  if (!hasLabels && !hasMarketing) return;
+  if (hasLabels) {
+    const labels = structuredClone(json);
+    describeLabels(labels, true);
+    stripMarketing(labels);
+    content[LABELS_MEDIA_TYPE] = labels;
+  }
+  describeLabels(json, false);
+  stripMarketing(json);
+  if (hasMarketing) content[MARKETING_MEDIA_TYPE] = marketing;
+}
+
 function alignWorkspaceOperation(operation: Record<string, unknown>) {
   const responses = asRecord(operation["responses"]);
   if (!responses) return operation;
+  const success = wrapRpcBody(asRecord(responses["200"]));
+  addLabelProfile(success);
   return {
     ...operation,
     responses: {
-      "200": wrapRpcBody(asRecord(responses["200"])),
+      "200": success,
       "400": { description: "Bad request", content: rpcErrorContent },
       "403": { description: "Forbidden", content: rpcErrorContent },
       "500": { description: "Internal error", content: rpcErrorContent },
@@ -132,6 +201,7 @@ function alignPrivateRpcOperation(operation: Record<string, unknown>) {
 function alignOperatorOperation(path: string, operation: Record<string, unknown>) {
   const responses = asRecord(operation["responses"]);
   if (!responses) return operation;
+  addLabelProfile(responses["200"]);
   const flatError = jsonContent({ $ref: "#/components/schemas/ServiceErrorPayload" });
   const checkError = catalogCheckPaths.has(path)
     ? jsonContent({ $ref: "#/components/schemas/ConfigErrorPayload" })

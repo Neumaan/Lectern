@@ -151,6 +151,8 @@ test("adds the owner's custom domains, host variables and the deployed revision 
     "--var",
     "API_ORIGIN:https://api-staging.owner-domain.example",
     "--var",
+    "PUBLIC_SITE_ORIGIN:https://staging.owner-domain.example",
+    "--var",
     `RELEASE:${build}`,
   ]);
   // The keep-awake Worker reads no release identity, so its deploy neither requires one nor sets RELEASE.
@@ -197,6 +199,7 @@ test("supplies every variable the API, migration, site and workspace parsers req
   const workspaceWorker = { APP_ENVIRONMENT: "staging", ...inventory.workers.workspace.vars, RELEASE: build };
   expect(loadWorkspaceWorkerEnv(workspaceWorker)).toMatchObject({
     apiOrigin: inventory.origins.api,
+    publicSiteOrigin: inventory.origins.site,
     release: build,
   });
   for (const app of ["site", "workspace"] as const) {
@@ -237,7 +240,7 @@ test("the definitions command prints the deploy flags of a Worker whose entry ex
   const env = { ...inventoryInputs, ...workerDeploy };
   expect(runDefinitionsCommand("deploy-args", "workspace", env, repository)).toBe(0);
   expect(out).toEqual([
-    `--domain app-staging.owner-domain.example --var API_ORIGIN:https://api-staging.owner-domain.example --var RELEASE:${build}\n`,
+    `--domain app-staging.owner-domain.example --var API_ORIGIN:https://api-staging.owner-domain.example --var PUBLIC_SITE_ORIGIN:https://staging.owner-domain.example --var RELEASE:${build}\n`,
   ]);
   const empty = mkdtempSync(join(tmpdir(), "slides-definitions-"));
   onTestFinished(() => rmSync(empty, { recursive: true, force: true }));

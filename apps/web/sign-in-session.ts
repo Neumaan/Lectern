@@ -159,10 +159,15 @@ function clearedSessionHeaders(request: Request, origin: string, location?: stri
   return headers;
 }
 
-export async function endAllSignInSessions(target: SessionRevocation, request: Request): Promise<Response> {
-  if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
+export function workspaceRequestCredentials(request: Request) {
   const origin = sameOrigin(request);
   const authorization = workspaceCookieAuthorization(request.headers.get("cookie") ?? undefined);
+  return { origin, authorization };
+}
+
+export async function endAllSignInSessions(target: SessionRevocation, request: Request): Promise<Response> {
+  if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
+  const { origin, authorization } = workspaceRequestCredentials(request);
   if (origin === undefined || authorization === undefined) return new Response(null, { status: 401 });
   const revoked = await safeFetch(`${target.apiOrigin}${privateSessionRevokeAllPath}`, {
     method: "POST",

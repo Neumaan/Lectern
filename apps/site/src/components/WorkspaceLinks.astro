@@ -1,0 +1,71 @@
+---
+import { APP_ROUTES } from "@acme/config";
+import { LinkButton } from "@astrojs/starlight/components";
+import { builtSettings } from "../built-settings.ts";
+
+const { workspaceUrl, content } = builtSettings;
+---
+
+<style>
+  /* Keep both entry actions on the same line as Help while the session check runs. */
+  [data-signed-out] {
+    padding-inline: 0.5rem;
+    margin-inline-end: 0.5rem;
+  }
+</style>
+
+<LinkButton
+  data-signed-out
+  data-config-ui-label="siteSignIn"
+  href={new URL(APP_ROUTES.signIn, workspaceUrl).href}
+  variant="secondary"
+>
+  {content.uiLabels.siteSignIn}
+</LinkButton>
+<LinkButton
+  data-signed-out
+  data-config-ui-label="siteGetStarted"
+  href={new URL(APP_ROUTES.signUp, workspaceUrl).href}
+>
+  {content.uiLabels.siteGetStarted}
+</LinkButton>
+<LinkButton
+  data-open-workspace
+  data-session-deadline={builtSettings.sessionCheckDeadlineMs}
+  data-config-nav="openWorkspaceLabel"
+  href={workspaceUrl}
+  hidden
+  style="display: none"
+>
+  {content.navigation.openWorkspaceLabel}
+</LinkButton>
+
+<script>
+  import { SESSION_STATUS_PATH, sessionStatusSchema } from "@acme/config";
+  import { safeFetch } from "@acme/http";
+  import { updateLinkVisibility } from "./runtime-copy.ts";
+
+  async function showWorkspace() {
+    const workspace = document.querySelector<HTMLAnchorElement>("a[data-open-workspace]");
+    if (!workspace) return;
+    const result = await safeFetch(new URL(SESSION_STATUS_PATH, workspace.href).href, {
+      schema: sessionStatusSchema,
+      includeCredentials: true,
+      deadlineMs: Number(workspace.dataset.sessionDeadline),
+      maxAttempts: 1,
+    });
+    if (result.isErr()) {
+      reportError(new Error(result.error.code));
+      return;
+    }
+    if (!result.value) return;
+    updateLinkVisibility(workspace, true);
+    for (const element of document.querySelectorAll<HTMLElement>("[data-signed-in]")) element.hidden = false;
+    for (const element of document.querySelectorAll<HTMLElement>("[data-signed-out]")) {
+      if (element === document.activeElement) workspace.focus({ preventScroll: true });
+      updateLinkVisibility(element, false);
+    }
+  }
+
+  void showWorkspace();
+</script>

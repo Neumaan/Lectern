@@ -1,7 +1,9 @@
 import {
   defaultProductSettings,
   formatCopy,
+  keepUnknownFields,
   productSettingsSchema,
+  unknownFieldPaths,
   type ProductSettings,
   type PublicCopy,
 } from "@acme/config";
@@ -24,15 +26,24 @@ import type { Feedback, PendingReverification } from "./staff-console-feedback.t
 
 export type BusyAction = "review" | "publish" | "rollback" | "repair" | "readiness" | undefined;
 
-export function parseDraftSettings(raw: string): ProductSettings | undefined {
+/**
+ * Reads the draft. A setting this build does not know stays in it when a loaded version has the same one, because a
+ * newer API published it. Any other is a mistake in the draft.
+ */
+export function parseDraftSettings(raw: string, history?: ConfigHistory): ProductSettings | undefined {
   let decoded: unknown;
   try {
     decoded = JSON.parse(raw);
   } catch {
     return undefined;
   }
-  const parsed = productSettingsSchema.safeParse(decoded, { jitless: true });
-  return parsed.success ? parsed.data : undefined;
+  const parsed = keepUnknownFields(productSettingsSchema).safeParse(decoded, { jitless: true });
+  if (!parsed.success) return undefined;
+  const fromApi = new Set(
+    history?.versions.flatMap(({ settings }) => unknownFieldPaths(productSettingsSchema, settings)),
+  );
+  const unknown = unknownFieldPaths(productSettingsSchema, decoded);
+  return unknown.every((path) => fromApi.has(path)) ? parsed.data : undefined;
 }
 
 export function initialSettingsFrom(history: ConfigHistory): ProductSettings {

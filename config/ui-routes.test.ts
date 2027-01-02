@@ -17,9 +17,14 @@ import {
 
 test("the audit registry includes the published help content and workspace entry", () => {
   expect(() => validateUiRoutes(uiRoutes)).not.toThrow();
-  expect(uiRoutes.map(({ app, path }) => new URL(path, appOrigin(app)).pathname)).toEqual(["/", "/help", "/app"]);
-  expect(uiRoutes.map(({ javascriptKiB }) => javascriptKiB)).toEqual([100, 100, 250]);
-  expect(appOrigin("site")).toBe("http://127.0.0.1:4321");
+  expect(uiRoutes.map(({ app, path }) => new URL(path, appOrigin(app)).pathname)).toEqual([
+    "/",
+    "/help",
+    "/app",
+    "/help/sign-in",
+  ]);
+  expect(uiRoutes.map(({ javascriptKiB }) => javascriptKiB)).toEqual([100, 100, 250, 100]);
+  expect(appOrigin("site")).toBe("http://site.workspace.localhost:4321");
   expect(appOrigin("web")).toBe("http://workspace.localhost:5173");
 });
 
@@ -55,7 +60,9 @@ test("the accessibility audit covers every workspace page as the visitor who see
     "customer /app/settings/profile",
     "customer /app/settings/security",
     "customer /app/billing",
+    "customer /app/billing/checkout/return",
     "customer /app/billing/credits",
+    "customer /app/billing/invoices",
     "staff /admin",
     "staff /admin/config",
   ]);

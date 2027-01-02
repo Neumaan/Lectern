@@ -1,5 +1,6 @@
 import { contract, privateRpcPrefix, staffConsoleAccessPath } from "@acme/api-contract";
 import {
+  billingCatalogFor,
   localOrigins,
   projectPublicBranding,
   projectPublicContent,
@@ -34,13 +35,17 @@ export const publicSitePaths = new Set([
 export function createPublicRpcHandler(store: PublicSettingsStore, extraRouter?: Record<string, AnyRouter>) {
   const os = implement(contract).$context<ApiRequestContext>();
   const readSettings = async () => (await store.read()).settings;
+  const readContent = async () => {
+    const settings = await readSettings();
+    return projectPublicContent(settings, billingCatalogFor(settings).plans);
+  };
   const router = {
     ...extraRouter,
     ...os.router({
       workspace: {
         bootstrap: os.workspace.bootstrap.handler(async () => projectPublicSettings(await readSettings())),
         theme: os.workspace.theme.handler(async () => projectPublicTheme(await readSettings())),
-        content: os.workspace.content.handler(async () => projectPublicContent(await readSettings())),
+        content: os.workspace.content.handler(readContent),
         features: os.workspace.features.handler(async () => projectPublicFeatures(await readSettings())),
         localization: os.workspace.localization.handler(async () =>
           projectPublicLocalization(await readSettings()),
@@ -107,7 +112,10 @@ export function registerPublicRoutes(
 ) {
   const read = async () => (await store.read()).settings;
   api.get(publicBrandingPath, async () => projectPublicBranding(await read()));
-  api.get(publicContentPath, async () => publicContentSchema.parse(projectPublicContent(await read())));
+  api.get(publicContentPath, async () => {
+    const settings = await read();
+    return publicContentSchema.parse(projectPublicContent(settings, billingCatalogFor(settings).plans));
+  });
   api.get(publicFeaturesPath, async () => publicFeaturesSchema.parse(projectPublicFeatures(await read())));
   api.get(publicLocalizationPath, async () =>
     publicLocalizationSchema.parse(projectPublicLocalization(await read())),

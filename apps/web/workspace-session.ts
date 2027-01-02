@@ -24,7 +24,10 @@ export function apiCallDeadlineMs(limits: ConsumerLimits["workspaceAccess"]): nu
   return limits.exchangeDeadlineMs;
 }
 
-async function probeSession({ apiOrigin, limits }: SessionGuard, authorization: string): Promise<SessionStatus> {
+export async function probeSession(
+  { apiOrigin, limits }: SessionGuard,
+  authorization: string,
+): Promise<SessionStatus> {
   const session = await safeFetch(`${apiOrigin}${privateSessionPath}`, {
     headers: { authorization },
     empty: true,

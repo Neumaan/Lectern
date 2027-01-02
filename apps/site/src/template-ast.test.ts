@@ -44,8 +44,13 @@ test("lists the site's Astro templates and MDX pages", async () => {
   const files = (await siteTemplates(join(import.meta.dirname, ".."))).map((file) => file.replaceAll("\\", "/"));
   expect(files.toSorted()).toEqual([
     "guest/GuestUnavailable.astro",
+    "src/components/LegalDocumentView.astro",
     "src/components/RuntimeHead.astro",
+    "src/components/StarlightThemeProvider.astro",
+    "src/components/WorkspaceLinks.astro",
     "src/content/docs/help.mdx",
     "src/content/docs/index.mdx",
+    "src/routes/changelog.astro",
+    "src/routes/legal/[slug].astro",
   ]);
 });

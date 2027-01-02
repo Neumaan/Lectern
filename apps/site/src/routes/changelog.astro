@@ -1,0 +1,66 @@
+---
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import { APP_ROUTES } from "@acme/config";
+import { builtSettings } from "../built-settings.ts";
+import {
+  CHANGELOG_TYPE_LABELS,
+  changelogEntries,
+  changelogHead,
+  changelogPageCopy,
+  hasChangelogEntries,
+} from "../lib/changelog.ts";
+
+const copy = changelogPageCopy(builtSettings.branding.appName);
+const { navigation } = builtSettings.content;
+const head = changelogHead(hasChangelogEntries);
+---
+
+<StarlightPage
+  frontmatter={{ title: copy.title, description: copy.description, head, pagefind: hasChangelogEntries }}
+>
+  <p>{copy.lead}</p>
+  {hasChangelogEntries ? (
+    <ol aria-label={copy.entriesLabel}>
+      {changelogEntries.map((entry) => (
+        <li id={entry.id}>
+          <article>
+            <div class="entry-meta">
+              <time datetime={entry.date}>{entry.date}</time>
+              <span>{CHANGELOG_TYPE_LABELS[entry.type]}</span>
+            </div>
+            {entry.title && <h2>{entry.title}</h2>}
+            <p>{entry.summary}</p>
+          </article>
+        </li>
+      ))}
+    </ol>
+  ) : (
+    <div>
+      <p>{copy.emptyMessage}</p>
+      <nav class="changelog-links" aria-label={copy.emptyLinksLabel}>
+        <a href={APP_ROUTES.help} data-config-nav="helpLabel">
+          {navigation.helpLabel}
+        </a>
+        <a href={APP_ROUTES.home} data-config-nav="homeLabel">
+          {navigation.homeLabel}
+        </a>
+      </nav>
+    </div>
+  )}
+</StarlightPage>
+
+<style>
+  .entry-meta,
+  .changelog-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+  }
+
+  .changelog-links a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+  }
+</style>

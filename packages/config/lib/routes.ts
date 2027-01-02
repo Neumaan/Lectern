@@ -20,6 +20,8 @@ export const BILLING_SIGN_IN_PATH = `${APP_ROUTES.signIn}#billing`;
 export const GOOGLE_SIGN_IN_CALLBACK_PATH = "/sign-in/google";
 /** The workspace server route that turns a verified sign-in into a workspace session cookie. */
 export const SIGN_IN_SESSION_PATH = "/sign-in/session";
+export const SESSION_STATUS_PATH = `${SIGN_IN_SESSION_PATH}/status`;
+export const sessionStatusSchema = z.boolean();
 /** Updates the verified second factor of an existing staff workspace session. */
 export const SIGN_IN_SESSION_REVERIFY_PATH = `${SIGN_IN_SESSION_PATH}/reverify`;
 /** The workspace server route that revokes the current session and clears its host cookie. */
@@ -34,6 +36,8 @@ export const CONFIG_INTERNAL_PREFIX = "/internal/config";
 export const CONFIG_HISTORY_PATH = `${CONFIG_INTERNAL_PREFIX}/history`;
 /** A staff page asks for billing details with this type. An older page does not, and its schemas refuse new fields. */
 export const CONFIG_BILLING_ACCEPT = "application/json; profile=billing";
+export const LABELS_MEDIA_TYPE = "application/json; profile=labels";
+export const MARKETING_MEDIA_TYPE = "application/json; profile=marketing";
 export const CONFIG_REVIEW_PATH = `${CONFIG_INTERNAL_PREFIX}/review`;
 export const CONFIG_PUBLISH_PATH = `${CONFIG_INTERNAL_PREFIX}/publish`;
 export const CONFIG_ROLLBACK_PATH = `${CONFIG_INTERNAL_PREFIX}/rollback`;

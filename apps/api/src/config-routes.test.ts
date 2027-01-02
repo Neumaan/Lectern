@@ -8,11 +8,21 @@ import {
   staffClerk,
 } from "./tests/config-routes-harness.ts";
 
-test("hides publish from callers without the grant and rejects invalid payloads with correlated error IDs", async () => {
+async function setupReviewAndPublish(allowRollback: boolean) {
   const [reviewer, publisher] = [staffClerk("reviewer"), staffClerk("publisher")];
   const h = await createConfigTestHarness(reviewer, publisher);
   await h.grant(await h.signIn(reviewer), "config:history");
-  await h.grant(await h.signIn(publisher), "config:history", "config:publish", "config:rollback");
+  await h.grant(
+    await h.signIn(publisher),
+    "config:history",
+    "config:publish",
+    ...(allowRollback ? ["config:rollback" as const] : []),
+  );
+  return { h, reviewer, publisher };
+}
+
+test("hides publish from callers without the grant and rejects invalid payloads with correlated error IDs", async () => {
+  const { h, reviewer, publisher } = await setupReviewAndPublish(true);
   const payload = { expectedVersion: 0, idempotencyKey: "k-d", settings: base };
   const denied = await publish(h, reviewer.workspaceToken, payload, "req-deny");
   const missing = await h.missing({
@@ -36,11 +46,20 @@ test("hides publish from callers without the grant and rejects invalid payloads 
   expect(invalid.json()).toMatchObject({ code: "VALIDATION_ERROR", requestId: "req-bad" });
 }, 30_000);
 
-test("publishes over HTTP, rejects stale writes, and serves history to reviewers", async () => {
-  const [reviewer, publisher] = [staffClerk("reviewer"), staffClerk("publisher")];
-  const h = await createConfigTestHarness(reviewer, publisher);
-  await h.grant(await h.signIn(reviewer), "config:history");
+test("refuses to publish a setting it does not know and stores nothing", async () => {
+  const publisher = staffClerk("publisher");
+  const h = await createConfigTestHarness(publisher);
   await h.grant(await h.signIn(publisher), "config:history", "config:publish");
+  const token = publisher.workspaceToken;
+  const settings = { ...base, uiLabels: { dockPanel: "Dock panel" } };
+  const refused = await publish(h, token, { expectedVersion: 0, idempotencyKey: "k-u", settings }, "req-unknown");
+  expect([refused.statusCode, refused.json()]).toMatchObject([400, { requestId: "req-unknown" }]);
+  const history = await h.send({ method: "GET", url: "/internal/config/history", token });
+  expect(history.json()).toEqual({ activeVersion: 0, versions: [], audit: [] });
+}, 30_000);
+
+test("publishes over HTTP, rejects stale writes, and serves history to reviewers", async () => {
+  const { h, reviewer, publisher } = await setupReviewAndPublish(false);
   const published = await publish(h, publisher.workspaceToken, {
     expectedVersion: 0,
     idempotencyKey: "k-1",

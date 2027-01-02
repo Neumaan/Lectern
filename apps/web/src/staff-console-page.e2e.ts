@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { configHistoryResponseSchema, configPublishRequestSchema } from "@acme/api-contract";
 import { workspaceSessionCookie } from "@acme/auth";
-import { CONFIG_INTERNAL_PREFIX, defaultProductSettings, publicSettingsSchema } from "@acme/config";
+import {
+  CONFIG_INTERNAL_PREFIX,
+  defaultProductSettings,
+  publicContentPath,
+  publicContentSchema,
+  publicSettingsSchema,
+} from "@acme/config";
 import { localStack as local } from "@acme/local-stack";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { z } from "zod";
@@ -107,6 +113,26 @@ test("signed-out visitor redirects to /sign-in and cross-site forwarder is refus
   expect(await refused.text()).not.toContain(staffToken);
 });
 
+async function readPublicMarketing(request: APIRequestContext) {
+  return publicContentSchema.parse(await (await request.get(api + publicContentPath)).json()).marketing;
+}
+
+async function verifyReviewedMarketing(
+  page: Page,
+  request: APIRequestContext,
+  originalMarketing: Awaited<ReturnType<typeof readPublicMarketing>>,
+) {
+  await expect(page.getByText("appName", { exact: true })).toBeVisible();
+  await expect(page.getByText("billing", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Marketing preview" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Deck cover for review" })).toHaveAttribute(
+    "src",
+    /\/deck-cover\.webp$/u,
+  );
+  await expect(page.getByText("Annual", { exact: true })).toBeVisible();
+  expect(await readPublicMarketing(request)).toEqual(originalMarketing);
+}
+
 async function correctRejectedDraft(page: Page, baselineSettings: typeof defaultProductSettings) {
   await page.goto(`${workspace}/admin/config`);
   const draft = page.getByLabel("Settings JSON");
@@ -134,18 +160,24 @@ async function runPublishAndRollback(
   activeVersion: number,
 ) {
   const updatedAppName = "Lectern E2E Publish";
+  const originalMarketing = await readPublicMarketing(request);
+  const marketing = {
+    artwork: { src: "/deck-cover.webp", alt: "Deck cover for review" },
+    motionPreset: "still",
+    defaultBillingInterval: "annual",
+  };
   const { billing, draft } = await correctRejectedDraft(page, baselineSettings);
   billing.newSalesAllowed = !billing.newSalesAllowed;
-  await draft.fill(JSON.stringify({ ...baselineSettings, billing, appName: updatedAppName }, null, 2));
+  await draft.fill(JSON.stringify({ ...baselineSettings, billing, appName: updatedAppName, marketing }, null, 2));
   await page.locator("#staff-publish-reason").fill("E2E publish check");
   await page.getByRole("button", { name: "Review changes" }).click();
-  await expect(page.getByText("appName", { exact: true })).toBeVisible();
-  await expect(page.getByText("billing", { exact: true })).toBeVisible();
+  await verifyReviewedMarketing(page, request, originalMarketing);
   await page.getByRole("button", { name: "Publish version" }).click();
   await expect(page.getByText(/Published version v\d+\./u)).toBeVisible();
   expect(
     rpcBootstrapSchema.parse(await (await request.get(`${api}/rpc/workspace/bootstrap`)).json()).json.appName,
   ).toBe(updatedAppName);
+  expect(await readPublicMarketing(request)).toMatchObject(marketing);
   await page.getByRole("button", { name: "Repair delivery" }).click();
   await expect(page.getByText(/Public delivery is up to date at version v\d+\./u)).toBeVisible();
   await page.getByLabel("Source version").selectOption(String(activeVersion));
@@ -155,6 +187,7 @@ async function runPublishAndRollback(
   expect(
     rpcBootstrapSchema.parse(await (await request.get(`${api}/rpc/workspace/bootstrap`)).json()).json.appName,
   ).toBe(baselineSettings.appName);
+  expect(await readPublicMarketing(request)).toEqual(originalMarketing);
   return billing;
 }
 

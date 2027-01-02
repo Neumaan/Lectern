@@ -16,10 +16,12 @@ import { localStack } from "@acme/local-stack";
 
 export function loadPublicSiteEnv(env: NodeJS.ProcessEnv = process.env) {
   const site = parseSiteEnv(env);
-  const http = limitsFor("http", parseLimitsEnv(env));
+  const limits = parseLimitsEnv(env);
+  const http = limitsFor("http", limits);
   return {
     ...site,
     staging: env["APP_ENVIRONMENT"] === "staging",
+    sessionCheckDeadlineMs: limitsFor("workspaceAccess", limits).checkDeadlineMs,
     /** The page reads the published settings once each, within the deployment's HTTP deadline. */
     runtimeConfigDeadlineMs: http.deadlineMs,
     http,
@@ -42,7 +44,9 @@ export function loadSiteWorkerEnv(env: NodeJS.ProcessEnv = process.env) {
     settings.profile,
     `http://${localStack.guestHost}:${site.port}`,
   );
-  if (share.hostname === site.hostname || (settings.profile === "production" && share.protocol !== "https:")) {
+  const publicAlias = site.hostname === localStack.siteHost && share.hostname === localStack.host;
+  const sameHost = publicAlias || share.hostname === site.hostname;
+  if (sameHost || (settings.profile === "production" && share.protocol !== "https:")) {
     throw new Error("PUBLIC_SHARE_ORIGIN must use a separate host and HTTPS for hosted builds.");
   }
   const api = originSetting(env["PUBLIC_API_ORIGIN"], settings.profile, localOrigins.api);

@@ -1,7 +1,6 @@
-import { AUDIT_REASON_MAX_LENGTH, formatCopy, type PublicCopy } from "@acme/config";
+import { AUDIT_REASON_MAX_LENGTH, type PublicCopy, type UiLabels } from "@acme/config";
 import {
   Alert,
-  Badge,
   Button,
   Card,
   CardContent,
@@ -15,19 +14,19 @@ import {
 } from "@acme/ui";
 import type { ComponentProps, SubmitEvent } from "react";
 import type { ConfigHistory, ConfigReviewResponse } from "./staff-console-client.ts";
+import { MarketingPreview, ReviewChangesContent } from "./staff-marketing-preview.tsx";
 
 type BusyAction = "review" | "publish" | "rollback" | "repair" | "readiness" | undefined;
 
-function offerNames(copy: PublicCopy, { notForSale = [] }: ConfigReviewResponse) {
-  return notForSale.map(({ label, intervalMonths }) =>
-    intervalMonths === undefined
-      ? label
-      : formatCopy(copy.staffConsolePlanInterval, { plan: label, months: intervalMonths }),
-  );
-}
-
-function ReviewSummary({ copy, review }: { copy: PublicCopy; review: ConfigReviewResponse }) {
-  const notForSale = offerNames(copy, review);
+function ReviewSummary({
+  copy,
+  uiLabels,
+  review,
+}: {
+  copy: PublicCopy;
+  uiLabels: UiLabels;
+  review: ConfigReviewResponse;
+}) {
   return (
     <Card className="mt-4">
       <CardHeader>
@@ -37,24 +36,9 @@ function ReviewSummary({ copy, review }: { copy: PublicCopy; review: ConfigRevie
         </CardDescription>
       </CardHeader>
       <CardContent>
-        {notForSale.length > 0 && (
-          <Alert variant="warning" title={copy.staffConsoleNotForSale}>
-            {notForSale.join(", ")}
-          </Alert>
-        )}
-        {review.changedFields.length === 0 ? (
-          <p className="text-muted-foreground">{copy.staffConsoleNoChangesMessage}</p>
-        ) : (
-          <div>
-            <p className="text-sm font-medium">{copy.staffConsoleChangedFieldsLabel}</p>
-            <ul className="mt-2 flex flex-wrap gap-2">
-              {review.changedFields.map((field) => (
-                <li key={field}>
-                  <Badge variant="secondary">{field}</Badge>
-                </li>
-              ))}
-            </ul>
-          </div>
+        <ReviewChangesContent changedFields={review.changedFields} copy={copy} notForSale={review.notForSale} />
+        {review.changedFields.includes("marketing") && (
+          <MarketingPreview settings={review.candidate} uiLabels={uiLabels} />
         )}
       </CardContent>
     </Card>
@@ -124,6 +108,7 @@ function DraftJsonField(props: {
 
 type PublishCardProps = {
   copy: PublicCopy;
+  uiLabels: UiLabels;
   draft: string;
   publishReason: string;
   publishKey: string;
@@ -139,7 +124,7 @@ type PublishCardProps = {
 };
 
 export function PublishCard(props: PublishCardProps) {
-  const { copy, busy } = props;
+  const { copy, busy, uiLabels, review } = props;
   return (
     <Card>
       <CardHeader>
@@ -173,7 +158,7 @@ export function PublishCard(props: PublishCardProps) {
             publishEnabled={props.publishEnabled}
           />
         </form>
-        {props.review !== undefined && <ReviewSummary copy={copy} review={props.review} />}
+        {review !== undefined && <ReviewSummary copy={copy} review={review} uiLabels={uiLabels} />}
       </CardContent>
     </Card>
   );

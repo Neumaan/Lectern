@@ -3,6 +3,7 @@ import { defineConfig, envField } from "astro/config";
 import { localOrigins } from "@acme/config";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadPublicSiteEnv } from "./src/env.ts";
+import { publicContentRoutes } from "./src/lib/public-content-routes.ts";
 
 const settings = loadPublicSiteEnv();
 const { locale, direction } = settings.localization;
@@ -22,8 +23,11 @@ export const starlightOptions = {
       dir: direction,
     },
   },
-  pagefind: false,
-  components: { Head: fileURLToPath(new URL("./src/components/RuntimeHead.astro", import.meta.url)) },
+  pagefind: true,
+  components: {
+    Head: fileURLToPath(new URL("./src/components/RuntimeHead.astro", import.meta.url)),
+    ThemeProvider: fileURLToPath(new URL("./src/components/StarlightThemeProvider.astro", import.meta.url)),
+  },
 };
 
 export default defineConfig({
@@ -48,7 +52,7 @@ export default defineConfig({
       }),
     },
   },
-  integrations: [starlight(starlightOptions)],
+  integrations: [starlight(starlightOptions), publicContentRoutes],
   vite: {
     plugins: [
       {

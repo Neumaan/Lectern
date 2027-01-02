@@ -80,6 +80,19 @@ test("renders the published heading, language and not-found message", async () =
   expect(reports).toEqual([]);
 });
 
+test("renders the published copy when a newer API sends a label this Worker does not know", async () => {
+  const uiLabels = { ...published.content.uiLabels, dockPanel: "Dock panel" };
+  const api = await startApi((path, res) =>
+    json(res, path === publicLocalizationPath ? published.localization : { ...published.content, uiLabels }),
+  );
+  const { reports, report } = recorder();
+  const copy = createGuestCopyReader({ apiOrigin: api.origin, http, built, report });
+
+  expect(await copy.notFoundMessage()).toBe("Nothing at this address");
+  expect((await copy.unavailablePage()).heading).toBe("Shared decks rest here");
+  expect(reports).toEqual([]);
+});
+
 test("a failed read keeps the build's values after exactly one attempt and reports it", async () => {
   const api = await startApi((_path, res) => res.writeHead(503).end());
   const { reports, report } = recorder();

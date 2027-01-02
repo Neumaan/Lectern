@@ -1,12 +1,29 @@
 import { configErrorPayloadSchema } from "@acme/api-contract";
 import type { CatalogRefusal } from "@acme/billing";
-import { CONFIG_BILLING_ACCEPT } from "@acme/config";
+import {
+  billingCatalogFor,
+  CONFIG_BILLING_ACCEPT,
+  LABELS_MEDIA_TYPE,
+  MARKETING_MEDIA_TYPE,
+  type ProductSettings,
+} from "@acme/config";
 import { UpstreamFailure, ValidationFailure } from "@acme/errors";
 import type { FastifyRequest } from "fastify";
 
-/** An older staff page does not send this type, and its schemas refuse fields it does not know. */
+/** An older staff page does not send a profile type, and its schemas refuse fields it does not know. */
 export function acceptsBilling(request: FastifyRequest) {
-  return request.headers.accept === CONFIG_BILLING_ACCEPT;
+  const { accept } = request.headers;
+  return accept === CONFIG_BILLING_ACCEPT || accept === LABELS_MEDIA_TYPE || accept === MARKETING_MEDIA_TYPE;
+}
+
+export function requireRecommendedPlan(settings: ProductSettings) {
+  const key = settings.marketing?.recommendedPlan;
+  if (key == null || billingCatalogFor(settings).plans.some((plan) => plan.key === key)) return;
+  throw new ValidationFailure({
+    code: "VALIDATION_ERROR",
+    fields: ["marketing"],
+    issues: [{ path: "settings.marketing.recommendedPlan", message: "Choose a plan in the billing catalog." }],
+  });
 }
 
 /** A settings change left unpublished because Dodo did not confirm the billing catalog. */

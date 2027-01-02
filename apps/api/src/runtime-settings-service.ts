@@ -1,8 +1,8 @@
 import {
-  configPublishRequestSchema,
-  configRepairDeliveryRequestSchema,
-  configReviewRequestSchema,
-  configRollbackRequestSchema,
+  configPublishRequestSchema as publishRequestSchema,
+  configRepairDeliveryRequestSchema as repairDeliveryRequestSchema,
+  configReviewRequestSchema as reviewRequestSchema,
+  configRollbackRequestSchema as rollbackRequestSchema,
 } from "@acme/api-contract";
 import { checkCatalog, offersNotForSale, type BillingSettings } from "@acme/billing";
 import { canRepairConfigDelivery, evaluateConfigAccess, type ConfigAction, type ConfigActor } from "@acme/authz";
@@ -30,13 +30,9 @@ import {
 } from "@acme/db";
 import { ForbiddenFailure, NotFoundFailure, ValidationFailure } from "@acme/errors";
 import type { TenantId } from "@acme/ids";
-import { CatalogRefusedError } from "./catalog-refusal.ts";
+import { CatalogRefusedError, requireRecommendedPlan } from "./catalog-refusal.ts";
+import { requireVisibleLabels } from "./label-profile.ts";
 import type { DeliveryResult, PublicSettingsStore } from "./public-settings-store.ts";
-
-const publishRequestSchema = configPublishRequestSchema;
-const rollbackRequestSchema = configRollbackRequestSchema;
-const reviewRequestSchema = configReviewRequestSchema;
-const repairDeliveryRequestSchema = configRepairDeliveryRequestSchema;
 
 type ConfigCommandOutcome = {
   readonly status: "delivered" | "pending_delivery";
@@ -184,6 +180,7 @@ async function executeReview(
   const authorized = requireConfigAction(actor, "publish");
   const parsed = reviewRequestSchema.safeParse(raw);
   if (!parsed.success) throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["settings"] });
+  requireRecommendedPlan(parsed.data.settings);
   const active = await deps.database.withTenant(authorized.tenantId, (tx) =>
     getActiveConfigEnvelope(tx, authorized.tenantId),
   );
@@ -197,11 +194,12 @@ async function executeReview(
   };
 }
 
-async function executePublish(deps: ServiceDeps, actor: ConfigActor | undefined, raw: unknown) {
+async function executePublish(deps: ServiceDeps, actor: ConfigActor | undefined, raw: unknown, extended: boolean) {
   const authorized = requireConfigAction(actor, "publish");
   const parsed = publishRequestSchema.safeParse(raw);
   if (!parsed.success) throw new ValidationFailure({ code: "VALIDATION_ERROR", fields: ["publish"] });
   const input = parsed.data;
+  requireRecommendedPlan(input.settings);
   const requestHash = computeConfigRequestHash({
     operation: "publish",
     expectedVersion: input.expectedVersion,
@@ -215,7 +213,11 @@ async function executePublish(deps: ServiceDeps, actor: ConfigActor | undefined,
     input,
     () =>
       deps.database.withTenant(authorized.tenantId, (tx) =>
-        publishConfigVersion(tx, command, (active, next) => retainsBillingKeys(active ?? deps.initial, next)),
+        publishConfigVersion(tx, command, (active, next) => {
+          const current = active ?? deps.initial;
+          requireVisibleLabels(current?.uiLabels, extended);
+          return retainsBillingKeys(current, next);
+        }),
       ),
   );
   return finalizeDelivery(deps, authorized.tenantId, committed, true);
@@ -277,7 +279,8 @@ export function createRuntimeSettingsService(deps: ServiceDeps) {
     },
     review: (actor: ConfigActor | undefined, raw: unknown, includeOffers = false) =>
       executeReview(deps, actor, raw, includeOffers),
-    publish: (actor: ConfigActor | undefined, raw: unknown) => executePublish(deps, actor, raw),
+    publish: (actor: ConfigActor | undefined, raw: unknown, extended = false) =>
+      executePublish(deps, actor, raw, extended),
     rollback: (actor: ConfigActor | undefined, raw: unknown) => executeRollback(deps, actor, raw),
     repairDelivery: (actor: ConfigActor | undefined, raw: unknown = {}) => executeRepair(deps, actor, raw),
     resolveVersion(tenantId: TenantId, pinnedVersion?: number) {

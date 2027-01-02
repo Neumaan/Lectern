@@ -23,6 +23,7 @@ const edits: { [K in keyof Required<ProductSettings>]: ProductSettings[K] } = {
   branding: { faviconUrl: "/brand/icon.svg" },
   termsVersion: "2027-01",
   billing: { ...billingCatalogFor(current), newSalesAllowed: false },
+  marketing: { defaultBillingInterval: "annual" },
 };
 
 test("reports exactly the settings field an edit changes", () => {

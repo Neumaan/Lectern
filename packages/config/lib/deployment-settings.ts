@@ -215,7 +215,7 @@ export function parseWebEnv(env: EnvRecord): WebEnv {
 }
 
 /** The workspace Worker's runtime variables. The Worker reads the API origin from a binding, not a build define. */
-export function parseWorkspaceWorkerEnv(env: EnvRecord): { profile: Profile; apiOrigin: string } {
+export function parseWorkspaceWorkerEnv(env: EnvRecord) {
   const profile = resolveProfile(env);
   const apiOrigin = parseProfileSetting({
     name: "API_ORIGIN",
@@ -225,5 +225,13 @@ export function parseWorkspaceWorkerEnv(env: EnvRecord): { profile: Profile; api
     schema: deploymentUrl(env, httpOriginSchema),
     invalidDetail: "Must be an HTTP origin, and HTTPS in staging and production.",
   });
-  return { profile, apiOrigin };
+  const publicSiteOrigin = parseProfileSetting({
+    name: "PUBLIC_SITE_ORIGIN",
+    raw: env["PUBLIC_SITE_ORIGIN"],
+    localFallback: localOrigins.site,
+    profile,
+    schema: deploymentUrl(env, httpOriginSchema),
+    invalidDetail: "Must be an HTTP origin, and HTTPS in staging and production.",
+  });
+  return { profile, apiOrigin, publicSiteOrigin };
 }

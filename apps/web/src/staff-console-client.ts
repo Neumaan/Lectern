@@ -19,15 +19,16 @@ import {
 } from "@acme/api-contract";
 import {
   CONFIG_HISTORY_PATH,
-  CONFIG_BILLING_ACCEPT,
-  CONFIG_INTERNAL_PREFIX,
+  MARKETING_MEDIA_TYPE,
   CONFIG_PUBLISH_PATH,
   CONFIG_REPAIR_PATH,
   CONFIG_REVIEW_PATH,
   CONFIG_ROLLBACK_PATH,
   READINESS_PATH,
+  ignoreUnknownFields,
+  keepUnknownFields,
 } from "@acme/config";
-import { safeFetch, type RawResponse } from "@acme/http";
+import { safeFetch, type RawResponse, type SafeFetchJsonOptions } from "@acme/http";
 
 export type {
   ConfigCommandOutcome,
@@ -80,7 +81,7 @@ function decodeJson(bytes: Uint8Array): unknown {
 }
 
 function parseErrorPayload(bytes: Uint8Array) {
-  const parsed = configErrorPayloadSchema.safeParse(decodeJson(bytes), { jitless: true });
+  const parsed = ignoreUnknownFields(configErrorPayloadSchema).safeParse(decodeJson(bytes), { jitless: true });
   return parsed.success ? parsed.data : undefined;
 }
 
@@ -132,7 +133,7 @@ async function sendStaffRaw(
   const result = await safeFetch(new URL(path, window.location.origin).href, {
     method,
     headers: {
-      accept: path.startsWith(`${CONFIG_INTERNAL_PREFIX}/`) ? CONFIG_BILLING_ACCEPT : "application/json",
+      accept: path === READINESS_PATH || path === CONFIG_REPAIR_PATH ? "application/json" : MARKETING_MEDIA_TYPE,
     },
     ...(options.json === undefined ? {} : { json: options.json }),
     raw: true,
@@ -153,7 +154,7 @@ function actionError(bytes: Uint8Array) {
 async function sendStaffJson<T>(
   path: string,
   method: "GET" | "POST",
-  decode: (value: unknown) => T | undefined,
+  schema: SafeFetchJsonOptions<T>["schema"],
   options: StaffRequestOptions & {
     readonly json?: unknown;
     readonly okStatuses?: readonly number[];
@@ -167,24 +168,22 @@ async function sendStaffJson<T>(
   if (!okStatuses.includes(response.status)) {
     return actionError(response.bytes);
   }
-  const data = decode(decodeJson(response.bytes));
-  return data === undefined ? { kind: "error" } : { kind: "ok", data };
+  const parsed = schema.safeParse(decodeJson(response.bytes), { jitless: true });
+  return parsed.success ? { kind: "ok", data: parsed.data } : { kind: "error" };
 }
 
-/** Loads configuration history through the same-origin workspace-host forwarder. */
+/**
+ * Loads configuration history through the same-origin workspace-host forwarder. It keeps the settings this build
+ * does not know, because the publish form starts from them.
+ */
 export async function fetchConfigHistory(
   signal?: AbortSignal,
   deadlineMs = __SIGN_IN_HANDOFF_DEADLINE_MS__,
 ): Promise<ConfigHistoryResult> {
-  const result = await sendStaffJson(
-    CONFIG_HISTORY_PATH,
-    "GET",
-    (value) => {
-      const parsed = configHistoryResponseSchema.safeParse(value, { jitless: true });
-      return parsed.success ? parsed.data : undefined;
-    },
-    { deadlineMs, ...(signal === undefined ? {} : { signal }) },
-  );
+  const result = await sendStaffJson(CONFIG_HISTORY_PATH, "GET", keepUnknownFields(configHistoryResponseSchema), {
+    deadlineMs,
+    ...(signal === undefined ? {} : { signal }),
+  });
   return result.kind === "conflict" ? withRequestId("error", result.requestId) : result;
 }
 
@@ -202,15 +201,10 @@ export function reviewConfig(
   request: ConfigReviewRequest,
   options?: StaffRequestOptions,
 ): Promise<StaffActionResult<ConfigReviewResponse>> {
-  return sendStaffJson(
-    CONFIG_REVIEW_PATH,
-    "POST",
-    (value) => {
-      const parsed = configReviewResponseSchema.safeParse(value, { jitless: true });
-      return parsed.success ? parsed.data : undefined;
-    },
-    { ...options, json: request },
-  );
+  return sendStaffJson(CONFIG_REVIEW_PATH, "POST", ignoreUnknownFields(configReviewResponseSchema), {
+    ...options,
+    json: request,
+  });
 }
 
 function postConfigCommand(
@@ -218,15 +212,11 @@ function postConfigCommand(
   request: ConfigPublishRequest | ConfigRollbackRequest,
   options?: StaffRequestOptions,
 ): Promise<StaffActionResult<ConfigCommandOutcome>> {
-  return sendStaffJson(
-    path,
-    "POST",
-    (value) => {
-      const parsed = configCommandOutcomeSchema.safeParse(value, { jitless: true });
-      return parsed.success ? parsed.data : undefined;
-    },
-    { ...options, json: request, okStatuses: [200, 202] },
-  );
+  return sendStaffJson(path, "POST", ignoreUnknownFields(configCommandOutcomeSchema), {
+    ...options,
+    json: request,
+    okStatuses: [200, 202],
+  });
 }
 
 /** Publishes a new settings version with an optimistic expected version and idempotency key. */
@@ -250,15 +240,11 @@ export function repairConfigDelivery(
   request: ConfigRepairDeliveryRequest = {},
   options?: StaffRequestOptions,
 ): Promise<StaffActionResult<ConfigRepairOutcome>> {
-  return sendStaffJson(
-    CONFIG_REPAIR_PATH,
-    "POST",
-    (value) => {
-      const parsed = configRepairOutcomeSchema.safeParse(value, { jitless: true });
-      return parsed.success ? parsed.data : undefined;
-    },
-    { ...options, json: request, okStatuses: [200, 202] },
-  );
+  return sendStaffJson(CONFIG_REPAIR_PATH, "POST", ignoreUnknownFields(configRepairOutcomeSchema), {
+    ...options,
+    json: request,
+    okStatuses: [200, 202],
+  });
 }
 
 /** Checks database readiness through the staff-only `/readyz` forwarder. */

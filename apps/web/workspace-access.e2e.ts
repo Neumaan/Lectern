@@ -69,7 +69,7 @@ test("approved navigation works without JavaScript and opaque 404s match", async
     expect((await page.reload())?.status()).toBe(404);
     expect(unavailablePage).toContain("<h1>Page not found</h1>");
 
-    const publicSite = `http://${local.host}:${local.ports.site}`;
+    const publicSite = `http://${local.siteHost}:${local.ports.site}`;
     const guest = `http://${local.guestHost}:${local.ports.site}`;
     expect(await client.cookies(workspace)).toEqual([
       expect.objectContaining({ httpOnly: true, domain: local.workspaceHost }),

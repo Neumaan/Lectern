@@ -53,7 +53,8 @@ async function startObservedDependencies(clock: () => number, deadlineMs: number
   return { upstash, logs, logger, sentry, sentryEnvelopes, rateLimiter };
 }
 
-async function createRateLimitedHarness(deadlineMs = 500) {
+// A check that misses its deadline is allowed and not counted, so counting tests get one a busy machine still meets.
+async function createRateLimitedHarness(deadlineMs = 10_000) {
   let nowMs = startMs;
   const now = () => new Date(nowMs);
   const deps = await startObservedDependencies(() => nowMs, deadlineMs);

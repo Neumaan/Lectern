@@ -69,12 +69,7 @@ test("loads saved theme, mirrors cookie, saves updates and uses published copy",
       preferencesSavedMessage: "Changes saved",
     },
   };
-  const updates: string[] = [];
-  harness.respondWith(async (req) => {
-    if (req.url.endsWith("/preferences/get")) return rpcJson(defaultPrefs);
-    updates.push(await req.text());
-    return rpcJson({ ...defaultPrefs, theme: "dark" });
-  }, custom);
+  const updates = recordPreferenceUpdates({ theme: "dark" }, custom);
   renderPreferences();
   const darkRadio = await screen.findByRole("radio", { name: "Night" });
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Display settings");
@@ -90,12 +85,7 @@ test("loads saved theme, mirrors cookie, saves updates and uses published copy",
 });
 
 test("formats preview date and number, saves regional formatting and rejects invalid values", async () => {
-  const updates: string[] = [];
-  harness.respondWith(async (req) => {
-    if (req.url.endsWith("/preferences/get")) return rpcJson(defaultPrefs);
-    updates.push(await req.text());
-    return rpcJson({ ...defaultPrefs, regionalLocale: "de-DE", timeZone: "Asia/Tokyo" });
-  });
+  const updates = recordPreferenceUpdates({ regionalLocale: "de-DE", timeZone: "Asia/Tokyo" });
   renderPreferences();
   const localeInput = await screen.findByLabelText<HTMLInputElement>(
     defaultPublicContent.copy.regionalLocaleLabel,
@@ -204,3 +194,16 @@ test("renders RateLimitNotice on 429 during save and keeps draft", async () => {
   await waitFor(() => expectRateLimitedAlert(screen.getByRole("alert")));
   expect(darkRadio.getAttribute("aria-checked")).toBe("true");
 });
+
+function recordPreferenceUpdates(
+  change: { theme: "dark" } | { regionalLocale: string; timeZone: string },
+  custom = defaultPublicContent,
+) {
+  const updates: string[] = [];
+  harness.respondWith(async (req) => {
+    if (req.url.endsWith("/preferences/get")) return rpcJson(defaultPrefs);
+    updates.push(await req.text());
+    return rpcJson({ ...defaultPrefs, ...change });
+  }, custom);
+  return updates;
+}

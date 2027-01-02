@@ -1,6 +1,9 @@
 import type { ConfigActor } from "@acme/authz";
 import {
   CONFIG_HISTORY_PATH,
+  CONFIG_BILLING_ACCEPT,
+  LABELS_MEDIA_TYPE,
+  MARKETING_MEDIA_TYPE,
   CONFIG_PUBLISH_PATH,
   CONFIG_REPAIR_PATH,
   CONFIG_REVIEW_PATH,
@@ -52,6 +55,9 @@ function sendOutcome<T extends { status: string }>(reply: FastifyReply, outcome:
   return reply.code(outcome.status === "delivered" ? 200 : 202).send(outcome);
 }
 
+const isExtendedAccept = (accept: string | undefined) =>
+  accept === LABELS_MEDIA_TYPE || accept === MARKETING_MEDIA_TYPE;
+
 export function registerConfigRoutes(
   api: ConfigRouteHost,
   service: RuntimeSettingsService,
@@ -63,7 +69,8 @@ export function registerConfigRoutes(
 
   api.get(CONFIG_HISTORY_PATH, async (request, reply) => {
     const actor = await guard(request, reply, { permission: "config:history", effect: "read" });
-    return actor ? service.getHistory(actor, acceptsBilling(request)) : reply;
+    const accept = request.headers.accept;
+    return actor ? service.getHistory(actor, accept === CONFIG_BILLING_ACCEPT || isExtendedAccept(accept)) : reply;
   });
 
   // A review changes nothing, so it does not ask for a recent second factor.
@@ -74,7 +81,9 @@ export function registerConfigRoutes(
 
   api.post(CONFIG_PUBLISH_PATH, async (request, reply) => {
     const actor = await guard(request, reply, { permission: "config:publish", effect: "change" });
-    return actor ? sendOutcome(reply, await service.publish(actor, request.body)) : reply;
+    return actor
+      ? sendOutcome(reply, await service.publish(actor, request.body, isExtendedAccept(request.headers.accept)))
+      : reply;
   });
 
   api.post(CONFIG_ROLLBACK_PATH, async (request, reply) => {

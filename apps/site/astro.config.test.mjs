@@ -32,7 +32,7 @@ test("pins the Starlight shell, workspace link default, and strict preview ports
   vi.stubEnv("APP_PROFILE", "local");
   const loaded = await import("./astro.config.mjs");
   const config = loaded.default;
-  expect(config.site).toBe("http://127.0.0.1:4321");
+  expect(config.site).toBe("http://site.workspace.localhost:4321");
   expect(config.prefetch).toBe(false);
   expect(config.vite).toEqual({
     plugins: [expect.objectContaining({ name: "site-native-markdown", enforce: "pre" })],
@@ -44,7 +44,11 @@ test("pins the Starlight shell, workspace link default, and strict preview ports
     preview: { strictPort: true },
   });
   const integrations = config.integrations ?? [];
-  expect(integrations).toHaveLength(1);
+  expect(integrations).toHaveLength(2);
+  const publicContent = integrations[1];
+  expect(publicContent && !Array.isArray(publicContent) ? publicContent.name : undefined).toBe(
+    "site-public-content-routes",
+  );
   const integration = integrations[0];
   expect(integration && !Array.isArray(integration) ? integration.name : undefined).toBe("@astrojs/starlight");
   const { locales, ...options } = loaded.starlightOptions;
@@ -53,8 +57,11 @@ test("pins the Starlight shell, workspace link default, and strict preview ports
     customCss: ["@acme/ui/tokens.css"],
     expressiveCode: false,
     favicon: "/favicon.png",
-    pagefind: false,
-    components: { Head: join(import.meta.dirname, "src", "components", "RuntimeHead.astro") },
+    pagefind: true,
+    components: {
+      Head: join(import.meta.dirname, "src", "components", "RuntimeHead.astro"),
+      ThemeProvider: join(import.meta.dirname, "src", "components", "StarlightThemeProvider.astro"),
+    },
   });
   expect({ lang: locales.root.lang, dir: locales.root.dir }).toEqual({ lang: "en-US", dir: "ltr" });
 });
@@ -144,7 +151,7 @@ test("validates PUBLIC_WORKSPACE_URL strictly as an HTTP(S) URL", async () => {
   vi.stubEnv("APP_PROFILE", "local");
   vi.stubEnv("PUBLIC_WORKSPACE_URL", "https://slides.example/app");
   const loaded = await import("./astro.config.mjs");
-  expect(loaded.default.site).toBe("http://127.0.0.1:4321");
+  expect(loaded.default.site).toBe("http://site.workspace.localhost:4321");
   for (const workspaceUrl of [
     "xhttp://slides.example",
     "httpsfoo://slides.example",

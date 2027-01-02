@@ -17,6 +17,7 @@ import { registerDatabaseRoutes, registerOptionalRoutes, type ApiRouteOptions } 
 import { bindShutdown, loadApiStartup, type SignalHost } from "./api-startup.ts";
 import { createBillingNotices, type BillingEmailConfig } from "./billing-notices.ts";
 import { resolveRequestId, sendSanitizedFastifyError } from "./error-handler.ts";
+import { sendLabelProfile } from "./label-profile.ts";
 import { livenessPath, readinessHandler, readinessPath } from "./probes.ts";
 import {
   createPublicRequestHook,
@@ -147,6 +148,7 @@ export function createApi(logger = createLogger(), options: ApiOptions = {}) {
   });
   api.setErrorHandler((error, request, reply) => sendSanitizedFastifyError(error, request.id, request.log, reply));
   attachSentryHooks(api, options.sentry);
+  api.addHook("onSend", sendLabelProfile);
   const handler = createPublicRpcHandler(store, options.extraRouter);
   api.addHook(
     "onRequest",

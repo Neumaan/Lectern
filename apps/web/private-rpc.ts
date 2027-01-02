@@ -1,8 +1,8 @@
 import { isPrivateRpcPath, privateAccessErrors, privateRpcPrefix } from "@acme/api-contract";
-import { workspaceCookieAuthorization, workspaceSessionTiming } from "@acme/auth";
+import { workspaceSessionTiming } from "@acme/auth";
 import { safeFetch, type RawResponse } from "@acme/http";
 import { copyResponseHeaders, pickHeaders, readCappedBody } from "./proxy-headers.ts";
-import { sameOrigin } from "./sign-in-session.ts";
+import { workspaceRequestCredentials } from "./sign-in-session.ts";
 
 /** A renewed session: the credential for the API, and the cookie that installs it in the browser. */
 type RenewedSession = { authorization: string; cookie: string };
@@ -37,8 +37,7 @@ type AuthorizedTarget = { upstream: URL; authorization: string; secure: boolean 
 
 function authorizePrivateRpc(target: PrivateRpcTarget, request: Request): AuthorizedTarget | Response {
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
-  const origin = sameOrigin(request);
-  const authorization = workspaceCookieAuthorization(request.headers.get("cookie") ?? undefined);
+  const { origin, authorization } = workspaceRequestCredentials(request);
   if (origin === undefined || authorization === undefined) {
     return jsonError(privateAccessErrors.unauthorized, 401);
   }

@@ -1,14 +1,10 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "../playwright/workspace.ts";
-import { localStack as local } from "@acme/local-stack";
-import { defaultProductSettings, defaultPublicContent } from "@acme/config";
+import { defaultProductSettings, defaultPublicContent, localOrigins } from "@acme/config";
 import { z } from "zod";
 import { sellablePlans } from "../fakes/dodo.ts";
 
-const api = `http://${local.host}:${local.ports.api}`;
-const web = `http://${local.workspaceHost}:${local.ports.web}`;
-const site = `http://${local.host}:${local.ports.site}`;
-const share = `http://${local.guestHost}:${local.ports.site}`;
+const { api, workspace: web, site, guest: share } = localOrigins;
 const guestCopy = { guestUnavailableHeading: "Decks rest here", notFoundSiteMessage: "Nothing at this address" };
 const titleTemplate = "{appName}: {heading}";
 const changedSettings = {

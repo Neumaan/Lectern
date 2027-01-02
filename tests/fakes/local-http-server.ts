@@ -28,3 +28,12 @@ export function createLocalHttpServerHarness() {
     },
   };
 }
+
+export function delayedOk(delayMs: number) {
+  return (_req: IncomingMessage, res: ServerResponse) => {
+    setTimeout(() => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: true }));
+    }, delayMs);
+  };
+}

@@ -3,6 +3,7 @@ import billingCopyDefaults from "../defaults/billing-copy.json" with { type: "js
 import contentDefaults from "../defaults/content.json" with { type: "json" };
 import signInDefaults from "../defaults/sign-in.json" with { type: "json" };
 import { copyTokenPattern, publicCopySchema, safeTextSchema, templateTextSchema } from "./content-copy.ts";
+import { marketingSettingsSchema } from "./marketing.ts";
 
 export { publicCopySchema } from "./content-copy.ts";
 
@@ -92,6 +93,17 @@ export const signInCopySchema = z
 /** Accessible names and visible labels of the shared UI kit. */
 export const uiLabelsSchema = z
   .object({
+    siteSignIn: label,
+    siteGetStarted: label,
+    siteSignInHelp: safeTextSchema(400),
+    staffConsoleMarketingPreviewHeading: label,
+    staffConsoleNoArtworkMessage: safeTextSchema(120),
+    staffConsoleMotionPresetLabel: label,
+    staffConsoleMotionStoryLabel: label,
+    staffConsoleMotionStillLabel: label,
+    staffConsoleDefaultIntervalLabel: label,
+    staffConsoleIntervalAnnualLabel: label,
+    staffConsoleIntervalMonthlyLabel: label,
     close: label,
     back: label,
     loading: label,
@@ -137,12 +149,67 @@ export const uiLabelsSchema = z
   })
   .strict();
 
+/** The original JSON representation has a fixed key set. Add future labels only to uiLabelsSchema. */
+const originalLabelNames: ReadonlySet<string> = new Set([
+  "close",
+  "back",
+  "loading",
+  "selectDate",
+  "previous",
+  "next",
+  "previousPage",
+  "nextPage",
+  "morePages",
+  "pagination",
+  "breadcrumb",
+  "more",
+  "toggleSidebar",
+  "copy",
+  "copyCode",
+  "copied",
+  "filterRows",
+  "selectAllRows",
+  "messages",
+  "jumpToLatest",
+  "details",
+  "trace",
+  "resizePanels",
+  "resizeDrawer",
+  "searchCommands",
+  "noCommands",
+  "noMatches",
+  "carousel",
+  "slide",
+  "calendarNavigation",
+  "previousMonth",
+  "nextMonth",
+  "sidebar",
+  "removeItem",
+  "messageFrom",
+  "selectRow",
+  "pageOfTotal",
+  "slidePosition",
+  "sliderThumb",
+  "labelledSliderThumb",
+  "otpDigit",
+  "labelledOtpDigit",
+] satisfies (keyof UiLabels)[]);
+
+export function isOriginalUiLabel(key: string) {
+  return originalLabelNames.has(key);
+}
+
+export function originalUiLabels<T>(labels: Record<string, T>) {
+  return Object.fromEntries(Object.entries(labels).filter(([key]) => isOriginalUiLabel(key)));
+}
+
 export const publicContentSchema = z
   .object({
     navigation: publicNavigationSchema,
     copy: publicCopySchema,
     signIn: signInCopySchema,
     uiLabels: uiLabelsSchema,
+    marketing: marketingSettingsSchema.optional(),
   })
   .strict();
 
@@ -157,7 +224,9 @@ export type SignInCopy = z.infer<typeof signInCopySchema>;
 export type UiLabels = z.infer<typeof uiLabelsSchema>;
 export type PublicContent = z.infer<typeof publicContentSchema>;
 export type ContentOverrides = {
-  [S in keyof PublicContent]?: { [K in keyof PublicContent[S]]?: PublicContent[S][K] | undefined } | undefined;
+  [S in Exclude<keyof PublicContent, "marketing">]?:
+    | { [K in keyof PublicContent[S]]?: PublicContent[S][K] | undefined }
+    | undefined;
 };
 
 export const defaultPublicContent: PublicContent = publicContentSchema.parse(

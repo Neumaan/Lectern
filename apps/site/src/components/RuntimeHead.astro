@@ -12,109 +12,18 @@ applyTitleTemplate(Astro.locals.starlightRoute, {
 <Head />
 
 <script>
-  import { APP_ROUTES, PUBLIC_SITE_ROUTE_METADATA, publicSiteRouteSchema } from "@acme/config";
   import { PUBLIC_API_ORIGIN } from "astro:env/client";
-  import { applyBranding } from "./runtime-branding.ts";
-  import {
-    applyDocumentTitle,
-    applyStarlightLabels,
-    updateAriaLabel,
-    updateDescription,
-    updateLinkVisibility,
-    updateLocalization,
-    updateText,
-  } from "./runtime-copy.ts";
-  import { readRuntimeSettings } from "./runtime-settings.ts";
+  import { refreshRuntimeConfig } from "../lib/runtime-config-client.ts";
+  import { alignSearchButtonLabels } from "../lib/help-search.ts";
 
-  /** `limitsFor("http").deadlineMs` of the deployment, passed in by the build. */
   declare const __RUNTIME_CONFIG_DEADLINE_MS__: number;
-  /** `copy.titleTemplate` of the build's settings, passed in by the build. */
   declare const __BUILT_TITLE_TEMPLATE__: string;
-  // The page already shows the built defaults, so a slow or failed read keeps them rather than retrying.
-  const readBudget = { deadlineMs: __RUNTIME_CONFIG_DEADLINE_MS__, maxAttempts: 1 } as const;
 
-  function applyTextMap(selector: string, attribute: string, values: Readonly<Record<string, string>>) {
-    for (const element of document.querySelectorAll(selector)) {
-      const key = element.getAttribute(attribute);
-      const value = key === null ? undefined : values[key];
-      if (value !== undefined) updateText(element, value);
-    }
-  }
+  void refreshRuntimeConfig({
+    apiOrigin: PUBLIC_API_ORIGIN,
+    budget: { deadlineMs: __RUNTIME_CONFIG_DEADLINE_MS__, maxAttempts: 1 },
+    builtTitleTemplate: __BUILT_TITLE_TEMPLATE__,
+  });
 
-  function applyNavLabels(navigation: Readonly<Record<string, string>>) {
-    for (const element of document.querySelectorAll("[data-config-nav-label]")) {
-      const key = element.getAttribute("data-config-nav-label");
-      const value = key === null ? undefined : navigation[key];
-      if (value !== undefined) updateAriaLabel(element, value);
-    }
-  }
-
-  function applyNotFoundCopy(copy: Readonly<Record<string, string>>) {
-    const heading = document.querySelector("main h1");
-    if (heading?.textContent?.trim() !== "404") return;
-    const notFoundBody = document.querySelector("main .sl-markdown-content p");
-    const message = copy["notFoundSiteMessage"];
-    if (message) updateText(notFoundBody, message);
-  }
-
-  function applyRouteMetadata(copy: Readonly<Record<string, string>>) {
-    const rawRoute = window.location.pathname.replace(/\/$/u, "") || APP_ROUTES.home;
-    const parsedRoute = publicSiteRouteSchema.safeParse(rawRoute);
-    if (!parsedRoute.success) {
-      applyNotFoundCopy(copy);
-      return;
-    }
-    const keys = PUBLIC_SITE_ROUTE_METADATA[parsedRoute.data];
-    const nextTitle = copy[keys.titleKey];
-    const nextDesc = copy[keys.descKey];
-    if (nextTitle) updateText(document.querySelector("main h1"), nextTitle);
-    if (nextDesc) updateDescription(document, nextDesc);
-  }
-
-  function applyContent(content: {
-    navigation: Record<string, string> & { skipToContentLabel: string };
-    copy: Record<string, string>;
-    uiLabels: { previous: string; next: string };
-  }) {
-    applyTextMap("[data-config-copy]", "data-config-copy", content.copy);
-    applyTextMap("[data-config-nav]", "data-config-nav", content.navigation);
-    applyNavLabels(content.navigation);
-    applyStarlightLabels(document, {
-      skipToContentLabel: content.navigation.skipToContentLabel,
-      previous: content.uiLabels.previous,
-      next: content.uiLabels.next,
-    });
-    applyRouteMetadata(content.copy);
-  }
-
-  function applyFeatures(features: { helpPage: boolean }) {
-    for (const link of document.querySelectorAll<HTMLAnchorElement>("a[href]")) {
-      const target = URL.parse(link.href, window.location.origin);
-      if (!target || target.origin !== window.location.origin) continue;
-      const normalized = target.pathname.replace(/\/$/u, "") || APP_ROUTES.home;
-      if (normalized !== APP_ROUTES.help) continue;
-      updateLinkVisibility(link, features.helpPage);
-    }
-  }
-
-  function applyLocalization(localization: { locale: string; direction: "ltr" | "rtl" }) {
-    updateLocalization(document, localization);
-  }
-
-  async function refreshRuntimeConfig() {
-    const { branding, content, features, localization } = await readRuntimeSettings({
-      apiOrigin: PUBLIC_API_ORIGIN,
-      budget: readBudget,
-      // Browser code has no `@acme/logger`, so each fallback goes to the page's error reporting (D-037).
-      report: (error) => reportError(error),
-    });
-    if (localization) applyLocalization(localization);
-    if (content) applyContent(content);
-    if (features) applyFeatures(features);
-    if (branding) applyBranding(document, branding);
-    // The heading and product name are the published ones now, or the build's where a read failed.
-    applyDocumentTitle(document, content ? content.copy.titleTemplate : __BUILT_TITLE_TEMPLATE__);
-  }
-
-  void refreshRuntimeConfig();
+  alignSearchButtonLabels();
 </script>

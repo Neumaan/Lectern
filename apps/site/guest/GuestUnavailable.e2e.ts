@@ -1,11 +1,10 @@
-import { defaultPublicContent } from "@acme/config";
-import { localStack } from "@acme/local-stack";
+import { defaultPublicContent, localOrigins } from "@acme/config";
 import { expect, test } from "@playwright/test";
 
 test("renders the guest unavailable state on direct visits and refreshes", async ({ page }) => {
   const path = "/unavailable-artifact/unavailable-content";
-  const share = `http://${localStack.guestHost}:${localStack.ports.site}`;
-  const publicSite = `http://${localStack.host}:${localStack.ports.site}`;
+  const share = localOrigins.guest;
+  const publicSite = localOrigins.site;
   for (const origin of [share, publicSite, share]) {
     const response = await page.goto(origin + path);
     expect(response?.status()).toBe(404);
