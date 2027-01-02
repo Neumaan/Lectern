@@ -1,5 +1,5 @@
 import {
-  APP_ROUTES,
+  CHOOSE_ONBOARDING_PATH,
   billingCatalogFor,
   defaultLocalization,
   marketingSettingsFor,
@@ -96,12 +96,18 @@ export function formatUsdCents(cents: number, locale: string = defaultLocalizati
   return `${sign}$${formattedDollars}.${String(remainder).padStart(2, "0")}`;
 }
 
-/**
- * Intentionally points to `/sign-up` without query params per Phase 6 Q22
- * until Phase 8 Ticket 02 implements the workspace choice handoff endpoint.
- */
-export function pricingActionHref(workspaceUrl: string): string {
-  return new URL(APP_ROUTES.signUp, workspaceUrl).href;
+/** Carries only plan and interval keys to the workspace for validation. */
+export function pricingActionHref(
+  workspaceUrl: string,
+  plan?: string,
+  interval: BillingInterval = "monthly",
+): string {
+  const url = new URL(CHOOSE_ONBOARDING_PATH, workspaceUrl);
+  if (plan) {
+    url.searchParams.set("plan", plan);
+    url.searchParams.set("interval", interval);
+  }
+  return url.href;
 }
 
 function toIntervalView(
@@ -191,6 +197,21 @@ function toCreditPackView(pack: CatalogPack, locale: string): PricingCreditPackV
   };
 }
 
+function visiblePlanCards(
+  plans: BillingCatalog["plans"],
+  recommendedPlan: string | null,
+  workspaceUrl: string,
+  locale: string,
+): PricingPlanCardView[] {
+  return plans
+    .filter((plan) => plan.visible)
+    .toSorted((left, right) => left.order - right.order)
+    .map((plan) => {
+      const interval = plan.prices.some((price) => price.intervalMonths === 1) ? "monthly" : "annual";
+      return toPlanCardView(plan, recommendedPlan, pricingActionHref(workspaceUrl, plan.key, interval), locale);
+    });
+}
+
 export function buildPricingPageModel({
   settings,
   plansCatalog,
@@ -201,17 +222,11 @@ export function buildPricingPageModel({
   const marketing = marketingSettingsFor(settings, catalog.plans);
   const actionHref = pricingActionHref(workspaceUrl);
   const resolvedLocale = locale ?? projectPublicLocalization(settings).locale;
-
-  const plans = catalog.plans
-    .filter((plan) => plan.visible)
-    .toSorted((left, right) => left.order - right.order)
-    .map((plan) => toPlanCardView(plan, marketing.recommendedPlan, actionHref, resolvedLocale));
-
+  const plans = visiblePlanCards(catalog.plans, marketing.recommendedPlan, workspaceUrl, resolvedLocale);
   const creditPacks = catalog.packs
     .filter((pack) => pack.visible)
     .toSorted((left, right) => left.order - right.order)
     .map((pack) => toCreditPackView(pack, resolvedLocale));
-
   const buyerCountries = [...marketing.countries];
 
   return {

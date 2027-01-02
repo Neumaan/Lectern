@@ -93,8 +93,22 @@ test("pending order with a payment reference syncs and becomes confirmed once Do
   });
   seedPaidPlan(dodo, { orderId, tenantId: owner.tenantId, subId: "sub_sync_confirm", payId: "pay_sync_confirm" });
   const status = await checkStatus(owner.tenantId, orderId);
-  expect(status).toEqual({ orderId, status: "confirmed", kind: "plan", planKey: "starter", intervalMonths: 1 });
-  expect(Object.keys(status ?? {}).toSorted()).toEqual(["intervalMonths", "kind", "orderId", "planKey", "status"]);
+  expect(status).toEqual({
+    orderId,
+    status: "confirmed",
+    kind: "plan",
+    planKey: "starter",
+    intervalMonths: 1,
+    initialSubscription: true,
+  });
+  expect(Object.keys(status ?? {}).toSorted()).toEqual([
+    "initialSubscription",
+    "intervalMonths",
+    "kind",
+    "orderId",
+    "planKey",
+    "status",
+  ]);
   const serialized = JSON.stringify(status);
   for (const s of ["starter-1", "buyer-secret@example.com", "1500", "cks_status_"])
     expect(serialized).not.toContain(s);
@@ -114,7 +128,14 @@ test("failed payment returns failed and grants nothing", async () => {
     metadata: { order_id: orderId, tenant_id: owner.tenantId },
   });
   const status = await checkStatus(owner.tenantId, orderId);
-  expect(status).toEqual({ orderId, status: "failed", kind: "plan", planKey: "starter", intervalMonths: 1 });
+  expect(status).toEqual({
+    orderId,
+    status: "failed",
+    kind: "plan",
+    planKey: "starter",
+    intervalMonths: 1,
+    failureReason: "failed",
+  });
   expect((await database.withTenant(owner.tenantId, (tx) => readWallet(tx, baseTime))).available).toBe(0);
 }, 30_000);
 
@@ -143,7 +164,7 @@ test("works without syncPurchase and returns packKey without plan fields for pac
   clock.set(new Date(baseTime.getTime() + 60 * 60_000));
   expect(await readOrderStatus({ database, now: clock.now }, owner.tenantId, orderId)).toEqual({
     orderId,
-    status: "failed",
+    status: "pending",
     kind: "pack",
     packKey: "small",
   });
@@ -195,7 +216,14 @@ test("open order with no local payment recovers a missing webhook via listCustom
     orderId,
   );
   expect(seenCustomerIds).toEqual(["cus_recover_1"]);
-  expect(status).toEqual({ orderId, status: "confirmed", kind: "plan", planKey: "starter", intervalMonths: 1 });
+  expect(status).toEqual({
+    orderId,
+    status: "confirmed",
+    kind: "plan",
+    planKey: "starter",
+    intervalMonths: 1,
+    initialSubscription: true,
+  });
   expect(JSON.stringify(status)).not.toContain("cus_recover_1");
   expect(JSON.stringify(status)).not.toContain("buyer-secret@example.com");
   expect((await database.withTenant(owner.tenantId, (tx) => readWallet(tx, baseTime))).available).toBe(300);

@@ -11,9 +11,21 @@ function renderPlanCard(name: string, attrs: string): string {
       <small data-plan-annual-detail hidden></small>
       <small data-plan-savings hidden></small>
       <small data-plan-tax></small>
+      <a data-plan-choice href="https://app.example.test/onboarding/choose?plan=${name}&interval=monthly">Choose</a>
     </article>
   `;
 }
+
+test("carries the displayed interval to the workspace handoff", () => {
+  const root = renderPricingDom();
+  const cleanup = initPricingToggle(root);
+  requireEl<HTMLButtonElement>(root, '[data-billing-toggle="annual"]').click();
+  const action = requireEl<HTMLAnchorElement>(root, '[data-plan-card="starter"] [data-plan-choice]');
+  expect(new URL(action.href).searchParams.get("interval")).toBe("annual");
+  requireEl<HTMLButtonElement>(root, '[data-billing-toggle="monthly"]').click();
+  expect(new URL(action.href).searchParams.get("interval")).toBe("monthly");
+  cleanup();
+});
 
 function renderPricingDom(initialInterval: "monthly" | "annual" = "monthly"): HTMLElement {
   const container = document.createElement("div");

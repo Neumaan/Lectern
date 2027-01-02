@@ -1,5 +1,32 @@
 export { billingCatalogFor, retainsBillingKeys } from "./lib/plans.ts";
 export {
+  creationCopySchema,
+  creationCopyOverridesSchema,
+  defaultCreationCopy,
+  mergeCreationCopy,
+  type CreationCopy,
+} from "./lib/creation-copy.ts";
+export {
+  onboardingCopySchema,
+  onboardingCopyOverridesSchema,
+  defaultOnboardingCopy,
+  type OnboardingCopy,
+} from "./lib/onboarding-copy.ts";
+export {
+  onboardingChoiceSchema,
+  rememberedPriceSchema,
+  rememberedChoicesSchema,
+  type RememberedChoices,
+} from "./lib/remembered-choices.ts";
+export { checkoutPollingSchema, defaultCheckoutPolling, type CheckoutPolling } from "./lib/checkout-polling.ts";
+export {
+  onboardingPolicySchema,
+  onboardingOverridesSchema,
+  onboardingPolicyFor,
+  defaultOnboardingPolicy,
+  type OnboardingPolicy,
+} from "./lib/onboarding.ts";
+export {
   copyOverridesSchema,
   defaultPublicContent,
   formatCopy,
@@ -148,6 +175,8 @@ export {
   PUBLIC_SITE_ROUTE_METADATA,
   READINESS_PATH,
   SESSION_STATUS_PATH,
+  CHOOSE_ONBOARDING_PATH,
+  REMEMBERED_CHOICES_PATH,
   sessionStatusSchema,
   SIGN_IN_SESSION_PATH,
   SIGN_IN_SESSION_REVERIFY_PATH,

@@ -13,7 +13,7 @@ export type CheckoutResult =
   | {
       status: "refused";
       /** `checkout_closed` means that this request key is used up, so buying needs a new one. */
-      reason: "sales_closed" | "not_for_sale" | "checkout_closed" | "paid_access_required";
+      reason: "sales_closed" | "not_for_sale" | "checkout_closed" | "paid_access_required" | "pending_purchase";
     };
 
 export type CheckoutOptions = DodoWriter & {
@@ -68,6 +68,16 @@ async function placeOrder(
   if (first !== undefined) {
     assertSameChoice(first, chosen);
     return { order: first, customerId };
+  }
+  if (chosen.kind === "plan") {
+    const [pending] = await tx.execute(
+      `SELECT o.id FROM app.billing_orders AS o WHERE o.tenant_id = app.current_tenant_id()
+        AND o.kind IN ('plan', 'upgrade') AND o.status = 'open'
+        AND COALESCE((SELECT p.status FROM app.payments AS p WHERE p.tenant_id = o.tenant_id
+          AND p.order_id = o.id ORDER BY (p.status = 'succeeded') DESC, p.charged_at DESC LIMIT 1),
+          'processing') NOT IN ('failed', 'cancelled') LIMIT 1`,
+    );
+    if (pending !== undefined) return { refused: "pending_purchase" as const };
   }
   if (requirePaidAccess !== undefined) {
     const state = await readSubscriptionState(tx, { graceDays: requirePaidAccess.graceDays, now });

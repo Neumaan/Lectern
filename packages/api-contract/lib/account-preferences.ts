@@ -15,6 +15,7 @@ import { billingContract, billingReadPaths } from "./billing.ts";
 import { contractErrors } from "./errors.ts";
 import { serviceContractErrors } from "./config-contract.ts";
 import { privateRpcPrefix } from "./private-rpc-paths.ts";
+import { unfinishedBriefContract, unfinishedBriefReadPath } from "./unfinished-brief.ts";
 
 const preferencesPath = `${privateRpcPrefix}/account/preferences` as const;
 const profilePath = `${privateRpcPrefix}/account/profile` as const;
@@ -23,6 +24,7 @@ const profileReadPath = `${profilePath}/get` as const;
 const privateRpcReadPaths: ReadonlySet<string> = new Set([
   preferencesReadPath,
   profileReadPath,
+  unfinishedBriefReadPath,
   ...billingReadPaths,
 ]);
 
@@ -85,6 +87,7 @@ const emailVerifyInputSchema = z.strictObject({
 export const privateAccountContract = {
   billing: billingContract,
   account: {
+    brief: unfinishedBriefContract,
     preferences: {
       get: oc
         .route({ method: "POST", path: preferencesReadPath, summary: "Read saved preferences" })

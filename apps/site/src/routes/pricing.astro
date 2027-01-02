@@ -120,7 +120,7 @@ const defaultIsAnnual = model.defaultInterval === HTML_ATTRS.intervalAnnual;
 
             <div class="pricing-action">
               {model.newSalesAllowed ? (
-                <a class="site-btn site-btn-primary" href={plan.actionHref}>
+                <a class="site-btn site-btn-primary" href={plan.actionHref} data-plan-choice>
                   {view.chooseLabel}
                 </a>
               ) : (

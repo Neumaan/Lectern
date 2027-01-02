@@ -52,6 +52,7 @@ test("a repeated request keeps its session and terms after the catalog changes, 
   }
   expect(await account.buy(1)).toEqual(account.page(1));
   expect(account.dodo.changes).toHaveLength(2);
+  await account.rows("UPDATE app.billing_orders SET status = 'closed', settled_at = expires_at");
   expect(await account.buy(2)).toEqual(account.page(2));
   expect(await account.rows(terms)).toMatchObject([
     { usd_cents: 1_500, tax_included: false, settings_version: 4, dodo_product_id: "starter-1" },
@@ -87,7 +88,7 @@ test("a checkout is not handed out once its time is over", async () => {
   clock.now = new Date(opened + 60 * 60_000);
   expect(await account.buy(1)).toEqual(refusal("checkout_closed"));
   expect(await account.rows(terms)).toMatchObject([{ status: "open" }]);
-  expect(await account.buy(2)).toEqual(account.page(2));
+  expect(await account.buy(2)).toEqual(refusal("pending_purchase"));
 });
 
 test("a page that is not Dodo's over https is refused and closes the order", async () => {

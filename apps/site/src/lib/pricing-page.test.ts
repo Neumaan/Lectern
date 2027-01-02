@@ -141,8 +141,11 @@ test("formats USD integer cents cleanly without floating-point drift", () => {
 test("builds visible plans sorted by order with exact starter annual math", () => {
   const model = buildSampleModel();
   expect(model.defaultInterval).toBe("annual");
-  expect(model.actionHref).toBe("https://app.lectern.example/sign-up");
-  expect(pricingActionHref(workspaceUrl)).toBe("https://app.lectern.example/sign-up");
+  expect(model.actionHref).toBe("https://app.lectern.example/onboarding/choose");
+  expect(pricingActionHref(workspaceUrl)).toBe("https://app.lectern.example/onboarding/choose");
+  expect(model.plans[0]?.actionHref).toBe(
+    "https://app.lectern.example/onboarding/choose?plan=starter&interval=monthly",
+  );
   expect(model.plans.map((plan) => plan.key)).toEqual(["starter", "pro"]);
 
   expect(model.plans[0]).toMatchObject({

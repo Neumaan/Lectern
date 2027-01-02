@@ -17,6 +17,7 @@ import {
 } from "@acme/config";
 import { forwardInvoicePdf } from "./invoice-proxy.ts";
 import { forwardPrivateRpc } from "./private-rpc.ts";
+import { rememberedChoicesRequest } from "./remembered-choices.ts";
 import { sessionStatus } from "./session-status.ts";
 import type { Visitor } from "./proxy-headers.ts";
 import {
@@ -81,6 +82,7 @@ const billingPaths = new Set<string>([
 ]);
 const workspacePaths = new Set<string>([
   APP_ROUTES.workspace,
+  APP_ROUTES.create,
   `${APP_ROUTES.workspace}/`,
   APP_ROUTES.preferences,
   APP_ROUTES.profile,
@@ -204,6 +206,8 @@ export async function guardRequest(
     return { decision: answer(await sessionStatus(guard.publicSiteOrigin, request, check)), headers };
   }
   const apiResponse = await routeApiRequest(guard, request, path);
+  const choicesResponse = await rememberedChoicesRequest(guard, request, headers);
+  if (choicesResponse !== undefined) return { decision: answer(choicesResponse), headers };
   if (apiResponse !== undefined) return { decision: answer(apiResponse), headers };
   const decision = await navigate(guard, request, path, headers);
   if (decision.kind === "document" && decision.path === `/${shellDocuments.workspace}`) {

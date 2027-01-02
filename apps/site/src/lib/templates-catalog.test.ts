@@ -126,7 +126,7 @@ test("keeps production template catalog empty and hidden and points action URLs 
   expect(hasPublicTemplates()).toBe(false);
   expect(hasPublicTemplates(TEST_TEMPLATES)).toBe(true);
   expect(templateActionHref("quarterly-review", "https://app.lectern.example")).toBe(
-    "https://app.lectern.example/sign-up",
+    "https://app.lectern.example/onboarding/choose?template=quarterly-review",
   );
   expect(() => templateActionHref("   ", "https://app.lectern.example")).toThrow(RangeError);
 });

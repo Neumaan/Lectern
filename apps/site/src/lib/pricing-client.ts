@@ -113,6 +113,12 @@ function updateToggleState(
   }
   for (const card of cards) {
     applyCardInterval(card, interval);
+    const action = card.querySelector<HTMLAnchorElement>("[data-plan-choice]");
+    if (action) {
+      const href = new URL(action.href);
+      href.searchParams.set("interval", card.dataset["activeInterval"] ?? interval);
+      action.href = href.href;
+    }
   }
 }
 

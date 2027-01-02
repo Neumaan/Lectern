@@ -4,6 +4,7 @@ import {
   ADMIN_CONFIG_PATH,
   ADMIN_PATH,
   APP_ROUTES,
+  defaultCreationCopy,
   defaultPublicContent,
   localOrigins,
   publicSiteRouteSchema,
@@ -53,6 +54,7 @@ export const accountPages: readonly AccountPage[] = [
   { path: APP_ROUTES.billingCheckoutReturn, visitor: "customer", heading: copy.billingCheckoutReturnHeading },
   { path: APP_ROUTES.billingCredits, visitor: "customer", heading: copy.billingCreditsHeading },
   { path: APP_ROUTES.billingInvoices, visitor: "customer", heading: copy.billingInvoicesHeading },
+  { path: APP_ROUTES.create, visitor: "customer", heading: defaultCreationCopy.heading },
   { path: ADMIN_PATH, visitor: "staff", heading: copy.staffConsoleHeading },
   { path: ADMIN_CONFIG_PATH, visitor: "staff", heading: copy.staffConsoleHeading },
 ];

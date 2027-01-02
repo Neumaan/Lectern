@@ -1,4 +1,4 @@
-import { APP_ROUTES } from "@acme/config";
+import { CHOOSE_ONBOARDING_PATH } from "@acme/config";
 
 type TemplateSlidePreview = {
   readonly index: number;
@@ -88,12 +88,14 @@ export function clampSlideIndex(index: number, total: number): number {
   return Math.min(Math.max(Math.trunc(index), 0), maxIndex);
 }
 
-/** Single action URL seam so Phase 8 Ticket 02 can switch to the workspace choice handoff route. */
+/** The workspace validates and remembers the public choice before opening sign-up. */
 export function templateActionHref(slug: string, workspaceUrl: string): string {
   if (slug.trim().length === 0) {
     throw new RangeError("Template slug must not be empty.");
   }
-  return new URL(APP_ROUTES.signUp, workspaceUrl).href;
+  const url = new URL(CHOOSE_ONBOARDING_PATH, workspaceUrl);
+  url.searchParams.set("template", slug);
+  return url.href;
 }
 
 export function hasPublicTemplates(records: readonly StarterTemplateRecord[] = PRODUCTION_TEMPLATES): boolean {

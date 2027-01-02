@@ -2,6 +2,7 @@ import { APP_ROUTES } from "@acme/config";
 import { createLazyRoute } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { useRuntimeShell, WorkspaceScreen } from "./workspace-screen.tsx";
+import { WorkspaceDashboard } from "./workspace-dashboard.tsx";
 
 const SettingsRecovery = lazy(async () => ({
   default: (await import("./workspace-recovery.tsx")).SettingsRecovery,
@@ -59,6 +60,7 @@ export function WorkspacePage() {
           heading={copy.availableArtifactsHeading}
         />
       )}
+      {settings.isSuccess && <WorkspaceDashboard />}
       <p className="mt-6">{copy.workspaceHelpNote}</p>
     </WorkspaceScreen>
   );

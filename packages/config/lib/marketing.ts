@@ -80,6 +80,7 @@ const section = z.strictObject({
 });
 
 export const marketingSettingsSchema = z.strictObject({
+  rememberedChoicesTtlMs: z.int().min(60_000).max(604_800_000).default(marketingDefaults.rememberedChoicesTtlMs),
   sections: z
     .array(section)
     .max(10)

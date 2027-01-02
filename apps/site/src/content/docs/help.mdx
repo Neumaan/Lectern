@@ -8,13 +8,21 @@ import { APP_ROUTES } from "@acme/config";
 import WorkspaceLinks from "../../components/WorkspaceLinks.astro";
 import { builtSettings } from "../../built-settings.ts";
 import { headingIds } from "../../heading-ids.ts";
-import { signInGuide } from "../../lib/help-search.ts";
+import { helpCategories } from "../../lib/help-search.ts";
 
 export const content = builtSettings.content;
 export const headings = [content.copy.helpOpenHeading, content.copy.helpRecoveryHeading];
 export const [openId, recoveryId] = headingIds(headings);
 
-<LinkCard title={signInGuide.title} description={signInGuide.description} href={signInGuide.path} />
+{helpCategories().map(({ key, title, links }) => (
+
+  <section aria-labelledby={key}>
+    <AnchorHeading level={2} id={key}>{title}</AnchorHeading>
+    {links.map(({ label, description, href }) => (
+      <LinkCard title={label} description={description} href={href} />
+    ))}
+  </section>
+))}
 
 <AnchorHeading level={2} id={openId} data-config-copy="helpOpenHeading">
   {content.copy.helpOpenHeading}

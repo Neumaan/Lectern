@@ -70,7 +70,7 @@ test("keeps production examples empty and hidden and points action URLs to works
   expect(hasPublicExamples()).toBe(false);
   expect(hasPublicExamples(TEST_EXAMPLES)).toBe(true);
   expect(exampleActionHref("seed-pitch", "https://app.lectern.example")).toBe(
-    "https://app.lectern.example/sign-up",
+    "https://app.lectern.example/onboarding/choose?example=seed-pitch",
   );
   expect(() => exampleActionHref("", "https://app.lectern.example")).toThrow(RangeError);
 });

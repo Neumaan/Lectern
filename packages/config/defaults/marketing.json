@@ -104,6 +104,7 @@
       "body": "Describe what you want to present, who it is for and what they should take away."
     }
   ],
+  "rememberedChoicesTtlMs": 86400000,
   "defaultBillingInterval": "monthly",
   "recommendedPlan": "plus",
   "countries": [],

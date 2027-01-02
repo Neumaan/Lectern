@@ -27,3 +27,21 @@ test("the desktop search shortcut matches the visible button label", async ({ pa
   await expect(page.getByRole("button", { name: /Search/ }).getByText("Search", { exact: true })).toBeVisible();
   await auditAxe(page);
 });
+
+test("browses Help categories and related guides by keyboard on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(`${localOrigins.site}/help`);
+  await expect(page.getByRole("region", { name: "Account & access" })).toContainText(
+    "Signing in and account access",
+  );
+  await expect(page.getByRole("region", { name: "Plans & credits" }).getByRole("link")).toHaveText([
+    "Plans",
+    "Credits",
+  ]);
+  const billing = page.getByRole("region", { name: "Billing & cancellation" });
+  await billing.getByRole("link", { name: "Payments" }).press("Enter");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Payments");
+  await page.getByRole("link", { name: "Cancelling", exact: true }).first().press("Enter");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Cancelling");
+  await auditAxe(page);
+});

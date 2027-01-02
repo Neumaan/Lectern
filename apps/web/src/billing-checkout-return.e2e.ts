@@ -44,8 +44,12 @@ test("returning before the payment event arrives strips query params, shows pend
   await openCheckoutReturn(page, "Confirming your payment");
   await expect(page.locator("body")).not.toContainText("pay_spoofed");
   await returnToBilling(page);
-  await expect(page.getByRole("button", { name: "Choose Starter (Annual)" })).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Confirming your payment");
+  await expect(page.getByRole("button", { name: "Choose Starter (Annual)" })).toHaveCount(0);
   await expect(page.getByText("Starter plan")).toHaveCount(0);
+  await payFakeDodoSession(page.request, sessionId);
+  await expect(page.getByRole("heading", { name: "Starter plan", level: 2 })).toBeVisible();
+  await expect(page.getByText("300 credits available.")).toBeVisible();
 });
 
 test("choosing a plan, paying on the fake Dodo page, and returning confirms the plan and balance", async ({
@@ -60,8 +64,9 @@ test("choosing a plan, paying on the fake Dodo page, and returning confirms the 
   await page.goto("/app/billing");
   const sessionId = await startStarterAnnualCheckout(page);
   await payFakeDodoSession(page.request, sessionId);
-  await openCheckoutReturn(page, "Payment confirmed");
-  await returnToBilling(page);
+  await page.goto("/app/billing/checkout/return");
+  await expect(page).toHaveURL(workspaceOrigin + "/app/create");
+  await page.goto("/app/billing");
   await expect(page.getByRole("heading", { name: "Starter plan", level: 2 })).toBeVisible();
   await expect(page.getByText("300 credits available.")).toBeVisible();
 });
