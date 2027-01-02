@@ -160,7 +160,7 @@ test("streams multi-chunk invoice PDF responses through to the caller intact", a
 }, 30_000);
 
 function privateNoCacheHeaders(headers: Record<string, unknown>) {
-  return [headers["cache-control"], headers.pragma, headers["x-content-type-options"]];
+  return [headers["cache-control"], headers["pragma"], headers["x-content-type-options"]];
 }
 
 async function expectSameUnavailable404(
