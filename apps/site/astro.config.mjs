@@ -3,7 +3,7 @@ import { defineConfig, envField } from "astro/config";
 import { localOrigins } from "@acme/config";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadPublicSiteEnv } from "./src/env.ts";
-import { legalRoutes } from "./src/lib/legal-routes.ts";
+import { publicContentRoutes } from "./src/lib/public-content-routes.ts";
 
 const settings = loadPublicSiteEnv();
 const { locale, direction } = settings.localization;
@@ -52,7 +52,7 @@ export default defineConfig({
       }),
     },
   },
-  integrations: [starlight(starlightOptions), legalRoutes],
+  integrations: [starlight(starlightOptions), publicContentRoutes],
   vite: {
     plugins: [
       {

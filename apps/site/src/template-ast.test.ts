@@ -50,6 +50,7 @@ test("lists the site's Astro templates and MDX pages", async () => {
     "src/components/WorkspaceLinks.astro",
     "src/content/docs/help.mdx",
     "src/content/docs/index.mdx",
+    "src/routes/changelog.astro",
     "src/routes/legal/[slug].astro",
   ]);
 });
