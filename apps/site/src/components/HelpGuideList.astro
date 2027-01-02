@@ -1,0 +1,32 @@
+---
+import { APP_ROUTES } from "@acme/config";
+import { LinkCard } from "@astrojs/starlight/components";
+import { getEntry } from "astro:content";
+import { helpGuideGroups } from "../lib/help-guide-groups.ts";
+
+const sections = await Promise.all(
+  helpGuideGroups.map(async (category) => {
+    const links = await Promise.all(
+      category.guides.map(async (slug) => {
+        const entry = await getEntry("docs", `help/${slug}`);
+        if (!entry) throw new Error(`Missing Help guide: ${slug}`);
+        return { href: `${APP_ROUTES.help}/${slug}`, ...entry.data };
+      }),
+    );
+    return { ...category, links };
+  }),
+);
+---
+
+{sections.map(({ id, title, links }) => (
+  <section aria-labelledby={id}>
+    <h2 id={id}>{title}</h2>
+    <ul>
+      {links.map((guide) => (
+        <li>
+          <LinkCard href={guide.href} title={guide.title} description={guide.description} />
+        </li>
+      ))}
+    </ul>
+  </section>
+))}
