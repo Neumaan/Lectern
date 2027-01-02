@@ -74,6 +74,7 @@ test("the accessibility audit covers every workspace page as the visitor who see
     "customer /app/billing/checkout/return",
     "customer /app/billing/credits",
     "customer /app/billing/invoices",
+    "customer /app/create",
     "staff /admin",
     "staff /admin/config",
   ]);
