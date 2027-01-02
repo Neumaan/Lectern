@@ -1,8 +1,16 @@
 // @vitest-environment jsdom
 import { defaultLocalization, defaultPublicContent } from "@acme/config";
 import { render, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
-import { BatchesSection, CreditsSummary, HistorySection, type CreditsData } from "./billing-credits-sections.tsx";
+import { expect, test, vi } from "vitest";
+import type { CreditsData } from "./billing-credits-sections.tsx";
+
+vi.stubGlobal("__PUBLIC_SITE_ORIGIN__", "http://127.0.0.1:4321");
+vi.stubGlobal("__API_ORIGIN__", "http://127.0.0.1:3000");
+vi.stubGlobal("__SHELL_DEADLINE_MS__", 10_000);
+vi.stubGlobal("__THEME_COOKIE_MAX_AGE_SECONDS__", 600);
+vi.stubGlobal("__SIGN_IN_HANDOFF_DEADLINE_MS__", 5_000);
+
+const { BatchesSection, CreditsSummary, HistorySection } = await import("./billing-credits-sections.tsx");
 
 const { copy, uiLabels } = defaultPublicContent;
 

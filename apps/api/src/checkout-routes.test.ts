@@ -1,6 +1,7 @@
 import { isPrivateRpcWritePath, privateAccessErrors } from "@acme/api-contract";
 import { billingCatalogFor, defaultProductSettings } from "@acme/config";
 import { expect, onTestFinished, test } from "vitest";
+import { z } from "zod";
 import { clerkFixture } from "../../../tests/fakes/clerk.ts";
 import { startDodo } from "../../../tests/fakes/dodo.ts";
 import { createLogCapture, createTwoAccountRpcApi, injectPrivateRpc } from "./tests/helpers.ts";
@@ -32,22 +33,39 @@ async function openShop(name: string, newSalesAllowed = true) {
   return { dodo, logs, api, database, first, second, firstAccount, secondAccount, buy };
 }
 
-const page = (n: number) => ({
-  json: { status: "open", url: `https://test.checkout.dodopayments.com/session/cks_offline_${n}` },
+const openCheckoutSchema = z.object({
+  json: z.object({ status: z.literal("open"), orderId: z.uuid({ version: "v7" }), url: z.string() }),
+});
+const page = (n: number, orderId: string) => ({
+  json: {
+    status: "open",
+    orderId,
+    url: `https://test.checkout.dodopayments.com/session/cks_offline_${n}`,
+  },
 });
 
 test("each owner opens a checkout for their own account and verified address, and nothing private is logged", async () => {
   const shop = await openShop("buyers");
   const opened = await shop.buy(shop.first.workspaceToken);
-  expect([opened.statusCode, opened.headers["cache-control"], opened.json()]).toEqual([200, "no-store", page(1)]);
-  expect((await shop.buy(shop.first.workspaceToken)).json()).toEqual(page(1));
-  expect((await shop.buy(shop.second.workspaceToken)).json()).toEqual(page(2));
+  const firstOrderId = openCheckoutSchema.parse(opened.json()).json.orderId;
+  expect([opened.statusCode, opened.headers["cache-control"], opened.json()]).toEqual([
+    200,
+    "no-store",
+    page(1, firstOrderId),
+  ]);
+  expect((await shop.buy(shop.first.workspaceToken)).json()).toEqual(page(1, firstOrderId));
+  const second = (await shop.buy(shop.second.workspaceToken)).json();
+  const secondOrderId = openCheckoutSchema.parse(second).json.orderId;
+  expect(second).toEqual(page(2, secondOrderId));
   expect([...shop.dodo.checkout.customers.values()]).toMatchObject([
     { email: "user_buyers_one@example.test", metadata: { tenant_id: shop.firstAccount.tenantId } },
     { email: "user_buyers_two@example.test", metadata: { tenant_id: shop.secondAccount.tenantId } },
   ]);
   const { request } = shop.dodo.checkout.sessions.get("cks_offline_1") ?? {};
-  expect([request?.return_url, request?.session_expires_in_minutes]).toEqual([`${origin}/app/billing`, 1_380]);
+  expect([request?.return_url, request?.session_expires_in_minutes]).toEqual([
+    `${origin}/app/billing/checkout/return`,
+    1_380,
+  ]);
   const orders = await shop.database.withTenant(shop.secondAccount.tenantId, (tx) =>
     tx.execute("SELECT dodo_session_id, settings_version::int FROM app.billing_orders"),
   );
@@ -87,5 +105,6 @@ test("signed-out callers, foreign fields and an unreachable Dodo open nothing", 
   shop.dodo.checkout.refusals.set("/checkouts", 503);
   expect((await shop.buy(token)).statusCode).toBe(503);
   shop.dodo.checkout.refusals.clear();
-  expect((await shop.buy(token)).json()).toEqual(page(1));
+  const retried = (await shop.buy(token)).json();
+  expect(retried).toEqual(page(1, openCheckoutSchema.parse(retried).json.orderId));
 }, 30_000);

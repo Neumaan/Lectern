@@ -30,7 +30,7 @@ const creditsResponseSchema = z.object({
 const url = "/private/rpc/billing/credits";
 const origin = "https://app.example.test";
 const start = new Date("2026-12-01T09:30:00.000Z");
-const expiresAt = new Date("2027-01-01T09:30:00.000Z");
+const expiresAt = new Date("2099-01-01T09:30:00.000Z");
 const rules: CreditRules = {
   version: 1,
   providerCostMicrosPerCredit: 10_000,

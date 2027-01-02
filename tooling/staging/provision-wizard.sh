@@ -74,7 +74,7 @@ if [[ ! -f packages/config/defaults/staging.json ]]; then
   exit 1
 fi
 
-TOTAL_STAGES=14
+TOTAL_STAGES=15
 
 banner "Lectern staging provisioning"
 
@@ -214,6 +214,19 @@ step "Create a Redis database on the Free plan for staging rate limiting."
 infisical_add UPSTASH_API_BASE_URL "the REST URL of the staging Redis database (https://….upstash.io)"
 infisical_add UPSTASH_REDIS_REST_TOKEN "the REST token of the staging Redis database"
 pause "Press Enter once all three values are in Infisical."
+
+stage "Dodo Payments and Brevo"
+paid_gate "Dodo test mode and Brevo Free plan. Create no paid resource."
+open_url "https://app.dodopayments.com"
+step "Switch to Test mode. Create an API key and a webhook endpoint pointing to https://$(host api)/webhooks/dodo."
+infisical_add DODO_API_KEY "the Dodo Payments test-mode API key"
+infisical_add DODO_WEBHOOK_SIGNING_SECRET "the signing secret from that Dodo webhook endpoint"
+open_url "https://app.brevo.com"
+step "Verify the staging sender address and create an API key for transactional email."
+infisical_add BREVO_API_KEY "the Brevo API key (xkeysib-…)"
+infisical_add BREVO_SENDER_NAME "the verified sender display name"
+infisical_add BREVO_SENDER_EMAIL "the verified sender email address"
+pause "Press Enter once all five values are in Infisical."
 
 stage "Cloudflare: deploy token"
 open_url "https://dash.cloudflare.com/profile/api-tokens"

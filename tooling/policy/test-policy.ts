@@ -12,8 +12,7 @@ import { repoFiles, scriptFile } from "./complexity.ts";
 
 const testSuffix = /\.(?:test|spec|e2e)\.[cm]?[jt]sx?$/u;
 const declaration = /\.d\.[cm]?ts$/u;
-const testSupportFile =
-  /(?:^|\/)tests\/|-test-helpers\.[cm]?[jt]sx?$|^packages\/billing\/lib\/catalog-types\.ts$/u;
+const testSupportFile = /\/tests\/|-test-helpers\.[cm]?[jt]sx?$|^packages\/billing\/lib\/catalog-types\.ts$/u;
 const testCall = /^(?:it|test)(?:\.(?:each|for|concurrent|sequential))*$/u;
 const mockCall = /^(?:vi|jest)\.(?:mock|doMock)$|^mock\.module$/u;
 const snapshotCall = /\.toMatch(?:Inline|File)?Snapshot$/u;
